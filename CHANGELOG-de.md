@@ -7,6 +7,9 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Hinzugefügt
+- **KART läuft auch auf WoW Forever**, als KART Forever, aus demselben Release. Loot Council und Loot-Historie bleiben auf Retail.
+- **Auf WoW Forever prüft der Buff-Check die Vanilla-Raidbuffs.** Öl und Verzauberung zählen, sobald der Slot irgendetwas trägt.
 
 ## [4.6.3] - 2026-10-14
 ### Geändert

@@ -413,6 +413,7 @@ end, 135932, nil, nil, nil, L.RL_BUFFCHECK, "KART_RL_BuffCheckToggleBtn") -- Ico
 -- at click time also removes the need to rewrite a macrotext attribute on settings
 -- changes (which was blocked during combat lockdown). Right-click cancels.
 KART.PullBtn = CreateBarButton(rlBar, initMetrics.pullX, initMetrics.row2Y, 22, 22, function(_, button)
+    if not (C_PartyInfo and C_PartyInfo.DoCountdown) then return end
     if button == "RightButton" then
         C_PartyInfo.DoCountdown(0)
     else

@@ -1,6 +1,7 @@
 -- Parallel loot history. RCLootCouncil still runs the session and keeps its own history.
 -- This file only listens for the award events and syncs a second log. It must not wrap Award.
 local addonName, KART = ...
+if KART.IS_FOREVER then return end
 KART.LH = KART.LH or {}
 local LH = KART.LH
 local KAUtil = LibStub("KAUtil-1.0")

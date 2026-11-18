@@ -36,6 +36,7 @@ files["tests/"] = {
                 -- Tests stub and mutate these; the addon treats them as read-only client/neighbour
                 -- globals, so they stay in read_globals for addon files.
                 "C_UnitAuras", "C_AddOns", "RCLootCouncil", "RCLootCouncilML",
+                "GetBuildInfo",
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
 }
 
@@ -48,6 +49,7 @@ globals = {
     -- SavedVariables
     "KART_Settings", "KART_Profiles", "KART_PlayerCache", "KART_RCOwed",
     "KART_LootHistory", "KART_LootHistoryEpoch", "KART_LootHistoryDeleted",
+    "KART_CLIENT_FOREVER",
     -- Named frames created by the addon and reached through _G
     "KART_GearScanTooltip",
     -- Addon-owned slash command registration

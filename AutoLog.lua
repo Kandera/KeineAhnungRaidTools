@@ -36,7 +36,9 @@ local function MatchContent()
     -- not report either of those, so the stricter rule would have quietly stopped logging them while
     -- looking like the safer choice.
     if instanceType == "none" then return false end
-    local keyLevel = C_ChallengeMode.GetActiveKeystoneInfo()
+    local keyLevel
+    local keystone = C_ChallengeMode and C_ChallengeMode.GetActiveKeystoneInfo
+    if keystone then keyLevel = keystone() end
     if keyLevel and keyLevel > 0 then
         if not KART_Settings.autoLogMythicPlus then return false end
         if keyLevel < (KART_Settings.autoLogMinKey or 2) then return false end

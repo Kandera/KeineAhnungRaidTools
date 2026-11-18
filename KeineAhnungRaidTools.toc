@@ -1,6 +1,10 @@
-## Interface: 120005, 120007, 120100, 120105
+## Interface: 120005, 120007, 120100, 120105, 16001
 ## Title: Keine Ahnung Raid Tools
+## Title: KART Forever [AllowLoadGameType camelot][ExcludeLoadGameType standard, classic]
+## Title: Keine Ahnung Raid Tools [AllowLoadGameType standard]
 ## Notes: Raid tools and RCLootCouncil companion — invites, auto-promote, buff-checks, NSRT notes.
+## Notes: Raid tools for WoW Forever — invites, ready check, buff-checks, notes. [AllowLoadGameType camelot][ExcludeLoadGameType standard, classic]
+## Notes: Raid tools and RCLootCouncil companion — invites, auto-promote, buff-checks, NSRT notes. [AllowLoadGameType standard]
 ## Author: Kandera
 ## Version: 4.6.3
 ## IconTexture: Interface\AddOns\KeineAhnungRaidTools\KAimg.png
@@ -9,7 +13,7 @@
 ## OptionalDeps: NorthernSkyRaidTools, RCLootCouncil, wowutils, BigWigs, DBM-Core
 ## X-Curse-Project-ID: 1603461
 ## X-Wago-ID: QN53ZOKB
-
+ClientGate.lua
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\AceComm-3.0\ChatThrottleLib.lua
@@ -29,12 +33,13 @@ CoTankSettings.lua
 GroupLogic.lua
 RaidleadBar.lua
 Profiles.lua
+ForeverBuffs.lua
 BuffChecker.lua
 Invite.lua
 Notes.lua
 AutoLog.lua
 Core.lua
-RCCompanion.lua
+RCCompanion.lua [AllowLoadGameType standard]
 BreakTimer.lua
-RCOwed.lua
-LootHistory.lua
+RCOwed.lua [AllowLoadGameType standard]
+LootHistory.lua [AllowLoadGameType standard]

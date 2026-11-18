@@ -110,6 +110,13 @@ local GOOD_ENCHANTS = {
 -- Wrist(9) and Back(15) lost their enchants. Shared by KAGS.CountMissingGear, the /kart ench dump
 -- and the raid scan, so all three always agree on what "enchantable" means.
 KAGS.ENCHANTABLE_SLOTS = {1, 3, 5, 7, 8, 11, 12, 16, 17}
+-- Vanilla slots. Rings are not enchantable. Wrist, hands, cloak and a ranged
+-- scope are. Read at call time so the retail list above stays the default.
+local FOREVER_ENCHANT_SLOTS = {1, 3, 5, 7, 8, 9, 10, 15, 16, 17, 18}
+local function EnchantSlots()
+    if KART_CLIENT_FOREVER then return FOREVER_ENCHANT_SLOTS end
+    return KAGS.ENCHANTABLE_SLOTS
+end
 
 -- Note what must NOT be used to extend the table above: asking the raid what it wears. That returns
 -- whatever people have, outdated enchants included, so it would approve precisely the case the check
@@ -145,9 +152,18 @@ local NO_ENCHANT_OFFHANDS = {
 }
 
 -- Only slot 17 can hold something unenchantable; every other slot in enchantableSlots is unconditional.
+-- On Forever a shield takes an enchant and a held off-hand still does not. A ranged
+-- slot is checked only when it actually holds a bow, gun or wand.
 local function SlotTakesEnchant(slot, link)
-    if slot ~= 17 then return true end
     local _, _, _, equipLoc = C_Item.GetItemInfoInstant(link)
+    if KART_CLIENT_FOREVER then
+        if slot == 17 then return equipLoc ~= "INVTYPE_HOLDABLE" end
+        if slot == 18 then
+            return equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT"
+        end
+        return true
+    end
+    if slot ~= 17 then return true end
     return not NO_ENCHANT_OFFHANDS[equipLoc]
 end
 
@@ -170,13 +186,13 @@ function KAGS.CountMissingGear()
     local missingEnchants = {}
     local missingGems = {}
 
-    for _, slot in ipairs(KAGS.ENCHANTABLE_SLOTS) do
+    for _, slot in ipairs(EnchantSlots()) do
         local link = GetInventoryItemLink("player", slot)
         if link and SlotTakesEnchant(slot, link) then
             local enchant = link:match("item:%d+:(%d*):")
             if not enchant or enchant == "" or enchant == "0" then
                 table.insert(missingEnchants, tostring(slot))
-            elseif not KAGS.IsGoodEnchant(slot, enchant) then
+            elseif not KART_CLIENT_FOREVER and not KAGS.IsGoodEnchant(slot, enchant) then
                 table.insert(missingEnchants, tostring(slot) .. "w")
             end
         end
@@ -211,7 +227,7 @@ end
 -- Shared by the /kart ench print and the raid scan's reply, so both report identically.
 function KAGS.GetOwnEnchantIDs()
     local out = {}
-    for _, slot in ipairs(KAGS.ENCHANTABLE_SLOTS) do
+    for _, slot in ipairs(EnchantSlots()) do
         local link = GetInventoryItemLink("player", slot)
         if link then
             local enchant = link:match("item:%d+:(%d*):")

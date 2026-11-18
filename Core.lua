@@ -25,7 +25,8 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 -- stunned, feared or knocked about, which takes this addon's windows with it. See
 -- KART.RegisterEscapeFrame for the whole story.
 frame:RegisterEvent("PLAYER_CONTROL_LOST")
-frame:RegisterEvent("CHALLENGE_MODE_START")
+-- Forever may not have this event. RegisterEvent on an unknown name errors.
+pcall(frame.RegisterEvent, frame, "CHALLENGE_MODE_START")
 frame:RegisterEvent("PLAYER_LOGOUT")
 -- Border widths are in frame units, which stop being whole pixels when the UI scale or the
 -- resolution changes under us (B23). Both events fire without the addon touching anything.
@@ -34,6 +35,7 @@ frame:RegisterEvent("DISPLAY_SIZE_CHANGED")
 frame:RegisterEvent("GUILD_ROSTER_UPDATE")
 frame:RegisterEvent("PLAYER_GUILD_UPDATE")
 
+local PRODUCT = KART.IS_FOREVER and "KART Forever" or "Keine Ahnung Raid Tools"
 -- DataBroker Object für Minimap und Compartment
 local ldb = LibStub("LibDataBroker-1.1"):NewDataObject("KeineAhnungRaidTools", {
     type = "launcher",
@@ -47,7 +49,7 @@ local ldb = LibStub("LibDataBroker-1.1"):NewDataObject("KeineAhnungRaidTools", {
         end
     end,
     OnTooltipShow = function(tooltip)
-        tooltip:AddLine("Keine Ahnung Raid Tools")
+        tooltip:AddLine(PRODUCT)
         tooltip:AddLine("|cffeda55f" .. KART.L.TOOLTIP_LEFTCLICK .. "|r " .. KART.L.TAB_PROMOTE)
         tooltip:AddLine("|cffeda55f" .. KART.L.TOOLTIP_RIGHTCLICK .. "|r " .. KART.L.TAB_SETTINGS)
     end,
@@ -96,7 +98,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
         KART_Settings = KART_Settings or {}
         KART_Profiles = KART_Profiles or {}
         KART_PlayerCache = KART_PlayerCache or {}
-        KART_RCOwed = KART_RCOwed or {}
+        if not KART.IS_FOREVER then KART_RCOwed = KART_RCOwed or {} end
         KASC:AttachCache(KART_PlayerCache)
         KASC:Init("KART")
         -- Prune identity-cache entries not seen for 90+ days so the SavedVariable doesn't
@@ -161,7 +163,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
         if KART.CT then KART.CT.Enable() end
 
         AddonCompartmentFrame:RegisterAddon({
-            text = "Keine Ahnung Raid Tools",
+            text = PRODUCT,
             icon = "Interface\\AddOns\\KeineAhnungRaidTools\\KAimg.png", -- addon icon path
             registerForAnyClick = true,
             func = function() 
@@ -670,8 +672,10 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         print("  /kart - " .. KART.L.HELP_TOGGLE)
         print("  /kart version (v) - " .. KART.L.HELP_VERSION)
         print("  /kart ench [raid] - " .. KART.L.HELP_ENCH)
-        print("  /kart owed - " .. KART.L.HELP_OWED)
-        print("  /kart history - " .. KART.L.HELP_HISTORY)
+        if not KART.IS_FOREVER then
+            print("  /kart owed - " .. KART.L.HELP_OWED)
+            print("  /kart history - " .. KART.L.HELP_HISTORY)
+        end
         print("  /kart help (h) - " .. KART.L.HELP_HELP)
     else
         -- Sicherheitscheck: Falls das MainFrame (noch) nicht existiert, Fehler verhindern

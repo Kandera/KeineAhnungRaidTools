@@ -1,4 +1,5 @@
 local addonName, KART = ...
+if KART.IS_FOREVER then return end
 KART.RC = KART.RC or {}
 local RC = KART.RC
 local KAUtil = LibStub("KAUtil-1.0")

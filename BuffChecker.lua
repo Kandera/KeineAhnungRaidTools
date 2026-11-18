@@ -81,6 +81,16 @@ KART.BuffData = {
     { id = "addonNSRT", labelKey = "BC_LABEL_NSRT", col = 7, isAddonCheck = "NorthernSkyRaidTools", page = "advanced" },
     { id = "addonWU",   labelKey = "BC_LABEL_WU",   col = 8, isAddonCheck = "wowutils",             page = "advanced" }
 }
+if KART.IS_FOREVER and KART.ApplyForeverChecks then
+    KART.ApplyForeverChecks(KART.BuffData)
+    for i = #KART.BuffData, 1, -1 do
+        if KART.BuffData[i].id == "addonRC" then table.remove(KART.BuffData, i) end
+    end
+elseif KART.IS_FOREVER then
+    for i = #KART.BuffData, 1, -1 do
+        if KART.BuffData[i].id == "addonRC" then table.remove(KART.BuffData, i) end
+    end
+end
 
 -- label/reportLabel are resolved from keys so a locale change (applied after file load,
 -- see KART.UI:RegisterLocaleRefresher) reaches the baked-at-load BuffData table too.
@@ -146,6 +156,7 @@ end
 -- Healthstone is the same pattern (REQ_HS on open), not a handshake field.
 local lastConsRequest = -5
 function KART.RequestFleetingCounts()
+    if KART.IS_FOREVER then return end
     if not IsInGroup() then return end
     local now = GetTime()
     if now - lastConsRequest < 5 then return end
@@ -830,6 +841,11 @@ local function setInd(row, idx, has, buffData, classes, extra)
         return
     end
 
+    if has == "na" then
+        ind:SetAlpha(0.1)
+        ind:SetVertexColor(0.5, 0.5, 0.5)
+        return
+    end
     -- "unknown" is a non-empty string, which is truthy — without the extra clause a
     -- raider who has not answered looks like they have the buff (full-color icon).
     ind:SetDesaturated(not has or has == "unknown")
@@ -1076,6 +1092,7 @@ local function ApplyHelpfulAura(aura, buffDataCount, timeNow)
         end
         if buff.isFood and not match and (aura.name:find("gesättigt", 1, true) or aura.name:find("Well Fed", 1, true)) then match = true end
         if buff.isFlask and (aura.name:find("Fläschchen", 1, true) or aura.name:find("Phial", 1, true) or aura.name:find("Flask", 1, true)) then match = true end
+        if buff.alsoElixir and (aura.name:find("Elixir", 1, true) or aura.name:find("Elixier", 1, true)) then match = true end
         if buff.isRune and (aura.name:find("Augment", 1, true) or aura.name:find("Verstärkungsrune", 1, true)) then match = true end
         -- buff.isOil is deliberately absent from this loop. An oil is a temporary WEAPON
         -- enchant and never shows up as an aura at all, so the only thing this pass could
@@ -1153,13 +1170,18 @@ local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow)
             local function rate(enchantID, expTime)
                 rated = true
                 local r = 1
-                if enchantID and enchantID > 0 then
+                if buff.presenceOnly then
+                    r = KART.ForeverWeaponRank(enchantID)
+                    if r == 3 and expTime and expTime > 0 and expTime < 300000 then
+                        isExpiring = true
+                    end
+                elseif enchantID and enchantID > 0 then
                     if inList(buff.bestSpells, enchantID) then r = 4
                     elseif inList(buff.offRankSpells, enchantID) then r = 2
                     else r = 3 end
-                end
-                if r == 4 and expTime and expTime > 0 and expTime < 300000 then
-                    isExpiring = true
+                    if r == 4 and expTime and expTime > 0 and expTime < 300000 then
+                        isExpiring = true
+                    end
                 end
                 if not rank or r < rank then rank = r end
             end
@@ -1185,7 +1207,7 @@ local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow)
             elseif rank == 4 then
                 stateToSet = isExpiring and "expiring" or "best"
             elseif rank == 3 then
-                stateToSet = true
+                stateToSet = (buff.presenceOnly and isExpiring) and "expiring" or true
             elseif rank == 2 then
                 stateToSet = "wrong"
             end
@@ -1279,6 +1301,13 @@ function KART.ScanBuffRoster()
 
         wipe(KART.BuffStatesCache)
         FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow)
+        if class then
+            for _, buff in ipairs(KART.BuffData) do
+                if buff.skip and buff.skip[class] then
+                    KART.BuffStatesCache[buff.id] = "na"
+                end
+            end
+        end
 
         for _, buff in ipairs(KART.BuffData) do
             local has = KART.BuffStatesCache[buff.id]
@@ -1386,8 +1415,8 @@ function KART.UpdateBuffCheck(isPreview)
             if KART.BuffData[i].page == "advanced" then h:Show() else h:Hide() end
         end
         KART.BuffCheckFrame.hIlvl:Show()
-        if KART.BuffCheckFrame.hCons then KART.BuffCheckFrame.hCons:Show() end
-        if KART.BuffCheckFrame.bagBtn then KART.BuffCheckFrame.bagBtn:Show() end
+        if KART.BuffCheckFrame.hCons and not KART.IS_FOREVER then KART.BuffCheckFrame.hCons:Show() end
+        if KART.BuffCheckFrame.bagBtn and not KART.IS_FOREVER then KART.BuffCheckFrame.bagBtn:Show() end
     else
         for i, h in ipairs(KART.BuffCheckFrame.headerStrings) do 
             if KART.BuffData[i].page == "advanced" then h:Hide() else h:Show() end

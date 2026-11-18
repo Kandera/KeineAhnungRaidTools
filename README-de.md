@@ -24,7 +24,7 @@ Eine kompakte, verschiebbare Leiste:
 
 ### 4. Buff-Checker & KART Sync
 Fenster zur Raid-Vorbereitung:
-*   **Stat-Check:** Intelligenz, Ausdauer, Mal der Wildnis, Schlachtruf, Segen der Bronze und Himmelszorn.
+*   **Stat-Check:** Intelligenz, Ausdauer, Mal der Wildnis, Schlachtruf, Segen der Bronze und Himmelszorn. Auf WoW Forever sind die letzten beiden ein Paladin-Segen und die Vanilla-Ränge der ersten vier; Essen, Fläschchen oder Elixier, Gesundheitsstein und Seelenstein nutzen die Forever-IDs.
 *   **Verbrauchsgüter:** Essen, Fläschchen, Runen, plus **Gesundheitsstein** (Stein in den Taschen) und **Seelenstein**.
 *   **Erweiterte Ansicht (Gear-Check):** Item-Level, fehlende Verzauberungen und Edelsteine, mit Tooltip für die Slots.
 *   **Flüchtige Taschen (Erweitert):** wie viele Kessel-Tränke und Fläschchen jeder KART-Spieler hat (`Pot / Fläsch`). **Taschen-Check** fragt die Raid danach und schreibt nichts in den Chat. Die Fläschchen-Spalte in der Ready-Check-Ansicht bleibt die Aura.
@@ -84,7 +84,7 @@ In dieser Gilde ist KART raidpflichtig. Alle anderen brauchen weiterhin RCLootCo
 
 ## Installation
 1. Lade den Ordner `KeineAhnungRaidTools` herunter.
-2. Kopiere ihn in dein World of Warcraft Verzeichnis: `_retail_\Interface\AddOns\`.
+2. Kopiere ihn nach `_retail_\Interface\AddOns\` oder `_forever_\Interface\AddOns\`. Derselbe Ordner bedient beide. Auf Forever heißt das Addon in der Liste **KART Forever**; Loot Council und Loot-Historie bleiben auf Retail.
 3. Starte das Spiel und aktiviere das Addon in der Addon-Liste.
 
 ## Mitwirkende

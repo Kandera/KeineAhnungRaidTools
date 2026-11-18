@@ -218,6 +218,13 @@ end
 -- Short player-facing history for the sidebar changelog panel. Full history stays in CHANGELOG.md.
 KART.InGameChangelog = {
     {
+        version = "Unreleased",
+        entries = {
+            "**KART also runs on WoW Forever**, as KART Forever, from the same release. Loot council and loot history stay on retail.",
+            "**On WoW Forever the buff check uses vanilla raid buffs.** A weapon oil or armour enchant counts when the slot has one, whatever it is.",
+        },
+    },
+    {
         version = "4.6.3",
         entries = {
             "**Declared compatibility with retail patch 12.1.5:** Added Interface version `120105` to the TOC.",
@@ -769,6 +776,15 @@ KART.NEIGHBOR_ADDONS = {
     { name = "NorthernSkyRaidTools", folder = "NorthernSkyRaidTools" },
     { name = "wowutils",             folder = "wowutils" },
 }
+-- Forever has no RCLootCouncil. Leaving it in the list makes the advanced
+-- buff check and the version nag ask for an addon that client does not use.
+if KART.IS_FOREVER then
+    for i = #KART.NEIGHBOR_ADDONS, 1, -1 do
+        if KART.NEIGHBOR_ADDONS[i].name == "RCLootCouncil" then
+            table.remove(KART.NEIGHBOR_ADDONS, i)
+        end
+    end
+end
 
 local ADDON_DISPLAY = {
     KART = "KART",

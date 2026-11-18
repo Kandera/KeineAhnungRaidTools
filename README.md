@@ -24,7 +24,7 @@ A compact, movable bar:
 
 ### 4. Buff Checker & KART Sync
 Raid-readiness window:
-*   **Stat Check:** Intellect, Stamina, Mark of the Wild, Battle Shout, Blessing of the Bronze, and Skyfury.
+*   **Stat Check:** Intellect, Stamina, Mark of the Wild, Battle Shout, Blessing of the Bronze, and Skyfury. On WoW Forever those last two are a paladin blessing and the vanilla ranks of the first four; food, flask or elixir, healthstone and soulstone use the Forever ids.
 *   **Consumables:** Food, Flask, Rune, plus **Healthstone** (the stone in bags) and **Soulstone**.
 *   **Extended View (Gear Check):** Item level, missing enchants and gems, with a tooltip for which slots.
 *   **Fleeting bags (Advanced):** how many cauldron potions and flasks each KART player has (`pots / flasks`). **Bag Check** asks the raid for those counts and does not post to chat. The Flask column on the ready-check view is still the aura.
@@ -84,7 +84,7 @@ This guild runs KART as a raid requirement. Other raiders still need RCLootCounc
 
 ## Installation
 1. Download the `KeineAhnungRaidTools` folder.
-2. Copy it into your World of Warcraft directory: `_retail_\Interface\AddOns\`.
+2. Copy it into `_retail_\Interface\AddOns\` or `_forever_\Interface\AddOns\`. The same folder serves both. On Forever the addon list shows **KART Forever**; loot council and loot history stay on retail.
 3. Start the game and enable the addon in the addon list.
 
 ## Contributors

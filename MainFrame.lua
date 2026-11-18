@@ -331,6 +331,7 @@ statusStrip.rc = MakeStatusCell(statusStrip, 360)
 statusStrip.raidValue = statusStrip.raid.value
 statusStrip.flaskValue = statusStrip.flask.value
 statusStrip.rcValue = statusStrip.rc.value
+if KART.IS_FOREVER then statusStrip.rc:Hide() end
 
 function KART.RefreshStatusStrip()
     local strip = KART.StatusStrip
