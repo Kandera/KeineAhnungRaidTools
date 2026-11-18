@@ -27,11 +27,23 @@ local function GroupUnits()
     return out
 end
 
+-- ===== Tank test --------------------------------------------------------------------------
+-- Retail reads the assigned role. On WoW Forever a raid often sets no roles, so the raid's
+-- Main Tank mark counts as well. Both calls are guarded: neither is measured on that client.
+function CT.IsTankUnit(unit)
+    if UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit) == "TANK" then return true end
+    if KART.IS_FOREVER and GetPartyAssignment then
+        local ok, mainTank = pcall(GetPartyAssignment, "MAINTANK", unit)
+        return ok and CT.SafeTruthy(mainTank, false) or false
+    end
+    return false
+end
+
 -- ===== Co-tank picker ---------------------------------------------------------------------
 function CT.PickCoTank()
     for _, unit in ipairs(GroupUnits()) do
         if CT.SafeTruthy(UnitExists(unit), false)
-            and UnitGroupRolesAssigned(unit) == "TANK"
+            and CT.IsTankUnit(unit)
             and not CT.SafeTruthy(UnitIsUnit(unit, "player"), true) then
             return unit
         end
@@ -57,7 +69,7 @@ function CT.ShouldShow()
     if ct and ct.locked == false and not INSTANCE_OK[instanceType] then
         return true
     end
-    if UnitGroupRolesAssigned("player") ~= "TANK" then return false end
+    if not CT.IsTankUnit("player") then return false end
     if ct and ct.onlyInGroup ~= false and not IsInGroup() then return false end
     if (not ct or ct.onlyInInstance ~= false) and not INSTANCE_OK[instanceType] then
         return false
@@ -688,6 +700,24 @@ CT.BUFF_SPELL_IDS = {
     [370888] = true, -- Twin Guardian
 }
 
+-- WoW Forever: the vanilla defensives, one id per rank. The retail ids above never occur
+-- there, so they can stay in the table.
+if KART.IS_FOREVER then
+    for _, id in ipairs({
+        871,                    -- Warrior: Shield Wall
+        12976,                  -- Warrior: Last Stand (buff)
+        642, 1020,              -- Paladin: Divine Shield
+        498, 5573,              -- Paladin: Divine Protection
+        1022, 5599, 10278,      -- Paladin: Blessing of Protection
+        6940, 20729,            -- Paladin: Blessing of Sacrifice
+        22812,                  -- Druid: Barkskin
+        22842, 22895, 22896,    -- Druid: Frenzied Regeneration
+        23725,                  -- Lifegiving Gem: Gift of Life
+    }) do
+        CT.BUFF_SPELL_IDS[id] = true
+    end
+end
+
 -- AuraContainer candidateFilters for a strip. Debuffs can hide 5-minute+ auras and BL downs.
 function CT.CandidateFilters(kind, cfg)
     local filters = {}
@@ -773,14 +803,19 @@ function CT.AuraEngineAvailable()
     return AURA_ENGINE_AVAILABLE
 end
 
+function CT.AuraEngineNoteText()
+    local L = KART.L or {}
+    if KART.IS_FOREVER then return L.SET_CT_AURA_ENGINE_FOREVER or "" end
+    return L.SET_CT_AURA_ENGINE or ""
+end
+
 function CT.RefreshAuraEngineNote()
     local fs = KART.CtAuraEngineNote
     if not fs then return end
     if CT.AuraEngineAvailable() then
         fs:Hide()
     else
-        local L = KART.L
-        if fs.SetText then fs:SetText((L and L.SET_CT_AURA_ENGINE) or "") end
+        if fs.SetText then fs:SetText(CT.AuraEngineNoteText()) end
         fs:Show()
     end
 end
@@ -1737,6 +1772,22 @@ local CLASS_TAUNT = {
     DRUID = 6795,
     DEMONHUNTER = 185245,
 }
+-- WoW Forever: vanilla taunts. No paladin, death knight, monk or demon hunter taunt there;
+-- Mocking Blow and pet Growl carry one id per rank.
+if KART.IS_FOREVER then
+    TAUNT_SPELLS = {
+        [355] = true,                                                   -- Warrior: Taunt
+        [694] = true, [7400] = true, [7402] = true,                     -- Warrior: Mocking Blow
+        [20559] = true, [20560] = true,
+        [1161] = true,                                                  -- Warrior: Challenging Shout
+        [6795] = true,                                                  -- Druid: Growl
+        [5209] = true,                                                  -- Druid: Challenging Roar
+        [2649] = true, [14916] = true, [14917] = true, [14918] = true,  -- Pet: Growl
+        [14919] = true, [14920] = true, [14921] = true,
+        [19577] = true, [24394] = true,                                 -- Hunter: Intimidation
+    }
+    CLASS_TAUNT = { WARRIOR = 355, DRUID = 6795 }
+end
 local TAUNT_DEFAULT_ASK = "%n, please taunt!"
 local TAUNT_MACRO_NAME = "KART Ask Taunt"
 local ASK_BUTTON_DEFAULTS = {

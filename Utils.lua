@@ -371,6 +371,7 @@ KART.InGameChangelogForever = {
             "**The buff check uses vanilla raid buffs.** Any oil or enchant counts; Battle Shout, Soulstone and the RC and NSRT columns are gone.",
             "**Auto combat log offers Raids and Dungeons.**",
             "**The break timer is `/kartbreak`.** It shows the break pictures, with or without a boss mod.",
+            "**CoTank uses vanilla taunts and defensives.** A raid's Main Tank mark counts when nobody sets a role.",
             "**Raid marker macros no longer blame KART.**",
         },
     },

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The buff check uses vanilla raid buffs.** Any oil or enchant counts; Battle Shout, Soulstone and the RC and NSRT columns are gone.
 - **Auto combat log offers Raids and Dungeons.** The keystone, delve and difficulty switches are hidden there.
 - **The break timer is `/kartbreak`.** It works with or without a boss mod and shows the break pictures.
+- **CoTank uses vanilla taunts and defensives.** A raid's Main Tank mark counts when nobody sets a role.
 
 ## [4.6.3] - 2026-10-14
 ### Changed

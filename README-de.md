@@ -70,6 +70,7 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 *   **Buff-Checker:** Intelligenz, Ausdauer, Mal der Wildnis und ein Paladin-Segen in ihren Vanilla-Rängen; Essen, Fläschchen oder Elixier, Gesundheitsstein, Haltbarkeit. Jedes Waffenöl und jede Verzauberung zählt, ein Zauberstab braucht kein Zielfernrohr. Advanced zeigt Itemlevel, Öl, Verzauberungen und WowUtils.
 *   **Auto-Combat-Log:** Raids und Dungeons.
 *   **Pausentimer:** `/kartbreak <Minuten>`, mit oder ohne Bossmod. Die Pausenbilder sind ein Schalter in den Einstellungen.
+*   **CoTank:** Vanilla-Spotts und -Defensives. Die Main-Tank-Markierung im Raid zählt als Tank, wenn niemand eine Rolle setzt.
 *   Loot Council und Loot-Historie bleiben auf Retail.
 
 ## Voraussetzungen

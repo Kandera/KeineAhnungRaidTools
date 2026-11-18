@@ -70,6 +70,7 @@ The same folder loads there as **KART Forever**. What differs:
 *   **Buff Checker:** Intellect, Stamina, Mark of the Wild and a paladin blessing in their vanilla ranks; food, flask or elixir, healthstone, durability. Any weapon oil or enchant counts, and a wand needs no scope. Advanced shows item level, oil, enchants and WowUtils.
 *   **Auto combat log:** Raids and Dungeons.
 *   **Break timer:** `/kartbreak <minutes>`, with or without a boss mod. Break pictures are a switch on Settings.
+*   **CoTank:** vanilla taunts and defensives. The raid's Main Tank mark counts as a tank when nobody sets a role.
 *   Loot council and loot history stay on retail.
 
 ## Requirements

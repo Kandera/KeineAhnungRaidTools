@@ -459,6 +459,7 @@ KART.L_enUS = {
     SET_CT_HIDE_FATIGUE = "Hide Sated and Exhaustion",
     DESC_CT_HIDE_FATIGUE = "Hide Bloodlust downs (Sated, Exhaustion, Temporal Displacement, Insanity).",
     SET_CT_AURA_ENGINE = "Live aura strips need client 12.1. Test mode still shows dummy icons.",
+    SET_CT_AURA_ENGINE_FOREVER = "This client shows no live aura strips. Test mode still shows dummy icons.",
     SET_CT_AURA_DUMMY_CHROME = "Swipe, countdown, stacks and icon border apply to the test preview. Live strips use the client's aura look.",
     CT_ANCHOR_TOPLEFT = "Top Left",
     CT_ANCHOR_TOPRIGHT = "Top Right",

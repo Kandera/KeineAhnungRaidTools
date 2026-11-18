@@ -459,6 +459,7 @@ KART.L_deDE = {
     SET_CT_HIDE_FATIGUE = "Sated und Exhaustion ausblenden",
     DESC_CT_HIDE_FATIGUE = "Bloodlust-Nachwirkungen ausblenden (Sated, Exhaustion, Temporal Displacement, Insanity).",
     SET_CT_AURA_ENGINE = "Live-Auren brauchen Client 12.1. Der Testmodus zeigt weiter Dummy-Symbole.",
+    SET_CT_AURA_ENGINE_FOREVER = "Dieser Client zeigt keine Live-Auren. Der Testmodus zeigt weiter Dummy-Symbole.",
     SET_CT_AURA_DUMMY_CHROME = "Sweep, Countdown, Stacks und Symbolrahmen gelten für die Testvorschau. Live-Leisten nutzen das Aura-Aussehen des Clients.",
     CT_ANCHOR_TOPLEFT = "Oben links",
     CT_ANCHOR_TOPRIGHT = "Oben rechts",

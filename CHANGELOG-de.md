@@ -15,6 +15,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Der Buff-Check prüft die Vanilla-Raidbuffs.** Jedes Öl und jede Verzauberung zählt; Schlachtruf, Seelenstein und die Spalten für RC und NSRT fallen weg.
 - **Auto-Combat-Log bietet Raids und Dungeons.** Die Schalter für Schlüsselstein, Tiefen und Schwierigkeit sind dort ausgeblendet.
 - **Der Pausentimer heißt `/kartbreak`.** Er läuft mit oder ohne Bossmod und zeigt die Pausenbilder.
+- **CoTank kennt die Vanilla-Spotts und -Defensives.** Die Main-Tank-Markierung im Raid zählt, wenn niemand eine Rolle setzt.
 
 ## [4.6.3] - 2026-10-14
 ### Geändert

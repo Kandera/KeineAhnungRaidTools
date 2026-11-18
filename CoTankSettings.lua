@@ -70,7 +70,7 @@ KART.CtAuraEngineNote = ctPreviewCard:CreateFontString(nil, "OVERLAY", "GameFont
 KART.CtAuraEngineNote:SetPoint("BOTTOMLEFT", ctPreviewCard, "BOTTOMLEFT", 16, 10)
 KART.CtAuraEngineNote:SetPoint("BOTTOMRIGHT", ctPreviewCard, "BOTTOMRIGHT", -16, 10)
 KART.CtAuraEngineNote:SetJustifyH("LEFT")
-KART.CtAuraEngineNote:SetText(L.SET_CT_AURA_ENGINE)
+KART.CtAuraEngineNote:SetText(KART.CT.AuraEngineNoteText())
 KART.UI:RegisterLabel(KART.CtAuraEngineNote)
 
 local ctModCard = KART.UI:CreateCard(KART.CoTankPanel)
@@ -954,6 +954,8 @@ KART.CbCtHideFatigue = KART.UI:CreateSettingsCheckbox(ctDebuffCard, {
 })
 KART.CbCtHideFatigue.text:SetWidth(430)
 KART.CbCtHideFatigue.text:SetJustifyH("LEFT")
+-- Vanilla has no Bloodlust, so there is nothing to hide.
+if KART.IS_FOREVER then KART.CbCtHideFatigue:Hide() end
 
 local ctBuffTitle = ctFlyAuras:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 ctBuffTitle:SetPoint("TOPLEFT", ctDebuffCard, "BOTTOMLEFT", 0, -18)
@@ -1471,7 +1473,7 @@ KART.UI:RegisterLocaleRefresher(function()
         KART.CbCtOnlyInstance.tooltipText = L.DESC_CT_ONLY_INSTANCE
     end
     if ctPreviewTitle then ctPreviewTitle:SetText(L.LABEL_CT_PREVIEW) end
-    if KART.CtAuraEngineNote then KART.CtAuraEngineNote:SetText(L.SET_CT_AURA_ENGINE) end
+    if KART.CtAuraEngineNote then KART.CtAuraEngineNote:SetText(KART.CT.AuraEngineNoteText()) end
     KART.SldCtWidth.title:SetText(L.SET_CT_WIDTH)
     KART.SldCtHeight.title:SetText(L.SET_CT_HEIGHT)
     KART.SldCtScale.title:SetText(L.SET_CT_SCALE)
