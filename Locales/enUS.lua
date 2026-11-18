@@ -150,6 +150,8 @@ KART.L_enUS = {
     SET_AL_MIN_KEY = "Minimum keystone level",
     SET_AL_DUNGEONS = "Dungeons (Normal/Heroic/Mythic 0)",
     SET_AL_DELVES = "Delves",
+    SET_AL_RAIDS = "Raids",
+    SET_AL_DUNGEONS_FOREVER = "Dungeons",
     MSG_AL_STARTED = "Combat logging started (%s).",
     MSG_AL_STOPPED = "Combat logging stopped.",
 
@@ -585,6 +587,7 @@ KART.L_enUS = {
     DESC_BREAK_IMAGES = "When you start a break, every KART client shows a random picture from this addon. Off by default.",
     BREAK_STATUS = "Breaktime %d min until %s",
     BREAK_WRONG_FORMAT = "Time must be 1 to 60 minutes. Example: /break 12",
+    BREAK_WRONG_FORMAT_FOREVER = "Time must be 1 to 60 minutes. Example: /kartbreak 12",
     BREAK_ENCOUNTER = "Break timers cannot start during an encounter.",
 
     -- Droptimizer Gains (companion app sync)

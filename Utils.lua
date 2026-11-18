@@ -221,7 +221,7 @@ KART.InGameChangelog = {
         version = "Unreleased",
         entries = {
             "**KART also runs on WoW Forever**, as KART Forever, from the same release. Loot council and loot history stay on retail.",
-            "**On WoW Forever the buff check uses vanilla raid buffs.** A weapon oil or armour enchant counts when the slot has one, whatever it is.",
+            "**Raid marker macros no longer blame KART.** Without BigWigs or DBM, a `/tm` macro raised a protected-function error naming KART.",
         },
     },
     {
@@ -360,6 +360,27 @@ KART.InGameChangelog = {
         },
     },
 }
+
+-- KART Forever's own list. The retail history above is about content Forever does not have, so a
+-- Forever player sees only what changed for Forever. Same line format, same popup.
+KART.InGameChangelogForever = {
+    {
+        version = "Unreleased",
+        entries = {
+            "**KART Forever is here.** Loot council and loot history stay on retail.",
+            "**The buff check uses vanilla raid buffs.** Any oil or enchant counts; Battle Shout, Soulstone and the RC and NSRT columns are gone.",
+            "**Auto combat log offers Raids and Dungeons.**",
+            "**The break timer is `/kartbreak`.** It shows the break pictures, with or without a boss mod.",
+            "**Raid marker macros no longer blame KART.**",
+        },
+    },
+}
+
+-- The list the changelog popup shows on this client.
+function KART.ActiveChangelog()
+    if KART.IS_FOREVER then return KART.InGameChangelogForever end
+    return KART.InGameChangelog
+end
 
 -- Split a changelog.md-style line into the short lead and the following note.
 -- Lead is the **...** span; a line with no stars is all lead. The popup draws
@@ -780,7 +801,8 @@ KART.NEIGHBOR_ADDONS = {
 -- buff check and the version nag ask for an addon that client does not use.
 if KART.IS_FOREVER then
     for i = #KART.NEIGHBOR_ADDONS, 1, -1 do
-        if KART.NEIGHBOR_ADDONS[i].name == "RCLootCouncil" then
+        local name = KART.NEIGHBOR_ADDONS[i].name
+        if name == "RCLootCouncil" or name == "NorthernSkyRaidTools" then
             table.remove(KART.NEIGHBOR_ADDONS, i)
         end
     end

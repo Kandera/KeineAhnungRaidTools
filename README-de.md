@@ -24,7 +24,7 @@ Eine kompakte, verschiebbare Leiste:
 
 ### 4. Buff-Checker & KART Sync
 Fenster zur Raid-Vorbereitung:
-*   **Stat-Check:** Intelligenz, Ausdauer, Mal der Wildnis, Schlachtruf, Segen der Bronze und Himmelszorn. Auf WoW Forever sind die letzten beiden ein Paladin-Segen und die Vanilla-Ränge der ersten vier; Essen, Fläschchen oder Elixier, Gesundheitsstein und Seelenstein nutzen die Forever-IDs.
+*   **Stat-Check:** Intelligenz, Ausdauer, Mal der Wildnis, Schlachtruf, Segen der Bronze und Himmelszorn. WoW Forever prüft andere Buffs, siehe Abschnitt 9.
 *   **Verbrauchsgüter:** Essen, Fläschchen, Runen, plus **Gesundheitsstein** (Stein in den Taschen) und **Seelenstein**.
 *   **Erweiterte Ansicht (Gear-Check):** Item-Level, fehlende Verzauberungen und Edelsteine, mit Tooltip für die Slots.
 *   **Flüchtige Taschen (Erweitert):** wie viele Kessel-Tränke und Fläschchen jeder KART-Spieler hat (`Pot / Fläsch`). **Taschen-Check** fragt die Raid danach und schreibt nichts in den Chat. Die Fläschchen-Spalte in der Ready-Check-Ansicht bleibt die Aura.
@@ -65,6 +65,13 @@ In dieser Gilde ist KART raidpflichtig. Alle anderen brauchen weiterhin RCLootCo
 *   Changelog-Panel im Spiel; Footer-Links für CurseForge, Wago und GitHub (Box zum Kopieren).
 *   Versionscheck: `/kart v`. Buff-Checker lässt sich deaktivieren.
 
+### 9. WoW Forever
+Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
+*   **Buff-Checker:** Intelligenz, Ausdauer, Mal der Wildnis und ein Paladin-Segen in ihren Vanilla-Rängen; Essen, Fläschchen oder Elixier, Gesundheitsstein, Haltbarkeit. Jedes Waffenöl und jede Verzauberung zählt, ein Zauberstab braucht kein Zielfernrohr. Advanced zeigt Itemlevel, Öl, Verzauberungen und WowUtils.
+*   **Auto-Combat-Log:** Raids und Dungeons.
+*   **Pausentimer:** `/kartbreak <Minuten>`, mit oder ohne Bossmod. Die Pausenbilder sind ein Schalter in den Einstellungen.
+*   Loot Council und Loot-Historie bleiben auf Retail.
+
 ## Voraussetzungen
 
 *   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — Shared Notes (Notes-Tab) und Nicknames für Auto-Promote und die RC-Council-Liste. Charakternamen gelten, wenn kein Nickname da ist.
@@ -81,6 +88,7 @@ In dieser Gilde ist KART raidpflichtig. Alle anderen brauchen weiterhin RCLootCo
 | `/kart owed` | Liste der dir noch zustehenden Items erneut öffnen. |
 | `/kart ench [raid]` | **Wartungswerkzeug.** Enchant-IDs für Tabellenpflege ausgeben. |
 | `/kart help` (`/kart h`) | Diese Befehlsliste. |
+| `/kartbreak <Minuten>` | Nur WoW Forever. Startet einen Pausentimer für den Raid; `0` beendet ihn. |
 
 ## Installation
 1. Lade den Ordner `KeineAhnungRaidTools` herunter.

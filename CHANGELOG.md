@@ -7,9 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-### Added
+### Fixed
+- **Raid marker macros no longer blame KART.** Without BigWigs or DBM, a `/tm` macro raised a protected-function error naming KART.
+
+### WoW Forever
 - **KART also runs on WoW Forever**, as KART Forever, from the same release. Loot council and loot history stay on retail.
-- **On WoW Forever the buff check uses vanilla raid buffs.** A weapon oil or armour enchant counts when the slot has one, whatever it is.
+- **The buff check uses vanilla raid buffs.** Any oil or enchant counts; Battle Shout, Soulstone and the RC and NSRT columns are gone.
+- **Auto combat log offers Raids and Dungeons.** The keystone, delve and difficulty switches are hidden there.
+- **The break timer is `/kartbreak`.** It works with or without a boss mod and shows the break pictures.
 
 ## [4.6.3] - 2026-10-14
 ### Changed

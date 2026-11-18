@@ -7,6 +7,10 @@
 --   NaowhForever AuraBuffs Data/BuffReminders.lua — what a Forever ready
 --   check actually watches: intellect, fortitude, mark, one paladin blessing
 --   (might, wisdom, kings or light), flasks, elixirs, Well Fed.
+-- Dropped by maintainer decision (2026-11-18): Battle Shout (party only, two
+-- minutes, melee only, so most of a raid reads missing before the pull) and
+-- Soulstone (not a per-player duty on Forever). Neither RCLootCouncil nor
+-- Northern Sky exists there, so their addon columns go too; WowUtils stays.
 -- Not tracked, on purpose: Divine Spirit (a talent; a raid with no spirit
 -- priest would show everyone missing), Thorns (tank only), Salvation (a
 -- choice, and tanks must not have it), Skyfury and Blessing of the Bronze
@@ -23,8 +27,6 @@ KART.FOREVER_BUFF_IDS = {
         21562, 21564, 450086),
     motw = ids(1126, 5232, 5234, 5286, 5287, 6756, 8907, 8908, 9884, 9885, 16878, 24752,
         364163, 1291335, 1310503, 21849, 21850),
-    shout = ids(6673, 5242, 6192, 11549, 11550, 11551, 25289, 9128, 24438, 25101, 26043,
-        26099, 27578),
     -- One column: any of these is a blessing. Salvation is not in the list.
     bless = ids(19740, 19834, 19835, 19836, 19837, 19838, 25291, 25782, 25916,
         19742, 19850, 19852, 19853, 19854, 25290, 25894, 25918,
@@ -58,7 +60,8 @@ function KART.ForeverWeaponRank(enchantID)
     return 1
 end
 
-local DROP = { sky = true, vantus = true, rune = true, gems = true }
+local DROP = { sky = true, vantus = true, rune = true, gems = true,
+    shout = true, ss = true, addonRC = true, addonNSRT = true }
 
 function KART.ApplyForeverChecks(buffData)
     local idsBy = KART.FOREVER_BUFF_IDS
@@ -73,8 +76,6 @@ function KART.ApplyForeverChecks(buffData)
             row.spells = idsBy.sta
         elseif row.id == "motw" then
             row.spells = idsBy.motw
-        elseif row.id == "shout" then
-            row.spells = idsBy.shout
         elseif row.id == "bronze" then
             row.id = "bless"
             row.labelKey = "BC_LABEL_BLESS"
@@ -99,9 +100,14 @@ function KART.ApplyForeverChecks(buffData)
             row.neutralSpells = nil
         end
     end
-    local col = 2
+    -- Both pages close ranks over the dropped columns. Column 2 is the first buff on the
+    -- basic page; on the advanced page it is item level, so those start at 3.
+    local col, advCol = 2, 3
     for _, row in ipairs(buffData) do
-        if row.page ~= "advanced" then
+        if row.page == "advanced" then
+            row.col = advCol
+            advCol = advCol + 1
+        else
             row.col = col
             col = col + 1
         end

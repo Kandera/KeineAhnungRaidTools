@@ -38,6 +38,9 @@ function BT.ContainSize(contentW, contentH, maxSide)
 end
 
 function BT.ShouldRegisterSlash()
+    -- WoW Forever has its own command, /kartbreak, which no boss mod claims, so KART keeps it
+    -- even if BigWigs or DBM show up there later. Retail shares /break with them and steps aside.
+    if KART.IS_FOREVER then return true end
     return BigWigsLoader == nil and DBM == nil
 end
 
@@ -475,8 +478,10 @@ end
 
 function BT.TryRegisterSlash()
     if not BT.ShouldRegisterSlash() then return false end
-    SLASH_KARTBREAK1 = "/break"
-    SlashCmdList = SlashCmdList or {}
+    SLASH_KARTBREAK1 = KART.IS_FOREVER and "/kartbreak" or "/break"
+    -- Never assign the global SlashCmdList itself, not even to its own value: that taints the
+    -- variable, and every Blizzard slash command read through it afterwards (/tm from a macro)
+    -- is blamed on KART as ADDON_ACTION_FORBIDDEN. Writing a field into it is fine.
     SlashCmdList.KARTBREAK = function(input)
         if IsEncounterInProgress and IsEncounterInProgress() then
             print(KART.L.BREAK_ENCOUNTER)
@@ -487,7 +492,7 @@ function BT.TryRegisterSlash()
         end
         local minutes = tonumber(input)
         if not minutes or minutes < 0 or minutes > 60 or (minutes > 0 and minutes < 1) then
-            print(KART.L.BREAK_WRONG_FORMAT)
+            print(KART.IS_FOREVER and KART.L.BREAK_WRONG_FORMAT_FOREVER or KART.L.BREAK_WRONG_FORMAT)
             return
         end
         minutes = math.floor(minutes)

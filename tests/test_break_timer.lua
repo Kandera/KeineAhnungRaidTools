@@ -567,3 +567,32 @@ do
     KARTTEST.RestoreRoster(snap)
 end
 
+-- WoW Forever ----------------------------------------------------------------------------------------
+-- Forever has its own /kartbreak. No boss mod claims that name, so KART keeps it even when BigWigs or
+-- DBM are loaded there.
+do
+    KART.IS_FOREVER = true
+    KART.L.BREAK_WRONG_FORMAT_FOREVER = "Time must be 1 to 60 minutes. Example: /kartbreak 12"
+    env.BigWigsLoader = {}
+    env.DBM = {}
+    T.eq(BT.ShouldRegisterSlash(), true, "on Forever KART owns its slash even with a boss mod loaded")
+    T.eq(BT.TryRegisterSlash(), true, "on Forever the break slash registers next to a boss mod")
+    T.eq(rawget(env, "SLASH_KARTBREAK1"), "/kartbreak", "on Forever the slash string is /kartbreak")
+    env._bwLate = {}
+    env.BigWigsLoader = { RegisterMessage = function(_, ev, fn) env._bwLate[ev] = fn end }
+    BT.HookBossMods()
+    T.eq(rawget(env, "SLASH_KARTBREAK1"), "/kartbreak", "on Forever a late boss mod does not take /kartbreak")
+
+    local printed = {}
+    local origPrint = rawget(env, "print")
+    env.print = function(msg) printed[#printed + 1] = tostring(msg) end
+    env.IsInGroup = function() return false end
+    env._brkSent = {}
+    env.SlashCmdList.KARTBREAK("61")
+    T.eq(printed[1], KART.L.BREAK_WRONG_FORMAT_FOREVER, "on Forever the wrong-format hint names /kartbreak")
+    if origPrint then env.print = origPrint else env.print = nil end
+
+    env.BigWigsLoader = nil
+    env.DBM = nil
+    KART.IS_FOREVER = nil
+end

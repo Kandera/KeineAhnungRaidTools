@@ -24,7 +24,7 @@ A compact, movable bar:
 
 ### 4. Buff Checker & KART Sync
 Raid-readiness window:
-*   **Stat Check:** Intellect, Stamina, Mark of the Wild, Battle Shout, Blessing of the Bronze, and Skyfury. On WoW Forever those last two are a paladin blessing and the vanilla ranks of the first four; food, flask or elixir, healthstone and soulstone use the Forever ids.
+*   **Stat Check:** Intellect, Stamina, Mark of the Wild, Battle Shout, Blessing of the Bronze, and Skyfury. WoW Forever checks other buffs, see section 9.
 *   **Consumables:** Food, Flask, Rune, plus **Healthstone** (the stone in bags) and **Soulstone**.
 *   **Extended View (Gear Check):** Item level, missing enchants and gems, with a tooltip for which slots.
 *   **Fleeting bags (Advanced):** how many cauldron potions and flasks each KART player has (`pots / flasks`). **Bag Check** asks the raid for those counts and does not post to chat. The Flask column on the ready-check view is still the aura.
@@ -65,6 +65,13 @@ This guild runs KART as a raid requirement. Other raiders still need RCLootCounc
 *   In-game changelog panel; footer links for CurseForge, Wago and GitHub (copy-from box).
 *   Version check: `/kart v`. Modular disable for the Buff Checker.
 
+### 9. WoW Forever
+The same folder loads there as **KART Forever**. What differs:
+*   **Buff Checker:** Intellect, Stamina, Mark of the Wild and a paladin blessing in their vanilla ranks; food, flask or elixir, healthstone, durability. Any weapon oil or enchant counts, and a wand needs no scope. Advanced shows item level, oil, enchants and WowUtils.
+*   **Auto combat log:** Raids and Dungeons.
+*   **Break timer:** `/kartbreak <minutes>`, with or without a boss mod. Break pictures are a switch on Settings.
+*   Loot council and loot history stay on retail.
+
 ## Requirements
 
 *   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — shared notes (Notes tab) and nicknames for auto-promote and the RC council list. Character names still work when a nickname is absent.
@@ -81,6 +88,7 @@ This guild runs KART as a raid requirement. Other raiders still need RCLootCounc
 | `/kart owed` | Reopens the list of items you are still owed. |
 | `/kart ench [raid]` | **Maintenance tool, not for regular play.** Prints enchant IDs for tier-table maintenance. |
 | `/kart help` (`/kart h`) | Prints this command list. |
+| `/kartbreak <minutes>` | WoW Forever only. Starts a break timer for the raid; `0` ends it. |
 
 ## Installation
 1. Download the `KeineAhnungRaidTools` folder.

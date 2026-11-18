@@ -150,6 +150,8 @@ KART.L_deDE = {
     SET_AL_MIN_KEY = "Mindest-Keystufe",
     SET_AL_DUNGEONS = "Dungeons (Normal/Heroisch/Mythisch 0)",
     SET_AL_DELVES = "Tiefen",
+    SET_AL_RAIDS = "Raids",
+    SET_AL_DUNGEONS_FOREVER = "Dungeons",
     MSG_AL_STARTED = "Combat-Logging gestartet (%s).",
     MSG_AL_STOPPED = "Combat-Logging gestoppt.",
 
@@ -585,6 +587,7 @@ KART.L_deDE = {
     DESC_BREAK_IMAGES = "Wenn du eine Pause startest, sieht jeder KART-Client ein Zufallsbild aus diesem Addon. Standard aus.",
     BREAK_STATUS = "Pausenzeit %d Min bis %s",
     BREAK_WRONG_FORMAT = "Zeit muss 1 bis 60 Minuten sein. Beispiel: /break 12",
+    BREAK_WRONG_FORMAT_FOREVER = "Zeit muss 1 bis 60 Minuten sein. Beispiel: /kartbreak 12",
     BREAK_ENCOUNTER = "Break-Timer gehen nicht während eines Encounters.",
 
     -- Droptimizer Gains (companion app sync)

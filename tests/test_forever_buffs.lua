@@ -32,8 +32,14 @@ local rows = {
     { id = "vantus", spells = { 1277389 } },
     { id = "rune", spells = { 453112 } },
     { id = "hs", items = { 5512, 224464 } },
+    { id = "ss", spells = { 20707 }, class = "WARLOCK" },
+    { id = "repair", isRepair = true },
     { id = "oil", isOil = true, bestSpells = { 8052 }, page = "advanced" },
+    { id = "enchants", isGearCheck = "enchants", page = "advanced" },
     { id = "gems", isGearCheck = "gems", page = "advanced" },
+    { id = "addonRC", isAddonCheck = "RCLootCouncil", page = "advanced" },
+    { id = "addonNSRT", isAddonCheck = "NorthernSkyRaidTools", page = "advanced" },
+    { id = "addonWU", isAddonCheck = "wowutils", page = "advanced" },
 }
 kart.ApplyForeverChecks(rows)
 
@@ -46,6 +52,21 @@ T.eq(row("vantus"), nil, "Vantus runes do not exist on Forever")
 T.eq(row("rune"), nil, "augment runes do not exist on Forever")
 T.eq(row("gems"), nil, "vanilla gear has no sockets to check")
 T.eq(row("bronze"), nil, "the evoker column is replaced")
+T.eq(row("shout"), nil, "Battle Shout is not checked on Forever: party only, and melee only")
+T.eq(row("ss"), nil, "Soulstone is not a per-player check on Forever")
+T.eq(row("addonRC"), nil, "RCLootCouncil does not exist on Forever")
+T.eq(row("addonNSRT"), nil, "Northern Sky does not exist on Forever")
+T.truthy(row("addonWU"), "the WowUtils column stays on Forever")
+
+-- Columns close ranks: basic from 2 in order, advanced from 3 after item level.
+local basicCols, advCols = {}, {}
+for _, r in ipairs(rows) do
+    local list = (r.page == "advanced") and advCols or basicCols
+    list[#list + 1] = r.id .. "=" .. tostring(r.col)
+end
+T.eq(table.concat(basicCols, " "), "int=2 sta=3 motw=4 bless=5 food=6 flask=7 hs=8 repair=9",
+    "the basic page has no gaps")
+T.eq(table.concat(advCols, " "), "oil=3 enchants=4 addonWU=5", "the advanced page has no gaps")
 
 local bless = row("bless")
 T.truthy(bless, "a paladin blessing column replaces Blessing of the Bronze")
@@ -61,7 +82,6 @@ T.eq(int.skip.ROGUE, true, "a rogue is not missing Arcane Intellect")
 
 T.truthy(has(row("sta").spells, 1243), "Fortitude rank 1 counts, not only the prayer")
 T.truthy(has(row("motw").spells, 21849), "Gift of the Wild counts as Mark")
-T.truthy(has(row("shout").spells, 25289), "the top Battle Shout rank counts")
 T.truthy(has(row("food").spells, 19705), "a classic Well Fed aura counts as food")
 T.truthy(has(row("flask").spells, 17626), "Flask of the Titans counts")
 T.truthy(has(row("flask").spells, 17538), "an elixir counts on the flask column")
@@ -89,5 +109,20 @@ KART_CLIENT_FOREVER = true
 local missing = KAGS.CountMissingGear()
 KART_CLIENT_FOREVER = nil
 T.eq(missing, "9,17,18", "Forever reports an empty wrist, shield and bow, not a ring, and not a wrong head enchant")
+
+-- A wand shares the gun's equip location but takes no scope.
+KARTTEST.inventory[18] = "item:105:0:"
+KARTTEST.equipLocs["item:105:0:"] = "INVTYPE_RANGEDRIGHT"
+KARTTEST.subclassIDs = { ["item:105:0:"] = 19 }
+KART_CLIENT_FOREVER = true
+missing = KAGS.CountMissingGear()
+KART_CLIENT_FOREVER = nil
+T.eq(missing, "9,17", "Forever does not ask for a scope on a wand")
+KARTTEST.subclassIDs = { ["item:105:0:"] = 3 }   -- a gun: same equip location, scope expected
+KART_CLIENT_FOREVER = true
+missing = KAGS.CountMissingGear()
+KART_CLIENT_FOREVER = nil
+T.eq(missing, "9,17,18", "a gun without a scope is still missing")
 KARTTEST.inventory = {}
 KARTTEST.equipLocs = {}
+KARTTEST.subclassIDs = nil

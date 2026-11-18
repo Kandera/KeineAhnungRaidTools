@@ -153,12 +153,15 @@ local NO_ENCHANT_OFFHANDS = {
 
 -- Only slot 17 can hold something unenchantable; every other slot in enchantableSlots is unconditional.
 -- On Forever a shield takes an enchant and a held off-hand still does not. A ranged
--- slot is checked only when it actually holds a bow, gun or wand.
+-- slot is checked only when it holds a bow, gun or crossbow: a wand shares their equip
+-- location but takes no scope, so its weapon subclass (19) rules it out.
+local WAND_SUBCLASS = 19
 local function SlotTakesEnchant(slot, link)
-    local _, _, _, equipLoc = C_Item.GetItemInfoInstant(link)
+    local _, _, _, equipLoc, _, _, subClassID = C_Item.GetItemInfoInstant(link)
     if KART_CLIENT_FOREVER then
         if slot == 17 then return equipLoc ~= "INVTYPE_HOLDABLE" end
         if slot == 18 then
+            if subClassID == WAND_SUBCLASS then return false end
             return equipLoc == "INVTYPE_RANGED" or equipLoc == "INVTYPE_RANGEDRIGHT"
         end
         return true

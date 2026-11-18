@@ -166,3 +166,57 @@ do
     KARTTEST.logging = true       -- the player starts one by hand afterwards
     T.eq(Evaluate(), true, "so their own log survives the next evaluation")
 end
+
+-- WoW Forever ----------------------------------------------------------------------------------------
+-- Vanilla content: the instance type decides, because the Forever difficultyIDs are unmeasured. The
+-- raid switch is autoLogRaidNormal, labelled "Raids" there.
+KART.IS_FOREVER = true
+
+do
+    Settings({ autoLogRaidNormal = true })
+    Where("raid", 9, "40 Player")
+    KARTTEST.logging = false
+    T.eq(Evaluate(), true, "on Forever a raid of any difficultyID starts the log when Raids is on")
+end
+
+do
+    Settings({ autoLogRaidMythic = true, autoLogRaidHeroic = true, autoLogRaidLFR = true })
+    Where("raid", 16, "Mythic")
+    KARTTEST.logging = false
+    T.eq(Evaluate(), false, "on Forever the hidden retail difficulty switches start nothing")
+end
+
+do
+    Settings({ autoLogDungeons = true })
+    Where("party", 1, "Normal")
+    KARTTEST.logging = false
+    T.eq(Evaluate(), true, "on Forever a dungeon starts the log when Dungeons is on")
+
+    Settings({ autoLogRaidNormal = true })
+    Where("party", 1, "Normal")
+    KARTTEST.logging = false
+    T.eq(Evaluate(), false, "but not when only Raids is on")
+end
+
+do
+    Settings({ autoLogMythicPlus = true, autoLogMinKey = 2 })
+    Where("party", 8, "Mythic Keystone", 10)
+    KARTTEST.logging = false
+    T.eq(Evaluate(), false, "on Forever a keystone reading starts nothing on its own")
+end
+
+do
+    Settings({ autoLogRaidNormal = true, autoLogDungeons = true })
+    Where("none", 0, "")
+    KARTTEST.logging = false
+    T.eq(Evaluate(), false, "on Forever the open world is still not content")
+
+    Settings({ autoLogRaidNormal = true })
+    Where("raid", 9, "40 Player")
+    KARTTEST.logging = false
+    Evaluate()
+    Where("none", 0, "")
+    T.eq(Evaluate(), false, "and leaving the raid stops the log KART started")
+end
+
+KART.IS_FOREVER = nil

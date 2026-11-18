@@ -138,6 +138,7 @@ local function Boot(client, saved)
     -- into it under the same names. Shared, the last client to load would own every confirm
     -- dialog in the raid -- accepting a reassign would run somebody else's assignment.
     client.env.StaticPopupDialogs  = {}
+    client.env.SlashCmdList        = {}
     -- Nickname support is per client, not per raid. `nsrt = false` on a member models the real
     -- and common case of one person missing Northern Sky, or having its global nickname sharing
     -- switched off: a false here shadows the shared NSAPI through this client's environment, so

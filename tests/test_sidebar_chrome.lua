@@ -81,6 +81,18 @@ do
     T.eq(KART.InGameChangelog[releaseAt + 1].version, "4.6.2", "prior release block is 4.6.2")
     T.truthy(KART.InGameChangelog[releaseAt + 1].entries[1]:find("randomseed", 1, true),
         "in-game 4.6.2 list starts with the break start error")
+    T.eq(KART.ActiveChangelog(), KART.InGameChangelog, "retail shows the retail changelog")
+    KART.IS_FOREVER = true
+    T.eq(KART.ActiveChangelog(), KART.InGameChangelogForever, "Forever shows its own changelog")
+    KART.IS_FOREVER = nil
+    local foreverText = {}
+    for _, block in ipairs(KART.InGameChangelogForever) do
+        for _, line in ipairs(block.entries) do foreverText[#foreverText + 1] = line end
+    end
+    foreverText = table.concat(foreverText, "\n")
+    T.truthy(foreverText:find("/kartbreak", 1, true), "the Forever changelog names its break command")
+    T.truthy(not foreverText:find("12.1", 1, true) and not foreverText:find("RCLootCouncil", 1, true),
+        "and carries no retail release notes")
     local lead, rest = KART.ParseChangelogLine("**Lead** rest of the line")
     T.eq(lead, "Lead", "changelog lead is the starred span")
     T.eq(rest, "rest of the line", "and the note is everything after it")

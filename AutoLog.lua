@@ -36,6 +36,18 @@ local function MatchContent()
     -- not report either of those, so the stricter rule would have quietly stopped logging them while
     -- looking like the safer choice.
     if instanceType == "none" then return false end
+    -- WoW Forever has vanilla content: one raid difficulty, plain dungeons, no keystones, no
+    -- delves. Its difficultyIDs are unmeasured, so the instance type decides. The raid switch
+    -- reuses autoLogRaidNormal (its checkbox reads "Raids" there); the two clients keep separate
+    -- SavedVariables, so a retail setting never leaks into this.
+    if KART.IS_FOREVER then
+        local toggle = (instanceType == "raid" and "autoLogRaidNormal")
+            or (instanceType == "party" and "autoLogDungeons")
+        if toggle and KART_Settings[toggle] then
+            return true, string.format("%s, %s", name or "?", difficultyName or "?")
+        end
+        return false
+    end
     local keyLevel
     local keystone = C_ChallengeMode and C_ChallengeMode.GetActiveKeystoneInfo
     if keystone then keyLevel = keystone() end

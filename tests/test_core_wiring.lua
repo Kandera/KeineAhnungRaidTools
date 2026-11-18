@@ -281,3 +281,30 @@ do
 
 end
 
+-- Blizzard owns the global SlashCmdList. Assigning the variable itself, even to its own value,
+-- taints it, and every Blizzard slash command read through it is then blamed on KART: a /tm macro
+-- raised ADDON_ACTION_FORBIDDEN for SetRaidTarget on WoW Forever. Fields may be written, the
+-- variable never. Every Lua file the TOC loads is checked, gated or not.
+do
+    local offenders, scanned = {}, 0
+    for tocLine in toc:gmatch("[^\r\n]+") do
+        local path = tocLine:match("([%w_/\\%.%-]+%.lua)%s*$")
+        if path and tocLine:sub(1, 1) ~= "#" then
+            path = path:gsub("\\", "/")
+            local f = io.open(path, "r")
+            if f then
+                scanned = scanned + 1
+                local n = 0
+                for line in (f:read("*a") .. "\n"):gmatch("([^\n]*)\n") do
+                    n = n + 1
+                    if line:match("^%s*SlashCmdList%s*=[^=]") or line:match("^%s*_G%.SlashCmdList%s*=[^=]") then
+                        offenders[#offenders + 1] = path .. ":" .. n
+                    end
+                end
+                f:close()
+            end
+        end
+    end
+    T.truthy(scanned > 10, "the SlashCmdList scan found the TOC's Lua files")
+    T.eq(table.concat(offenders, ", "), "", "no addon file assigns the global SlashCmdList")
+end

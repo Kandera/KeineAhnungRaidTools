@@ -1098,7 +1098,7 @@ KART.CbAlRaidLFR = KART.UI:CreateSettingsCheckbox(alCard, {
     onChanged = AutoLogChanged,
 })
 KART.CbAlRaidNormal = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlRaidNormal", label = L.SET_AL_RAID_NORMAL,
+    name = "KART_AlRaidNormal", label = KART.IS_FOREVER and L.SET_AL_RAIDS or L.SET_AL_RAID_NORMAL,
     store = SettingsStore, key = "autoLogRaidNormal", y = -80,
     onChanged = AutoLogChanged,
 })
@@ -1130,7 +1130,7 @@ KART.SldAlMinKey:HookScript("OnValueChanged", AutoLogChanged)
 KART.SldAlMinKey:ClearAllPoints()
 KART.SldAlMinKey:SetPoint("TOPLEFT", alCard, "TOPLEFT", 260, -96)
 KART.CbAlDungeons = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlDungeons", label = L.SET_AL_DUNGEONS,
+    name = "KART_AlDungeons", label = KART.IS_FOREVER and L.SET_AL_DUNGEONS_FOREVER or L.SET_AL_DUNGEONS,
     store = SettingsStore, key = "autoLogDungeons", y = -110,
     onChanged = AutoLogChanged,
 })
@@ -1147,6 +1147,18 @@ KART.CbAlDelves:ClearAllPoints()
 KART.CbAlDelves:SetPoint("TOPLEFT", alCard, "TOPLEFT", 260, -140)
 KART.CbAlDelves.text:SetWidth(192)
 KART.CbAlDelves.text:SetJustifyH("LEFT")
+
+-- WoW Forever: vanilla content has one raid difficulty and no keystones or delves, so the card
+-- keeps two switches, Raids and Dungeons, side by side (see AutoLog.lua).
+if KART.IS_FOREVER then
+    for _, w in ipairs({ KART.CbAlRaidLFR, KART.CbAlRaidHeroic, KART.CbAlRaidMythic,
+                         KART.CbAlMythicPlus, KART.SldAlMinKey, KART.CbAlDelves }) do
+        w:Hide()
+    end
+    KART.CbAlDungeons:ClearAllPoints()
+    KART.CbAlDungeons:SetPoint("TOPLEFT", alCard, "TOPLEFT", 260, -50)
+    alCard:SetSize(500, 80)
+end
 
 -- 8. Settings Panel Inhalt
 KART.CreateTabTitle(4, L.LABEL_GENERAL_SETTINGS)
@@ -1565,7 +1577,8 @@ function KART.JumpToSearchResult(entry)
     KART.HideSearchPopout()
 end
 
--- In-game changelog panel: short summary from KART.InGameChangelog (Utils.lua). Full history is CHANGELOG.md.
+-- In-game changelog panel: short summary from KART.ActiveChangelog() (Utils.lua): the retail list, or
+-- KART Forever's own on that client. Full history is CHANGELOG.md.
 function KART.ShowChangelogPopup()
     local bodyW = 528
     if not KART.changelogPopup then
@@ -1645,7 +1658,7 @@ function KART.ShowChangelogPopup()
     local restSize = math.max(9, contentSize - 2)
     local innerW = bodyW - 8
     local y = -4
-    for _, block in ipairs(KART.InGameChangelog or {}) do
+    for _, block in ipairs(KART.ActiveChangelog() or {}) do
         local header = NextFS()
         header:SetFont(font, headerSize, "")
         header:SetPoint("TOPLEFT", child, "TOPLEFT", 0, y)
@@ -1895,11 +1908,11 @@ KART.UI:RegisterLocaleRefresher(function()
     alTitle:SetText(L.LABEL_AUTOLOG)
     KART.CbAlEnabled.text:SetText(L.SET_AL_ENABLED)               KART.CbAlEnabled.tooltipText = L.DESC_AL_ENABLED
     KART.CbAlRaidLFR.text:SetText(L.SET_AL_RAID_LFR)
-    KART.CbAlRaidNormal.text:SetText(L.SET_AL_RAID_NORMAL)
+    KART.CbAlRaidNormal.text:SetText(KART.IS_FOREVER and L.SET_AL_RAIDS or L.SET_AL_RAID_NORMAL)
     KART.CbAlRaidHeroic.text:SetText(L.SET_AL_RAID_HEROIC)
     KART.CbAlRaidMythic.text:SetText(L.SET_AL_RAID_MYTHIC)
     KART.CbAlMythicPlus.text:SetText(L.SET_AL_MPLUS)
-    KART.CbAlDungeons.text:SetText(L.SET_AL_DUNGEONS)
+    KART.CbAlDungeons.text:SetText(KART.IS_FOREVER and L.SET_AL_DUNGEONS_FOREVER or L.SET_AL_DUNGEONS)
     KART.CbAlDelves.text:SetText(L.SET_AL_DELVES)
     KART.SldAlMinKey.title:SetText(L.SET_AL_MIN_KEY)              KART.SldAlMinKey.tooltipText = L.DESC_AL_MIN_KEY
 

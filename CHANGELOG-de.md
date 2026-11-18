@@ -7,9 +7,14 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-### Hinzugefügt
+### Behoben
+- **Zielmarkierungs-Makros beschuldigen KART nicht mehr.** Ohne BigWigs oder DBM löste ein `/tm`-Makro einen Fehler wegen geschützter Funktion aus, der KART nannte.
+
+### WoW Forever
 - **KART läuft auch auf WoW Forever**, als KART Forever, aus demselben Release. Loot Council und Loot-Historie bleiben auf Retail.
-- **Auf WoW Forever prüft der Buff-Check die Vanilla-Raidbuffs.** Öl und Verzauberung zählen, sobald der Slot irgendetwas trägt.
+- **Der Buff-Check prüft die Vanilla-Raidbuffs.** Jedes Öl und jede Verzauberung zählt; Schlachtruf, Seelenstein und die Spalten für RC und NSRT fallen weg.
+- **Auto-Combat-Log bietet Raids und Dungeons.** Die Schalter für Schlüsselstein, Tiefen und Schwierigkeit sind dort ausgeblendet.
+- **Der Pausentimer heißt `/kartbreak`.** Er läuft mit oder ohne Bossmod und zeigt die Pausenbilder.
 
 ## [4.6.3] - 2026-10-14
 ### Geändert

@@ -1012,7 +1012,10 @@ _G.C_Item = {
         local it = itemOf(v)
         -- Falls back to the flat equipLocs table the gear-scan tests drive, which predates the item
         -- database and only ever needed the fourth return.
-        if not it then return nil, nil, nil, KARTTEST.equipLocs[v] end
+        if not it then
+            return nil, nil, nil, KARTTEST.equipLocs[v], nil, nil,
+                KARTTEST.subclassIDs and KARTTEST.subclassIDs[v]
+        end
         return it.id, nil, nil, it.equipLoc, nil, it.classID, it.subclassID
     end,
     GetItemIconByID = function(v)
@@ -1759,3 +1762,7 @@ _G.EMPTY_SOCKET_PRISMATIC = "Prismatic Socket"
 -- The table StaticPopupDialogs entries are registered into. Real WoW creates it; here it only
 -- needs to exist and hold whatever KAUI:RegisterStaticPopup puts in it.
 _G.StaticPopupDialogs = {}
+
+-- Blizzard owns SlashCmdList and it always exists in the game. The addon only writes fields into
+-- it; assigning the global itself would taint every slash command (see BreakTimer.lua).
+_G.SlashCmdList = _G.SlashCmdList or {}

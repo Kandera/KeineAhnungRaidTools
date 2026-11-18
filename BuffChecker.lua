@@ -81,15 +81,9 @@ KART.BuffData = {
     { id = "addonNSRT", labelKey = "BC_LABEL_NSRT", col = 7, isAddonCheck = "NorthernSkyRaidTools", page = "advanced" },
     { id = "addonWU",   labelKey = "BC_LABEL_WU",   col = 8, isAddonCheck = "wowutils",             page = "advanced" }
 }
+-- ForeverBuffs.lua loads on both clients, so the function is always there on Forever.
 if KART.IS_FOREVER and KART.ApplyForeverChecks then
     KART.ApplyForeverChecks(KART.BuffData)
-    for i = #KART.BuffData, 1, -1 do
-        if KART.BuffData[i].id == "addonRC" then table.remove(KART.BuffData, i) end
-    end
-elseif KART.IS_FOREVER then
-    for i = #KART.BuffData, 1, -1 do
-        if KART.BuffData[i].id == "addonRC" then table.remove(KART.BuffData, i) end
-    end
 end
 
 -- label/reportLabel are resolved from keys so a locale change (applied after file load,
