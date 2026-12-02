@@ -218,10 +218,10 @@ end
 -- Short player-facing history for the sidebar changelog panel. Full history stays in CHANGELOG.md.
 KART.InGameChangelog = {
     {
-        version = "Unreleased",
+        version = "4.7.0",
         entries = {
             "**KART also runs on WoW Forever**, as KART Forever, from the same release. Loot council and loot history stay on retail.",
-            "**Raid marker macros no longer blame KART.** Without BigWigs or DBM, a `/tm` macro raised a protected-function error naming KART.",
+            "**Raid marker macros no longer blame KART.** Marking a target works without BigWigs or DBM.",
         },
     },
     {
@@ -371,7 +371,7 @@ KART.InGameChangelog = {
 -- Forever player sees only what changed for Forever. Same line format, same popup.
 KART.InGameChangelogForever = {
     {
-        version = "Unreleased",
+        version = "4.7.0",
         entries = {
             "**KART Forever is here.** Loot council and loot history stay on retail.",
             "**The buff check uses vanilla raid buffs.** Any oil or enchant counts; Battle Shout, Soulstone and the RC and NSRT columns are gone.",

@@ -75,12 +75,12 @@ do
     T.truthy(type(KART.InGameChangelog) == "table", "in-game changelog table exists")
     local releaseAt = KART.InGameChangelog[1].version == "Unreleased" and 2 or 1
     T.truthy(#KART.InGameChangelog >= releaseAt + 1, "changelog covers the current release and a prior version")
-    T.eq(KART.InGameChangelog[releaseAt].version, "4.6.4", "current release block is 4.6.4")
-    T.truthy(KART.InGameChangelog[releaseAt].entries[1]:find("120107", 1, true),
+    T.eq(KART.InGameChangelog[releaseAt].version, "4.7.0", "current release block is 4.7.0")
+    T.truthy(KART.InGameChangelog[releaseAt].entries[1]:find("WoW Forever", 1, true),
+        "in-game 4.7.0 list starts with KART Forever")
+    T.eq(KART.InGameChangelog[releaseAt + 1].version, "4.6.4", "prior release block is 4.6.4")
+    T.truthy(KART.InGameChangelog[releaseAt + 1].entries[1]:find("120107", 1, true),
         "in-game 4.6.4 list starts with the interface version")
-    T.eq(KART.InGameChangelog[releaseAt + 1].version, "4.6.3", "prior release block is 4.6.3")
-    T.truthy(KART.InGameChangelog[releaseAt + 1].entries[1]:find("120105", 1, true),
-        "in-game 4.6.3 list starts with the interface version")
     T.eq(KART.ActiveChangelog(), KART.InGameChangelog, "retail shows the retail changelog")
     KART.IS_FOREVER = true
     T.eq(KART.ActiveChangelog(), KART.InGameChangelogForever, "Forever shows its own changelog")

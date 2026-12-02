@@ -6,7 +6,7 @@
 ## Notes: Raid tools for WoW Forever — invites, ready check, buff-checks, notes. [AllowLoadGameType camelot][ExcludeLoadGameType standard, classic]
 ## Notes: Raid tools and RCLootCouncil companion — invites, auto-promote, buff-checks, NSRT notes. [AllowLoadGameType standard]
 ## Author: Kandera
-## Version: 4.6.4
+## Version: 4.7.0
 ## IconTexture: Interface\AddOns\KeineAhnungRaidTools\KAimg.png
 ## SavedVariables: KART_Settings, KART_Profiles, KART_PlayerCache, KART_LootHistory, KART_LootHistoryEpoch, KART_LootHistoryDeleted
 ## SavedVariablesPerCharacter: KART_RCOwed

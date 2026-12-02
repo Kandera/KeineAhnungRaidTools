@@ -7,8 +7,10 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [4.7.0] - 2026-12-02
 ### Behoben
-- **Zielmarkierungs-Makros beschuldigen KART nicht mehr.** Ohne BigWigs oder DBM löste ein `/tm`-Makro einen Fehler wegen geschützter Funktion aus, der KART nannte.
+- **Zielmarkierungs-Makros beschuldigen KART nicht mehr.** Ziele markieren geht auch ohne BigWigs oder DBM.
 
 ### WoW Forever
 - **KART läuft auch auf WoW Forever**, als KART Forever, aus demselben Release. Loot Council und Loot-Historie bleiben auf Retail.
@@ -974,7 +976,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - Bulk-Invite System für Raid-Zusammenstellungen.
 - Auto-Promote System für Assistenten-Rollen.
 
-[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.4...HEAD
+[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.7.0...HEAD
+[4.7.0]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.4...v4.7.0
 [4.6.4]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.3...v4.6.4
 [4.6.3]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.2...v4.6.3
 [4.6.2]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.1...v4.6.2
