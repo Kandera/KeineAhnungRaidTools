@@ -17,6 +17,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Der Pausentimer heißt `/kartbreak`.** Er läuft mit oder ohne Bossmod und zeigt die Pausenbilder.
 - **CoTank kennt die Vanilla-Spotts und -Defensives.** Die Main-Tank-Markierung im Raid zählt, wenn niemand eine Rolle setzt.
 
+## [4.6.4] - 2026-12-02
+### Geändert
+- **Kompatibilität mit Retail-Patch 12.1.7 erklärt:** Interface-Version `120107` zur TOC hinzugefügt.
+
 ## [4.6.3] - 2026-10-14
 ### Geändert
 - **Kompatibilität mit Retail-Patch 12.1.5 erklärt:** Interface-Version `120105` zur TOC hinzugefügt.
@@ -970,7 +974,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - Bulk-Invite System für Raid-Zusammenstellungen.
 - Auto-Promote System für Assistenten-Rollen.
 
-[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.3...HEAD
+[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.4...HEAD
+[4.6.4]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.3...v4.6.4
 [4.6.3]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.2...v4.6.3
 [4.6.2]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.1...v4.6.2
 [4.6.1]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.0...v4.6.1
