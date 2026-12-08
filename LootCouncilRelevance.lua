@@ -218,9 +218,11 @@ local function ClassRestriction(itemID)
 end
 
 -- false when cloth, leather, mail, or plate is not this class's armor.
--- nil for every other subclass, and when the armor does fit.
-local function ArmorMismatch(token, itemClass, subclassID)
+-- nil for every other subclass, when the armor does fit, and for a cloak.
+-- A cloak is cloth subclass and is worn by every class.
+local function ArmorMismatch(token, itemClass, subclassID, equipLoc)
     if itemClass ~= Enum.ItemClass.Armor then return nil end
+    if equipLoc == "INVTYPE_CLOAK" then return nil end
     local wornName = WORN_ARMOR[token]
     local worn = wornName and Enum.ItemArmorSubclass[wornName]
     if type(worn) ~= "number" or type(subclassID) ~= "number" then return nil end
@@ -250,7 +252,7 @@ function Rel.Usable(link)
     if type(name) ~= "string" then return nil end
     local allowed = ClassRestriction(itemID)
     if allowed and not allowed[token] then return false end
-    if ArmorMismatch(token, itemClass, subclassID) == false then return false end
+    if ArmorMismatch(token, itemClass, subclassID, equipLoc) == false then return false end
     return true
 end
 

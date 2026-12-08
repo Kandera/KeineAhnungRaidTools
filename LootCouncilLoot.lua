@@ -21,7 +21,12 @@ local KAUtil = LibStub("KAUtil-1.0")
 
 local TTL = 3 * 3600
 local READS = 8
-local RESCAN = { 3, 8 }
+local RESCAN = { 3, 8, 20 }
+-- GroupLootFrame stores rollTime on the timer and reads GetLootRollTimeLeft against
+-- that same range (GroupLootFrame.lua.annotated.lua:114 and :248). The review treats
+-- the unit as milliseconds. The wait is that value in seconds, plus two, at most 300.
+-- Whether the live event is actually milliseconds stays unmeasured.
+local WINDOW_CAP = 300
 -- Transmog has no LOOT_ROLL_TYPE_* name in Constants.lua.annotated.lua:140-143.
 -- The button passes its id to RollOnLoot (GroupLootFrame.xml:7). The transmog
 -- button's id is 4 (GroupLootFrame.xml:413). Disenchant stays 3 and is not used.
@@ -339,7 +344,7 @@ function LCLoot.Decide(rollID)
         end
         if not rollType then return end
         if rollType == LOOT_ROLL_TYPE_NEED or rollType == LOOT_ROLL_TYPE_GREED then
-            rolledByMe[rollID] = rollType
+            rolledByMe[rollID] = { roll = rollType, link = link }
         end
         RollOnLoot(rollID, rollType)
         return
@@ -353,19 +358,32 @@ function LCLoot.Decide(rollID)
 end
 
 local function OnRoll(rollID, rollTime)
-    if AmWriter() and reading and type(rollTime) == "number" then
+    if AmWriter() and reading and not reading.window
+        and type(rollTime) == "number" and rollTime > 0 then
+        reading.window = true
         local enc, at = reading.encounterID, reading.killedAt
-        After(rollTime + 2, function() Rescan(enc, at) end)
+        local delay = rollTime / 1000 + 2
+        if delay > WINDOW_CAP then delay = WINDOW_CAP end
+        After(delay, function() Rescan(enc, at) end)
     end
     LCLoot.Decide(rollID)
 end
 
--- Only a Need or Greed this client actually rolled. The popup itself is unmeasured.
+-- Only a Need or Greed this client rolled on this same link. The entry goes
+-- away once that confirm is done. CANCEL_LOOT_ROLL drops it too: Blizzard
+-- reuses the roll id. The popup itself is unmeasured.
 local function OnConfirm(rollID, rollType)
     local mine = rolledByMe[rollID]
-    if mine ~= LOOT_ROLL_TYPE_NEED and mine ~= LOOT_ROLL_TYPE_GREED then return end
-    if rollType ~= mine then return end
+    if type(mine) ~= "table" then return end
+    if mine.roll ~= LOOT_ROLL_TYPE_NEED and mine.roll ~= LOOT_ROLL_TYPE_GREED then return end
+    if rollType ~= mine.roll then return end
+    if type(mine.link) ~= "string" or GetLootRollItemLink(rollID) ~= mine.link then return end
+    rolledByMe[rollID] = nil
     ConfirmLootRoll(rollID, rollType)
+end
+
+local function OnCancel(rollID)
+    rolledByMe[rollID] = nil
 end
 
 local function OnEvent(_, event, ...)
@@ -376,6 +394,8 @@ local function OnEvent(_, event, ...)
         OnRoll(...)
     elseif event == "CONFIRM_LOOT_ROLL" then
         OnConfirm(...)
+    elseif event == "CANCEL_LOOT_ROLL" then
+        OnCancel(...)
     end
 end
 
@@ -384,6 +404,7 @@ frame:SetScript("OnEvent", OnEvent)
 frame:RegisterEvent("ENCOUNTER_END")
 frame:RegisterEvent("START_LOOT_ROLL")
 frame:RegisterEvent("CONFIRM_LOOT_ROLL")
+frame:RegisterEvent("CANCEL_LOOT_ROLL")
 
 local function Prune()
     local now = GetServerTime()

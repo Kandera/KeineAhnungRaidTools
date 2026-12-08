@@ -38,6 +38,7 @@ local OKAY = 248666
 local TOKEN = 248777
 local UNBOUND = 248888
 local WEAPON = 248999
+local CLOAK = 249000
 
 local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilSession.lua",
@@ -256,6 +257,10 @@ local ok, err = xpcall(function()
         id = WEAPON, name = "Axe", classID = 2, subclassID = 1,
         bind = 1, equipLoc = "INVTYPE_WEAPON", quality = 4, ilvl = 200,
     })
+    local cloakItem = KARTTEST.AddItem({
+        id = CLOAK, name = "Cloak", classID = 4, subclassID = 1,
+        bind = 1, equipLoc = "INVTYPE_CLOAK", quality = 4, ilvl = 200,
+    })
     KARTTEST.AddItem({
         id = UNBOUND, name = "Unbound", classID = 4, subclassID = 4,
         equipLoc = "INVTYPE_HEAD", quality = 4, ilvl = 200,
@@ -378,6 +383,8 @@ local ok, err = xpcall(function()
     T.eq(usable(alric, plate.link), false, "plate does not fit the mage")
     T.eq(usable(alric, okayItem.link), true, "a ring stays open when the spec check is false")
     T.eq(usable(alric, weaponItem.link), true, "a weapon stays open when the spec check is false")
+    T.eq(usable(bramor, cloakItem.link), true, "a cloak stays open for plate")
+    T.eq(usable(merrit, cloakItem.link), true, "a cloak stays open for leather")
 
     KARTTEST.lootRolls = {}
     RaidSim.ClearLog(sim)
@@ -395,6 +402,10 @@ local ok, err = xpcall(function()
         KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", holderNeed, LOOT_ROLL_TYPE_NEED, "")
     end)
     T.eq(#KARTTEST.confirmedRolls, confirms + 1, "another client does not confirm the holder's roll")
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", holderNeed, LOOT_ROLL_TYPE_NEED, "")
+    end)
+    T.eq(#KARTTEST.confirmedRolls, confirms + 1, "the same roll is confirmed once")
     roll(bramor, holderGreed)
     expect(holderGreed, LOOT_ROLL_TYPE_GREED, bramor.unit, "the holder greeds when need is refused")
     local held = #KARTTEST.lootRolls
@@ -683,7 +694,7 @@ local ok, err = xpcall(function()
         "the eight-second reread does not replace the winner")
     KARTTEST.AdvanceTime(12)
     T.eq(merrit.KART.LCSession.Held(merrit.KART.LC.State(), winKey).playerGUID, BRAMOR,
-        "there is no twenty-second reread to replace the winner")
+        "the twenty-second reread does not replace the winner")
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "later rereads do not write another hold")
     T.eq(#RaidSim.Sent(sim, "CL_HELD"), 1, "later rereads do not send another hold")
 
@@ -807,7 +818,7 @@ local ok, err = xpcall(function()
     T.truthy(rowHeld, "the readable row is held while the other row is unread")
     T.eq(rowHeld.playerGUID, BRAMOR, "the held row is the plate's winner")
 
-    -- ===== The roll window, not a fixed 20 seconds ------------------------------------
+    -- ===== rollTime is milliseconds, one read for the whole kill ----------------------
     reset()
     local lateWinner = {}
     KARTTEST.encounterDrops[WINDOW] = {
@@ -816,18 +827,28 @@ local ok, err = xpcall(function()
     local windowAt = encounter(merrit, WINDOW, 1)
     local windowKey = key(PLATE, 1, WINDOW, windowAt)
     T.eq(start(), true, "the window session starts with no winner")
-    local windowRoll = rollId()
-    arm(windowRoll, plate.link, true, true)
-    RaidSim.As(merrit, function()
-        KARTTEST.FireEvent("START_LOOT_ROLL", windowRoll, 10, nil)
-    end)
-    KARTTEST.AdvanceTime(8)
+    local timersBefore = #KARTTEST.timers
+    for _ = 1, 6 do
+        local id = rollId()
+        arm(id, plate.link, true, true)
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("START_LOOT_ROLL", id, 60000, nil)
+        end)
+    end
+    T.eq(#KARTTEST.timers, timersBefore + 1, "six drops arm one window read")
+    local due = 0
+    for i = 1, #KARTTEST.timers do
+        local left = KARTTEST.timers[i].at - KARTTEST.now
+        if left > 61.5 and left < 62.5 then due = due + 1 end
+    end
+    T.eq(due, 1, "sixty thousand milliseconds is a sixty-two second read")
+    KARTTEST.AdvanceTime(61)
     T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), windowKey),
-        "three and eight seconds see no winner")
+        "sixty-one seconds is before that read")
     lateWinner.playerGUID = BRAMOR
-    KARTTEST.AdvanceTime(4)
+    KARTTEST.AdvanceTime(1)
     local windowHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), windowKey)
-    T.truthy(windowHeld, "rollTime plus two seconds reads the manual winner")
+    T.truthy(windowHeld, "the sixty-two second read holds the history winner")
     T.eq(windowHeld.playerGUID, BRAMOR, "the window read holds the history winner")
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the window read writes one hold")
 
@@ -942,6 +963,27 @@ local ok, err = xpcall(function()
     local closedRow = closed and closed.answers and closed.answers[newKey]
     T.is_nil(closedRow and closedRow[ALRIC], "the closed plate session gets no pass from the late load")
     plateItem.cached = true
+
+    -- ===== A reused roll id is not confirmed ------------------------------------------
+    local reuse = rollId()
+    arm(reuse, plate.link, true, true)
+    roll(bramor, reuse)
+    expect(reuse, LOOT_ROLL_TYPE_NEED, bramor.unit, "the holder needs the first use of the roll id")
+    KARTTEST.rolls[reuse].link = weaponItem.link
+    local reuseConfirms = #KARTTEST.confirmedRolls
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", reuse, LOOT_ROLL_TYPE_NEED, "")
+    end)
+    T.eq(#KARTTEST.confirmedRolls, reuseConfirms, "a reused roll id on another item is not confirmed")
+    local cancelled = rollId()
+    arm(cancelled, plate.link, true, true)
+    roll(bramor, cancelled)
+    expect(cancelled, LOOT_ROLL_TYPE_NEED, bramor.unit, "the holder needs the roll that gets cancelled")
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("CANCEL_LOOT_ROLL", cancelled)
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", cancelled, LOOT_ROLL_TYPE_NEED, "")
+    end)
+    T.eq(#KARTTEST.confirmedRolls, reuseConfirms, "a cancelled roll is not confirmed")
 
     for i = 1, #KARTTEST.lootRolls do
         local row = KARTTEST.lootRolls[i]
