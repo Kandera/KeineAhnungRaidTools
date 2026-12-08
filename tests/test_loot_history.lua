@@ -461,12 +461,10 @@ T.eq(#winners["Ann-TarrenMill"], 1, "bonus loot is not listed as an award of thi
 ResetLog()
 KARTTEST.SetUnit("raid1", { name = "Bob", realm = KARTTEST.realm })
 KARTTEST.tradePartnerUnit = "raid1"
-KARTTEST.tradePlayerItems = { [1] = "|cffa335ee|Hitem:99::::::::::::|h[Cloak]|h|r" }
 KARTTEST.FireEvent("TRADE_SHOW")
 KARTTEST.FireEvent("TRADE_PLAYER_ITEM_CHANGED", 1)
 KARTTEST.FireEvent("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "trade complete")
 T.eq(#KART_LootHistory, 0, "a completed trade writes nothing; the row comes from RC")
-KARTTEST.tradePlayerItems = {}
 KARTTEST.tradePartnerUnit = nil
 
 local companion = assert(io.open("RCCompanion.lua", "r")):read("*a")

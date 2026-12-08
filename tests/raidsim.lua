@@ -97,19 +97,6 @@ end
 -- is running -- which is the entire point.
 RaidSim.active = nil
 
--- The SavedVariables a /reload keeps. Everything else about a client -- every table in KART.LC, the
--- session flag, the tracked rolls -- is runtime state and starts empty again, which is exactly the
--- asymmetry that makes a reloading lootmaster dangerous.
--- KART_LootHistoryEpoch has been a real declared SavedVariable in KeineAhnungRaidTools.toc since
--- commit 492d646, and belongs on this list for the same reason every other entry does: a real
--- /reload does NOT drop a declared SavedVariable, it only drops runtime state. Omitting it here
--- made a reloading client's epoch silently go to nil instead of surviving the reload -- the harness
--- diverging from the game it is simulating, in a way that let a test pass for a reason the game
--- would never supply. Whoever adds the next SavedVariable to the .toc must add it here too.
-local SAVED_VARIABLES = {
-    "KART_Settings", "KART_Profiles", "KART_PlayerCache", "KART_RCOwed",
-}
-
 -- The member table is copied, not referenced: it is what the roster stubs answer from, so a test
 -- that promotes someone to raid leader would otherwise be editing the shared fixture and every later
 -- test would inherit it.
@@ -132,9 +119,8 @@ local function Reindex(sim)
 end
 
 -- Brings one client up from nothing: its own environment, its own library instances, the addon
--- files, and the defaults Core.lua would have applied. `saved` carries SavedVariables across a
--- /reload; leave it nil for a client logging in fresh.
-local function Boot(client, saved)
+-- files, and the defaults Core.lua would have applied.
+local function Boot(client)
     local m = client.member
 
     -- Own environment: reads fall through to the shared stubs, writes stay here. That is what
@@ -142,9 +128,8 @@ local function Boot(client, saved)
     client.env = setmetatable({}, { __index = _G })
     -- Every SavedVariable the loaded files touch, per client. Core.lua creates these on
     -- ADDON_LOADED in the game; the harness does not load Core.lua, so they are created here.
-    saved = saved or {}
-    client.env.KART_Settings       = saved.KART_Settings or {}
-    client.env.KART_Profiles       = saved.KART_Profiles or {}
+    client.env.KART_Settings       = {}
+    client.env.KART_Profiles       = {}
     -- Blizzard's dialog registry is a global table, and every client registers its own handlers
     -- into it under the same names. Shared, the last client to load would own every confirm
     -- dialog in the raid -- accepting a reassign would run somebody else's assignment.
@@ -224,8 +209,8 @@ local function Boot(client, saved)
     -- entry resolving a departed player's name onto their old GUID. A whole raid's worth of identity
     -- behaviour was being tested in a world where the cache did not exist.
     client.KASC:Init("KART")
-    client.env.KART_PlayerCache = saved.KART_PlayerCache or {}
-    client.env.KART_RCOwed = saved.KART_RCOwed or {}
+    client.env.KART_PlayerCache = {}
+    client.env.KART_RCOwed = {}
     client.KASC:AttachCache(client.env.KART_PlayerCache)
 
     RaidSim.active = client
@@ -264,16 +249,6 @@ function RaidSim.New(members)
     return sim
 end
 
--- Someone logs in, or ports in from the other split raid, partway through the evening. They arrive
--- knowing nothing: no config, no session, no idea a boss just died.
-function RaidSim.Join(sim, m)
-    local client = NewClient(sim, m)
-    sim.clients[#sim.clients + 1] = client
-    sim.byName[m.name] = client
-    Reindex(sim)
-    return Boot(client)
-end
-
 -- Someone ports out to the other raid. They stop receiving the group's messages immediately, which
 -- is what removing them from sim.clients does. The returned client is kept only so a test can read
 -- the state they left with -- their unit token is gone, so their own code must not be driven again.
@@ -307,51 +282,6 @@ function RaidSim.Promote(sim, name)
     for _, c in ipairs(sim.clients) do c.member.leader = (c.name == name) end
     Reindex(sim)
     return sim.byName[name]
-end
-
--- /reload, a disconnect, or a character swap that keeps the same account settings. SavedVariables
--- survive; every scrap of runtime state does not. The returned client REPLACES the old one in the
--- sim, so a test holding the previous reference is holding a corpse -- deliberately, since that is
--- what makes it obvious when an assertion is looking at pre-reload state.
-function RaidSim.Reload(sim, name)
-    local old = sim.byName[name]
-    local saved = {}
-    for _, key in ipairs(SAVED_VARIABLES) do saved[key] = old.env[key] end
-
-    -- Every timer the old client had scheduled dies with it. Without this the harness kept firing
-    -- the corpse's tickers -- against the corpse's own tables, under the same player name -- so a
-    -- ticker the addon never re-arms after a reload still appeared on the wire, and a test asking
-    -- "does this survive a reload" was answered by the client that did not.
-    for i = #KARTTEST.timers, 1, -1 do
-        if KARTTEST.timers[i].ctx and KARTTEST.timers[i].ctx.client == old then
-            table.remove(KARTTEST.timers, i)
-        end
-    end
-
-    local client = NewClient(sim, old.member)
-    for i, c in ipairs(sim.clients) do
-        if c == old then sim.clients[i] = client break end
-    end
-    sim.byName[name] = client
-    Reindex(sim)
-    return Boot(client, saved)
-end
-
--- PLAYER_ENTERING_WORLD, as Core.lua handles it (see its LC.CheckRaidJoin call). Kept apart from
--- Reload rather than folded into it, because the two are separate moments and one test wants the
--- gap between them -- but in the game a reload is ALWAYS followed by this, within a second. A test
--- that reloads and then leaves the client sitting there is modelling a client that never announced
--- itself, which cannot happen, and it will blame the addon for the silence.
-function RaidSim.EnterWorld(sim, name)
-    return sim.byName[name]
-end
-
-function RaidSim.RosterUpdate(sim)
-    for _, c in ipairs(sim.clients) do
-        RaidSim.As(c, function()
-            if c.KART.RC then c.KART.RC.OnRosterUpdate() end
-        end)
-    end
 end
 
 -- The stubs reach back through this for anything that lives in a client's own environment rather
@@ -416,15 +346,13 @@ end
 -- The echo is queued rather than delivered inline: a real one comes back over the server, so it
 -- can never land in the middle of the sending function. Delivering it inline would let a handler
 -- observe its own sender's half-finished state, which is a failure mode the game cannot produce.
--- The message text a chunk should be MATCHED against, for the two primitives that decide a message's
--- fate by its token (RaidSim.Blackhole and RaidSim.Hold).
+-- The message text a chunk should be MATCHED against, for DeafTo.
 --
 -- Not the raw bytes, and that is the whole point. Anything over 255 bytes leaves as SEVERAL chunks,
 -- each carrying AceComm's own control byte in front of the payload, and only the first of them
 -- contains the token at all -- so a bare prefix match on the raw chunk misses a split message
--- entirely. Both primitives silently did nothing for one, which is the worst thing a test primitive
--- can do: the test still passes, and it passes for a reason that has nothing to do with what it
--- claims to prove. Exactly the blind spot RaidSim.Messages was added for on the counting side.
+-- entirely. A prefix match that misses a split message is the worst thing this primitive can do:
+-- the test still passes, and it passes for a reason that has nothing to do with what it claims.
 --
 -- The continuation chunks carry no token of their own, so they are matched by REMEMBERING what their
 -- message's first chunk was. Keyed by sender + prefix + channel, which is the key AceComm's own
@@ -510,34 +438,10 @@ function RaidSim.Install(sim)
         if type(refusal) == "function" then refusal = refusal(msg) end
         if refusal and refusal ~= 0 then return refusal end
 
-        -- A message that leaves but never lands. Blizzard's chat rate limiter can also drop overflow
-        -- SILENTLY, after accepting it -- so the sender is told nothing at all, and an addon whose
-        -- recovery depends on one unacknowledged message has no way back. Anything important enough
-        -- to lose has to be tested against losing it.
         -- Matched against the message this chunk BELONGS to, not against its raw bytes -- see
-        -- chunkText. Resolved once, because it advances the multipart bookkeeping.
+        -- chunkText. Resolved once, because it advances the multipart bookkeeping. DeafTo matches
+        -- this text for as long as the flag stays, so the token has to name that one message.
         local text = chunkText(sim, from, prefix, channel, msg)
-        for token in pairs(sim.blackholed or {}) do
-            if text:sub(1, #token) == token then return end
-        end
-        -- HELD, not dropped: parked until RaidSim.Release, then delivered in send order.
-        --
-        -- Blackhole models a message that is lost; this models one that is merely SLOW, and the two
-        -- are not interchangeable. Two clients acting on the same thing before either has heard from
-        -- the other -- two council members awarding one item at the same moment (B35) -- cannot be
-        -- built out of drops at all: the harness delivers to peers immediately, so the second client
-        -- always sees the first one's decision and takes a different path entirely.
-        for token in pairs(sim.held or {}) do
-            if text:sub(1, #token) == token then
-                -- `text` travels with the entry: RaidSim.Release picks the chunks to let go by token
-                -- too, and a continuation chunk cannot be matched a second time -- by then its first
-                -- chunk is no longer on record.
-                sim.heldQueue[#sim.heldQueue + 1] =
-                    { prefix = prefix, msg = msg, text = text,
-                      channel = channel, target = target, from = from }
-                return
-            end
-        end
         local sender = from.name .. "-" .. from.realm
         -- The sender's own copy. A whisper only comes back when it was addressed to the sender
         -- themselves; anything sent to the group always does.
@@ -553,16 +457,16 @@ function RaidSim.Install(sim)
             -- where nobody in the game receives the answer looked like a pass.
             if to ~= from and (channel ~= "WHISPER" or target == to.name
                                or target == to.name .. "-" .. to.realm) then
-                -- ONE client not receiving, which is a different failure from the message being lost
-                -- (Blackhole, above) and the one the Manifest's own list is built out of. B118: "four
-                -- raiders pressed a button and their votes never arrived", "one raider never learned
-                -- an item existed", "End Round did not end it for one council member" -- every one of
-                -- those is an asymmetry, and asymmetry is what makes a divergence invisible: the other
-                -- twenty-four clients agree with each other, so nothing on any screen looks wrong.
+                -- ONE client not receiving. B118: "four raiders pressed a button and their votes never
+                -- arrived", "one raider never learned an item existed", "End Round did not end it for
+                -- one council member" -- every one of those is an asymmetry, and asymmetry is what
+                -- makes a divergence invisible: the other twenty-four clients agree with each other,
+                -- so nothing on any screen looks wrong.
                 --
-                -- Blackhole cannot build it. Dropping a token raid-wide leaves every client in the
-                -- same state, which the addon's repairs are much better at noticing -- a whole raid
-                -- missing an award asks for it; one client missing one does not know it is alone.
+                -- A raid-wide drop would leave every client in the same state, which the addon's
+                -- repairs are much better at noticing -- a whole raid missing an award asks for it;
+                -- one client missing one does not know it is alone. The flag stays until that one
+                -- table entry is cleared, and the match is a prefix for as long as it stays.
                 local deaf = sim.deaf and sim.deaf[to.name]
                 local heard = true
                 if deaf then
@@ -615,115 +519,23 @@ function RaidSim.Sent(sim, token)
     return out
 end
 
--- The same thing, counting a SPLIT message once.
---
--- sim.log holds the raw bytes handed to C_ChatInfo.SendAddonMessage, so anything over 255 bytes is
--- several entries, each carrying AceComm's own control byte in front of the token -- and a prefix
--- match on the token alone therefore finds NOTHING for a message that had to be split. That reads as
--- "nothing was sent", which is the wrong answer in both directions: silently wrong for an assertion
--- about absence, and loudly wrong for one about presence. LC_DROP is the first message in this addon
--- that crosses the cap at all -- a real boss at raid size, or a couple of long item strings from
--- /kart add; since it is packed, a small fixture's batch usually fits in one chunk -- so anything
--- counting it asks here rather than at RaidSim.Sent.
---
--- One message is one unsplit send or one FIRST chunk ("\001", AceComm's MSG_MULTI_FIRST); the
--- continuation chunks ("\002"/"\003") are deliberately not counted. The entries carry the chunk's own
--- bytes, so .msg is the whole message only when it fit in one.
-function RaidSim.Messages(sim, token)
-    local out = RaidSim.Sent(sim, token)
-    for _, e in ipairs(RaidSim.Sent(sim, "\001" .. token)) do out[#out + 1] = e end
-    return out
-end
-
 function RaidSim.ClearLog(sim) sim.log = {} end
 
--- Advances the clock until nothing is left queued in any client's transport, and answers how long
--- that took. Capped, because a handler that keeps answering itself must fail loudly rather than hang.
---
--- The distinction this exists for: KARTTEST.AdvanceTime moves the clock to the moment a message is
--- HANDED TO the transport, which is not the moment it lands. ChatThrottleLib despools over the
--- following ticks, and a message AceComm had to split is several chunks that despool one after
--- another -- so "wait a fixed half second and compare" silently asks the raid a question before the
--- answer could possibly have reached it. That was invisible while every message fit in one chunk.
---
--- Deliberately drains everything rather than one token: a client answering what it just received is
--- part of the same settling, and stopping at the first quiet tick would measure the middle of it.
-function RaidSim.Drain(sim, maxSeconds)
-    local step, waited = 0.1, 0
-    maxSeconds = maxSeconds or 10
-    while waited < maxSeconds do
-        local pending = false
-        for _, c in ipairs(sim.clients) do
-            for _, prio in pairs(c.CTL and c.CTL.Prio or {}) do
-                if prio.Ring.pos or prio.Blocked.pos then pending = true break end
-            end
-            if pending then break end
-        end
-        if not pending then return waited end
-        KARTTEST.AdvanceTime(step)
-        waited = waited + step
-    end
-    -- The cap itself is the failure, not a value to hand back quietly: something is still queued after
-    -- maxSeconds of simulated time, which no legitimate settling reaches. Erroring here is what makes
-    -- that loud -- both call sites discard Drain's return, so returning `waited` at the cap would have
-    -- let a despool storm pass as an ordinary wait and jump the walk's clock by it in silence.
-    error(string.format("RaidSim.Drain: still pending after %gs -- a handler is answering itself",
-        maxSeconds), 0)
-end
-
--- Messages starting with `token` are sent but never delivered, until Deliver puts them back.
-function RaidSim.Blackhole(sim, token)
-    sim.blackholed = sim.blackholed or {}
-    sim.blackholed[token] = true
-end
-
-function RaidSim.Deliver(sim, token)
-    if sim.blackholed then sim.blackholed[token] = nil end
-end
-
 -- ONE client stops receiving `token`, while the rest of the raid goes on getting it. The asymmetric
--- half of message loss, and the one every failure on the Manifest's own list is made of -- see the
--- delivery loop above for why Blackhole cannot stand in for it.
+-- half of message loss. B118: the raider's own screen said "Voted", because the vote left -- a deaf
+-- client still sends normally.
 --
--- Deliberately only the RECEIVING side: a deaf client still sends normally, still votes, still answers.
--- That is what made B118 so quiet -- the raider's own screen said "Voted", because the vote left.
-function RaidSim.DeafTo(sim, name, token)
+-- The flag does not clear itself. Pass hear == false to nil that one token. A later test may write
+-- the same table entry; there is no second method for it. The match is a prefix and stays in force
+-- for as long as the flag stays, so the token has to identify that one message.
+function RaidSim.DeafTo(sim, name, token, hear)
     sim.deaf = sim.deaf or {}
     sim.deaf[name] = sim.deaf[name] or {}
-    sim.deaf[name][token] = true
-end
-
-function RaidSim.Hears(sim, name, token)
-    if sim.deaf and sim.deaf[name] then sim.deaf[name][token] = nil end
-end
-
--- Holds every message whose token matches, instead of dropping it. See the wire above for why this
--- is not the same tool as Blackhole.
-function RaidSim.Hold(sim, token)
-    sim.held = sim.held or {}
-    sim.held[token] = true
-    sim.heldQueue = sim.heldQueue or {}
-end
-
--- Lets them go, in send order, as the client that sent each one. Returns how many were released.
-function RaidSim.Release(sim, token)
-    if sim.held then sim.held[token] = nil end
-    local queue = sim.heldQueue or {}
-    sim.heldQueue = {}
-    local n = 0
-    for _, m in ipairs(queue) do
-        -- m.text, not m.msg: a continuation chunk of a split message carries no token of its own (see
-        -- chunkText), so matching the raw bytes would release the first chunk and strand the rest.
-        if (m.text or m.msg):sub(1, #token) == token then
-            n = n + 1
-            RaidSim.As(m.from, function()
-                _G.C_ChatInfo.SendAddonMessage(m.prefix, m.msg, m.channel, m.target)
-            end)
-        else
-            sim.heldQueue[#sim.heldQueue + 1] = m
-        end
+    if hear == false then
+        sim.deaf[name][token] = nil
+        return
     end
-    return n
+    sim.deaf[name][token] = true
 end
 
 return RaidSim

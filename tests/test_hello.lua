@@ -91,7 +91,7 @@ do
     end
     KARTTEST.realm = "TarrenMill"
     KARTTEST.now = 1000
-    KARTTEST.timers, KARTTEST.lootRolls, KARTTEST.rolled = {}, {}, {}
+    KARTTEST.timers = {}
     KARTTEST.solo, KARTTEST.popups = {}, {}
     local sim = RaidSim.New(members)
     RaidSim.Install(sim)

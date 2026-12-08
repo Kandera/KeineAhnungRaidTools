@@ -92,11 +92,7 @@ KARTTEST.bags = {}
 _G.C_Container = {
     GetContainerNumSlots     = function(bag) return #(KARTTEST.bags[bag] or {}) end,
     GetContainerItemLink     = function(bag, slot) return (KARTTEST.bags[bag] or {})[slot] end,
-    -- Puts the bag item on the cursor, which is what makes GetCursorInfo answer and what
-    -- ClickTradeButton then drops into a trade slot.
-    PickupContainerItem      = function(bag, slot)
-        KARTTEST.cursorItem = (KARTTEST.bags[bag] or {})[slot]
-    end,
+    PickupContainerItem      = function() end,
     GetContainerItemInfo     = function() return nil end,
 }
 
@@ -126,48 +122,11 @@ _G.C_UnitAuras = {
 KARTTEST.readyCheck = {}
 function _G.GetReadyCheckStatus(unit) return KARTTEST.readyCheck[unit] end
 
-KARTTEST.tradePlayerItems = {}
+-- What the trade partner put in. RCOwed reads it through GetTradeTargetItemLink. The player-side
+-- slots, the cursor and ClickTradeButton belonged to the built-in council's auto-trade. Nothing
+-- in this tree calls them.
 KARTTEST.tradeTargetItems = {}
-function _G.GetTradePlayerItemLink(i) return KARTTEST.tradePlayerItems[i] end
 function _G.GetTradeTargetItemLink(i) return KARTTEST.tradeTargetItems[i] end
-
--- The cursor, and the two calls that put a bag item into a trade slot. Both were absent, so the
--- two lines in Trade.OnTradeShow that actually hand an item over had never run.
---
--- The trade slot was filled the INSTANT ClickTradeButton was called here -- the reading most
--- favourable to the addon, since the real client only shows the item once the server answers
--- (TRADE_PLAYER_ITEM_CHANGED). That favourable reading hid a real defect for as long as it existed:
--- two items owed to one person went into the same slot on a live client, because the code asked
--- GetTradePlayerItemLink for a free slot before the previous click had been acknowledged (B122).
---
--- KARTTEST.tradeSlotLag = true holds every placement until the next KARTTEST.AdvanceTime, which is
--- what the live client does. Off by default so every test written against the old behaviour keeps
--- meaning what it meant.
-KARTTEST.cursorItem = nil
-KARTTEST.tradeSlotLag = false
-local pendingTradeSlots = {}
-function _G.GetCursorInfo()
-    if not KARTTEST.cursorItem then return nil end
-    return "item", nil, nil, KARTTEST.cursorItem
-end
-function _G.ClearCursor() KARTTEST.cursorItem = nil end
-function _G.ClickTradeButton(slot)
-    if not KARTTEST.cursorItem then return end
-    if KARTTEST.tradeSlotLag then
-        pendingTradeSlots[#pendingTradeSlots + 1] = { slot = slot, item = KARTTEST.cursorItem }
-    else
-        KARTTEST.tradePlayerItems[slot] = KARTTEST.cursorItem
-    end
-    KARTTEST.cursorItem = nil
-end
-
--- Called from KARTTEST.AdvanceTime: the server has answered by then. Placements land in the order
--- they were made, so two items dropped into one slot end with the later one visible -- which is
--- exactly what the raid saw: one item handed over, the other silently swapped back out.
-function KARTTEST.FlushTradeSlots()
-    for _, p in ipairs(pendingTradeSlots) do KARTTEST.tradePlayerItems[p.slot] = p.item end
-    pendingTradeSlots = {}
-end
 _G.LE_GAME_ERR_TRADE_COMPLETE = 401
 
 function _G.UnitExists(unit) return resolve(unit) ~= nil end
@@ -362,11 +321,9 @@ _G.C_Timer = {
 -- ...but only while somebody actually has something queued. Nothing else runs inside this loop --
 -- no timer, no test line, no handler -- so once every client's despool frame is hidden, no later
 -- slice of this same span can queue anything, and every remaining iteration is provably a no-op.
--- PumpComms says so by returning true and the loop stops there, which is what makes a span measured
--- in hours affordable: the trade-window and epoch tests advance the clock by four hours, five hours
--- and (once) seven DAYS, and at a tenth of a second per slice that last one is six million rounds of
--- pumping an empty queue for every simulated client. That one advance was 63% of every line the
--- suite executed.
+-- PumpComms says so by returning true and the loop stops there. The four-hour and seven-day
+-- walks that used to make a tenth-of-a-second slice expensive lived in the archived council
+-- suite. They are not in this tree. The early break is what keeps a long span cheap.
 local PUMP_SLICE = 0.1
 local function PumpTo(to)
     if not KARTTEST.PumpComms then
@@ -383,9 +340,6 @@ end
 
 -- Advances the clock by `seconds` and fires everything due, in time order. Returns how many ran.
 function KARTTEST.AdvanceTime(seconds)
-    -- Whatever was dropped into a trade slot since the last call is now acknowledged by the server
-    -- (see KARTTEST.tradeSlotLag). First, so a timer that runs below already sees the filled slots.
-    if KARTTEST.FlushTradeSlots then KARTTEST.FlushTradeSlots() end
     local target = KARTTEST.now + (seconds or 0)
     local ran = 0
     while true do
@@ -806,8 +760,6 @@ _G.UIParent:SetSize(1920, 1080)
 KARTTEST.physW, KARTTEST.physH = 1920, 1080
 KARTTEST.uiScale = 768 / 1080 -- the value WoW picks itself, i.e. pixel-perfect
 
-function _G.GetPhysicalScreenSize() return KARTTEST.physW, KARTTEST.physH end
-
 -- Mirrors Blizzard's PixelUtil: the factor is 768 / physical height, set whenever the UI scale
 -- changes, and GetNearestPixelSize converts a size in one frame's units to the nearest whole
 -- number of physical pixels and back.
@@ -852,8 +804,6 @@ end
 -- KARTTEST.restrictions[type] = state. A test sets it and raises the event; nothing is inferred here.
 _G.Enum = _G.Enum or {}
 _G.Enum.RestrictPingsTo = { None = 0, Lead = 1, Assist = 2, TankHealer = 3 }
-_G.C_Ping = _G.C_Ping or {}
-function _G.C_Ping.IsPingSystemEnabled() return true end
 function _G.InitiateRolePoll()
     KARTTEST.rolePolls = (KARTTEST.rolePolls or 0) + 1
 end
@@ -1101,42 +1051,6 @@ function KARTTEST.CacheItem(id)
     KARTTEST.pendingItemLoads[id] = nil
 end
 
--- Blizzard's group loot ------------------------------------------------------------------
--- [rollID] = { itemID =, canNeed =, canTransmog =, live = }. `live` false models a roll this client
--- never got or that has already been rolled -- the case LC.HandleStart exists for.
-KARTTEST.lootRolls = {}
-KARTTEST.rolled = {}   -- [rollID] = { [unitToken] = rollType }
-
--- A loot roll exists PER CLIENT. Blizzard raises START_LOOT_ROLL only on clients eligible for that
--- item, and on everyone else GetLootRollItemInfo/Link answer nil forever -- which is the entire
--- reason LC.HandleStart has to rebuild the link from the message payload. A shared table answered
--- every client with a full link, so that rebuild path was never executed by any test and three
--- raiders' worth of "???" could have come straight back unnoticed.
---
--- `notFor` marks the clients this roll never reached; `rolledBy` closes it for whoever has answered
--- it, because the real API goes blank the moment you roll and the addon uses exactly that as its
--- "is this roll still live?" probe.
-local function rollFor(rollID)
-    local r = KARTTEST.lootRolls[rollID]
-    if not r or r.live == false then return nil end
-    local unit = KARTTEST.activeUnit or "player"
-    -- Who Blizzard actually raised this roll on, by NAME rather than unit token: a join or a leave
-    -- renumbers every token behind it (see RaidSim.Reindex), so a token recorded when the boss died
-    -- means somebody else ten seconds later.
-    --
-    -- The stub used to answer for anyone not explicitly excluded, which made GetLootRollItemLink
-    -- true for a player who joined AFTER the boss died -- something the game cannot do, and the
-    -- exact fact LC.HandleRollCatchup relies on to keep a late arrival out of a distribution
-    -- already running.
-    if r.forNames then
-        local m = roster[unit]
-        if not (m and r.forNames[m.name]) then return nil end
-    end
-    if r.notFor and r.notFor[unit] then return nil end
-    if r.rolledBy and r.rolledBy[unit] then return nil end
-    return r
-end
-
 -- Transmog appearances, for the FALLBACK path in LootCouncilRelevance.lua -- the one taken by an
 -- item that never had a Blizzard roll on this client (/kart add, or a client that was dead when
 -- it dropped). Three separate facts, because the addon has to ask three separate questions and
@@ -1167,52 +1081,6 @@ _G.C_TransmogCollection = {
     end,
 }
 
-function _G.GetLootRollItemInfo(rollID)
-    local r = rollFor(rollID)
-    if not r then return nil end
-    local it = KARTTEST.items[r.itemID]
-    -- canGreed/canDisenchant were hardcoded true/false, which meant ForceWinRoll always found SOME
-    -- roll type available and the "the lootmaster cannot roll on this at all" shape -- a real one, the
-    -- game offers different subsets per item and per character -- could not be produced at all.
-    return "Interface\\Icons\\texture", it and it.name, 1, it and it.quality, r.bop ~= false,
-           r.canNeed ~= false, r.canGreed ~= false, r.canDisenchant == true,
-           nil, nil, nil, nil, r.canTransmog == true
-end
-
-function _G.GetLootRollItemLink(rollID)
-    local r = rollFor(rollID)
-    if not r then return nil end
-    -- `linkPending` models the real transient the addon retries for: the roll exists and its texture
-    -- is there, but the link has not propagated to this client yet. Deliberately NOT tied to the
-    -- item cache -- GetLootRollItemLink comes with the roll and answers for items GetItemInfo still
-    -- knows nothing about, which is exactly why the addon can rebuild a name from an itemID at all.
-    if r.linkPending then return nil end
-    local it = KARTTEST.items[r.itemID]
-    return it and it.link or nil
-end
-
-function _G.RollOnLoot(rollID, rollType)
-    KARTTEST.rolled[rollID] = KARTTEST.rolled[rollID] or {}
-    local unit = KARTTEST.activeUnit or "player"
-    KARTTEST.rolled[rollID][unit] = rollType
-    local r = KARTTEST.lootRolls[rollID]
-    if r then
-        r.rolledBy = r.rolledBy or {}
-        r.rolledBy[unit] = true
-    end
-end
-
--- Player info the council panel renders per candidate ------------------------------------
-function _G.GetGuildInfo(unit)
-    local m = resolve(unit)
-    if not m or not m.guildRank then return nil end
-    return "Guild", m.guildRank, 1
-end
-function _G.UnitLevel() return 80 end
-function _G.GetItemQualityColor() return 1, 1, 1, "|cffffffff" end
-function _G.CanInspect() return false end
-function _G.NotifyInspect() end
-function _G.ClearInspectPlayer() end
 -- Who is standing close enough to trade with, as a set of unit tokens a test fills in. A hard false
 -- meant every trade-reminder row read as out of range for ever, so the colour that tells the
 -- lootmaster who is reachable right now could not be asserted at all.
@@ -1604,11 +1472,6 @@ function _G.StaticPopup_Show(which, a, b, data)
         { which = which, a = a, b = b, data = data, text = shown, owner = KARTTEST.activeUnit }
     return { data = data }
 end
-function _G.StaticPopup_Hide(which)
-    for i = #KARTTEST.popups, 1, -1 do
-        if KARTTEST.popups[i].which == which then table.remove(KARTTEST.popups, i) end
-    end
-end
 -- Answers the most recent popup of that name the way a player clicking its accept button would.
 function KARTTEST.AcceptPopup(which)
     for i = #KARTTEST.popups, 1, -1 do
@@ -1702,14 +1565,6 @@ function KARTTEST.MenuLabels()
     end
     return out
 end
--- The labels inside the submenu hanging off that entry.
-function KARTTEST.SubmenuLabels(label)
-    local out = {}
-    for _, entry in ipairs((FindMenuEntry(KARTTEST.lastMenu, label) or {}).entries or {}) do
-        if entry.kind == "button" then out[#out + 1] = entry.text end
-    end
-    return out
-end
 _G.LE_PARTY_CATEGORY_HOME, _G.LE_PARTY_CATEGORY_INSTANCE = 1, 2
 -- Only the real class tokens, and nil for anything else -- which is what the game answers too.
 -- A blanket __index returning white for EVERY key made "this client does not know that class"
@@ -1719,17 +1574,6 @@ local CLASS_TOKENS = {
     "DEATHKNIGHT", "DEMONHUNTER", "DRUID", "EVOKER", "HUNTER", "MAGE", "MONK",
     "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR",
 }
--- The group-loot roll OUTCOME (B60). Blizzard resolves a drop and raises LOOT_HISTORY_UPDATE_DROP
--- with an encounter and a loot-list id; the winner is read back out of C_LootHistory. Driven by a
--- table here, keyed the same way the real API is indexed.
---   KARTTEST.lootDrops["<encounterID>:<lootListID>"] = { itemHyperlink = ..., winner = {...} }
-KARTTEST.lootDrops = {}
-_G.C_LootHistory = {
-    GetSortedInfoForDrop = function(encounterID, lootListID)
-        return KARTTEST.lootDrops[tostring(encounterID) .. ":" .. tostring(lootListID)]
-    end,
-}
-
 -- Distinct per class, so "this row is coloured by the RIGHT class" is a question that can be asked
 -- at all -- with every token answering white, a correct colour and a fallback were the same value.
 -- These are NOT Blizzard's palette and deliberately so: a test that pinned a real hex would be
