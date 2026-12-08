@@ -32,6 +32,9 @@ local CLIENT_FILES = {
     "Invite.lua",
     "InviteActions.lua",
     "Notes.lua",
+    -- Sync and events register at file load. The panel only paints.
+    "NotesSync.lua",
+    "NotesUI.lua",
     "AutoLog.lua",
     "RCCompanion.lua",
     "RCOwed.lua",

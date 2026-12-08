@@ -41,6 +41,8 @@ BuffChecker.lua
 Invite.lua
 InviteActions.lua
 Notes.lua
+NotesSync.lua
+NotesUI.lua
 AutoLog.lua
 Core.lua
 RCCompanion.lua [AllowLoadGameType standard]
