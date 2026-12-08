@@ -564,12 +564,6 @@ local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow) -- 
     end
 end
 
-local function GroupUnitAt(i, num, isRaid)
-    if num == 0 then return "player" end
-    if isRaid then return "raid" .. i end
-    return (i == num) and "player" or ("party" .. i)
-end
-
 -- Roster snapshot: per-player buff states and MissingBuffs. No frames. Paint and the
 -- tonight strip both read this so flask/food cannot disagree. Preview rows do not scan.
 function KART.ScanBuffRoster() -- luacheck: ignore 561
@@ -584,24 +578,18 @@ function KART.ScanBuffRoster() -- luacheck: ignore 561
         end
     end
 
-    local num = GetNumGroupMembers()
-    local isRaid = IsInRaid()
     local buffDataCount = #KART.BuffData
     local timeNow = GetTime()
-    local iterMax = (num == 0) and 1 or num
     local players = {}
 
-    for i = 1, iterMax do
-        local unit = GroupUnitAt(i, num, isRaid)
+    for unit in KAUtil.EachGroupUnit() do
         local _, class = UnitClass(unit)
         if class then KART.ClassCache[class] = true end
     end
 
     KART.BuffStatesCache = KART.BuffStatesCache or {}
 
-    for i = 1, iterMax do
-        if i > 40 then break end
-        local unit = GroupUnitAt(i, num, isRaid)
+    for unit in KAUtil.EachGroupUnit() do
         local nameStr = UnitName(unit) or UNKNOWN ---@diagnostic disable-line: undefined-global
         local shortName = nameStr:match("([^%-]+)")
         local _, class = UnitClass(unit)

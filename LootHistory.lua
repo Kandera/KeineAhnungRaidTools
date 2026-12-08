@@ -45,7 +45,7 @@ local ROW_FIELDS = {
 local ROW_MIN = 16
 
 
-local function Split(s, sep)
+function LH.Split(s, sep)
     local out, startAt = {}, 1
     if s == nil then return out end
     while true do
@@ -94,7 +94,7 @@ end
 
 function LH.DecodeRow(payload)
     if type(payload) ~= "string" or payload == "" then return nil end
-    local parts = Split(payload, SEP)
+    local parts = LH.Split(payload, SEP)
     if #parts < ROW_MIN then return nil end
     local r = tonumber(parts[9])
     local g = tonumber(parts[10])

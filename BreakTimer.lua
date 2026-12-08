@@ -346,8 +346,6 @@ KASC:RegisterMessage("BRK", { payload = true, group = true }, function(payload, 
     BT.OnStart(seconds, img)
 end)
 
-local function SettingsStore() return KART_Settings end
-
 -- RC.SettingsCard is built later in RC.Enable, after this file loads. Place
 -- again from RC.BuildSettingsCard so the two cards do not share AddonVersionCard.
 function BT.PlaceSettingsCard()
@@ -370,7 +368,7 @@ if KART.SettingsPanel and KART.UI and KART.UI.CreateCard then
     KART.CbBreakShowImages = KART.UI:CreateSettingsCheckbox(card, {
         name = "KART_BreakShowImages",
         label = KART.L.SET_BREAK_IMAGES,
-        store = SettingsStore,
+        store = KART.SettingsStore,
         key = "breakShowImages",
         y = -20,
         tooltip = KART.L.DESC_BREAK_IMAGES,

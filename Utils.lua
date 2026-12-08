@@ -13,6 +13,9 @@ KART.UI.popupArtworkPath = "Interface\\AddOns\\KeineAhnungRaidTools\\media\\back
 -- right after the locale values are copied into KART.L.
 KART.L = KART.L or {}
 
+-- Passed as `store` so a widget built at file load does not capture a nil KART_Settings.
+function KART.SettingsStore() return KART_Settings end
+
 -- Paints widgets from KART_Settings. Each owner builds a settingsMap of
 -- `settingsMap[<widget>] = "<key>"`; Core fans out after load and profile switch.
 function KART.ApplySettingsMap(settingsMap)

@@ -7,8 +7,6 @@ KART.CT = KART.CT or {}
 local CT = KART.CT
 local L = KART.L
 
-local function SettingsStore() return KART_Settings end
-
 local function CtStore() KART_Settings.ct = KART_Settings.ct or {}; return KART_Settings.ct end
 local function CtDebuffs() local ct = CtStore(); ct.debuffs = ct.debuffs or {}; return ct.debuffs end
 local function CtBuffs() local ct = CtStore(); ct.buffs = ct.buffs or {}; return ct.buffs end
@@ -80,7 +78,7 @@ ctModCard:SetSize(500, 110)
 
 KART.CbCtModuleEnabled = KART.UI:CreateSettingsCheckbox(ctModCard, {
     name = "KART_CtModuleEnabled", label = L.SET_CT_MODULE_ENABLED,
-    store = SettingsStore, key = "ctModuleEnabled", y = -20,
+    store = KART.SettingsStore, key = "ctModuleEnabled", y = -20,
     tooltip = L.DESC_CT_MODULE_ENABLED,
     onChanged = CtEnable,
 })
