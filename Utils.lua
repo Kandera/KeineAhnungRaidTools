@@ -12,6 +12,7 @@ KART.UI.popupArtworkPath = "Interface\\AddOns\\KeineAhnungRaidTools\\media\\back
 -- registered via KART.UI:RegisterLocaleRefresher; Core.lua runs them once at ADDON_LOADED,
 -- right after the locale values are copied into KART.L.
 KART.L = KART.L or {}
+KART.UI.localeTable = function() return KART.L end
 
 -- Passed as `store` so a widget built at file load does not capture a nil KART_Settings.
 function KART.SettingsStore() return KART_Settings end

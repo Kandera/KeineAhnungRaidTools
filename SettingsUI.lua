@@ -17,7 +17,7 @@ local LSM = LibStub("LibSharedMedia-3.0", true)
 -- Tab titles are fixed header-zone FontStrings (KART.CreateTabTitle), outside the scroll
 -- region; every tab's first card starts uniformly at -12 inside the scroll child, which
 -- itself begins just below the artwork's baked divider line.
-KART.CreateTabTitle(2, L.TAB_RAIDLEAD)
+KART.CreateTabTitle(2, "TAB_RAIDLEAD")
 
 -- Card groups all Raidlead Bar settings into one visually distinct panel instead of leaving
 -- checkboxes/slider floating directly on the tab background.
@@ -41,52 +41,52 @@ end
 
 -- Checkbox zur Aktivierung
 KART.CbActivate = KART.UI:CreateSettingsCheckbox(rlCard, {
-    name = "KART_RaidleadBarCheck", label = L.SET_RL_ACTIVATE,
+    name = "KART_RaidleadBarCheck", labelKey = "SET_RL_ACTIVATE",
     store = KART.SettingsStore, key = "showRaidleadBar", y = -20,
     onChanged = function()
         KART.UpdateRaidleadBarVisibility() -- Funktion aus RaidleadBar.lua
         KART.RefreshModuleChips()
     end,
-    tooltip = L.DESC_RL_ACTIVATE,
+    tooltipKey = "DESC_RL_ACTIVATE",
 })
 PinRlToggle(KART.CbActivate, -20)
 
 -- Checkbox zum Sperren
 KART.CbLock = KART.UI:CreateSettingsCheckbox(rlCard, {
-    name = "KART_RaidleadBarLockCheck", label = L.SET_RL_LOCK,
+    name = "KART_RaidleadBarLockCheck", labelKey = "SET_RL_LOCK",
     store = KART.SettingsStore, key = "lockRaidleadBar", y = -50,
-    tooltip = L.DESC_RL_LOCK,
+    tooltipKey = "DESC_RL_LOCK",
 })
 PinRlToggle(KART.CbLock, -50)
 
 -- Checkbox für Auto-Hide
 KART.CbAutoHide = KART.UI:CreateSettingsCheckbox(rlCard, {
-    name = "KART_RaidleadBarAutoHideCheck", label = L.SET_RL_AUTOHIDE,
+    name = "KART_RaidleadBarAutoHideCheck", labelKey = "SET_RL_AUTOHIDE",
     store = KART.SettingsStore, key = "autoHideRaidleadBar", y = -80,
     onChanged = function()
         KART.UpdateRaidleadBarVisibility() -- Funktion aus RaidleadBar.lua
     end,
-    tooltip = L.DESC_RL_AUTOHIDE,
+    tooltipKey = "DESC_RL_AUTOHIDE",
 })
 PinRlToggle(KART.CbAutoHide, -80)
 
 KART.CbAutoHideCombat = KART.UI:CreateSettingsCheckbox(rlCard, {
-    name = "KART_RaidleadBarCombatHideCheck", label = L.SET_RL_AUTOHIDE_COMBAT,
+    name = "KART_RaidleadBarCombatHideCheck", labelKey = "SET_RL_AUTOHIDE_COMBAT",
     store = KART.SettingsStore, key = "autoHideRaidleadBarCombat", y = -110,
     onChanged = function()
         KART.UpdateRaidleadBarVisibility()
     end,
-    tooltip = L.DESC_RL_AUTOHIDE_COMBAT,
+    tooltipKey = "DESC_RL_AUTOHIDE_COMBAT",
 })
 PinRlToggle(KART.CbAutoHideCombat, -110)
 
 KART.CbRlBarYieldMap = KART.UI:CreateSettingsCheckbox(rlCard, {
-    name = "KART_RaidleadBarYieldMapCheck", label = L.SET_RL_YIELD_MAP,
+    name = "KART_RaidleadBarYieldMapCheck", labelKey = "SET_RL_YIELD_MAP",
     store = KART.SettingsStore, key = "rlBarYieldToMap", y = -140,
     onChanged = function()
         if KART.ApplyRaidleadBarStrata then KART.ApplyRaidleadBarStrata() end
     end,
-    tooltip = L.DESC_RL_YIELD_MAP,
+    tooltipKey = "DESC_RL_YIELD_MAP",
 })
 PinRlToggle(KART.CbRlBarYieldMap, -140)
 
@@ -95,14 +95,14 @@ PinRlToggle(KART.CbRlBarYieldMap, -140)
 -- is long in both locales, so it stays in the left column and wraps rather than stretching
 -- the card back to a single unused-right column.
 KART.CbRcReasonDialog = KART.UI:CreateSettingsCheckbox(rlCard, {
-    name = "KART_RcReasonDialogCheck", label = L.SET_RL_RC_REASON,
+    name = "KART_RcReasonDialogCheck", labelKey = "SET_RL_RC_REASON",
     store = KART.SettingsStore, key = "rcReasonDialog", y = -175,
-    tooltip = L.DESC_RL_RC_REASON,
+    tooltipKey = "DESC_RL_RC_REASON",
 })
 PinRlToggle(KART.CbRcReasonDialog, -175)
 
 KART.CbHideBlizzardRaidManager = KART.UI:CreateSettingsCheckbox(rlCard, {
-    name = "KART_HideBlizzardRaidManagerCheck", label = L.SET_RL_HIDE_BLIZZARD,
+    name = "KART_HideBlizzardRaidManagerCheck", labelKey = "SET_RL_HIDE_BLIZZARD",
     store = KART.SettingsStore, key = "hideBlizzardRaidManager", y = -210,
     onChanged = function()
         if KART.ApplyBlizzardRaidManagerVisibility then
@@ -110,23 +110,23 @@ KART.CbHideBlizzardRaidManager = KART.UI:CreateSettingsCheckbox(rlCard, {
                 and KART.ShouldHideBlizzardRaidManager()))
         end
     end,
-    tooltip = L.DESC_RL_HIDE_BLIZZARD,
+    tooltipKey = "DESC_RL_HIDE_BLIZZARD",
 })
 PinRlToggle(KART.CbHideBlizzardRaidManager, -210)
 
 -- Pull-Timer Slider: the pull button (RaidleadBar.lua) reads pullTimerDuration
 -- at click time, so no macrotext attribute needs updating here anymore.
 KART.PullSlider = KART.UI:CreateSettingsSlider(rlCard, {
-    name = "KART_PullTimerSlider", label = L.SET_PULL_TIMER,
+    name = "KART_PullTimerSlider", labelKey = "SET_PULL_TIMER",
     min = 5, max = 30, store = KART.SettingsStore, key = "pullTimerDuration", y = -20,
-    tooltip = L.DESC_PULL_TIMER,
+    tooltipKey = "DESC_PULL_TIMER",
 })
 PinRlSlider(KART.PullSlider, -36)
 
 KART.SldRlBarStrata = KART.UI:CreateSettingsSlider(rlCard, {
-    name = "KART_RlBarStrataSlider", label = L.SET_RL_STRATA,
+    name = "KART_RlBarStrataSlider", labelKey = "SET_RL_STRATA",
     min = 1, max = #KART.StrataLevels, store = KART.SettingsStore, key = "rlBarFrameStrata", y = -64,
-    tooltip = L.DESC_RL_STRATA,
+    tooltipKey = "DESC_RL_STRATA",
     onChanged = function()
         if KART.ApplyRaidleadBarStrata then KART.ApplyRaidleadBarStrata() end
     end,
@@ -140,40 +140,39 @@ KART.SldRlBarStrata:HookScript("OnValueChanged", UpdateStrataSliderText)
 KART.SldRlBarStrata:HookScript("OnShow", UpdateStrataSliderText)
 
 KART.SldRlBarScale = KART.UI:CreateSettingsSlider(rlCard, {
-    name = "KART_RlBarScaleSlider", label = L.SET_RL_SCALE,
+    name = "KART_RlBarScaleSlider", labelKey = "SET_RL_SCALE",
     min = 50, max = 150, store = KART.SettingsStore, key = "rlBarScale", y = -108,
     onChanged = function()
         if KART.ApplyRaidleadBarLook then KART.ApplyRaidleadBarLook() end
     end,
-    tooltip = L.DESC_RL_SCALE,
+    tooltipKey = "DESC_RL_SCALE",
 })
 PinRlSlider(KART.SldRlBarScale, -124)
 
 KART.SldRlBarButtonSize = KART.UI:CreateSettingsSlider(rlCard, {
-    name = "KART_RlBarButtonSizeSlider", label = L.SET_RL_BUTTON_SIZE,
+    name = "KART_RlBarButtonSizeSlider", labelKey = "SET_RL_BUTTON_SIZE",
     min = 16, max = 32, store = KART.SettingsStore, key = "rlBarButtonSize", y = -152,
     onChanged = function()
         if KART.ApplyRaidleadBarLook then KART.ApplyRaidleadBarLook() end
     end,
-    tooltip = L.DESC_RL_BUTTON_SIZE,
+    tooltipKey = "DESC_RL_BUTTON_SIZE",
 })
 PinRlSlider(KART.SldRlBarButtonSize, -168)
 
 KART.SldRlBarAlpha = KART.UI:CreateSettingsSlider(rlCard, {
-    name = "KART_RlBarAlphaSlider", label = L.SET_RL_ALPHA,
+    name = "KART_RlBarAlphaSlider", labelKey = "SET_RL_ALPHA",
     min = 20, max = 100, store = KART.SettingsStore, key = "rlBarAlpha", y = -196,
     onChanged = function()
         if KART.ApplyRaidleadBarLook then KART.ApplyRaidleadBarLook() end
     end,
-    tooltip = L.DESC_RL_ALPHA,
+    tooltipKey = "DESC_RL_ALPHA",
 })
 PinRlSlider(KART.SldRlBarAlpha, -212)
 
 -- Keybind card: heading sits above the card, same pattern as Auto Combat Log.
 local kbTitle = KART.RaidleadPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 kbTitle:SetPoint("TOPLEFT", rlCard, "BOTTOMLEFT", 0, -18)
-kbTitle:SetText(L.LABEL_RL_KEYBINDS)
-KART.UI:RegisterLabel(kbTitle)
+KART.UI:RegisterLabel(kbTitle, "LABEL_RL_KEYBINDS")
 
 local kbCard = KART.UI:CreateCard(KART.RaidleadPanel)
 kbCard:SetPoint("TOPLEFT", kbTitle, "BOTTOMLEFT", 0, -10)
@@ -271,6 +270,7 @@ for i, action in ipairs(KART.KeybindActions) do
     -- KART_Settings doesn't exist yet at this point in addon load (see load-order note above) —
     -- use the static placeholder; Step 2 below syncs the real value once ADDON_LOADED fires.
     local btn = KART.UI:CreateModernButton(kbCard, L.KB_NOT_BOUND, L.DESC_KEYBINDS)
+    KART.UI:BindLocale(btn, nil, "DESC_KEYBINDS")
     btn:SetPoint("TOPLEFT", kbCard, "TOPLEFT", 260, yOff + 6)
     btn:SetSize(150, 22)
     btn.actionKey = action.key
@@ -296,7 +296,7 @@ for i, action in ipairs(KART.KeybindActions) do
 end
 
 -- 6. BuffChecker Panel Inhalt
-KART.CreateTabTitle(3, L.LABEL_BUFFCHECK_SETTINGS)
+KART.CreateTabTitle(3, "LABEL_BUFFCHECK_SETTINGS")
 
 local bcCard = KART.UI:CreateCard(KART.BuffCheckPanel)
 bcCard:SetPoint("TOPLEFT", KART.BuffCheckPanel, "TOPLEFT", 20, -12)
@@ -306,29 +306,29 @@ bcCard:SetSize(500, 160)
 -- (oil/ilvl/gear) keeps answering regardless, so the raid leader still sees accurate data for you.
 -- Labels must not cross into the neighboring column / past the card edge (FontStrings don't clip).
 KART.CbBcModuleEnabled = KART.UI:CreateSettingsCheckbox(bcCard, {
-    name = "KART_BcModuleEnabled", label = L.SET_BC_MODULE_ENABLED,
+    name = "KART_BcModuleEnabled", labelKey = "SET_BC_MODULE_ENABLED",
     store = KART.SettingsStore, key = "bcModuleEnabled", y = -20,
-    tooltip = L.DESC_BC_MODULE_ENABLED,
+    tooltipKey = "DESC_BC_MODULE_ENABLED",
     onChanged = function() KART.RefreshModuleChips() end,
 })
 KART.CbBcModuleEnabled.text:SetWidth(190)
 KART.CbBcModuleEnabled.text:SetJustifyH("LEFT")
 
 KART.CbShowBuffCheck = KART.UI:CreateSettingsCheckbox(bcCard, {
-    name = "KART_ShowBuffCheck", label = L.SET_BC_READYCHECK,
+    name = "KART_ShowBuffCheck", labelKey = "SET_BC_READYCHECK",
     store = KART.SettingsStore, key = "showBuffCheck", y = -50,
-    tooltip = L.DESC_BC_READYCHECK,
+    tooltipKey = "DESC_BC_READYCHECK",
 })
 KART.CbShowBuffCheck.text:SetWidth(190)
 KART.CbShowBuffCheck.text:SetJustifyH("LEFT")
 
 KART.CbGrayOffline = KART.UI:CreateSettingsCheckbox(bcCard, {
-    name = "KART_GrayOffline", label = L.SET_GRAY_OFFLINE,
+    name = "KART_GrayOffline", labelKey = "SET_GRAY_OFFLINE",
     store = KART.SettingsStore, key = "grayOffline", y = -80,
-    tooltip = L.DESC_GRAY_OFFLINE,
+    tooltipKey = "DESC_GRAY_OFFLINE",
 })
 
-KART.BtnBuffPreview = KART.UI:CreateModernButton(bcCard, L.BTN_BUFF_PREVIEW)
+KART.BtnBuffPreview = KART.UI:LocaleButton(bcCard, "BTN_BUFF_PREVIEW")
 KART.BtnBuffPreview:SetPoint("TOPLEFT", bcCard, "TOPLEFT", 20, -115)
 KART.BtnBuffPreview:SetScript("OnClick", function()
     if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
@@ -340,31 +340,31 @@ KART.BtnBuffPreview:SetScript("OnClick", function()
 end)
 
 KART.SldBuffCheckAlpha = KART.UI:CreateSettingsSlider(bcCard, {
-    name = "KART_BuffCheckAlphaSlider", label = L.SET_BC_ALPHA,
+    name = "KART_BuffCheckAlphaSlider", labelKey = "SET_BC_ALPHA",
     min = 0, max = 100, store = KART.SettingsStore, key = "buffCheckAlpha", y = -30,
-    tooltip = L.DESC_BC_ALPHA,
+    tooltipKey = "DESC_BC_ALPHA",
     onChanged = function() KART.UpdateStyles() end,
 })
 KART.SldBuffCheckAlpha:ClearAllPoints()
 KART.SldBuffCheckAlpha:SetPoint("TOPLEFT", bcCard, "TOPLEFT", 260, -46)
 KART.SldCombatDelay = KART.UI:CreateSettingsSlider(bcCard, {
-    name = "KART_BuffCheckCombatDelaySlider", label = L.SET_BC_COMBAT_DELAY,
+    name = "KART_BuffCheckCombatDelaySlider", labelKey = "SET_BC_COMBAT_DELAY",
     min = 0, max = 30, store = KART.SettingsStore, key = "bcCombatDelay", y = -90,
-    tooltip = L.DESC_BC_COMBAT_DELAY,
+    tooltipKey = "DESC_BC_COMBAT_DELAY",
 })
 KART.SldCombatDelay:ClearAllPoints()
 KART.SldCombatDelay:SetPoint("TOPLEFT", bcCard, "TOPLEFT", 260, -106)
 
 -- 7. Automation panel: promote/invite settings grouped into a card.
-KART.CreateTabTitle(1, L.TAB_PROMOTE)
+KART.CreateTabTitle(1, "TAB_PROMOTE")
 
 local autoEnableCard = KART.UI:CreateCard(KART.PromotePanel)
 autoEnableCard:SetPoint("TOPLEFT", KART.PromotePanel, "TOPLEFT", 20, -12)
 autoEnableCard:SetSize(500, 50)
 KART.CbAutoModule = KART.UI:CreateSettingsCheckbox(autoEnableCard, {
-    name = "KART_AutoModuleEnabled", label = L.SET_AUTO_MODULE_ENABLED,
+    name = "KART_AutoModuleEnabled", labelKey = "SET_AUTO_MODULE_ENABLED",
     store = KART.SettingsStore, key = "autoModuleEnabled", y = -20,
-    tooltip = L.DESC_AUTO_MODULE_ENABLED,
+    tooltipKey = "DESC_AUTO_MODULE_ENABLED",
     onChanged = function() KART.RefreshModuleChips() end,
 })
 KART.CbAutoModule.text:SetWidth(430)
@@ -376,8 +376,7 @@ autoCard:SetSize(500, 250)
 
 local promLabel = autoCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 promLabel:SetPoint("TOPLEFT", autoCard, "TOPLEFT", 20, -15)
-promLabel:SetText(L.LABEL_PROMOTE_NAMES)
-KART.UI:RegisterLabel(promLabel)
+KART.UI:RegisterLabel(promLabel, "LABEL_PROMOTE_NAMES")
 
 KART.PromoteEditBox = KART.UI:CreateStyledEditBox(autoCard, "KART_PromoteEditBox")
 KART.PromoteEditBox:SetSize(460, 28)
@@ -389,8 +388,7 @@ end) -- KART_Settings ist eine SavedVariable
 
 local invLabel = autoCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 invLabel:SetPoint("TOPLEFT", KART.PromoteEditBox, "BOTTOMLEFT", 0, -14)
-invLabel:SetText(L.LABEL_INVITE_KEYWORDS)
-KART.UI:RegisterLabel(invLabel)
+KART.UI:RegisterLabel(invLabel, "LABEL_INVITE_KEYWORDS")
 
 KART.InviteEditBox = KART.UI:CreateStyledEditBox(autoCard, "KART_InviteEditBox")
 KART.InviteEditBox:SetSize(460, 28)
@@ -410,8 +408,7 @@ end
 
 local chanLabel = autoCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 chanLabel:SetPoint("TOPLEFT", KART.InviteEditBox, "BOTTOMLEFT", 0, -14)
-chanLabel:SetText(L.SET_INVITE_CHANNELS)
-KART.UI:RegisterLabel(chanLabel)
+KART.UI:RegisterLabel(chanLabel, "SET_INVITE_CHANNELS")
 
 local function CreateInviteChannelChip(parent, label, key, xOff)
     local btn = KART.UI:CreateToggleChip(parent, label)
@@ -441,9 +438,9 @@ KART.InviteChannelChips = {
 }
 
 KART.CbAutoRaid = KART.UI:CreateSettingsCheckbox(autoCard, {
-    name = "KART_AutoRaidCheck", label = L.SET_AUTO_RAID,
+    name = "KART_AutoRaidCheck", labelKey = "SET_AUTO_RAID",
     store = KART.SettingsStore, key = "autoConvertToRaid", y = -200,
-    tooltip = L.DESC_AUTO_RAID,
+    tooltipKey = "DESC_AUTO_RAID",
 })
 KART.CbAutoRaid:ClearAllPoints()
 KART.CbAutoRaid:SetPoint("TOPLEFT", KART.InviteChannelChips[1], "BOTTOMLEFT", 0, -14)
@@ -457,16 +454,14 @@ KART.GuildInviteCard = guildCard
 
 local giLabel = guildCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 giLabel:SetPoint("TOPLEFT", guildCard, "TOPLEFT", 20, -15)
-giLabel:SetText(L.LABEL_GUILD_INVITE)
-KART.UI:RegisterLabel(giLabel)
+KART.UI:RegisterLabel(giLabel, "LABEL_GUILD_INVITE")
 KART.GuildInviteLabel = giLabel
 
 KART.GuildInviteHint = guildCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 KART.GuildInviteHint:SetPoint("TOPLEFT", giLabel, "BOTTOMLEFT", 0, -10)
 KART.GuildInviteHint:SetWidth(460)
 KART.GuildInviteHint:SetJustifyH("LEFT")
-KART.GuildInviteHint:SetText(L.GI_HINT_NOT_GUILD)
-KART.UI:RegisterLabel(KART.GuildInviteHint)
+KART.UI:RegisterLabel(KART.GuildInviteHint, "GI_HINT_NOT_GUILD")
 
 KART.GuildRankChipHost = CreateFrame("Frame", nil, guildCard)
 KART.GuildRankChipHost:SetPoint("TOPLEFT", giLabel, "BOTTOMLEFT", 0, -8)
@@ -538,7 +533,7 @@ function KART.RefreshGuildRankChips()
     end
 end
 
-KART.BtnGuildInvite = KART.UI:CreateModernButton(guildCard, L.BTN_GUILD_INVITE, L.DESC_GUILD_INVITE)
+KART.BtnGuildInvite = KART.UI:LocaleButton(guildCard, "BTN_GUILD_INVITE", "DESC_GUILD_INVITE")
 KART.BtnGuildInvite:SetSize(130, 24)
 KART.BtnGuildInvite:SetPoint("TOPLEFT", KART.GuildRankChipHost, "BOTTOMLEFT", 0, -12)
 KART.BtnGuildInvite:SetScript("OnClick", function()
@@ -552,8 +547,7 @@ KART.RefreshGuildRankChips()
 -- re-zoning (including stopping an addon-owned log when the master switch goes off).
 local alTitle = KART.PromotePanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 alTitle:SetPoint("TOPLEFT", guildCard, "BOTTOMLEFT", 0, -18)
-alTitle:SetText(L.LABEL_AUTOLOG)
-KART.UI:RegisterLabel(alTitle)
+KART.UI:RegisterLabel(alTitle, "LABEL_AUTOLOG")
 
 local alCard = KART.UI:CreateCard(KART.PromotePanel)
 alCard:SetPoint("TOPLEFT", alTitle, "BOTTOMLEFT", 0, -10)
@@ -564,14 +558,14 @@ local function AutoLogChanged()
 end
 
 KART.CbAlEnabled = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlEnabled", label = L.SET_AL_ENABLED,
+    name = "KART_AlEnabled", labelKey = "SET_AL_ENABLED",
     store = KART.SettingsStore, key = "autoLogEnabled", y = -20,
-    onChanged = AutoLogChanged, tooltip = L.DESC_AL_ENABLED,
+    onChanged = AutoLogChanged, tooltipKey = "DESC_AL_ENABLED",
 })
 KART.CbAlEnabled.text:SetWidth(430)
 KART.CbAlEnabled.text:SetJustifyH("LEFT")
 KART.CbAlRaidLFR = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlRaidLFR", label = L.SET_AL_RAID_LFR,
+    name = "KART_AlRaidLFR", labelKey = "SET_AL_RAID_LFR",
     store = KART.SettingsStore, key = "autoLogRaidLFR", y = -50,
     onChanged = AutoLogChanged,
 })
@@ -581,17 +575,17 @@ KART.CbAlRaidNormal = KART.UI:CreateSettingsCheckbox(alCard, {
     onChanged = AutoLogChanged,
 })
 KART.CbAlRaidHeroic = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlRaidHeroic", label = L.SET_AL_RAID_HEROIC,
+    name = "KART_AlRaidHeroic", labelKey = "SET_AL_RAID_HEROIC",
     store = KART.SettingsStore, key = "autoLogRaidHeroic", y = -110,
     onChanged = AutoLogChanged,
 })
 KART.CbAlRaidMythic = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlRaidMythic", label = L.SET_AL_RAID_MYTHIC,
+    name = "KART_AlRaidMythic", labelKey = "SET_AL_RAID_MYTHIC",
     store = KART.SettingsStore, key = "autoLogRaidMythic", y = -140,
     onChanged = AutoLogChanged,
 })
 KART.CbAlMythicPlus = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlMythicPlus", label = L.SET_AL_MPLUS,
+    name = "KART_AlMythicPlus", labelKey = "SET_AL_MPLUS",
     store = KART.SettingsStore, key = "autoLogMythicPlus", y = -50,
     onChanged = AutoLogChanged,
 })
@@ -600,9 +594,9 @@ KART.CbAlMythicPlus:SetPoint("TOPLEFT", alCard, "TOPLEFT", 260, -50)
 KART.CbAlMythicPlus.text:SetWidth(192)
 KART.CbAlMythicPlus.text:SetJustifyH("LEFT")
 KART.SldAlMinKey = KART.UI:CreateSettingsSlider(alCard, {
-    name = "KART_AlMinKeySlider", label = L.SET_AL_MIN_KEY,
+    name = "KART_AlMinKeySlider", labelKey = "SET_AL_MIN_KEY",
     min = 2, max = 20, store = KART.SettingsStore, key = "autoLogMinKey", y = -80,
-    tooltip = L.DESC_AL_MIN_KEY,
+    tooltipKey = "DESC_AL_MIN_KEY",
 })
 KART.SldAlMinKey:HookScript("OnValueChanged", AutoLogChanged)
 KART.SldAlMinKey:ClearAllPoints()
@@ -617,7 +611,7 @@ KART.CbAlDungeons:SetPoint("TOPLEFT", alCard, "TOPLEFT", 260, -110)
 KART.CbAlDungeons.text:SetWidth(192)
 KART.CbAlDungeons.text:SetJustifyH("LEFT")
 KART.CbAlDelves = KART.UI:CreateSettingsCheckbox(alCard, {
-    name = "KART_AlDelves", label = L.SET_AL_DELVES,
+    name = "KART_AlDelves", labelKey = "SET_AL_DELVES",
     store = KART.SettingsStore, key = "autoLogDelves", y = -140,
     onChanged = AutoLogChanged,
 })
@@ -639,7 +633,7 @@ if KART.IS_FOREVER then
 end
 
 -- 8. Settings Panel Inhalt
-KART.CreateTabTitle(4, L.LABEL_GENERAL_SETTINGS)
+KART.CreateTabTitle(4, "LABEL_GENERAL_SETTINGS")
 
 -- Card: window-level interface options
 local ifCard = KART.UI:CreateCard(KART.SettingsPanel)
@@ -647,17 +641,17 @@ ifCard:SetPoint("TOPLEFT", KART.SettingsPanel, "TOPLEFT", 20, -12)
 ifCard:SetSize(242, 215)
 
 KART.CbMinimap = KART.UI:CreateSettingsCheckbox(ifCard, {
-    name = "KART_MinimapCheck", label = L.SET_MINIMAP,
+    name = "KART_MinimapCheck", labelKey = "SET_MINIMAP",
     store = KART.SettingsStore, key = "showMinimapIcon", y = -20,
     onChanged = function()
         KART.UpdateMinimapButton()
     end,
-    tooltip = L.DESC_MINIMAP,
+    tooltipKey = "DESC_MINIMAP",
 })
 KART.SldUiScale = KART.UI:CreateSettingsSlider(ifCard, {
-    name = "KART_UiScaleSlider", label = L.SET_UI_SCALE,
+    name = "KART_UiScaleSlider", labelKey = "SET_UI_SCALE",
     min = 50, max = 150, store = KART.SettingsStore, key = "uiScale", y = -60,
-    tooltip = L.DESC_UI_SCALE,
+    tooltipKey = "DESC_UI_SCALE",
     onChanged = function() KART.UpdateStyles() end,
 })
 -- Applying SetScale live while dragging rescales the window under the cursor, which shifts the
@@ -666,9 +660,9 @@ KART.SldUiScale = KART.UI:CreateSettingsSlider(ifCard, {
 -- This hook runs after the factory's own OnMouseUp hook, so isDragging is already false here.
 KART.SldUiScale:HookScript("OnMouseUp", function() KART.UpdateStyles() end)
 KART.SldBgAlpha = KART.UI:CreateSettingsSlider(ifCard, {
-    name = "KART_BgAlphaSlider", label = L.SET_BG_ALPHA,
+    name = "KART_BgAlphaSlider", labelKey = "SET_BG_ALPHA",
     min = 20, max = 100, store = KART.SettingsStore, key = "bgAlpha", y = -105,
-    tooltip = L.DESC_BG_ALPHA,
+    tooltipKey = "DESC_BG_ALPHA",
     onChanged = function() KART.UpdateStyles() end,
 })
 
@@ -677,9 +671,9 @@ KART.SldBgAlpha = KART.UI:CreateSettingsSlider(ifCard, {
 -- overwrites it right after; OnShow covers the case where the initial SetValue doesn't fire
 -- because the saved value equals the slider's current one).
 KART.SldFrameStrata = KART.UI:CreateSettingsSlider(ifCard, {
-    name = "KART_FrameStrataSlider", label = L.SET_FRAME_STRATA,
+    name = "KART_FrameStrataSlider", labelKey = "SET_FRAME_STRATA",
     min = 1, max = #KART.StrataLevels, store = KART.SettingsStore, key = "frameStrata", y = -150,
-    tooltip = L.DESC_FRAME_STRATA,
+    tooltipKey = "DESC_FRAME_STRATA",
     onChanged = function() KART.UpdateStyles() end,
     valueIsText = true, -- shows the stratum NAME, so its value box stays read-only
 })
@@ -692,20 +686,21 @@ txtCard:SetPoint("TOPLEFT", ifCard, "TOPRIGHT", 16, 0)
 txtCard:SetSize(242, 215)
 
 KART.SldMenuSize = KART.UI:CreateSettingsSlider(txtCard, {
-    name = "KART_MenuSizeSlider", label = L.LABEL_FONT_SIZE_MENU,
+    name = "KART_MenuSizeSlider", labelKey = "LABEL_FONT_SIZE_MENU",
     min = 8, max = 20, store = KART.SettingsStore, key = "menuFontSize", y = -20,
-    tooltip = L.DESC_MENU_SIZE,
+    tooltipKey = "DESC_MENU_SIZE",
     onChanged = function() KART.UpdateStyles() end,
 })
 KART.SldContentSize = KART.UI:CreateSettingsSlider(txtCard, {
-    name = "KART_ContentSizeSlider", label = L.LABEL_FONT_SIZE_CONTENT,
+    name = "KART_ContentSizeSlider", labelKey = "LABEL_FONT_SIZE_CONTENT",
     min = 8, max = 20, store = KART.SettingsStore, key = "contentFontSize", y = -65,
-    tooltip = L.DESC_CONTENT_SIZE,
+    tooltipKey = "DESC_CONTENT_SIZE",
     onChanged = function() KART.UpdateStyles() end,
 })
 
 -- Schriftart Button
 KART.BtnFont = KART.UI:CreateModernButton(txtCard, L.BTN_SELECT_FONT, L.DESC_SELECT_FONT)
+KART.UI:BindLocale(KART.BtnFont, nil, "DESC_SELECT_FONT")
 KART.BtnFont:SetPoint("TOPLEFT", txtCard, "TOPLEFT", 20, -125)
 KART.BtnFont:SetScript("OnClick", function(self)
     MenuUtil.CreateContextMenu(self, function(owner, rootDescription)
@@ -733,6 +728,7 @@ end)
 
 -- Sprache Button
 KART.BtnLang = KART.UI:CreateModernButton(txtCard, L.BTN_LANGUAGE_PREFIX .. L.LANG_AUTO, L.DESC_LANGUAGE)
+KART.UI:BindLocale(KART.BtnLang, nil, "DESC_LANGUAGE")
 KART.BtnLang:SetPoint("TOPLEFT", KART.BtnFont, "BOTTOMLEFT", 0, -10)
 KART.BtnLang:SetScript("OnClick", function(self)
     MenuUtil.CreateContextMenu(self, function(_, rootDescription)
@@ -760,7 +756,7 @@ colCard:SetSize(500, 88)
 KART.SettingsColorCard = colCard
 
 -- Color Buttons
-KART.BtnAccentColor = KART.UI:CreateModernButton(colCard, L.BTN_ACCENT_COLOR, L.DESC_ACCENT_COLOR)
+KART.BtnAccentColor = KART.UI:LocaleButton(colCard, "BTN_ACCENT_COLOR", "DESC_ACCENT_COLOR")
 KART.BtnAccentColor:SetPoint("TOPLEFT", colCard, "TOPLEFT", 20, -16)
 KART.BtnAccentColor:SetScript("OnClick", function()
     KART.UI:OpenColorPicker({
@@ -779,7 +775,7 @@ KART.ColorPreview.bg:SetPoint("BOTTOMRIGHT", KART.ColorPreview, "BOTTOMRIGHT", 1
 KART.ColorPreview.bg:SetColorTexture(0, 0, 0, 1)
 
 -- Reset Button
-KART.BtnReset = KART.UI:CreateModernButton(colCard, L.BTN_RESET, L.DESC_RESET)
+KART.BtnReset = KART.UI:LocaleButton(colCard, "BTN_RESET", "DESC_RESET")
 KART.BtnReset:SetPoint("TOPRIGHT", colCard, "TOPRIGHT", -20, -16)
 -- Confirmed, like every other destructive action in the addon (boss-list reset, profile delete):
 -- this discards every setting, window position and keybind with no undo.
@@ -824,14 +820,14 @@ KART.BtnProfile:SetScript("OnClick", function(self)
     end)
 end)
 
-KART.BtnProfileSaveNew = KART.UI:CreateModernButton(colCard, L.BTN_PROFILE_SAVE_NEW, L.DESC_PROFILE_SAVE_NEW)
+KART.BtnProfileSaveNew = KART.UI:LocaleButton(colCard, "BTN_PROFILE_SAVE_NEW", "DESC_PROFILE_SAVE_NEW")
 KART.BtnProfileSaveNew:SetPoint("LEFT", KART.BtnProfile, "RIGHT", 6, 0)
 KART.BtnProfileSaveNew:SetSize(118, 25)
 KART.BtnProfileSaveNew:SetScript("OnClick", function()
     KART.ShowSaveProfileDialog()
 end)
 
-KART.BtnProfileSave = KART.UI:CreateModernButton(colCard, L.BTN_PROFILE_SAVE, L.DESC_PROFILE_SAVE)
+KART.BtnProfileSave = KART.UI:LocaleButton(colCard, "BTN_PROFILE_SAVE", "DESC_PROFILE_SAVE")
 KART.BtnProfileSave:SetPoint("LEFT", KART.BtnProfileSaveNew, "RIGHT", 6, 0)
 KART.BtnProfileSave:SetSize(72, 25)
 KART.BtnProfileSave:SetScript("OnClick", function()
@@ -841,7 +837,7 @@ KART.BtnProfileSave:SetScript("OnClick", function()
     KART.RefreshProfileButton()
 end)
 
-KART.BtnProfileDelete = KART.UI:CreateModernButton(colCard, L.BTN_PROFILE_DELETE, L.DESC_PROFILE_DELETE)
+KART.BtnProfileDelete = KART.UI:LocaleButton(colCard, "BTN_PROFILE_DELETE", "DESC_PROFILE_DELETE")
 KART.BtnProfileDelete:SetPoint("LEFT", KART.BtnProfileSave, "RIGHT", 6, 0)
 KART.BtnProfileDelete:SetSize(72, 25)
 KART.BtnProfileDelete:SetScript("OnClick", function()
@@ -860,7 +856,7 @@ addonVerCard:SetPoint("TOPLEFT", colCard, "BOTTOMLEFT", 0, -20)
 addonVerCard:SetSize(500, 72)
 KART.AddonVersionCard = addonVerCard
 
-KART.BtnAddonNag = KART.UI:CreateModernButton(addonVerCard, L.BTN_ADDON_NAG, L.DESC_ADDON_NAG)
+KART.BtnAddonNag = KART.UI:LocaleButton(addonVerCard, "BTN_ADDON_NAG", "DESC_ADDON_NAG")
 KART.BtnAddonNag:SetPoint("TOPLEFT", addonVerCard, "TOPLEFT", 20, -14)
 KART.BtnAddonNag:SetSize(240, 25)
 KART.BtnAddonNag:SetScript("OnClick", function()
@@ -872,8 +868,7 @@ KART.AddonVersionNote:SetPoint("TOPLEFT", KART.BtnAddonNag, "BOTTOMLEFT", 0, -8)
 KART.AddonVersionNote:SetWidth(460)
 KART.AddonVersionNote:SetJustifyH("LEFT")
 KART.AddonVersionNote:SetWordWrap(true)
-KART.AddonVersionNote:SetText(L.NOTE_ADDON_VERSIONS)
-KART.UI:RegisterLabel(KART.AddonVersionNote)
+KART.UI:RegisterLabel(KART.AddonVersionNote, "NOTE_ADDON_VERSIONS")
 
 -- Re-applies widgets in this file from KART_Settings after load and profile switch.
 -- Core.lua fans out here; a missing settingsMap line leaves the checkbox showing off.
@@ -943,46 +938,12 @@ function KART.SyncMainFrameWidgets()
     end
 end
 
--- Re-applies the settings-card text in this file from KART.L once the saved language is
--- known (see KART.UI:RegisterLocaleRefresher in Utils.lua). Dynamic texts (BtnFont/BtnLang
--- labels, keybind button captions, strata slider value) are handled by KART.SyncMainFrameWidgets.
+-- Re-applies the texts that are not a single locale key: keybind row captions, invite chips,
+-- and the two forever labels that pick a different key. Everything else is labelKey/tooltipKey.
+-- Dynamic texts (BtnFont/BtnLang labels, keybind button captions, strata slider value) stay
+-- with KART.SyncMainFrameWidgets.
 KART.UI:RegisterLocaleRefresher(function()
     local L = KART.L
-
-    KART.TabTitles[1]:SetText(L.TAB_PROMOTE)
-    KART.TabTitles[2]:SetText(L.TAB_RAIDLEAD)
-    KART.TabTitles[3]:SetText(L.LABEL_BUFFCHECK_SETTINGS)
-    KART.TabTitles[4]:SetText(L.LABEL_GENERAL_SETTINGS)
-
-    -- Raidlead tab
-    KART.CbActivate.text:SetText(L.SET_RL_ACTIVATE)   KART.CbActivate.tooltipText = L.DESC_RL_ACTIVATE
-    KART.CbLock.text:SetText(L.SET_RL_LOCK)           KART.CbLock.tooltipText = L.DESC_RL_LOCK
-    KART.CbAutoHide.text:SetText(L.SET_RL_AUTOHIDE)   KART.CbAutoHide.tooltipText = L.DESC_RL_AUTOHIDE
-    KART.CbAutoHideCombat.text:SetText(L.SET_RL_AUTOHIDE_COMBAT)
-    KART.CbAutoHideCombat.tooltipText = L.DESC_RL_AUTOHIDE_COMBAT
-    KART.CbRcReasonDialog.text:SetText(L.SET_RL_RC_REASON)
-    KART.CbRcReasonDialog.tooltipText = L.DESC_RL_RC_REASON
-    if KART.CbHideBlizzardRaidManager then
-        KART.CbHideBlizzardRaidManager.text:SetText(L.SET_RL_HIDE_BLIZZARD)
-        KART.CbHideBlizzardRaidManager.tooltipText = L.DESC_RL_HIDE_BLIZZARD
-    end
-    KART.PullSlider.title:SetText(L.SET_PULL_TIMER)   KART.PullSlider.tooltipText = L.DESC_PULL_TIMER
-    KART.SldRlBarStrata.title:SetText(L.SET_RL_STRATA) KART.SldRlBarStrata.tooltipText = L.DESC_RL_STRATA
-    KART.CbRlBarYieldMap.text:SetText(L.SET_RL_YIELD_MAP)
-    KART.CbRlBarYieldMap.tooltipText = L.DESC_RL_YIELD_MAP
-    if KART.SldRlBarScale then
-        KART.SldRlBarScale.title:SetText(L.SET_RL_SCALE)
-        KART.SldRlBarScale.tooltipText = L.DESC_RL_SCALE
-    end
-    if KART.SldRlBarButtonSize then
-        KART.SldRlBarButtonSize.title:SetText(L.SET_RL_BUTTON_SIZE)
-        KART.SldRlBarButtonSize.tooltipText = L.DESC_RL_BUTTON_SIZE
-    end
-    if KART.SldRlBarAlpha then
-        KART.SldRlBarAlpha.title:SetText(L.SET_RL_ALPHA)
-        KART.SldRlBarAlpha.tooltipText = L.DESC_RL_ALPHA
-    end
-    kbTitle:SetText(L.LABEL_RL_KEYBINDS)
     local kbKeyByAction = {
         readyCheck = "KB_READYCHECK", clearWorldMarkers = "KB_CLEARWM",
         pullTimer = "KB_PULLTIMER", buffCheckToggle = "KB_BUFFCHECK",
@@ -990,25 +951,6 @@ KART.UI:RegisterLocaleRefresher(function()
     for actionKey, label in pairs(kbRowLabels) do
         label:SetText(L[kbKeyByAction[actionKey]])
     end
-    for _, btn in pairs(KART.KeybindButtons) do
-        btn.tooltipText = L.DESC_KEYBINDS
-    end
-
-    -- BuffCheck tab
-    KART.CbBcModuleEnabled.text:SetText(L.SET_BC_MODULE_ENABLED)  KART.CbBcModuleEnabled.tooltipText = L.DESC_BC_MODULE_ENABLED
-    KART.CbShowBuffCheck.text:SetText(L.SET_BC_READYCHECK)        KART.CbShowBuffCheck.tooltipText = L.DESC_BC_READYCHECK
-    KART.CbGrayOffline.text:SetText(L.SET_GRAY_OFFLINE)           KART.CbGrayOffline.tooltipText = L.DESC_GRAY_OFFLINE
-    KART.BtnBuffPreview.text:SetText(L.BTN_BUFF_PREVIEW)
-    KART.SldBuffCheckAlpha.title:SetText(L.SET_BC_ALPHA)          KART.SldBuffCheckAlpha.tooltipText = L.DESC_BC_ALPHA
-    KART.SldCombatDelay.title:SetText(L.SET_BC_COMBAT_DELAY)      KART.SldCombatDelay.tooltipText = L.DESC_BC_COMBAT_DELAY
-
-
-    -- Automation tab
-    KART.CbAutoModule.text:SetText(L.SET_AUTO_MODULE_ENABLED)
-    KART.CbAutoModule.tooltipText = L.DESC_AUTO_MODULE_ENABLED
-    promLabel:SetText(L.LABEL_PROMOTE_NAMES)
-    invLabel:SetText(L.LABEL_INVITE_KEYWORDS)
-    chanLabel:SetText(L.SET_INVITE_CHANNELS)
     if KART.InviteChannelChips then
         local chipLabels = {
             WHISPER = L.SET_INVITE_CHANNEL_WHISPER,
@@ -1023,45 +965,10 @@ KART.UI:RegisterLocaleRefresher(function()
             chip.tooltipText = L["DESC_INVITE_CHANNEL_" .. key]
         end
     end
-    KART.CbAutoRaid.text:SetText(L.SET_AUTO_RAID)                 KART.CbAutoRaid.tooltipText = L.DESC_AUTO_RAID
-    if KART.GuildInviteLabel then KART.GuildInviteLabel:SetText(L.LABEL_GUILD_INVITE) end
-    if KART.GuildInviteHint then KART.GuildInviteHint:SetText(L.GI_HINT_NOT_GUILD) end
-    if KART.BtnGuildInvite then
-        KART.BtnGuildInvite.text:SetText(L.BTN_GUILD_INVITE)
-        KART.BtnGuildInvite.tooltipText = L.DESC_GUILD_INVITE
-        KART.UI:FitButtonToLabel(KART.BtnGuildInvite)
-    end
-    if KART.RefreshGuildRankChips then KART.RefreshGuildRankChips() end
-    alTitle:SetText(L.LABEL_AUTOLOG)
-    KART.CbAlEnabled.text:SetText(L.SET_AL_ENABLED)               KART.CbAlEnabled.tooltipText = L.DESC_AL_ENABLED
-    KART.CbAlRaidLFR.text:SetText(L.SET_AL_RAID_LFR)
     KART.CbAlRaidNormal.text:SetText(KART.IS_FOREVER and L.SET_AL_RAIDS or L.SET_AL_RAID_NORMAL)
-    KART.CbAlRaidHeroic.text:SetText(L.SET_AL_RAID_HEROIC)
-    KART.CbAlRaidMythic.text:SetText(L.SET_AL_RAID_MYTHIC)
-    KART.CbAlMythicPlus.text:SetText(L.SET_AL_MPLUS)
     KART.CbAlDungeons.text:SetText(KART.IS_FOREVER and L.SET_AL_DUNGEONS_FOREVER or L.SET_AL_DUNGEONS)
-    KART.CbAlDelves.text:SetText(L.SET_AL_DELVES)
-    KART.SldAlMinKey.title:SetText(L.SET_AL_MIN_KEY)              KART.SldAlMinKey.tooltipText = L.DESC_AL_MIN_KEY
-
-    -- Settings tab
-    KART.CbMinimap.text:SetText(L.SET_MINIMAP)                    KART.CbMinimap.tooltipText = L.DESC_MINIMAP
-    KART.SldUiScale.title:SetText(L.SET_UI_SCALE)                 KART.SldUiScale.tooltipText = L.DESC_UI_SCALE
-    KART.SldBgAlpha.title:SetText(L.SET_BG_ALPHA)                 KART.SldBgAlpha.tooltipText = L.DESC_BG_ALPHA
-    KART.SldFrameStrata.title:SetText(L.SET_FRAME_STRATA)         KART.SldFrameStrata.tooltipText = L.DESC_FRAME_STRATA
-    KART.SldMenuSize.title:SetText(L.LABEL_FONT_SIZE_MENU)        KART.SldMenuSize.tooltipText = L.DESC_MENU_SIZE
-    KART.SldContentSize.title:SetText(L.LABEL_FONT_SIZE_CONTENT)  KART.SldContentSize.tooltipText = L.DESC_CONTENT_SIZE
-    KART.BtnFont.tooltipText = L.DESC_SELECT_FONT
-    KART.BtnLang.tooltipText = L.DESC_LANGUAGE
-    KART.BtnAccentColor.text:SetText(L.BTN_ACCENT_COLOR)          KART.BtnAccentColor.tooltipText = L.DESC_ACCENT_COLOR
-    KART.BtnReset.text:SetText(L.BTN_RESET)                       KART.BtnReset.tooltipText = L.DESC_RESET
-    KART.BtnProfileSaveNew.text:SetText(L.BTN_PROFILE_SAVE_NEW)   KART.BtnProfileSaveNew.tooltipText = L.DESC_PROFILE_SAVE_NEW
-    KART.BtnProfileSave.text:SetText(L.BTN_PROFILE_SAVE)          KART.BtnProfileSave.tooltipText = L.DESC_PROFILE_SAVE
-    KART.BtnProfileDelete.text:SetText(L.BTN_PROFILE_DELETE)      KART.BtnProfileDelete.tooltipText = L.DESC_PROFILE_DELETE
-    if KART.BtnAddonNag then
-        KART.BtnAddonNag.text:SetText(L.BTN_ADDON_NAG)
-        KART.BtnAddonNag.tooltipText = L.DESC_ADDON_NAG
-    end
-    if KART.AddonVersionNote then KART.AddonVersionNote:SetText(L.NOTE_ADDON_VERSIONS) end
+    if KART.BtnGuildInvite then KART.UI:FitButtonToLabel(KART.BtnGuildInvite) end
+    if KART.RefreshGuildRankChips then KART.RefreshGuildRankChips() end
 end)
 
 -- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
