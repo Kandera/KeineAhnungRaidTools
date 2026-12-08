@@ -8,11 +8,6 @@ local LSM = LibStub("LibSharedMedia-3.0", true)
 -- cards build at file load, whether or not a tab is open. The frame, sidebar, scroll,
 -- close button, and search stay in MainFrame.lua.
 
--- Every checkbox/slider below is built at file load time, before Core.lua's ADDON_LOADED handler
--- has created KART_Settings -- passing the table directly here would freeze each widget onto nil
--- forever. Passed as `store` instead of the table itself, so KAUI resolves the current global at
--- click/drag time rather than capturing it now (see ResolveStore in KAUI-1.0.lua).
-
 -- 5. Raidlead Panel Inhalt (Hier binden wir die RaidleadBar ein!)
 -- Tab titles are fixed header-zone FontStrings (KART.CreateTabTitle), outside the scroll
 -- region; every tab's first card starts uniformly at -12 inside the scroll child, which

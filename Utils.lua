@@ -14,7 +14,10 @@ KART.UI.popupArtworkPath = "Interface\\AddOns\\KeineAhnungRaidTools\\media\\back
 KART.L = KART.L or {}
 KART.UI.localeTable = function() return KART.L end
 
--- Passed as `store` so a widget built at file load does not capture a nil KART_Settings.
+-- Checkboxes and sliders are built at file load, before Core.lua's ADDON_LOADED handler
+-- has created KART_Settings. Passing the table itself would freeze each widget onto nil.
+-- Callers pass this function as `store`, so KAUI resolves the current global at click/drag
+-- time rather than capturing it at build time (see ResolveStore in KAUI-1.0.lua).
 function KART.SettingsStore() return KART_Settings end
 
 -- Paints widgets from KART_Settings. Each owner builds a settingsMap of
