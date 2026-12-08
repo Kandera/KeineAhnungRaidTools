@@ -11,6 +11,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard (die Regler gibt es seit Juli nicht mehr).** Alte gespeicherte Werte gelten nicht mehr.
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
+### Hinzugefügt
+- **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
+
 ### Behoben
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
 

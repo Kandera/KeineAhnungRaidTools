@@ -39,6 +39,7 @@ Fenster zur Raid-Vorbereitung:
 *   Live: Leben, Debuffs und Buffs des anderen Tanks. Optionale Gruppen-/Instanzfilter (Dungeons bleiben aus; Raids standardmäßig an). Entsperren zum Platzieren ohne Gruppe. Linksklick zielt den anderen Tank an.
 *   Look, Text und Auren öffnen sich in einem Begleitfenster (Balkentextur und optionaler Verlauf, LibSharedMedia wenn installiert).
 *   Optional: **Taunt-Anzeige** auf dem Bildschirm, **Übernehmen**-Button und Taunt-Swap-Zeile.
+*   Optional: ein blinkender Hinweis **Keine Aggro**, wenn du Tank bist, im Kampf, und dein Ziel nicht von dir getankt wird. Aus, bis du es einschaltest. Im Bearbeiten-Modus platzieren.
 
 ### 6. NSRT Notes
 Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächste Northern-Sky-**Shared-Note** und sendet sie, damit Heiler nicht auf dem vorherigen Boss hängen bleiben.

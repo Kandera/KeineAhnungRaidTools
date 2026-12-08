@@ -26,6 +26,7 @@ KART.L_deDE = {
     EDIT_MODE_LABEL_TAUNT = "Taunt",
     EDIT_MODE_LABEL_TAUNT_SWAP = "Taunt Swap",
     EDIT_MODE_LABEL_TAUNT_ALERT = "Taunt-Anzeige",
+    EDIT_MODE_LABEL_AGGRO = "Keine Aggro",
     EDIT_MODE_LABEL_BUFFCHECK = "Buff-Checker",
     DESC_EDIT_MODE = "Modul-Fenster auf dem Bildschirm platzieren. Gespeicherte Sperren bleiben.",
     LINK_CURSEFORGE = "CurseForge",
@@ -504,6 +505,12 @@ KART.L_deDE = {
     SET_CT_SWAP_SOUND_WARNING = "Warnung",
     SET_CT_SWAP_SOUND_READY = "Ready Check",
     CT_TAUNT_ALERT_VERB = "hat getaunt",
+    LABEL_CT_AGGRO = "Keine Aggro",
+    SET_CT_AGGRO_ENABLED = "Hinweis Keine Aggro",
+    DESC_CT_AGGRO_ENABLED = "Blinkt, wenn du Tank bist, im Kampf, und dein Ziel nicht von dir getankt wird. Aus, bis du es einschaltest.",
+    SET_CT_AGGRO_SIZE = "Textgröße",
+    DESC_CT_AGGRO_SIZE = "Größe des Textes Keine Aggro.",
+    CT_AGGRO_TEXT = "KEINE AGGRO",
 
     -- WoWUtils invites
     WU_REMOVE_CONFIRM_TEXT = "%d Spieler aus dem Raid entfernen? Sie müssen danach neu eingeladen werden.",

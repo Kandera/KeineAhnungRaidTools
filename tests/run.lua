@@ -229,6 +229,7 @@ dofile("tests/test_autolog.lua")
 
 dofile("tests/test_cotank.lua")
 dofile("tests/test_cotank_forever.lua")
+dofile("tests/test_cotank_aggro.lua")
 dofile("tests/test_mainframe.lua")
 
 dofile("tests/test_sidebar_chrome.lua")

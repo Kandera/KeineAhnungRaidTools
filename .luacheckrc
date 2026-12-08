@@ -102,6 +102,7 @@ read_globals = {
     "UnitName", "UnitGUID", "UnitExists", "UnitClass", "UnitIsPlayer", "UnitOwnerGUID",
     "UnitIsGroupLeader", "UnitIsGroupAssistant",
     "UnitIsUnit", "UnitIsConnected", "UnitIsDeadOrGhost", "UnitInRange", "UnitGroupRolesAssigned", "GetPartyAssignment",
+    "UnitCanAttack", "UnitAffectingCombat", "UnitDetailedThreatSituation",
     "UnitHealth", "UnitHealthMax", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
     "IsInRaid", "IsInGroup", "IsInGuild", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
     "Ambiguate", "GetGuildInfo", "PromoteToAssistant", "UninviteUnit",
