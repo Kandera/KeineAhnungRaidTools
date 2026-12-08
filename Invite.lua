@@ -101,7 +101,6 @@ function WU.ReplaceImportedText(text)
     if trimmed ~= "" then
         count = WU.ParseImport(text)
     end
-    WU.committedImportText = text
     if KART_Settings then KART_Settings.wuImportText = text end
     if WU.RefreshBossList then WU.RefreshBossList() end
     if KART.RefreshStatusStrip then KART.RefreshStatusStrip() end
@@ -122,7 +121,6 @@ end
 -- next paste or reload.
 function WU.SyncBossesToSavedText()
     local text = (KART_Settings and KART_Settings.wuImportText) or ""
-    WU.committedImportText = text
     if text == WU.lastImportedText then return end
 
     WU.bosses = {}
@@ -134,7 +132,6 @@ end
 function WU.ResetBosses()
     WU.bosses = {}
     WU.lastImportedText = nil -- cleared list: allow re-importing the same text again
-    WU.committedImportText = nil
     -- Also drop the saved import text, otherwise the login/profile-switch auto-parse in
     -- KART.SyncSettingsToUI re-creates the whole list from it and the reset silently undoes itself
     -- on the next /reload (lastImportedText is a runtime field and never survives a session).

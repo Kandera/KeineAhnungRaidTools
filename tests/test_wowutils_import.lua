@@ -126,7 +126,6 @@ end
 local function FreshImportState()
     WU.bosses = {}
     WU.lastImportedText = nil
-    WU.committedImportText = nil
     env.KART_Settings.wuImportText = ""
 end
 
