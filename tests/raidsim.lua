@@ -492,7 +492,12 @@ function RaidSim.Install(sim)
         -- Returning false after the message has already been delivered makes ChatThrottleLib
         -- report didSend false while sent == total. sim.sendResult stays the refusal enum
         -- and is a different failure: the message never leaves.
-        if sim.failCallback then return false end
+        -- A function runs after delivery and before the false return, so a test
+        -- can reset between the send and the AceComm callback.
+        if sim.failCallback then
+            if type(sim.failCallback) == "function" then sim.failCallback() end
+            return false
+        end
         return 0 -- Enum.SendAddonMessageResult.Success, the same answer the live client gives
     end
 

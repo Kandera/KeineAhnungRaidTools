@@ -228,7 +228,6 @@ do
         "CL_GIVEN:2:M5:",
         "CL_GIVEN:2:M1:N3:abcT",
         "KARTCL:CL_GIVEN:2:M1:0T",
-        "CL_GIVEN:2:" .. string.rep("M1:S1:a", 32),
         "!!!!",
     }
     for i = 1, #bad do
@@ -246,6 +245,47 @@ do
             Enum.CompressionMethod.Deflate, Enum.CompressionLevel.OptimizeForSize),
         Enum.Base64Variant.StandardUrlSafe)
     T.is_nil(bramor.KART.LC.Decode(stringText), "a string proto does not decode")
+
+    -- Depth and width are the council walk, not the stand-in. The envelope is
+    -- depth 1, so a body of eight tables sits at depth 9.
+    local function chain(n)
+        local node = { ok = true }
+        for _ = 2, n do node = { inner = node } end
+        return node
+    end
+    local function wide(n)
+        local map = {}
+        for i = 1, n do map["k" .. i] = i end
+        return map
+    end
+    local function encoded(body)
+        return bramor.KART.LC.Encode("CL_HELD", body, MERRIT, nil)
+    end
+    local function leaf(envelope)
+        local node = envelope and envelope.body
+        while type(node) == "table" and type(node.inner) == "table" do node = node.inner end
+        return node
+    end
+    local deep = encoded(chain(8))
+    flag(false)
+    local offOk, offEnv = pcall(bramor.KART.LC.Decode, deep)
+    T.eq(offOk, true, "a deep body does not throw while the switch is off")
+    T.eq(type(offEnv), "table", "the depth bound waits until the switch is on")
+    flag(true)
+    local deepOk, deepEnv = pcall(bramor.KART.LC.Decode, deep)
+    T.eq(deepOk, true, "a body at depth 9 does not throw")
+    T.is_nil(deepEnv, "a body at depth 9 is dropped")
+    local fitOk, fitEnv = pcall(bramor.KART.LC.Decode, encoded(chain(7)))
+    T.eq(fitOk, true, "a body at depth 8 does not throw")
+    T.eq(type(fitEnv), "table", "a body at depth 8 is kept")
+    T.eq(leaf(fitEnv).ok, true, "the depth 8 leaf survives")
+    local wideOk, wideEnv = pcall(bramor.KART.LC.Decode, encoded(wide(257)))
+    T.eq(wideOk, true, "a body of 257 entries does not throw")
+    T.is_nil(wideEnv, "a body of 257 entries is dropped")
+    local kept = bramor.KART.LC.Decode(encoded(wide(256)))
+    T.eq(type(kept), "table", "a body of 256 entries is kept")
+    T.eq(kept and kept.body.k256, 256, "the 256th entry survives")
+    flag(false)
 end
 
 -- ===== Switch: off is RC, on is the council ------------------------------------------

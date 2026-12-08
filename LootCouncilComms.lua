@@ -16,8 +16,9 @@ local AceComm = LibStub("AceComm-3.0")
 -- The payload is the envelope: SerializeCBOR, Deflate at OptimizeForSize, then
 -- URL-safe Base64. A failed send is the fourth callback argument false. It leaves
 -- again after 0.5, 1.5 and 4 seconds, then it is dropped and counted.
--- While comms are restricted, ordered broadcasts and a due retry wait in order and
--- leave when KASC releases its hold. A gap question that does not leave sets no lock.
+-- While comms are restricted, ordered broadcasts and a due retry wait in the order
+-- they were created and leave when KASC releases its hold. A gap question is not
+-- retried and is not queued. A send that does not leave clears the ask lock.
 -- No frame, no ticker, no saved variables. Login and Load do not ask.
 
 local PREFIX = "KARTCL"
@@ -35,6 +36,7 @@ local repliedAt = {}
 local held = {}
 local notedVersion = {}
 local timerEpoch = 0
+local nextSeq = 0
 
 LC.diag = { sent = 0, retried = 0, dropped = 0, gapRequested = 0 }
 
@@ -62,6 +64,31 @@ local function OptionalString(value)
     return value == nil or type(value) == "string"
 end
 
+-- Retail DeserializeCBOR walks much deeper than this. The council bound stays
+-- the Stufe 2 limit: depth 8, 256 entries in one table, and only string, number,
+-- boolean, or table. The walk runs only while the switch is on.
+local MAX_DEPTH = 8
+local MAX_ENTRIES = 256
+
+local function AllowedValue(value)
+    local kind = type(value)
+    return kind == "string" or kind == "number" or kind == "boolean" or kind == "table"
+end
+
+local function WithinBounds(value, depth)
+    if type(value) ~= "table" then return AllowedValue(value) end
+    if depth > MAX_DEPTH then return false end
+    local count = 0
+    for key, item in pairs(value) do
+        count = count + 1
+        if count > MAX_ENTRIES then return false end
+        if not AllowedValue(key) or not AllowedValue(item) then return false end
+        if type(key) == "table" and not WithinBounds(key, depth + 1) then return false end
+        if type(item) == "table" and not WithinBounds(item, depth + 1) then return false end
+    end
+    return true
+end
+
 local function CopyBody(body)
     if type(body) ~= "table" then return body end
     local copy = {}
@@ -82,6 +109,7 @@ local function DecodeText(text)
     if type(plain) ~= "string" then return nil end
     local value = C_EncodingUtil.DeserializeCBOR(plain)
     if type(value) ~= "table" then return nil end
+    if CouncilOn() and not WithinBounds(value, 1) then return nil end
     if type(value.proto) ~= "number" then return nil end
     if type(value.kind) ~= "string" or value.kind == "" then return nil end
     if not OptionalString(value.dest) or not OptionalString(value.scope) then return nil end
@@ -145,6 +173,35 @@ local function NoteVersion(sender)
     print("|cff00ff00KART:|r unknown council protocol from " .. sender)
 end
 
+-- Creation order, not arrival order. A retry of N waits in front of an N+1 that
+-- was queued while the retry was still armed.
+local function AllocSeq()
+    nextSeq = nextSeq + 1
+    return nextSeq
+end
+
+local function Hold(item)
+    local at = #held + 1
+    local seq = item.seq or 0
+    for i = 1, #held do
+        if seq < (held[i].seq or 0) then
+            at = i
+            break
+        end
+    end
+    for i = #held, at, -1 do
+        held[i + 1] = held[i]
+    end
+    held[at] = item
+end
+
+local function ReleaseAsk(body)
+    local id = type(body) == "table" and Guid(body.sessionId) or nil
+    if not id then return end
+    askedAt[id] = nil
+    openGaps[id] = nil
+end
+
 ScheduleRetry = function(item)
     local n = (item.attempt or 0) + 1
     if n > #RETRY_AFTER then
@@ -152,21 +209,26 @@ ScheduleRetry = function(item)
         return
     end
     item.attempt = n
-    local ticket = timerEpoch
+    local ticket = item.ticket
     C_Timer.After(RETRY_AFTER[n], function()
         if ticket ~= timerEpoch then return end
         Dispatch(item)
     end)
 end
 
--- A retry that comes due during a restriction joins the same wait list as a broadcast.
+-- A retry that comes due during a restriction joins the same wait list, in
+-- front of anything created after it. A gap question is never put there.
 Dispatch = function(item)
     if not CouncilOn() then return end
-    if KASC.CommsRestricted() then
-        held[#held + 1] = item
+    if item.kind == "CL_GAP" then
+        ReleaseAsk(item.body)
         return
     end
-    SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target, item.attempt)
+    if KASC.CommsRestricted() then
+        Hold(item)
+        return
+    end
+    SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target, item.attempt, item.seq)
 end
 
 local function Channel()
@@ -178,8 +240,15 @@ end
 -- The fourth argument is the boolean the shipped AceComm forwards. false fails the
 -- whole logical message once, including a chunk that is not the last. sent >= total
 -- with a true boolean is the one success. The enum return is not read.
-SendRaw = function(kind, body, author, dest, channel, target, attempt)
+-- The reset ticket is taken here, before the callback. A reset inside that callback
+-- cannot arm a retry. A gap question is not retried: false only clears its ask lock.
+-- The five-second ask from the next hole is what tries again.
+SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
     if not CouncilOn() then return false end
+    if kind == "CL_GAP" and KASC.CommsRestricted() then
+        ReleaseAsk(body)
+        return false
+    end
     if KASC.CommsRestricted() then return false end
     local item = {
         kind = kind,
@@ -189,13 +258,20 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt)
         channel = channel,
         target = target,
         attempt = attempt or 0,
+        seq = seq or AllocSeq(),
+        ticket = timerEpoch,
     }
     local isRetry = item.attempt > 0
     local finished = false
     local function onSent(_, sent, total, ok)
+        if item.ticket ~= timerEpoch then return end
         if finished then return end
         if ok == false then
             finished = true
+            if item.kind == "CL_GAP" then
+                ReleaseAsk(item.body)
+                return
+            end
             ScheduleRetry(item)
             return
         end
@@ -203,10 +279,14 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt)
             finished = true
         end
     end
-    local text = LC.Encode(kind, item.body, author, dest)
-    AceComm:SendCommMessage(PREFIX, text, channel or Channel(), target, "NORMAL", onSent)
+    local encoded, text = pcall(LC.Encode, kind, item.body, author, dest)
+    if not encoded or type(text) ~= "string" then
+        LC.diag.dropped = LC.diag.dropped + 1
+        return false
+    end
     LC.diag.sent = LC.diag.sent + 1
     if isRetry then LC.diag.retried = LC.diag.retried + 1 end
+    AceComm:SendCommMessage(PREFIX, text, channel or Channel(), target, "NORMAL", onSent)
     return true
 end
 
@@ -222,7 +302,7 @@ local function FlushHeld()
     held = {}
     for i = 1, #pending do
         local item = pending[i]
-        SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target, item.attempt)
+        SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target, item.attempt, item.seq)
     end
 end
 
@@ -430,6 +510,7 @@ function LC.Reset()
     held = {}
     notedVersion = {}
     timerEpoch = timerEpoch + 1
+    nextSeq = 0
     LC.diag.sent = 0
     LC.diag.retried = 0
     LC.diag.dropped = 0
@@ -459,11 +540,12 @@ function LC.Broadcast(ev)
     end
     -- The local log is already applied. The send waits out the restriction, in order.
     if KASC.CommsRestricted() then
-        held[#held + 1] = {
+        Hold({
             kind = ev.kind,
             body = CopyEvent(ev),
             author = UnitGUID("player"),
-        }
+            seq = AllocSeq(),
+        })
         return ok, why
     end
     -- A lockdown can end without either release hook. Older events leave first.

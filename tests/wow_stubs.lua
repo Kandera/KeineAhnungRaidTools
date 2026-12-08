@@ -893,17 +893,17 @@ end
 
 -- C_EncodingUtil ----------------------------------------------------------------------
 -- Harness stand-in. Not retail CBOR, Deflate, or Base64.
--- SerializeCBOR writes a deterministic Lua dump. CompressString and DecompressString
--- wrap that dump with a marker and do not deflate. EncodeBase64 and DecodeBase64 are
--- real Base64, standard or URL-safe, with padding. Each step inverts the other,
--- including a string longer than 255 bytes.
+-- SerializeCBOR writes a deterministic Lua dump and does not apply the council's
+-- depth or map limits. Those live in LootCouncilComms, so a test can round-trip a
+-- value the decoder then rejects. CompressString and DecompressString wrap the dump
+-- with a marker and do not deflate. EncodeBase64 and DecodeBase64 are real Base64,
+-- standard or URL-safe, with padding. Each step inverts the other, including a
+-- string longer than 255 bytes.
 -- The retail enums, read at the call: Deflate = 0, OptimizeForSize = 2, StandardUrlSafe = 1.
 _G.Enum.CompressionMethod = { Deflate = 0, Zlib = 1, Gzip = 2 }
 _G.Enum.CompressionLevel = { Default = 0, OptimizeForSpeed = 1, OptimizeForSize = 2 }
 _G.Enum.Base64Variant = { Standard = 0, StandardUrlSafe = 1 }
 
-local CODEC_DEPTH = 8
-local CODEC_MAP = 256
 local CODEC_MARK = "\000"
 
 local function codecKeyLess(a, b)
@@ -919,8 +919,7 @@ local function codecNum(n)
     return string.format("%.17g", n)
 end
 
-local function codecWrite(value, depth)
-    if depth > CODEC_DEPTH then return nil end
+local function codecWrite(value)
     if value == nil then return "0" end
     local kind = type(value)
     if kind == "boolean" then return value and "T" or "F" end
@@ -935,13 +934,12 @@ local function codecWrite(value, depth)
         local tk = type(key)
         if tk ~= "string" and tk ~= "number" then return nil end
         keys[#keys + 1] = key
-        if #keys > CODEC_MAP then return nil end
     end
     table.sort(keys, codecKeyLess)
     local parts = { "M" .. #keys .. ":" }
     for i = 1, #keys do
-        local keyText = codecWrite(keys[i], depth + 1)
-        local valText = codecWrite(value[keys[i]], depth + 1)
+        local keyText = codecWrite(keys[i])
+        local valText = codecWrite(value[keys[i]])
         if not keyText or not valText then return nil end
         parts[#parts + 1] = keyText
         parts[#parts + 1] = valText
@@ -965,19 +963,19 @@ local function codecScalar(text, index, tag)
     return raw, nextIndex + len, true
 end
 
-local function codecMap(text, index, depth)
+local function codecMap(text, index)
     local countText, nextIndex = text:match("^(%d+):()", index + 1)
     local entries = tonumber(countText)
-    if not entries or not nextIndex or entries < 0 or entries > CODEC_MAP then
+    if not entries or not nextIndex or entries < 0 then
         return nil, index, false
     end
     local unpacked = {}
     local cursor = nextIndex
     for _ = 1, entries do
-        local key, afterKey, keyOk = codecRead(text, cursor, depth + 1)
+        local key, afterKey, keyOk = codecRead(text, cursor)
         if not keyOk then return nil, index, false end
         if type(key) ~= "string" and type(key) ~= "number" then return nil, index, false end
-        local item, afterItem, itemOk = codecRead(text, afterKey, depth + 1)
+        local item, afterItem, itemOk = codecRead(text, afterKey)
         if not itemOk then return nil, index, false end
         unpacked[key] = item
         cursor = afterItem
@@ -985,8 +983,8 @@ local function codecMap(text, index, depth)
     return unpacked, cursor, true
 end
 
-codecRead = function(text, index, depth)
-    if depth > CODEC_DEPTH or type(index) ~= "number" or index > #text then
+codecRead = function(text, index)
+    if type(index) ~= "number" or index > #text then
         return nil, index, false
     end
     local tag = text:sub(index, index)
@@ -994,7 +992,7 @@ codecRead = function(text, index, depth)
     if tag == "T" then return true, index + 1, true end
     if tag == "F" then return false, index + 1, true end
     if tag == "N" or tag == "S" then return codecScalar(text, index, tag) end
-    if tag == "M" then return codecMap(text, index, depth) end
+    if tag == "M" then return codecMap(text, index) end
     return nil, index, false
 end
 

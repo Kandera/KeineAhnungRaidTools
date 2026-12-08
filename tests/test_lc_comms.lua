@@ -378,6 +378,169 @@ do
     RaidSim.DeafTo(sim, "Alric", "CL_GIVEN:2:", false)
 end
 
+-- ===== A retry waits in front of a later held event ----------------------------------
+
+do
+    reset()
+    sheet(MERRIT)
+    sim.failCallback = nil
+    sim.sendResult = nil
+    T.eq(broadcast(merrit, opened("order")), true, "the order session opens")
+    sim.sendResult = 9
+    local t0 = KARTTEST.now
+    T.eq(broadcast(merrit, held("order", 2)), true, "log number 2 is refused")
+    T.eq(alric.KART.LC.State("order").logNo, 1, "the refused event does not arrive")
+    sim.sendResult = nil
+    _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    T.eq(broadcast(merrit, held("order", 3)), true, "log number 3 waits behind the retry")
+    go(t0, 0.5)
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    RaidSim.ClearLog(sim)
+    refill()
+    RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 0) end)
+    local wire = {}
+    for _, entry in ipairs(RaidSim.Messages(sim)) do
+        if entry.channel ~= "WHISPER" and entry.prefix == "KARTCL" then
+            local env = bramor.KART.LC.Decode(entry.msg)
+            if env and type(env.body) == "table" then
+                wire[#wire + 1] = env.kind .. ":" .. tostring(env.body.logNo)
+            end
+        end
+    end
+    T.eq(wire[1], "CL_HELD:2", "the retry leaves before the later event")
+    T.eq(wire[2], "CL_HELD:3", "the later event follows the retry")
+    for _, client in ipairs(sim.clients) do
+        T.eq(client.KART.LC.diag.gapRequested, 0, client.name .. " does not ask")
+        T.eq(client.KART.LC.State("order").logNo, 3, client.name .. " follows 2 then 3")
+    end
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    sim.sendResult = nil
+end
+
+-- ===== A failed gap question is not queued -------------------------------------------
+
+do
+    reset()
+    sheet(MERRIT)
+    sim.failCallback = nil
+    sim.sendResult = nil
+    T.eq(broadcast(merrit, opened("gapfail")), true, "the gap-fail session opens")
+    RaidSim.DeafTo(sim, "Alric", "CL_GIVEN:2:")
+    sim.sendResult = function(msg)
+        local note = KARTTEST.codecByText and KARTTEST.codecByText[msg]
+        if type(note) == "table" and note.kind == "CL_GAP" then return 9 end
+        return 0
+    end
+    broadcast(merrit, {
+        kind = "CL_GIVEN", logNo = 2, generation = 1, sessionId = "gapfail",
+        dropKey = KEY, winnerGUID = CORVIN, holderGUID = BRAMOR, reason = REASON,
+        item = "item:212394", awardedBy = MERRIT,
+    })
+    T.eq(broadcast(merrit, held("gapfail", 3)), true, "the hole makes Alric ask")
+    T.eq(alric.KART.LC.diag.gapRequested, 1, "the refused whisper still counts as an ask")
+    T.eq(broadcast(merrit, held("gapfail", 4)), true, "the next hole asks again at once")
+    T.eq(alric.KART.LC.diag.gapRequested, 2, "a false whisper clears the ask lock")
+    _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    local t0 = KARTTEST.now
+    go(t0, 6)
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    RaidSim.ClearLog(sim)
+    refill()
+    for _, client in ipairs(sim.clients) do
+        RaidSim.As(client, function() client.KASC:OnRestrictionChanged(1, 0) end)
+    end
+    T.eq(#sim.log, 0, "a failed gap question is not waiting when the restriction ends")
+    RaidSim.DeafTo(sim, "Alric", "CL_GIVEN:2:", false)
+    sim.sendResult = nil
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+end
+
+-- ===== One encode failure does not eat the rest of the list --------------------------
+
+do
+    reset()
+    sheet(MERRIT)
+    sim.failCallback = nil
+    sim.sendResult = nil
+    T.eq(broadcast(merrit, opened("encode")), true, "the encode session opens")
+    _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    T.eq(broadcast(merrit, held("encode", 2)), true, "log number 2 waits")
+    T.eq(broadcast(merrit, held("encode", 3)), true, "log number 3 waits behind it")
+    local orig = C_EncodingUtil.SerializeCBOR
+    local calls = 0
+    rawset(C_EncodingUtil, "SerializeCBOR", function(value)
+        calls = calls + 1
+        if calls == 1 then error("encode failed") end
+        return orig(value)
+    end)
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    RaidSim.ClearLog(sim)
+    refill()
+    local ran, errRun = pcall(function()
+        RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 0) end)
+    end)
+    rawset(C_EncodingUtil, "SerializeCBOR", orig)
+    if not ran then error(errRun, 0) end
+    T.eq(merrit.KART.LC.diag.dropped, 1, "the failed encode is dropped")
+    local saw = false
+    for _, entry in ipairs(RaidSim.Messages(sim)) do
+        local env = bramor.KART.LC.Decode(entry.msg)
+        if env and type(env.body) == "table" and env.body.logNo == 3 then saw = true end
+    end
+    T.eq(saw, true, "the later held event still leaves")
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+end
+
+-- ===== A reset inside the callback does not arm a retry ------------------------------
+
+do
+    reset()
+    sheet(MERRIT)
+    sim.sendResult = nil
+    sim.failCallback = function()
+        merrit.KART.LC.Reset()
+    end
+    local t0 = KARTTEST.now
+    T.eq(broadcast(merrit, opened("ticket")), true, "the callback can reset during the send")
+    sim.failCallback = nil
+    T.eq(merrit.KART.LC.diag.sent, 0, "reset cleared the send counter")
+    go(t0, 6)
+    T.eq(merrit.KART.LC.diag.sent, 0, "a callback after reset does not retry")
+    T.eq(merrit.KART.LC.diag.retried, 0, "a callback after reset counts no retry")
+    sheet(MERRIT)
+end
+
+-- ===== A real miss converges. The ask count is only logged. --------------------------
+
+do
+    reset()
+    sheet(MERRIT)
+    sim.failCallback = nil
+    sim.sendResult = nil
+    T.eq(broadcast(merrit, opened("miss")), true, "the miss session opens")
+    local refuse = true
+    sim.sendResult = function()
+        if refuse then return 9 end
+        return 0
+    end
+    local t0 = KARTTEST.now
+    T.eq(broadcast(merrit, held("miss", 2)), true, "the first event is refused")
+    T.eq(alric.KART.LC.State("miss").logNo, 1, "the refused event is not delivered")
+    refuse = false
+    T.eq(broadcast(merrit, held("miss", 3)), true, "the following event does leave")
+    go(t0, 2)
+    local want = merrit.KART.LC.State("miss").logNo
+    for _, client in ipairs(sim.clients) do
+        T.eq(client.KART.LC.State("miss").logNo, want, client.name .. " ends on the writer's log number")
+    end
+    local asked = 0
+    for _, client in ipairs(sim.clients) do
+        asked = asked + client.KART.LC.diag.gapRequested
+    end
+    print("LC3 gapRequested sum " .. asked)
+    sim.sendResult = nil
+end
+
 sim.failCallback = nil
 _G.C_InstanceEncounter = nil
 _G.C_ChatInfo.InChatMessagingLockdown = nil
