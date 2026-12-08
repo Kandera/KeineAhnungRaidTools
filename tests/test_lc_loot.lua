@@ -263,6 +263,8 @@ local ok, err = xpcall(function()
 
     -- ===== Switch off -----------------------------------------------------------------
     T.eq(bramor.env.KART_Settings.kartCouncilActive, false, "the council ships off")
+    T.eq(bramor.KART.Defaults.lcAutoPass, true, "the personal pass ships on")
+    T.eq(bramor.env.KART_Settings.lcAutoPass, true, "a fresh character receives the personal pass")
     KARTTEST.encounterDrops[ENC] = {
         { lootListID = 1, itemHyperlink = plate.link },
     }
