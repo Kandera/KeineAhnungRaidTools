@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 13
+local MAJOR, MINOR = "KAUI-1.0", 14
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -26,7 +26,7 @@ local nsMeta = { __index = nsProto }
 local REGISTRIES = {
     "labels", "editBoxes", "buttonTexts", "closeButtonTexts",
     "sliderThumbs", "checkVisuals", "accentLines", "accentTextures",
-    "tabButtons", "toggleCheckboxes", "localeRefreshers",
+    "tabButtons", "toggleCheckboxes", "localeRefreshers", "localeBindings",
     "strataFrames", "strataDialogFrames", "pixelBackdrops", "popupYielders",
 }
 
@@ -57,9 +57,10 @@ end
 -- when a style has been applied at all; before the first ApplyStyle there is nothing to apply and
 -- the normal pass covers them.
 local registerLabel = appender("labels")
-function nsProto:RegisterLabel(fs)
+function nsProto:RegisterLabel(fs, labelKey)
     registerLabel(self, fs)
     if fs and self.lastFont then fs:SetFont(self.lastFont, self.lastContentSize, "") end
+    if labelKey then self:BindLocale(fs, labelKey) end
     return fs
 end
 nsProto.RegisterEditBox         = appender("editBoxes")
@@ -74,7 +75,7 @@ nsProto.RegisterToggleCheckbox  = appender("toggleCheckboxes")
 -- Section titles that must stay larger than content labels. RegisterLabel would shrink them to
 -- contentSize on every ApplyStyle; headings follow menuSize plus a fixed step instead.
 local HEADING_EXTRA = 8
-function nsProto:RegisterHeading(fs)
+function nsProto:RegisterHeading(fs, labelKey)
     if not fs then return fs end
     self.headings = self.headings or {}
     self.headings[#self.headings + 1] = fs
@@ -82,6 +83,7 @@ function nsProto:RegisterHeading(fs)
         fs:SetFont(self.lastFont, (self.lastMenuSize or 11) + HEADING_EXTRA, "")
         if fs.SetTextColor then fs:SetTextColor(1, 1, 1) end
     end
+    if labelKey then self:BindLocale(fs, labelKey) end
     return fs
 end
 
@@ -106,8 +108,60 @@ function nsProto:RegisterLocaleRefresher(fn)
     self.localeRefreshers[#self.localeRefreshers + 1] = fn
 end
 
+-- localeTable is the consumer's string table, or a function that returns it. The table itself
+-- stays one object, but a function still reads the current one when a test replaces it.
+function nsProto:LocaleString(key)
+    local t = self.localeTable
+    if type(t) == "function" then t = t() end
+    if not t or not key then return nil end
+    return t[key]
+end
+
+-- Remember a widget whose caption is a locale key. ApplyLocaleRefreshers paints these before the
+-- hand-written refreshers, so a composed label (menu value, font name, forever branch) can
+-- overwrite the static text in the same pass.
+-- A slider's caption is widget.title. A button or checkbox uses widget.text. A bare font string
+-- has SetText and neither of those.
+function nsProto:BindLocale(widget, labelKey, tooltipKey)
+    if not widget then return widget end
+    if labelKey then widget.labelKey = labelKey end
+    if tooltipKey then widget.tooltipKey = tooltipKey end
+    self.localeBindings = self.localeBindings or {}
+    self.localeBindings[#self.localeBindings + 1] = widget
+    self:ApplyLocaleBinding(widget)
+    return widget
+end
+
+function nsProto:ApplyLocaleBinding(widget)
+    if not widget then return end
+    local text = widget.labelKey and self:LocaleString(widget.labelKey)
+    if text then
+        if widget.title and widget.title.SetText and not widget.text then
+            widget.title:SetText(text)
+        elseif widget.text and widget.text.SetText then
+            widget.text:SetText(text)
+        elseif widget.SetText then
+            widget:SetText(text)
+        end
+    end
+    if widget.tooltipKey then
+        widget.tooltipText = self:LocaleString(widget.tooltipKey)
+    end
+end
+
 function nsProto:ApplyLocaleRefreshers()
+    local bound = self.localeBindings
+    if bound then
+        for i = 1, #bound do
+            self:ApplyLocaleBinding(bound[i])
+        end
+    end
     for _, fn in ipairs(self.localeRefreshers) do fn() end
+end
+
+function nsProto:LocaleButton(parent, labelKey, tooltipKey)
+    local b = self:CreateModernButton(parent, self:LocaleString(labelKey) or "", tooltipKey and self:LocaleString(tooltipKey))
+    return self:BindLocale(b, labelKey, tooltipKey)
 end
 
 -- Ordered list of WoW frame strata a registered window may sit on. All of a consumer's main
@@ -1146,7 +1200,7 @@ function nsProto.CreateSettingsCheckbox(ns, parent, opts)
 
     cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     cb.text:SetPoint("LEFT", cb, "RIGHT", 8, 0)
-    cb.text:SetText(opts.label)
+    cb.text:SetText((opts.labelKey and ns:LocaleString(opts.labelKey)) or opts.label or "")
     ns:RegisterLabel(cb.text)
 
     -- Sliding dot: positioned left when unchecked, right when checked. Reused as the "checked
@@ -1209,7 +1263,8 @@ function nsProto.CreateSettingsCheckbox(ns, parent, opts)
     cb.RefreshVisual = function() refreshVisual(cb) end
     ns:RegisterToggleCheckbox(cb)
 
-    cb.tooltipText = opts.tooltip
+    cb.tooltipText = (opts.tooltipKey and ns:LocaleString(opts.tooltipKey)) or opts.tooltip
+    if opts.labelKey or opts.tooltipKey then ns:BindLocale(cb, opts.labelKey, opts.tooltipKey) end
     cb:SetScript("OnEnter", function(self)
         if not self.tooltipText then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1267,7 +1322,7 @@ function nsProto.CreateSettingsSlider(ns, parent, opts)
 
     s.title = s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     s.title:SetPoint("BOTTOMLEFT", s, "TOPLEFT", 0, 4)
-    s.title:SetText(opts.label)
+    s.title:SetText((opts.labelKey and ns:LocaleString(opts.labelKey)) or opts.label or "")
     ns:RegisterLabel(s.title)
 
     -- Named-value sliders keep the 140px track (same as numeric) and a wider box so
@@ -1372,7 +1427,8 @@ function nsProto.CreateSettingsSlider(ns, parent, opts)
         self.valueText:SetText(math.floor(self:GetValue()))
     end)
 
-    s.tooltipText = opts.tooltip
+    s.tooltipText = (opts.tooltipKey and ns:LocaleString(opts.tooltipKey)) or opts.tooltip
+    if opts.labelKey or opts.tooltipKey then ns:BindLocale(s, opts.labelKey, opts.tooltipKey) end
     s:HookScript("OnEnter", function(self)
         if not self.tooltipText then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

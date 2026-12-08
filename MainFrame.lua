@@ -207,12 +207,11 @@ end
 -- viewport starts below that line, so scrolled content can never slide up over the header.
 -- KART.ShowTab toggles which title is visible.
 KART.TabTitles = {}
-function KART.CreateTabTitle(tabIndex, text)
+function KART.CreateTabTitle(tabIndex, labelKey)
     local fs = clickArea:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     fs:SetPoint("TOPLEFT", clickArea, "TOPLEFT", 228, -22)
-    fs:SetText(text)
     fs:Hide() -- ShowTab reveals the active tab's title
-    KART.UI:RegisterLabel(fs)
+    KART.UI:RegisterLabel(fs, labelKey)
     KART.TabTitles[tabIndex] = fs
     return fs
 end
@@ -406,12 +405,12 @@ KART.SettingsPanel:SetAllPoints()
 KART.CoTankPanel = CreateFrame("Frame", nil, scrollChild)
 KART.CoTankPanel:SetAllPoints()
 KART.CoTankPanel:Hide()
-KART.CreateTabTitle(6, KART.L.LABEL_COTANK_SETTINGS)
+KART.CreateTabTitle(6, "LABEL_COTANK_SETTINGS")
 
 KART.NotesPanel = CreateFrame("Frame", nil, scrollChild)
 KART.NotesPanel:SetAllPoints()
 KART.NotesPanel:Hide()
-KART.CreateTabTitle(7, L.TAB_NOTES)
+KART.CreateTabTitle(7, "TAB_NOTES")
 
 -- Scrollbar Thumb, accent-tinted via KART.UI's accent-texture registry
 local scrollThumb = KART.UI:StripScrollbarTextures(scrollFrame)
@@ -823,8 +822,6 @@ KART.UI:RegisterLocaleRefresher(function()
     if KART.RefreshVersionText then KART.RefreshVersionText() end
     KART.RefreshModuleChips()
     if KART.RefreshStatusStrip then KART.RefreshStatusStrip() end
-    if KART.TabTitles[6] then KART.TabTitles[6]:SetText(L.LABEL_COTANK_SETTINGS) end
-    if KART.TabTitles[7] then KART.TabTitles[7]:SetText(L.TAB_NOTES) end
 
     -- Header search
     searchBtn.text:SetText(L.BTN_SEARCH)

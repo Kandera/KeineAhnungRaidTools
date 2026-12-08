@@ -91,12 +91,39 @@ end
 do
     local en = LoadLocale("Locales/enUS.lua").L_enUS
     local missing = {}
+    local function note(key, path)
+        if en[key] == nil then missing[key] = path end
+    end
+    -- Quoted tokens inside these calls. Builders also pass anchors ("TOPLEFT") and prefixes
+    -- ("Debuff"), so those two require an underscore and the others take the whole quoted token.
+    local plainCalls = {
+        "BindLocale", "LocaleButton", "RegisterLabel", "RegisterHeading",
+        "CreateTabTitle", "AddCtFlyoutTab", "CreateCtPreviewStateChip", "CreateSwapSoundChip",
+    }
+    local underscoredCalls = { "CtBuildAuraHeader", "CtBuildTextBlock" }
+    local function scanCall(src, path, name, quotePat)
+        local pos = 1
+        while true do
+            local s, e = src:find(name .. "%b()", pos)
+            if not s then break end
+            for key in src:sub(s, e):gmatch(quotePat) do note(key, path) end
+            pos = e + 1
+        end
+    end
     for _, path in ipairs(SOURCES) do
         local src = Slurp(path)
         -- "L.KEY", "KART.L.KEY", "Lx.KEY" -- the three spellings this codebase uses. Keys are
         -- ALL_CAPS by convention, which is what keeps this from matching ordinary table fields.
-        for key in src:gmatch("[%w%.]-L%.([A-Z][A-Z0-9_]*)") do
-            if en[key] == nil then missing[key] = path end
+        for key in src:gmatch("[%w%.]-L%.([A-Z][A-Z0-9_]*)") do note(key, path) end
+        -- A labelKey/tooltipKey is the same string the widget reads. The constructor stores it
+        -- and BindLocale applies it, so a typo here is invisible to the L.KEY scan above.
+        for key in src:gmatch("labelKey%s*=%s*\"([A-Z][A-Z0-9_]*)\"") do note(key, path) end
+        for key in src:gmatch("tooltipKey%s*=%s*\"([A-Z][A-Z0-9_]*)\"") do note(key, path) end
+        for _, name in ipairs(plainCalls) do
+            scanCall(src, path, name, '"([A-Z][A-Z0-9_]*)"')
+        end
+        for _, name in ipairs(underscoredCalls) do
+            scanCall(src, path, name, '"([A-Z][A-Z0-9]*_[A-Z0-9_]+)"')
         end
     end
     local names = {}

@@ -56,8 +56,7 @@ ctPreviewCard:SetPoint("TOPLEFT", KART.CoTankPanel, "TOPLEFT", 20, -12)
 ctPreviewCard:SetSize(500, 240)
 local ctPreviewTitle = ctPreviewCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 ctPreviewTitle:SetPoint("TOPLEFT", ctPreviewCard, "TOPLEFT", 16, -12)
-ctPreviewTitle:SetText(L.LABEL_CT_PREVIEW)
-KART.UI:RegisterLabel(ctPreviewTitle)
+KART.UI:RegisterLabel(ctPreviewTitle, "LABEL_CT_PREVIEW")
 KART.CtPreviewSlot = CreateFrame("Frame", nil, ctPreviewCard)
 KART.CtPreviewSlot:SetPoint("TOPLEFT", ctPreviewCard, "TOPLEFT", 16, -36)
 KART.CtPreviewSlot:SetPoint("BOTTOMRIGHT", ctPreviewCard, "BOTTOMRIGHT", -16, 44)
@@ -76,16 +75,16 @@ ctModCard:SetPoint("TOPLEFT", ctPreviewCard, "BOTTOMLEFT", 0, -20)
 ctModCard:SetSize(500, 110)
 
 KART.CbCtModuleEnabled = KART.UI:CreateSettingsCheckbox(ctModCard, {
-    name = "KART_CtModuleEnabled", label = L.SET_CT_MODULE_ENABLED,
+    name = "KART_CtModuleEnabled", labelKey = "SET_CT_MODULE_ENABLED",
     store = KART.SettingsStore, key = "ctModuleEnabled", y = -20,
-    tooltip = L.DESC_CT_MODULE_ENABLED,
+    tooltipKey = "DESC_CT_MODULE_ENABLED",
     onChanged = CtEnable,
 })
 KART.CbCtModuleEnabled.text:SetWidth(190)
 KART.CbCtModuleEnabled.text:SetJustifyH("LEFT")
 
 -- X on the flyout only hides it; this is the way back in while the tab stays open.
-KART.BtnCtSettings = KART.UI:CreateModernButton(ctModCard, L.TAB_SETTINGS)
+KART.BtnCtSettings = KART.UI:LocaleButton(ctModCard, "TAB_SETTINGS")
 KART.BtnCtSettings:SetSize(120, 22)
 KART.BtnCtSettings:SetPoint("TOPLEFT", ctModCard, "TOPLEFT", 260, -18)
 KART.BtnCtSettings:SetScript("OnClick", function()
@@ -96,9 +95,9 @@ KART.BtnCtSettings:SetScript("OnClick", function()
 end)
 
 KART.CbCtTestMode = KART.UI:CreateSettingsCheckbox(ctModCard, {
-    name = "KART_CtTestMode", label = L.SET_CT_TESTMODE,
+    name = "KART_CtTestMode", labelKey = "SET_CT_TESTMODE",
     store = CtStore, key = "testMode", y = -50,
-    tooltip = L.DESC_CT_TESTMODE,
+    tooltipKey = "DESC_CT_TESTMODE",
     onChanged = CtRefresh,
 })
 KART.CbCtTestMode:ClearAllPoints()
@@ -107,18 +106,18 @@ KART.CbCtTestMode.text:SetWidth(190)
 KART.CbCtTestMode.text:SetJustifyH("LEFT")
 
 KART.CbCtLock = KART.UI:CreateSettingsCheckbox(ctModCard, {
-    name = "KART_CtLock", label = L.SET_CT_LOCK,
+    name = "KART_CtLock", labelKey = "SET_CT_LOCK",
     store = CtStore, key = "locked", y = -50,
-    tooltip = L.DESC_CT_LOCK,
+    tooltipKey = "DESC_CT_LOCK",
     onChanged = CtRefresh,
 })
 KART.CbCtLock.text:SetWidth(190)
 KART.CbCtLock.text:SetJustifyH("LEFT")
 
 KART.CbCtOnlyGroup = KART.UI:CreateSettingsCheckbox(ctModCard, {
-    name = "KART_CtOnlyGroup", label = L.SET_CT_ONLY_GROUP,
+    name = "KART_CtOnlyGroup", labelKey = "SET_CT_ONLY_GROUP",
     store = CtStore, key = "onlyInGroup", y = -80,
-    tooltip = L.DESC_CT_ONLY_GROUP,
+    tooltipKey = "DESC_CT_ONLY_GROUP",
     onChanged = CtRefresh,
 })
 KART.CbCtOnlyGroup:ClearAllPoints()
@@ -127,9 +126,9 @@ KART.CbCtOnlyGroup.text:SetWidth(190)
 KART.CbCtOnlyGroup.text:SetJustifyH("LEFT")
 
 KART.CbCtOnlyInstance = KART.UI:CreateSettingsCheckbox(ctModCard, {
-    name = "KART_CtOnlyInstance", label = L.SET_CT_ONLY_INSTANCE,
+    name = "KART_CtOnlyInstance", labelKey = "SET_CT_ONLY_INSTANCE",
     store = CtStore, key = "onlyInInstance", y = -80,
-    tooltip = L.DESC_CT_ONLY_INSTANCE,
+    tooltipKey = "DESC_CT_ONLY_INSTANCE",
     onChanged = CtRefresh,
 })
 KART.CbCtOnlyInstance.text:SetWidth(220)
@@ -140,19 +139,19 @@ ctRowCard:SetPoint("TOPLEFT", ctModCard, "BOTTOMLEFT", 0, -20)
 ctRowCard:SetSize(500, 120)
 
 KART.SldCtWidth = KART.UI:CreateSettingsSlider(ctRowCard, {
-    name = "KART_CtWidthSlider", label = L.SET_CT_WIDTH,
+    name = "KART_CtWidthSlider", labelKey = "SET_CT_WIDTH",
     min = 100, max = 400, store = CtStore, key = "width", y = -20,
     onChanged = CtLayoutChanged,
 })
 KART.SldCtHeight = KART.UI:CreateSettingsSlider(ctRowCard, {
-    name = "KART_CtHeightSlider", label = L.SET_CT_HEIGHT,
+    name = "KART_CtHeightSlider", labelKey = "SET_CT_HEIGHT",
     min = 20, max = 80, store = CtStore, key = "height", y = -20,
     onChanged = CtLayoutChanged,
 })
 KART.SldCtHeight:ClearAllPoints()
 KART.SldCtHeight:SetPoint("TOPLEFT", ctRowCard, "TOPLEFT", 260, -36)
 KART.SldCtScale = KART.UI:CreateSettingsSlider(ctRowCard, {
-    name = "KART_CtScaleSlider", label = L.SET_CT_SCALE,
+    name = "KART_CtScaleSlider", labelKey = "SET_CT_SCALE",
     min = 50, max = 200, store = CtStore, key = "scale", y = -70,
     onChanged = function()
         CtStore().scale = KART.SldCtScale:GetValue() / 100
@@ -317,17 +316,17 @@ function KART.ShowCtFlyoutTab(tabIndex)
 end
 
 KART.CtFlyoutTabButtons = {}
-local function AddCtFlyoutTab(index, label, xOff)
-    local btn = KART.UI:CreateModernButton(ctFlyTabBar, label)
+local function AddCtFlyoutTab(index, labelKey, xOff)
+    local btn = KART.UI:LocaleButton(ctFlyTabBar, labelKey)
     btn:SetSize(160, 24)
     btn:SetPoint("TOPLEFT", ctFlyTabBar, "TOPLEFT", xOff, 0)
     btn:SetScript("OnClick", function() KART.ShowCtFlyoutTab(index) end)
     KART.CtFlyoutTabButtons[index] = btn
     return btn
 end
-AddCtFlyoutTab(1, L.TAB_CT_LOOK, 0)
-AddCtFlyoutTab(2, L.TAB_CT_TEXT, 168)
-AddCtFlyoutTab(3, L.TAB_CT_AURAS, 336)
+AddCtFlyoutTab(1, "TAB_CT_LOOK", 0)
+AddCtFlyoutTab(2, "TAB_CT_TEXT", 168)
+AddCtFlyoutTab(3, "TAB_CT_AURAS", 336)
 KART.ShowCtFlyoutTab(1)
 
 if KART.MainFrame and KART.MainFrame.clickArea then
@@ -393,13 +392,13 @@ local ctLookCard = KART.UI:CreateCard(ctFlyLook)
 ctLookCard:SetPoint("TOPLEFT", ctFlyLook, "TOPLEFT", 12, -12)
 ctLookCard:SetSize(500, 540)
 
-KART.BtnCtHealthFill = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_FILL, L.DESC_CT_HEALTH_FILL)
+KART.BtnCtHealthFill = KART.UI:LocaleButton(ctLookCard, "SET_CT_HEALTH_FILL", "DESC_CT_HEALTH_FILL")
 KART.BtnCtHealthFill:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -20)
 KART.BtnCtHealthFill:SetSize(220, 22)
 BindOptionMenu(KART.BtnCtHealthFill, function() return L.SET_CT_HEALTH_FILL end, CT_FILL_OPTS,
     function(opt) return CT_FILL_L[opt]() end, CtStore, "healthFill", RefreshCtFillBtn, CtLayoutChanged)
 
-KART.BtnCtHealthTexture = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_TEXTURE, L.DESC_CT_HEALTH_TEXTURE)
+KART.BtnCtHealthTexture = KART.UI:LocaleButton(ctLookCard, "SET_CT_HEALTH_TEXTURE", "DESC_CT_HEALTH_TEXTURE")
 KART.BtnCtHealthTexture:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -20)
 KART.BtnCtHealthTexture:SetSize(220, 22)
 KART.BtnCtHealthTexture:SetScript("OnClick", function(self)
@@ -430,7 +429,7 @@ KART.BtnCtHealthTexture:SetScript("OnClick", function(self)
 end)
 
 KART.SldCtHealthAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
-    name = "KART_CtHealthAlphaSlider", label = L.SET_CT_HEALTH_ALPHA,
+    name = "KART_CtHealthAlphaSlider", labelKey = "SET_CT_HEALTH_ALPHA",
     min = 10, max = 100, store = CtStore, key = "healthAlpha", y = -60,
     onChanged = function()
         CtStore().healthAlpha = KART.SldCtHealthAlpha:GetValue() / 100
@@ -438,7 +437,7 @@ KART.SldCtHealthAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
     end,
 })
 KART.SldCtTrackAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
-    name = "KART_CtTrackAlphaSlider", label = L.SET_CT_TRACK_ALPHA,
+    name = "KART_CtTrackAlphaSlider", labelKey = "SET_CT_TRACK_ALPHA",
     min = 0, max = 100, store = CtStore, key = "trackAlpha", y = -60,
     onChanged = function()
         CtStore().trackAlpha = KART.SldCtTrackAlpha:GetValue() / 100
@@ -448,46 +447,46 @@ KART.SldCtTrackAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
 KART.SldCtTrackAlpha:ClearAllPoints()
 KART.SldCtTrackAlpha:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -76)
 
-KART.BtnCtCustomColor = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_CUSTOM_COLOR)
+KART.BtnCtCustomColor = KART.UI:LocaleButton(ctLookCard, "SET_CT_CUSTOM_COLOR")
 KART.BtnCtCustomColor:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -110)
 KART.BtnCtCustomColor:SetSize(220, 22)
 KART.BtnCtCustomColor:SetScript("OnClick", function()
     CtPickColor(CtStore().healthCustom, CtLayoutChanged)
 end)
-KART.BtnCtBgColor = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_BG_COLOR)
+KART.BtnCtBgColor = KART.UI:LocaleButton(ctLookCard, "SET_CT_BG_COLOR")
 KART.BtnCtBgColor:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -110)
 KART.BtnCtBgColor:SetSize(220, 22)
 KART.BtnCtBgColor:SetScript("OnClick", function()
     CtPickColor(CtStore().bgColor, CtLayoutChanged)
 end)
 
-KART.BtnCtHealthHigh = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_HIGH)
+KART.BtnCtHealthHigh = KART.UI:LocaleButton(ctLookCard, "SET_CT_HEALTH_HIGH")
 KART.BtnCtHealthHigh:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -142)
 KART.BtnCtHealthHigh:SetSize(220, 22)
 KART.BtnCtHealthHigh:SetScript("OnClick", function()
     CtPickColor(CtStore().healthHigh, CtLayoutChanged)
 end)
-KART.BtnCtHealthMid = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_MID)
+KART.BtnCtHealthMid = KART.UI:LocaleButton(ctLookCard, "SET_CT_HEALTH_MID")
 KART.BtnCtHealthMid:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -142)
 KART.BtnCtHealthMid:SetSize(220, 22)
 KART.BtnCtHealthMid:SetScript("OnClick", function()
     CtPickColor(CtStore().healthMid, CtLayoutChanged)
 end)
-KART.BtnCtHealthLow = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_LOW)
+KART.BtnCtHealthLow = KART.UI:LocaleButton(ctLookCard, "SET_CT_HEALTH_LOW")
 KART.BtnCtHealthLow:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -174)
 KART.BtnCtHealthLow:SetSize(220, 22)
 KART.BtnCtHealthLow:SetScript("OnClick", function()
     CtPickColor(CtStore().healthLow, CtLayoutChanged)
 end)
 
-KART.BtnCtHealthColor = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_COLOR, L.DESC_CT_HEALTH_COLOR)
+KART.BtnCtHealthColor = KART.UI:LocaleButton(ctLookCard, "SET_CT_HEALTH_COLOR", "DESC_CT_HEALTH_COLOR")
 KART.BtnCtHealthColor:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -174)
 KART.BtnCtHealthColor:SetSize(220, 22)
 BindOptionMenu(KART.BtnCtHealthColor, function() return L.SET_CT_HEALTH_COLOR end, { "class", "custom", "health" },
     function(opt) return CT_HEALTH_COLOR_L[opt]() end, CtStore, "healthColor", RefreshCtHealthColorBtn, CtRefresh)
 
 KART.SldCtBgAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
-    name = "KART_CtBgAlphaSlider", label = L.SET_CT_BG_ALPHA,
+    name = "KART_CtBgAlphaSlider", labelKey = "SET_CT_BG_ALPHA",
     min = 10, max = 100, store = CtStore, key = "bgAlpha", y = -210,
     onChanged = function()
         CtStore().bgAlpha = KART.SldCtBgAlpha:GetValue() / 100
@@ -495,14 +494,14 @@ KART.SldCtBgAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
     end,
 })
 KART.SldCtBorderSize = KART.UI:CreateSettingsSlider(ctLookCard, {
-    name = "KART_CtBorderSizeSlider", label = L.SET_CT_BORDER_SIZE,
+    name = "KART_CtBorderSizeSlider", labelKey = "SET_CT_BORDER_SIZE",
     min = 0, max = 4, store = CtStore, key = "borderSize", y = -210,
     onChanged = CtLayoutChanged,
 })
 KART.SldCtBorderSize:ClearAllPoints()
 KART.SldCtBorderSize:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -226)
 
-KART.BtnCtBorderColor = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_BORDER_COLOR)
+KART.BtnCtBorderColor = KART.UI:LocaleButton(ctLookCard, "SET_CT_BORDER_COLOR")
 KART.BtnCtBorderColor:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -260)
 KART.BtnCtBorderColor:SetSize(220, 22)
 KART.BtnCtBorderColor:SetScript("OnClick", function()
@@ -510,28 +509,28 @@ KART.BtnCtBorderColor:SetScript("OnClick", function()
 end)
 
 KART.CbCtAbsorb = KART.UI:CreateSettingsCheckbox(ctLookCard, {
-    name = "KART_CtAbsorb", label = L.SET_CT_ABSORB,
+    name = "KART_CtAbsorb", labelKey = "SET_CT_ABSORB",
     store = CtStore, key = "absorbShow", y = -292,
     onChanged = CtRefresh,
 })
 KART.CbCtAbsorb.text:SetWidth(430)
 KART.CbCtAbsorb.text:SetJustifyH("LEFT")
 KART.CbCtHealAbsorb = KART.UI:CreateSettingsCheckbox(ctLookCard, {
-    name = "KART_CtHealAbsorb", label = L.SET_CT_HEAL_ABSORB,
+    name = "KART_CtHealAbsorb", labelKey = "SET_CT_HEAL_ABSORB",
     store = CtStore, key = "healAbsorbShow", y = -318,
     onChanged = CtRefresh,
 })
 KART.CbCtHealAbsorb.text:SetWidth(430)
 KART.CbCtHealAbsorb.text:SetJustifyH("LEFT")
 
-KART.BtnCtAbsorbColor = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_ABSORB_COLOR)
+KART.BtnCtAbsorbColor = KART.UI:LocaleButton(ctLookCard, "SET_CT_ABSORB_COLOR")
 KART.BtnCtAbsorbColor:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -350)
 KART.BtnCtAbsorbColor:SetSize(220, 22)
 KART.BtnCtAbsorbColor:SetScript("OnClick", function()
     CtPickColor(CtStore().absorbColor, CtLayoutChanged)
 end)
 KART.SldCtAbsorbAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
-    name = "KART_CtAbsorbAlphaSlider", label = L.SET_CT_ABSORB_ALPHA,
+    name = "KART_CtAbsorbAlphaSlider", labelKey = "SET_CT_ABSORB_ALPHA",
     min = 10, max = 100, store = CtStore, key = "absorbAlpha", y = -350,
     onChanged = function()
         CtStore().absorbAlpha = KART.SldCtAbsorbAlpha:GetValue() / 100
@@ -541,14 +540,14 @@ KART.SldCtAbsorbAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
 KART.SldCtAbsorbAlpha:ClearAllPoints()
 KART.SldCtAbsorbAlpha:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -366)
 
-KART.BtnCtHealAbsorbColor = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEAL_ABSORB_COLOR)
+KART.BtnCtHealAbsorbColor = KART.UI:LocaleButton(ctLookCard, "SET_CT_HEAL_ABSORB_COLOR")
 KART.BtnCtHealAbsorbColor:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -408)
 KART.BtnCtHealAbsorbColor:SetSize(220, 22)
 KART.BtnCtHealAbsorbColor:SetScript("OnClick", function()
     CtPickColor(CtStore().healAbsorbColor, CtLayoutChanged)
 end)
 KART.SldCtHealAbsorbAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
-    name = "KART_CtHealAbsorbAlphaSlider", label = L.SET_CT_HEAL_ABSORB_ALPHA,
+    name = "KART_CtHealAbsorbAlphaSlider", labelKey = "SET_CT_HEAL_ABSORB_ALPHA",
     min = 10, max = 100, store = CtStore, key = "healAbsorbAlpha", y = -408,
     onChanged = function()
         CtStore().healAbsorbAlpha = KART.SldCtHealAbsorbAlpha:GetValue() / 100
@@ -559,19 +558,19 @@ KART.SldCtHealAbsorbAlpha:ClearAllPoints()
 KART.SldCtHealAbsorbAlpha:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -424)
 
 KART.CbCtGradient = KART.UI:CreateSettingsCheckbox(ctLookCard, {
-    name = "KART_CtGradient", label = L.SET_CT_GRADIENT, tooltip = L.DESC_CT_GRADIENT,
+    name = "KART_CtGradient", labelKey = "SET_CT_GRADIENT", tooltipKey = "DESC_CT_GRADIENT",
     store = CtStore, key = "gradient", y = -456,
     onChanged = CtLayoutChanged,
 })
 
-KART.BtnCtGradientFrom = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_GRADIENT_FROM)
+KART.BtnCtGradientFrom = KART.UI:LocaleButton(ctLookCard, "SET_CT_GRADIENT_FROM")
 KART.BtnCtGradientFrom:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -488)
 KART.BtnCtGradientFrom:SetSize(220, 22)
 KART.UI:AttachColorSwatch(KART.BtnCtGradientFrom)
 KART.BtnCtGradientFrom:SetScript("OnClick", function()
     CtPickColor(CtStore().gradientFrom, CtLayoutChanged)
 end)
-KART.BtnCtGradientTo = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_GRADIENT_TO)
+KART.BtnCtGradientTo = KART.UI:LocaleButton(ctLookCard, "SET_CT_GRADIENT_TO")
 KART.BtnCtGradientTo:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -488)
 KART.BtnCtGradientTo:SetSize(220, 22)
 KART.UI:AttachColorSwatch(KART.BtnCtGradientTo)
@@ -586,26 +585,25 @@ function CT.RefreshGradientSwatches()
     KART.UI:PaintColorSwatch(KART.BtnCtGradientTo, ct.gradientTo)
 end
 
-local function CtBuildTextBlock(card, y0, title, storeFn, prefix)
+local function CtBuildTextBlock(card, y0, titleKey, storeFn, prefix)
     local titleFS = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     titleFS:SetPoint("TOPLEFT", card, "TOPLEFT", 20, y0)
-    titleFS:SetText(title)
-    KART.UI:RegisterLabel(titleFS)
+    KART.UI:RegisterLabel(titleFS, titleKey)
 
     local show = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_Ct" .. prefix .. "Show", label = L.SET_CT_TEXT_SHOW,
+        name = "KART_Ct" .. prefix .. "Show", labelKey = "SET_CT_TEXT_SHOW",
         store = storeFn, key = "show", y = y0 - 24,
         onChanged = CtLayoutChanged,
     })
     local size = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "Size", label = L.SET_CT_TEXT_SIZE,
+        name = "KART_Ct" .. prefix .. "Size", labelKey = "SET_CT_TEXT_SIZE",
         min = 0, max = 32, store = storeFn, key = "size", y = y0 - 24,
         onChanged = CtLayoutChanged,
     })
     size:ClearAllPoints()
     size:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 40)
 
-    local colorBtn = KART.UI:CreateModernButton(card, L.SET_CT_TEXT_COLOR)
+    local colorBtn = KART.UI:LocaleButton(card, "SET_CT_TEXT_COLOR")
     colorBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 20, y0 - 80)
     colorBtn:SetSize(220, 22)
     colorBtn:SetScript("OnClick", function()
@@ -614,14 +612,14 @@ local function CtBuildTextBlock(card, y0, title, storeFn, prefix)
         CtPickColor(st.color, CtLayoutChanged)
     end)
     local classCb = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_Ct" .. prefix .. "Class", label = L.SET_CT_TEXT_CLASS,
+        name = "KART_Ct" .. prefix .. "Class", labelKey = "SET_CT_TEXT_CLASS",
         store = storeFn, key = "classColor", y = y0 - 80,
         onChanged = CtLayoutChanged,
     })
     classCb:ClearAllPoints()
     classCb:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 80)
 
-    local outlineBtn = KART.UI:CreateModernButton(card, L.SET_CT_TEXT_OUTLINE)
+    local outlineBtn = KART.UI:LocaleButton(card, "SET_CT_TEXT_OUTLINE")
     outlineBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 20, y0 - 112)
     outlineBtn:SetSize(220, 22)
     local function refreshOutline()
@@ -632,7 +630,7 @@ local function CtBuildTextBlock(card, y0, title, storeFn, prefix)
     BindOptionMenu(outlineBtn, function() return L.SET_CT_TEXT_OUTLINE end, CT_OUTLINE_OPTS,
         function(opt) return CT_OUTLINE_L[opt]() end, storeFn, "outline", refreshOutline, CtLayoutChanged)
 
-    local anchorBtn = KART.UI:CreateModernButton(card, L.SET_CT_TEXT_ANCHOR)
+    local anchorBtn = KART.UI:LocaleButton(card, "SET_CT_TEXT_ANCHOR")
     anchorBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 112)
     anchorBtn:SetSize(220, 22)
     local function refreshAnchor()
@@ -643,12 +641,12 @@ local function CtBuildTextBlock(card, y0, title, storeFn, prefix)
         nil, storeFn, "anchor", refreshAnchor, CtLayoutChanged)
 
     local nudgeX = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "NudgeX", label = L.SET_CT_TEXT_NUDGE_X,
+        name = "KART_Ct" .. prefix .. "NudgeX", labelKey = "SET_CT_TEXT_NUDGE_X",
         min = -40, max = 40, store = storeFn, key = "x", y = y0 - 150,
         onChanged = CtLayoutChanged,
     })
     local nudgeY = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "NudgeY", label = L.SET_CT_TEXT_NUDGE_Y,
+        name = "KART_Ct" .. prefix .. "NudgeY", labelKey = "SET_CT_TEXT_NUDGE_Y",
         min = -40, max = 40, store = storeFn, key = "y", y = y0 - 150,
         onChanged = CtLayoutChanged,
     })
@@ -671,7 +669,7 @@ local ctTextCard = KART.UI:CreateCard(ctFlyText)
 ctTextCard:SetPoint("TOPLEFT", ctFlyText, "TOPLEFT", 12, -12)
 ctTextCard:SetSize(500, 490)
 
-KART.BtnCtHealthText = KART.UI:CreateModernButton(ctTextCard, L.SET_CT_HEALTH_TEXT, L.DESC_CT_HEALTH_TEXT)
+KART.BtnCtHealthText = KART.UI:LocaleButton(ctTextCard, "SET_CT_HEALTH_TEXT", "DESC_CT_HEALTH_TEXT")
 KART.BtnCtHealthText:SetPoint("TOPLEFT", ctTextCard, "TOPLEFT", 20, -20)
 KART.BtnCtHealthText:SetSize(220, 22)
 BindOptionMenu(KART.BtnCtHealthText, function() return L.SET_CT_HEALTH_TEXT end,
@@ -679,23 +677,23 @@ BindOptionMenu(KART.BtnCtHealthText, function() return L.SET_CT_HEALTH_TEXT end,
     function(opt) return CT_HEALTH_TEXT_L[opt]() end, CtStore, "healthText", RefreshCtHealthTextBtn, CtRefresh)
 
 KART.SldCtNameMax = KART.UI:CreateSettingsSlider(ctTextCard, {
-    name = "KART_CtNameMaxSlider", label = L.SET_CT_NAME_MAX,
+    name = "KART_CtNameMaxSlider", labelKey = "SET_CT_NAME_MAX",
     min = 4, max = 24, store = CtStore, key = "nameMaxLength", y = -20,
     onChanged = CtRefresh,
 })
 KART.SldCtNameMax:ClearAllPoints()
 KART.SldCtNameMax:SetPoint("TOPLEFT", ctTextCard, "TOPLEFT", 260, -36)
 
-KART.CtNameTextWidgets = CtBuildTextBlock(ctTextCard, -70, L.LABEL_CT_NAME_TEXT, CtNameStyle, "Name")
-KART.CtHealthTextWidgets = CtBuildTextBlock(ctTextCard, -276, L.LABEL_CT_HEALTH_TEXT, CtHealthStyle, "Hp")
+KART.CtNameTextWidgets = CtBuildTextBlock(ctTextCard, -70, "LABEL_CT_NAME_TEXT", CtNameStyle, "Name")
+KART.CtHealthTextWidgets = CtBuildTextBlock(ctTextCard, -276, "LABEL_CT_HEALTH_TEXT", CtHealthStyle, "Hp")
 
 KART.CbCtRangeFadeOn = KART.UI:CreateSettingsCheckbox(ctFadeCard, {
-    name = "KART_CtRangeFadeOn", label = L.SET_CT_RANGE_FADE_ON,
+    name = "KART_CtRangeFadeOn", labelKey = "SET_CT_RANGE_FADE_ON",
     store = CtStore, key = "rangeFade", y = -20,
     onChanged = CtRefresh,
 })
 KART.SldCtRangeFade = KART.UI:CreateSettingsSlider(ctFadeCard, {
-    name = "KART_CtRangeFadeSlider", label = L.SET_CT_RANGE_FADE,
+    name = "KART_CtRangeFadeSlider", labelKey = "SET_CT_RANGE_FADE",
     min = 10, max = 100, store = CtStore, key = "rangeAlpha", y = -20,
     onChanged = function()
         CtStore().rangeAlpha = KART.SldCtRangeFade:GetValue() / 100
@@ -705,7 +703,7 @@ KART.SldCtRangeFade = KART.UI:CreateSettingsSlider(ctFadeCard, {
 KART.SldCtRangeFade:ClearAllPoints()
 KART.SldCtRangeFade:SetPoint("TOPLEFT", ctFadeCard, "TOPLEFT", 260, -36)
 KART.SldCtDeadFade = KART.UI:CreateSettingsSlider(ctFadeCard, {
-    name = "KART_CtDeadFadeSlider", label = L.SET_CT_DEAD_FADE,
+    name = "KART_CtDeadFadeSlider", labelKey = "SET_CT_DEAD_FADE",
     min = 10, max = 100, store = CtStore, key = "deadFade", y = -60,
     onChanged = function()
         CtStore().deadFade = KART.SldCtDeadFade:GetValue() / 100
@@ -713,7 +711,7 @@ KART.SldCtDeadFade = KART.UI:CreateSettingsSlider(ctFadeCard, {
     end,
 })
 KART.SldCtOfflineFade = KART.UI:CreateSettingsSlider(ctFadeCard, {
-    name = "KART_CtOfflineFadeSlider", label = L.SET_CT_OFFLINE_FADE,
+    name = "KART_CtOfflineFadeSlider", labelKey = "SET_CT_OFFLINE_FADE",
     min = 10, max = 100, store = CtStore, key = "offlineFade", y = -60,
     onChanged = function()
         CtStore().offlineFade = KART.SldCtOfflineFade:GetValue() / 100
@@ -724,17 +722,17 @@ KART.SldCtOfflineFade:ClearAllPoints()
 KART.SldCtOfflineFade:SetPoint("TOPLEFT", ctFadeCard, "TOPLEFT", 260, -76)
 
 KART.CbCtTargetBorder = KART.UI:CreateSettingsCheckbox(ctFadeCard, {
-    name = "KART_CtTargetBorder", label = L.SET_CT_TARGET_BORDER,
+    name = "KART_CtTargetBorder", labelKey = "SET_CT_TARGET_BORDER",
     store = CtTargetBorder, key = "show", y = -110,
-    tooltip = L.DESC_CT_TARGET_BORDER,
+    tooltipKey = "DESC_CT_TARGET_BORDER",
     onChanged = CtRefresh,
 })
 KART.SldCtTargetBorderSize = KART.UI:CreateSettingsSlider(ctFadeCard, {
-    name = "KART_CtTargetBorderSize", label = L.SET_CT_TARGET_BORDER_SIZE,
+    name = "KART_CtTargetBorderSize", labelKey = "SET_CT_TARGET_BORDER_SIZE",
     min = 1, max = 6, store = CtTargetBorder, key = "size", y = -150,
     onChanged = CtLayoutChanged,
 })
-KART.BtnCtTargetBorderColor = KART.UI:CreateModernButton(ctFadeCard, L.SET_CT_TARGET_BORDER_COLOR)
+KART.BtnCtTargetBorderColor = KART.UI:LocaleButton(ctFadeCard, "SET_CT_TARGET_BORDER_COLOR")
 KART.BtnCtTargetBorderColor:SetPoint("TOPLEFT", ctFadeCard, "TOPLEFT", 260, -166)
 KART.BtnCtTargetBorderColor:SetSize(220, 22)
 KART.BtnCtTargetBorderColor:SetScript("OnClick", function()
@@ -745,8 +743,7 @@ end)
 
 local ctPreviewAsLabel = ctFadeCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 ctPreviewAsLabel:SetPoint("TOPLEFT", ctFadeCard, "TOPLEFT", 20, -200)
-ctPreviewAsLabel:SetText(L.SET_CT_PREVIEW_AS)
-KART.UI:RegisterLabel(ctPreviewAsLabel)
+KART.UI:RegisterLabel(ctPreviewAsLabel, "SET_CT_PREVIEW_AS")
 
 local ctPreviewStateHost = CreateFrame("Frame", nil, ctFadeCard)
 ctPreviewStateHost:SetPoint("TOPLEFT", ctPreviewAsLabel, "BOTTOMLEFT", 0, -8)
@@ -767,8 +764,9 @@ local function RefreshCtPreviewStateChips()
     end
 end
 
-local function CreateCtPreviewStateChip(label, key)
-    local btn = KART.UI:CreateToggleChip(ctPreviewStateHost, label)
+local function CreateCtPreviewStateChip(labelKey, key)
+    local btn = KART.UI:CreateToggleChip(ctPreviewStateHost, KART.UI:LocaleString(labelKey) or "")
+    KART.UI:BindLocale(btn, labelKey)
     btn:SetHeight(22)
     btn.stateKey = key
     function btn:Refresh()
@@ -785,10 +783,10 @@ local function CreateCtPreviewStateChip(label, key)
 end
 
 KART.CtPreviewStateChips = {
-    CreateCtPreviewStateChip(L.SET_CT_PREVIEW_OK, "ok"),
-    CreateCtPreviewStateChip(L.SET_CT_PREVIEW_OOR, "oor"),
-    CreateCtPreviewStateChip(L.SET_CT_PREVIEW_DEAD, "dead"),
-    CreateCtPreviewStateChip(L.SET_CT_PREVIEW_OFFLINE, "offline"),
+    CreateCtPreviewStateChip("SET_CT_PREVIEW_OK", "ok"),
+    CreateCtPreviewStateChip("SET_CT_PREVIEW_OOR", "oor"),
+    CreateCtPreviewStateChip("SET_CT_PREVIEW_DEAD", "dead"),
+    CreateCtPreviewStateChip("SET_CT_PREVIEW_OFFLINE", "offline"),
 }
 
 function KART.LayoutCtPreviewStateChips()
@@ -810,23 +808,22 @@ function KART.LayoutCtPreviewStateChips()
 end
 KART.LayoutCtPreviewStateChips()
 
-local function CtBuildAuraHeader(anchorFrame, anchorPoint, ax, ay, titleText, storeFn, prefix, cardH, sizeMax, refreshAnchor, refreshGrowth)
+local function CtBuildAuraHeader(anchorFrame, anchorPoint, ax, ay, titleKey, storeFn, prefix, cardH, sizeMax, refreshAnchor, refreshGrowth)
     local title = ctFlyAuras:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     title:SetPoint("TOPLEFT", anchorFrame, anchorPoint, ax, ay)
-    title:SetText(titleText)
-    KART.UI:RegisterHeading(title)
+    KART.UI:RegisterHeading(title, titleKey)
 
     local card = KART.UI:CreateCard(ctFlyAuras)
     card:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
     card:SetSize(500, cardH)
 
     local show = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_Ct" .. prefix .. "Show", label = L.SET_CT_AURA_SHOW,
+        name = "KART_Ct" .. prefix .. "Show", labelKey = "SET_CT_AURA_SHOW",
         store = storeFn, key = "show", y = -48,
         onChanged = CtRefresh,
     })
     local maxSlider = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "MaxSlider", label = L.SET_CT_AURA_MAX,
+        name = "KART_Ct" .. prefix .. "MaxSlider", labelKey = "SET_CT_AURA_MAX",
         min = 1, max = 16, store = storeFn, key = "max", y = -48,
         onChanged = CtLayoutChanged,
     })
@@ -834,25 +831,25 @@ local function CtBuildAuraHeader(anchorFrame, anchorPoint, ax, ay, titleText, st
     maxSlider:SetPoint("TOPLEFT", card, "TOPLEFT", 260, -64)
 
     local size = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "SizeSlider", label = L.SET_CT_AURA_SIZE,
+        name = "KART_Ct" .. prefix .. "SizeSlider", labelKey = "SET_CT_AURA_SIZE",
         min = 12, max = sizeMax, store = storeFn, key = "size", y = -88,
         onChanged = CtLayoutChanged,
     })
     local spacing = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "SpacingSlider", label = L.SET_CT_AURA_SPACING,
+        name = "KART_Ct" .. prefix .. "SpacingSlider", labelKey = "SET_CT_AURA_SPACING",
         min = 0, max = 8, store = storeFn, key = "spacing", y = -88,
         onChanged = CtLayoutChanged,
     })
     spacing:ClearAllPoints()
     spacing:SetPoint("TOPLEFT", card, "TOPLEFT", 260, -104)
 
-    local anchorBtn = KART.UI:CreateModernButton(card, L.SET_CT_AURA_ANCHOR, L.DESC_CT_AURA_ANCHOR)
+    local anchorBtn = KART.UI:LocaleButton(card, "SET_CT_AURA_ANCHOR", "DESC_CT_AURA_ANCHOR")
     anchorBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -128)
     anchorBtn:SetSize(220, 22)
     BindOptionMenu(anchorBtn, function() return L.SET_CT_AURA_ANCHOR end, CT_ANCHOR_OPTS,
         function(opt) return CT_ANCHOR_L[opt]() end, storeFn, "anchor", refreshAnchor, CtLayoutChanged)
 
-    local growthBtn = KART.UI:CreateModernButton(card, L.SET_CT_AURA_GROWTH, L.DESC_CT_AURA_GROWTH)
+    local growthBtn = KART.UI:LocaleButton(card, "SET_CT_AURA_GROWTH", "DESC_CT_AURA_GROWTH")
     growthBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 260, -128)
     growthBtn:SetSize(220, 22)
     BindOptionMenu(growthBtn, function() return L.SET_CT_AURA_GROWTH end, CT_GROWTH_OPTS,
@@ -861,24 +858,24 @@ local function CtBuildAuraHeader(anchorFrame, anchorPoint, ax, ay, titleText, st
     return title, card, show, maxSlider, size, spacing, anchorBtn, growthBtn
 end
 
-local ctDebuffTitle, ctDebuffCard
-ctDebuffTitle, ctDebuffCard, KART.CbCtDebuffShow, KART.SldCtDebuffMax, KART.SldCtDebuffSize,
+local ctDebuffCard
+ctDebuffCard, KART.CbCtDebuffShow, KART.SldCtDebuffMax, KART.SldCtDebuffSize,
     KART.SldCtDebuffSpacing, KART.BtnCtDebuffAnchor, KART.BtnCtDebuffGrowth =
-    CtBuildAuraHeader(ctFlyAuras, "TOPLEFT", 12, -12, L.LABEL_CT_DEBUFFS, CtDebuffs, "Debuff", 430, 100,
-        RefreshCtDebuffAnchorBtn, RefreshCtDebuffGrowthBtn)
+    select(2, CtBuildAuraHeader(ctFlyAuras, "TOPLEFT", 12, -12, "LABEL_CT_DEBUFFS", CtDebuffs, "Debuff", 430, 100,
+        RefreshCtDebuffAnchorBtn, RefreshCtDebuffGrowthBtn))
 KART.CtDebuffCard = ctDebuffCard
 
 KART.CbCtHideLongDuration = KART.UI:CreateSettingsCheckbox(ctDebuffCard, {
-    name = "KART_CtHideLongDuration", label = L.SET_CT_HIDE_LONG_DURATION,
-    tooltip = L.DESC_CT_HIDE_LONG_DURATION,
+    name = "KART_CtHideLongDuration", labelKey = "SET_CT_HIDE_LONG_DURATION",
+    tooltipKey = "DESC_CT_HIDE_LONG_DURATION",
     store = CtDebuffs, key = "hideLongDuration", y = -360,
     onChanged = CtLayoutChanged,
 })
 KART.CbCtHideLongDuration.text:SetWidth(430)
 KART.CbCtHideLongDuration.text:SetJustifyH("LEFT")
 KART.CbCtHideFatigue = KART.UI:CreateSettingsCheckbox(ctDebuffCard, {
-    name = "KART_CtHideFatigue", label = L.SET_CT_HIDE_FATIGUE,
-    tooltip = L.DESC_CT_HIDE_FATIGUE,
+    name = "KART_CtHideFatigue", labelKey = "SET_CT_HIDE_FATIGUE",
+    tooltipKey = "DESC_CT_HIDE_FATIGUE",
     store = CtDebuffs, key = "hideFatigue", y = -388,
     onChanged = CtLayoutChanged,
 })
@@ -887,21 +884,21 @@ KART.CbCtHideFatigue.text:SetJustifyH("LEFT")
 -- Vanilla has no Bloodlust, so there is nothing to hide.
 if KART.IS_FOREVER then KART.CbCtHideFatigue:Hide() end
 
-local ctBuffTitle, ctBuffCard
-ctBuffTitle, ctBuffCard, KART.CbCtBuffShow, KART.SldCtBuffMax, KART.SldCtBuffSize,
+local ctBuffCard
+ctBuffCard, KART.CbCtBuffShow, KART.SldCtBuffMax, KART.SldCtBuffSize,
     KART.SldCtBuffSpacing, KART.BtnCtBuffAnchor, KART.BtnCtBuffGrowth =
-    CtBuildAuraHeader(ctDebuffCard, "BOTTOMLEFT", 0, -18, L.LABEL_CT_BUFFS, CtBuffs, "Buff", 450, 40,
-        RefreshCtBuffAnchorBtn, RefreshCtBuffGrowthBtn)
+    select(2, CtBuildAuraHeader(ctDebuffCard, "BOTTOMLEFT", 0, -18, "LABEL_CT_BUFFS", CtBuffs, "Buff", 450, 40,
+        RefreshCtBuffAnchorBtn, RefreshCtBuffGrowthBtn))
 KART.CtBuffCard = ctBuffCard
 
 local function CtAddStripExtras(card, storeFn, prefix, y0)
     local perRow = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "PerRow", label = L.SET_CT_AURA_PER_ROW,
+        name = "KART_Ct" .. prefix .. "PerRow", labelKey = "SET_CT_AURA_PER_ROW",
         min = 1, max = 20, store = storeFn, key = "perRow", y = y0,
         onChanged = CtLayoutChanged,
     })
     local border = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "Border", label = L.SET_CT_AURA_BORDER,
+        name = "KART_Ct" .. prefix .. "Border", labelKey = "SET_CT_AURA_BORDER",
         min = 0, max = 4, store = storeFn, key = "borderSize", y = y0,
         onChanged = CtLayoutChanged,
     })
@@ -909,19 +906,19 @@ local function CtAddStripExtras(card, storeFn, prefix, y0)
     border:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 16)
 
     local nudgeX = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "NudgeX", label = L.SET_CT_AURA_NUDGE_X,
+        name = "KART_Ct" .. prefix .. "NudgeX", labelKey = "SET_CT_AURA_NUDGE_X",
         min = -60, max = 60, store = storeFn, key = "x", y = y0 - 40,
         onChanged = CtLayoutChanged,
     })
     local nudgeY = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "NudgeY", label = L.SET_CT_AURA_NUDGE_Y,
+        name = "KART_Ct" .. prefix .. "NudgeY", labelKey = "SET_CT_AURA_NUDGE_Y",
         min = -60, max = 60, store = storeFn, key = "y", y = y0 - 40,
         onChanged = CtLayoutChanged,
     })
     nudgeY:ClearAllPoints()
     nudgeY:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 56)
 
-    local borderColor = KART.UI:CreateModernButton(card, L.SET_CT_AURA_BORDER_COLOR)
+    local borderColor = KART.UI:LocaleButton(card, "SET_CT_AURA_BORDER_COLOR")
     borderColor:SetPoint("TOPLEFT", card, "TOPLEFT", 20, y0 - 90)
     borderColor:SetSize(220, 22)
     borderColor:SetScript("OnClick", function()
@@ -931,7 +928,7 @@ local function CtAddStripExtras(card, storeFn, prefix, y0)
     end)
 
     local swipe = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_Ct" .. prefix .. "Swipe", label = L.SET_CT_AURA_SWIPE,
+        name = "KART_Ct" .. prefix .. "Swipe", labelKey = "SET_CT_AURA_SWIPE",
         store = storeFn, key = "swipe", y = y0 - 90,
         onChanged = CtLayoutChanged,
     })
@@ -939,12 +936,12 @@ local function CtAddStripExtras(card, storeFn, prefix, y0)
     swipe:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 90)
 
     local countdown = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_Ct" .. prefix .. "Countdown", label = L.SET_CT_AURA_COUNTDOWN,
+        name = "KART_Ct" .. prefix .. "Countdown", labelKey = "SET_CT_AURA_COUNTDOWN",
         store = storeFn, key = "countdown", y = y0 - 120,
         onChanged = CtLayoutChanged,
     })
     local cdSize = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "CdSize", label = L.SET_CT_AURA_COUNTDOWN_SIZE,
+        name = "KART_Ct" .. prefix .. "CdSize", labelKey = "SET_CT_AURA_COUNTDOWN_SIZE",
         min = 0, max = 24, store = storeFn, key = "countdownSize", y = y0 - 120,
         onChanged = CtLayoutChanged,
     })
@@ -952,12 +949,12 @@ local function CtAddStripExtras(card, storeFn, prefix, y0)
     cdSize:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 136)
 
     local stacks = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_Ct" .. prefix .. "Stacks", label = L.SET_CT_AURA_STACKS,
+        name = "KART_Ct" .. prefix .. "Stacks", labelKey = "SET_CT_AURA_STACKS",
         store = storeFn, key = "stacks", y = y0 - 160,
         onChanged = CtLayoutChanged,
     })
     local stSize = KART.UI:CreateSettingsSlider(card, {
-        name = "KART_Ct" .. prefix .. "StSize", label = L.SET_CT_AURA_STACKS_SIZE,
+        name = "KART_Ct" .. prefix .. "StSize", labelKey = "SET_CT_AURA_STACKS_SIZE",
         min = 0, max = 24, store = storeFn, key = "stacksSize", y = y0 - 160,
         onChanged = CtLayoutChanged,
     })
@@ -975,8 +972,8 @@ KART.CtDebuffExtra = CtAddStripExtras(ctDebuffCard, CtDebuffs, "DebuffEx", -158)
 KART.CtBuffExtra = CtAddStripExtras(ctBuffCard, CtBuffs, "BuffEx", -158)
 
 KART.CbCtHideLongBuffs = KART.UI:CreateSettingsCheckbox(ctBuffCard, {
-    name = "KART_CtHideLongBuffs", label = L.SET_CT_HIDE_LONG_DURATION,
-    tooltip = L.DESC_CT_HIDE_LONG_BUFFS,
+    name = "KART_CtHideLongBuffs", labelKey = "SET_CT_HIDE_LONG_DURATION",
+    tooltipKey = "DESC_CT_HIDE_LONG_BUFFS",
     store = CtBuffs, key = "hideLongDuration", y = -360,
     onChanged = CtLayoutChanged,
 })
@@ -988,8 +985,7 @@ ctAuraChromeNote:SetPoint("BOTTOMLEFT", ctBuffCard, "BOTTOMLEFT", 20, 12)
 ctAuraChromeNote:SetPoint("BOTTOMRIGHT", ctBuffCard, "BOTTOMRIGHT", -20, 12)
 ctAuraChromeNote:SetJustifyH("LEFT")
 ctAuraChromeNote:SetWordWrap(true)
-ctAuraChromeNote:SetText(L.SET_CT_AURA_DUMMY_CHROME)
-KART.UI:RegisterLabel(ctAuraChromeNote)
+KART.UI:RegisterLabel(ctAuraChromeNote, "SET_CT_AURA_DUMMY_CHROME")
 
 local function CtTaunt()
     local ct = CtStore()
@@ -1018,80 +1014,78 @@ end
 
 local ctTauntTitle = KART.CoTankPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 ctTauntTitle:SetPoint("TOPLEFT", ctRowCard, "BOTTOMLEFT", 0, -18)
-ctTauntTitle:SetText(L.LABEL_CT_TAUNT_ALERT)
-KART.UI:RegisterLabel(ctTauntTitle)
+KART.UI:RegisterLabel(ctTauntTitle, "LABEL_CT_TAUNT_ALERT")
 
 local ctTauntCard = KART.UI:CreateCard(KART.CoTankPanel)
 ctTauntCard:SetPoint("TOPLEFT", ctTauntTitle, "BOTTOMLEFT", 0, -10)
 ctTauntCard:SetSize(500, 186)
 
 KART.CbCtAlertEnabled = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
-    name = "KART_CtAlertEnabled", label = L.SET_CT_ALERT_ENABLED,
+    name = "KART_CtAlertEnabled", labelKey = "SET_CT_ALERT_ENABLED",
     store = CtAlert, key = "enabled", y = -20,
-    tooltip = L.DESC_CT_ALERT_ENABLED,
+    tooltipKey = "DESC_CT_ALERT_ENABLED",
     onChanged = CtAlertChanged,
 })
 KART.CbCtAlertEnabled.text:SetWidth(430)
 KART.CbCtAlertEnabled.text:SetJustifyH("LEFT")
 
 KART.CbCtAlertHideOwn = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
-    name = "KART_CtAlertHideOwn", label = L.SET_CT_ALERT_HIDE_OWN,
+    name = "KART_CtAlertHideOwn", labelKey = "SET_CT_ALERT_HIDE_OWN",
     store = CtAlert, key = "hideOwn", y = -54,
-    tooltip = L.DESC_CT_ALERT_HIDE_OWN,
+    tooltipKey = "DESC_CT_ALERT_HIDE_OWN",
     onChanged = CtAlertChanged,
 })
 KART.CbCtAlertHideOwn.text:SetWidth(430)
 KART.CbCtAlertHideOwn.text:SetJustifyH("LEFT")
 
 KART.CbCtAlertTest = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
-    name = "KART_CtAlertTest", label = L.SET_CT_ALERT_TEST,
+    name = "KART_CtAlertTest", labelKey = "SET_CT_ALERT_TEST",
     store = CtAlert, key = "testMode", y = -88,
-    tooltip = L.DESC_CT_ALERT_TEST,
+    tooltipKey = "DESC_CT_ALERT_TEST",
     onChanged = CtAlertChanged,
 })
 KART.CbCtAlertTest.text:SetWidth(430)
 KART.CbCtAlertTest.text:SetJustifyH("LEFT")
 
 KART.SldCtAlertFontSize = KART.UI:CreateSettingsSlider(ctTauntCard, {
-    name = "KART_CtAlertFontSizeSlider", label = L.SET_CT_ALERT_FONT_SIZE,
+    name = "KART_CtAlertFontSizeSlider", labelKey = "SET_CT_ALERT_FONT_SIZE",
     min = 16, max = 96, store = CtAlert, key = "fontSize", y = -130,
     onChanged = CtAlertChanged,
 })
 
 local ctAskTitle = KART.CoTankPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 ctAskTitle:SetPoint("TOPLEFT", ctTauntCard, "BOTTOMLEFT", 0, -18)
-ctAskTitle:SetText(L.LABEL_CT_TAUNT_ASK)
-KART.UI:RegisterLabel(ctAskTitle)
+KART.UI:RegisterLabel(ctAskTitle, "LABEL_CT_TAUNT_ASK")
 
 local ctAskCard = KART.UI:CreateCard(KART.CoTankPanel)
 ctAskCard:SetPoint("TOPLEFT", ctAskTitle, "BOTTOMLEFT", 0, -10)
 ctAskCard:SetSize(500, 268)
 
 KART.CbCtTauntButton = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntButton", label = L.SET_CT_TAUNT_BUTTON,
+    name = "KART_CtTauntButton", labelKey = "SET_CT_TAUNT_BUTTON",
     store = CtTaunt, key = "button", y = -32,
-    tooltip = L.DESC_CT_TAUNT_BUTTON,
+    tooltipKey = "DESC_CT_TAUNT_BUTTON",
     onChanged = CtTauntChanged,
 })
 KART.CbCtTauntButton.text:SetWidth(430)
 KART.CbCtTauntButton.text:SetJustifyH("LEFT")
 
 KART.CbCtTauntBtnLock = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntBtnLock", label = L.SET_CT_TAUNT_BTN_LOCK,
+    name = "KART_CtTauntBtnLock", labelKey = "SET_CT_TAUNT_BTN_LOCK",
     store = CtTaunt, key = "locked", y = -54,
-    tooltip = L.DESC_CT_TAUNT_BTN_LOCK,
+    tooltipKey = "DESC_CT_TAUNT_BTN_LOCK",
 })
 KART.CbCtTauntBtnGroup = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntBtnGroup", label = L.SET_CT_TAUNT_BTN_GROUP,
+    name = "KART_CtTauntBtnGroup", labelKey = "SET_CT_TAUNT_BTN_GROUP",
     store = CtTaunt, key = "buttonOnlyInGroup", y = -76,
     onChanged = CtTauntChanged,
 })
 KART.CbCtTauntBtnGroup.text:SetWidth(192)
 KART.CbCtTauntBtnGroup.text:SetJustifyH("LEFT")
 KART.CbCtTauntBtnRaid = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntBtnRaid", label = L.SET_CT_TAUNT_BTN_RAID,
+    name = "KART_CtTauntBtnRaid", labelKey = "SET_CT_TAUNT_BTN_RAID",
     store = CtTaunt, key = "buttonOnlyInRaid", y = -76,
-    tooltip = L.DESC_CT_TAUNT_BTN_RAID,
+    tooltipKey = "DESC_CT_TAUNT_BTN_RAID",
     onChanged = CtTauntChanged,
 })
 KART.CbCtTauntBtnRaid:ClearAllPoints()
@@ -1100,15 +1094,14 @@ KART.CbCtTauntBtnRaid.text:SetWidth(192)
 KART.CbCtTauntBtnRaid.text:SetJustifyH("LEFT")
 
 KART.SldCtTauntSize = KART.UI:CreateSettingsSlider(ctAskCard, {
-    name = "KART_CtTauntSizeSlider", label = L.SET_CT_TAUNT_SIZE,
+    name = "KART_CtTauntSizeSlider", labelKey = "SET_CT_TAUNT_SIZE",
     min = 20, max = 80, store = CtTaunt, key = "size", y = -108,
     onChanged = CtTauntChanged,
 })
 
 local ctAskMsgLabel = ctAskCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 ctAskMsgLabel:SetPoint("TOPLEFT", ctAskCard, "TOPLEFT", 20, -156)
-ctAskMsgLabel:SetText(L.SET_CT_TAUNT_ASK)
-KART.UI:RegisterLabel(ctAskMsgLabel)
+KART.UI:RegisterLabel(ctAskMsgLabel, "SET_CT_TAUNT_ASK")
 
 KART.EbCtTauntAsk = KART.UI:CreateStyledEditBox(ctAskCard, "KART_CtTauntAsk")
 KART.EbCtTauntAsk:SetSize(460, 28)
@@ -1122,10 +1115,9 @@ local ctAskPlace = ctAskCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSm
 ctAskPlace:SetPoint("TOPLEFT", KART.EbCtTauntAsk, "BOTTOMLEFT", 0, -6)
 ctAskPlace:SetWidth(460)
 ctAskPlace:SetJustifyH("LEFT")
-ctAskPlace:SetText(L.SET_CT_TAUNT_PLACEHOLDERS)
-KART.UI:RegisterLabel(ctAskPlace)
+KART.UI:RegisterLabel(ctAskPlace, "SET_CT_TAUNT_PLACEHOLDERS")
 
-KART.BtnCtTauntMacro = KART.UI:CreateModernButton(ctAskCard, L.BTN_CT_TAUNT_MACRO, L.DESC_CT_TAUNT_MACRO)
+KART.BtnCtTauntMacro = KART.UI:LocaleButton(ctAskCard, "BTN_CT_TAUNT_MACRO", "DESC_CT_TAUNT_MACRO")
 KART.BtnCtTauntMacro:SetPoint("TOPLEFT", ctAskCard, "TOPLEFT", 20, -228)
 KART.BtnCtTauntMacro:SetSize(280, 24)
 KART.BtnCtTauntMacro:SetScript("OnClick", function()
@@ -1162,38 +1154,37 @@ end
 
 local ctSwapTitle = KART.CoTankPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 ctSwapTitle:SetPoint("TOPLEFT", ctAskCard, "BOTTOMLEFT", 0, -18)
-ctSwapTitle:SetText(L.LABEL_CT_TAUNT_SWAP)
-KART.UI:RegisterLabel(ctSwapTitle)
+KART.UI:RegisterLabel(ctSwapTitle, "LABEL_CT_TAUNT_SWAP")
 
 local ctSwapCard = KART.UI:CreateCard(KART.CoTankPanel)
 ctSwapCard:SetPoint("TOPLEFT", ctSwapTitle, "BOTTOMLEFT", 0, -10)
 ctSwapCard:SetSize(500, 310)
 
 KART.CbCtSwapEnabled = KART.UI:CreateSettingsCheckbox(ctSwapCard, {
-    name = "KART_CtSwapEnabled", label = L.SET_CT_SWAP_ENABLED,
+    name = "KART_CtSwapEnabled", labelKey = "SET_CT_SWAP_ENABLED",
     store = CtSwapLine, key = "enabled", y = -20,
-    tooltip = L.DESC_CT_SWAP_ENABLED,
+    tooltipKey = "DESC_CT_SWAP_ENABLED",
     onChanged = CtSwapLineChanged,
 })
 KART.CbCtSwapEnabled.text:SetWidth(430)
 KART.CbCtSwapEnabled.text:SetJustifyH("LEFT")
 
 KART.CbCtSwapTest = KART.UI:CreateSettingsCheckbox(ctSwapCard, {
-    name = "KART_CtSwapTest", label = L.SET_CT_SWAP_TEST,
+    name = "KART_CtSwapTest", labelKey = "SET_CT_SWAP_TEST",
     store = CtSwapLine, key = "testMode", y = -54,
-    tooltip = L.DESC_CT_SWAP_TEST,
+    tooltipKey = "DESC_CT_SWAP_TEST",
     onChanged = CtSwapLineChanged,
 })
 KART.CbCtSwapTest.text:SetWidth(430)
 KART.CbCtSwapTest.text:SetJustifyH("LEFT")
 
 KART.SldCtSwapDuration = KART.UI:CreateSettingsSlider(ctSwapCard, {
-    name = "KART_CtSwapDurationSlider", label = L.SET_CT_SWAP_DURATION,
+    name = "KART_CtSwapDurationSlider", labelKey = "SET_CT_SWAP_DURATION",
     min = 1, max = 10, store = CtSwapLine, key = "duration", y = -88,
     onChanged = CtSwapLineChanged,
 })
 KART.SldCtSwapFontSize = KART.UI:CreateSettingsSlider(ctSwapCard, {
-    name = "KART_CtSwapFontSizeSlider", label = L.SET_CT_SWAP_FONT_SIZE,
+    name = "KART_CtSwapFontSizeSlider", labelKey = "SET_CT_SWAP_FONT_SIZE",
     min = 12, max = 48, store = CtSwapLine, key = "fontSize", y = -128,
     onChanged = CtSwapLineChanged,
 })
@@ -1223,7 +1214,7 @@ KART.BtnCtSwapFont:SetScript("OnClick", function(self)
     end)
 end)
 
-KART.BtnCtSwapColor = KART.UI:CreateModernButton(ctSwapCard, L.SET_CT_SWAP_COLOR)
+KART.BtnCtSwapColor = KART.UI:LocaleButton(ctSwapCard, "SET_CT_SWAP_COLOR")
 KART.BtnCtSwapColor:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 260, -174)
 KART.BtnCtSwapColor:SetSize(180, 22)
 KART.BtnCtSwapColor:SetScript("OnClick", function()
@@ -1239,7 +1230,7 @@ end
 RefreshCtSwapColorPreview()
 
 KART.CbCtSwapOutline = KART.UI:CreateSettingsCheckbox(ctSwapCard, {
-    name = "KART_CtSwapOutline", label = L.SET_CT_SWAP_OUTLINE,
+    name = "KART_CtSwapOutline", labelKey = "SET_CT_SWAP_OUTLINE",
     store = CtSwapLine, key = "outline", y = -206,
     onChanged = CtSwapLineChanged,
 })
@@ -1248,15 +1239,15 @@ KART.CbCtSwapOutline.text:SetJustifyH("LEFT")
 
 local swapSoundLabel = ctSwapCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 swapSoundLabel:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -238)
-swapSoundLabel:SetText(L.SET_CT_SWAP_SOUND)
-KART.UI:RegisterLabel(swapSoundLabel)
+KART.UI:RegisterLabel(swapSoundLabel, "SET_CT_SWAP_SOUND")
 
 local swapSoundHost = CreateFrame("Frame", nil, ctSwapCard)
 swapSoundHost:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -256)
 swapSoundHost:SetSize(460, 22)
 
-local function CreateSwapSoundChip(label, key)
-    local btn = KART.UI:CreateToggleChip(ctSwapCard, label)
+local function CreateSwapSoundChip(labelKey, key)
+    local btn = KART.UI:CreateToggleChip(ctSwapCard, KART.UI:LocaleString(labelKey) or "")
+    KART.UI:BindLocale(btn, labelKey)
     btn:SetHeight(22)
     function btn:Refresh()
         if not KART_Settings then
@@ -1274,9 +1265,9 @@ local function CreateSwapSoundChip(label, key)
     return btn
 end
 
-KART.CbCtSwapSoundOff = CreateSwapSoundChip(L.SET_CT_SWAP_SOUND_OFF, "off")
-KART.CbCtSwapSoundWarning = CreateSwapSoundChip(L.SET_CT_SWAP_SOUND_WARNING, "warning")
-KART.CbCtSwapSoundReady = CreateSwapSoundChip(L.SET_CT_SWAP_SOUND_READY, "ready")
+KART.CbCtSwapSoundOff = CreateSwapSoundChip("SET_CT_SWAP_SOUND_OFF", "off")
+KART.CbCtSwapSoundWarning = CreateSwapSoundChip("SET_CT_SWAP_SOUND_WARNING", "warning")
+KART.CbCtSwapSoundReady = CreateSwapSoundChip("SET_CT_SWAP_SOUND_READY", "ready")
 KART.SwapSoundChips = {
     KART.CbCtSwapSoundOff, KART.CbCtSwapSoundWarning, KART.CbCtSwapSoundReady,
 }
@@ -1297,201 +1288,31 @@ function KART.LayoutSwapSoundChips()
 end
 KART.LayoutSwapSoundChips()
 
-KART.UI:RegisterLocaleRefresher(function() -- luacheck: ignore 561
+KART.UI:RegisterLocaleRefresher(function()
     L = KART.L
-    -- Co-Tank tab
-    KART.CbCtModuleEnabled.text:SetText(L.SET_CT_MODULE_ENABLED)  KART.CbCtModuleEnabled.tooltipText = L.DESC_CT_MODULE_ENABLED
-    if KART.BtnCtSettings and KART.BtnCtSettings.text then
-        KART.BtnCtSettings.text:SetText(L.TAB_SETTINGS)
-    end
-    KART.CbCtTestMode.text:SetText(L.SET_CT_TESTMODE)             KART.CbCtTestMode.tooltipText = L.DESC_CT_TESTMODE
-    KART.CbCtLock.text:SetText(L.SET_CT_LOCK)                     KART.CbCtLock.tooltipText = L.DESC_CT_LOCK
-    if KART.CbCtOnlyGroup then
-        KART.CbCtOnlyGroup.text:SetText(L.SET_CT_ONLY_GROUP)
-        KART.CbCtOnlyGroup.tooltipText = L.DESC_CT_ONLY_GROUP
-    end
-    if KART.CbCtOnlyInstance then
-        KART.CbCtOnlyInstance.text:SetText(L.SET_CT_ONLY_INSTANCE)
-        KART.CbCtOnlyInstance.tooltipText = L.DESC_CT_ONLY_INSTANCE
-    end
-    if ctPreviewTitle then ctPreviewTitle:SetText(L.LABEL_CT_PREVIEW) end
     if KART.CtAuraEngineNote then KART.CtAuraEngineNote:SetText(KART.CT.AuraEngineNoteText()) end
-    KART.SldCtWidth.title:SetText(L.SET_CT_WIDTH)
-    KART.SldCtHeight.title:SetText(L.SET_CT_HEIGHT)
-    KART.SldCtScale.title:SetText(L.SET_CT_SCALE)
-    KART.SldCtRangeFade.title:SetText(L.SET_CT_RANGE_FADE)
-    KART.SldCtNameMax.title:SetText(L.SET_CT_NAME_MAX)
-    KART.CbCtAbsorb.text:SetText(L.SET_CT_ABSORB)
-    KART.CbCtHealAbsorb.text:SetText(L.SET_CT_HEAL_ABSORB)
-    if KART.CbCtHealAbsorb.text.SetWidth then KART.CbCtHealAbsorb.text:SetWidth(430) end
-    KART.BtnCtHealthColor.tooltipText = L.DESC_CT_HEALTH_COLOR
-    KART.BtnCtHealthText.tooltipText = L.DESC_CT_HEALTH_TEXT
+    if KART.CbCtHealAbsorb and KART.CbCtHealAbsorb.text.SetWidth then
+        KART.CbCtHealAbsorb.text:SetWidth(430)
+    end
     RefreshCtHealthColorBtn()
     RefreshCtHealthTextBtn()
-    if RefreshCtFillBtn then RefreshCtFillBtn() end
-    if RefreshCtTextureBtn then RefreshCtTextureBtn() end
-    if KART.SldCtHealthAlpha then KART.SldCtHealthAlpha.title:SetText(L.SET_CT_HEALTH_ALPHA) end
-    if KART.SldCtTrackAlpha then KART.SldCtTrackAlpha.title:SetText(L.SET_CT_TRACK_ALPHA) end
-    if KART.SldCtBgAlpha then KART.SldCtBgAlpha.title:SetText(L.SET_CT_BG_ALPHA) end
-    if KART.SldCtBorderSize then KART.SldCtBorderSize.title:SetText(L.SET_CT_BORDER_SIZE) end
-    if KART.SldCtAbsorbAlpha then KART.SldCtAbsorbAlpha.title:SetText(L.SET_CT_ABSORB_ALPHA) end
-    if KART.SldCtHealAbsorbAlpha then KART.SldCtHealAbsorbAlpha.title:SetText(L.SET_CT_HEAL_ABSORB_ALPHA) end
-    if KART.BtnCtCustomColor then KART.BtnCtCustomColor.text:SetText(L.SET_CT_CUSTOM_COLOR) end
-    if KART.BtnCtBgColor then KART.BtnCtBgColor.text:SetText(L.SET_CT_BG_COLOR) end
-    if KART.BtnCtHealthHigh then KART.BtnCtHealthHigh.text:SetText(L.SET_CT_HEALTH_HIGH) end
-    if KART.BtnCtHealthMid then KART.BtnCtHealthMid.text:SetText(L.SET_CT_HEALTH_MID) end
-    if KART.BtnCtHealthLow then KART.BtnCtHealthLow.text:SetText(L.SET_CT_HEALTH_LOW) end
-    if KART.BtnCtBorderColor then KART.BtnCtBorderColor.text:SetText(L.SET_CT_BORDER_COLOR) end
-    if KART.BtnCtAbsorbColor then KART.BtnCtAbsorbColor.text:SetText(L.SET_CT_ABSORB_COLOR) end
-    if KART.BtnCtHealAbsorbColor then KART.BtnCtHealAbsorbColor.text:SetText(L.SET_CT_HEAL_ABSORB_COLOR) end
-    if KART.BtnCtHealthFill then KART.BtnCtHealthFill.tooltipText = L.DESC_CT_HEALTH_FILL end
-    if KART.BtnCtHealthTexture then
-        KART.BtnCtHealthTexture.tooltipText = L.DESC_CT_HEALTH_TEXTURE
-        RefreshCtTextureBtn()
-    end
-    if KART.CbCtGradient then
-        KART.CbCtGradient.text:SetText(L.SET_CT_GRADIENT)
-        KART.CbCtGradient.tooltipText = L.DESC_CT_GRADIENT
-    end
-    if KART.BtnCtGradientFrom then
-        KART.BtnCtGradientFrom.text:SetText(L.SET_CT_GRADIENT_FROM)
-        if KART.UI.FitButtonToLabel then KART.UI:FitButtonToLabel(KART.BtnCtGradientFrom) end
-    end
-    if KART.BtnCtGradientTo then
-        KART.BtnCtGradientTo.text:SetText(L.SET_CT_GRADIENT_TO)
-        if KART.UI.FitButtonToLabel then KART.UI:FitButtonToLabel(KART.BtnCtGradientTo) end
-    end
+    RefreshCtFillBtn()
+    RefreshCtTextureBtn()
+    if KART.BtnCtGradientFrom and KART.UI.FitButtonToLabel then KART.UI:FitButtonToLabel(KART.BtnCtGradientFrom) end
+    if KART.BtnCtGradientTo and KART.UI.FitButtonToLabel then KART.UI:FitButtonToLabel(KART.BtnCtGradientTo) end
     if CT.RefreshGradientSwatches then CT.RefreshGradientSwatches() end
-    if KART.CbCtRangeFadeOn then KART.CbCtRangeFadeOn.text:SetText(L.SET_CT_RANGE_FADE_ON) end
-    if KART.SldCtDeadFade then KART.SldCtDeadFade.title:SetText(L.SET_CT_DEAD_FADE) end
-    if KART.SldCtOfflineFade then KART.SldCtOfflineFade.title:SetText(L.SET_CT_OFFLINE_FADE) end
-    if KART.CbCtTargetBorder then
-        KART.CbCtTargetBorder.text:SetText(L.SET_CT_TARGET_BORDER)
-        KART.CbCtTargetBorder.tooltipText = L.DESC_CT_TARGET_BORDER
-    end
-    if KART.SldCtTargetBorderSize then KART.SldCtTargetBorderSize.title:SetText(L.SET_CT_TARGET_BORDER_SIZE) end
-    if KART.BtnCtTargetBorderColor then KART.BtnCtTargetBorderColor.text:SetText(L.SET_CT_TARGET_BORDER_COLOR) end
-    if ctPreviewAsLabel then ctPreviewAsLabel:SetText(L.SET_CT_PREVIEW_AS) end
-    if KART.CtPreviewStateChips then
-        local labels = {
-            ok = L.SET_CT_PREVIEW_OK,
-            oor = L.SET_CT_PREVIEW_OOR,
-            dead = L.SET_CT_PREVIEW_DEAD,
-            offline = L.SET_CT_PREVIEW_OFFLINE,
-        }
-        for _, chip in ipairs(KART.CtPreviewStateChips) do
-            if chip.text and labels[chip.stateKey] then
-                chip.text:SetText(labels[chip.stateKey])
-            end
-        end
-        if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end
-    end
-    local function relabelText(w, title)
+    if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end
+    local function refreshTextBlock(w)
         if not w then return end
-        if w.titleFS then w.titleFS:SetText(title) end
-        if w.show then w.show.text:SetText(L.SET_CT_TEXT_SHOW) end
-        if w.size then w.size.title:SetText(L.SET_CT_TEXT_SIZE) end
-        if w.colorBtn then w.colorBtn.text:SetText(L.SET_CT_TEXT_COLOR) end
-        if w.classCb then w.classCb.text:SetText(L.SET_CT_TEXT_CLASS) end
-        if w.nudgeX then w.nudgeX.title:SetText(L.SET_CT_TEXT_NUDGE_X) end
-        if w.nudgeY then w.nudgeY.title:SetText(L.SET_CT_TEXT_NUDGE_Y) end
         if w.refreshOutline then w.refreshOutline() end
         if w.refreshAnchor then w.refreshAnchor() end
     end
-    relabelText(KART.CtNameTextWidgets, L.LABEL_CT_NAME_TEXT)
-    relabelText(KART.CtHealthTextWidgets, L.LABEL_CT_HEALTH_TEXT)
-    local function relabelStripExtra(extra)
-        if not extra then return end
-        extra.perRow.title:SetText(L.SET_CT_AURA_PER_ROW)
-        extra.border.title:SetText(L.SET_CT_AURA_BORDER)
-        extra.nudgeX.title:SetText(L.SET_CT_AURA_NUDGE_X)
-        extra.nudgeY.title:SetText(L.SET_CT_AURA_NUDGE_Y)
-        extra.borderColor.text:SetText(L.SET_CT_AURA_BORDER_COLOR)
-        extra.swipe.text:SetText(L.SET_CT_AURA_SWIPE)
-        extra.countdown.text:SetText(L.SET_CT_AURA_COUNTDOWN)
-        extra.cdSize.title:SetText(L.SET_CT_AURA_COUNTDOWN_SIZE)
-        extra.stacks.text:SetText(L.SET_CT_AURA_STACKS)
-        extra.stSize.title:SetText(L.SET_CT_AURA_STACKS_SIZE)
-    end
-    relabelStripExtra(KART.CtDebuffExtra)
-    relabelStripExtra(KART.CtBuffExtra)
-    if ctAuraChromeNote then ctAuraChromeNote:SetText(L.SET_CT_AURA_DUMMY_CHROME) end
-    ctDebuffTitle:SetText(L.LABEL_CT_DEBUFFS)
-    ctBuffTitle:SetText(L.LABEL_CT_BUFFS)
-    if KART.CbCtHideLongDuration then
-        KART.CbCtHideLongDuration.text:SetText(L.SET_CT_HIDE_LONG_DURATION)
-        KART.CbCtHideLongDuration.tooltipText = L.DESC_CT_HIDE_LONG_DURATION
-    end
-    if KART.CbCtHideFatigue then
-        KART.CbCtHideFatigue.text:SetText(L.SET_CT_HIDE_FATIGUE)
-        KART.CbCtHideFatigue.tooltipText = L.DESC_CT_HIDE_FATIGUE
-    end
-    local function relabelAuraHead(show, maxS, sizeS, spaceS, anchorBtn, growthBtn, refreshAnchor, refreshGrowth)
-        show.text:SetText(L.SET_CT_AURA_SHOW)
-        maxS.title:SetText(L.SET_CT_AURA_MAX)
-        sizeS.title:SetText(L.SET_CT_AURA_SIZE)
-        spaceS.title:SetText(L.SET_CT_AURA_SPACING)
-        anchorBtn.tooltipText = L.DESC_CT_AURA_ANCHOR
-        growthBtn.tooltipText = L.DESC_CT_AURA_GROWTH
-        refreshAnchor()
-        refreshGrowth()
-    end
-    relabelAuraHead(KART.CbCtDebuffShow, KART.SldCtDebuffMax, KART.SldCtDebuffSize, KART.SldCtDebuffSpacing,
-        KART.BtnCtDebuffAnchor, KART.BtnCtDebuffGrowth, RefreshCtDebuffAnchorBtn, RefreshCtDebuffGrowthBtn)
-    relabelAuraHead(KART.CbCtBuffShow, KART.SldCtBuffMax, KART.SldCtBuffSize, KART.SldCtBuffSpacing,
-        KART.BtnCtBuffAnchor, KART.BtnCtBuffGrowth, RefreshCtBuffAnchorBtn, RefreshCtBuffGrowthBtn)
-    if ctTauntTitle then ctTauntTitle:SetText(L.LABEL_CT_TAUNT_ALERT) end
-    if ctAskTitle then ctAskTitle:SetText(L.LABEL_CT_TAUNT_ASK) end
-    if ctAskMsgLabel then ctAskMsgLabel:SetText(L.SET_CT_TAUNT_ASK) end
-    if ctAskPlace then ctAskPlace:SetText(L.SET_CT_TAUNT_PLACEHOLDERS) end
-    if KART.CbCtAlertEnabled then
-        KART.CbCtAlertEnabled.text:SetText(L.SET_CT_ALERT_ENABLED)
-        KART.CbCtAlertEnabled.tooltipText = L.DESC_CT_ALERT_ENABLED
-    end
-    if KART.CbCtAlertHideOwn then
-        KART.CbCtAlertHideOwn.text:SetText(L.SET_CT_ALERT_HIDE_OWN)
-        KART.CbCtAlertHideOwn.tooltipText = L.DESC_CT_ALERT_HIDE_OWN
-    end
-    if KART.CbCtAlertTest then
-        KART.CbCtAlertTest.text:SetText(L.SET_CT_ALERT_TEST)
-        KART.CbCtAlertTest.tooltipText = L.DESC_CT_ALERT_TEST
-    end
-    if KART.SldCtAlertFontSize then KART.SldCtAlertFontSize.title:SetText(L.SET_CT_ALERT_FONT_SIZE) end
-    if KART.CbCtTauntButton then
-        KART.CbCtTauntButton.text:SetText(L.SET_CT_TAUNT_BUTTON)
-        KART.CbCtTauntButton.tooltipText = L.DESC_CT_TAUNT_BUTTON
-    end
-    if KART.CbCtTauntBtnLock then
-        KART.CbCtTauntBtnLock.text:SetText(L.SET_CT_TAUNT_BTN_LOCK)
-        KART.CbCtTauntBtnLock.tooltipText = L.DESC_CT_TAUNT_BTN_LOCK
-    end
-    if KART.CbCtTauntBtnGroup then KART.CbCtTauntBtnGroup.text:SetText(L.SET_CT_TAUNT_BTN_GROUP) end
-    if KART.CbCtTauntBtnRaid then
-        KART.CbCtTauntBtnRaid.text:SetText(L.SET_CT_TAUNT_BTN_RAID)
-        KART.CbCtTauntBtnRaid.tooltipText = L.DESC_CT_TAUNT_BTN_RAID
-    end
-    if KART.SldCtTauntSize then KART.SldCtTauntSize.title:SetText(L.SET_CT_TAUNT_SIZE) end
-    if KART.BtnCtTauntMacro then
-        KART.BtnCtTauntMacro.text:SetText(L.BTN_CT_TAUNT_MACRO)
-        KART.BtnCtTauntMacro.tooltipText = L.DESC_CT_TAUNT_MACRO
-    end
-    if ctSwapTitle then ctSwapTitle:SetText(L.LABEL_CT_TAUNT_SWAP) end
-    if KART.CbCtSwapEnabled then
-        KART.CbCtSwapEnabled.text:SetText(L.SET_CT_SWAP_ENABLED)
-        KART.CbCtSwapEnabled.tooltipText = L.DESC_CT_SWAP_ENABLED
-    end
-    if KART.CbCtSwapTest then
-        KART.CbCtSwapTest.text:SetText(L.SET_CT_SWAP_TEST)
-        KART.CbCtSwapTest.tooltipText = L.DESC_CT_SWAP_TEST
-    end
-    if KART.SldCtSwapDuration then KART.SldCtSwapDuration.title:SetText(L.SET_CT_SWAP_DURATION) end
-    if KART.SldCtSwapFontSize then KART.SldCtSwapFontSize.title:SetText(L.SET_CT_SWAP_FONT_SIZE) end
-    if KART.BtnCtSwapColor then KART.BtnCtSwapColor.text:SetText(L.SET_CT_SWAP_COLOR) end
-    if KART.CbCtSwapOutline then KART.CbCtSwapOutline.text:SetText(L.SET_CT_SWAP_OUTLINE) end
-    if swapSoundLabel then swapSoundLabel:SetText(L.SET_CT_SWAP_SOUND) end
-    if KART.CbCtSwapSoundOff then KART.CbCtSwapSoundOff.text:SetText(L.SET_CT_SWAP_SOUND_OFF) end
-    if KART.CbCtSwapSoundWarning then KART.CbCtSwapSoundWarning.text:SetText(L.SET_CT_SWAP_SOUND_WARNING) end
-    if KART.CbCtSwapSoundReady then KART.CbCtSwapSoundReady.text:SetText(L.SET_CT_SWAP_SOUND_READY) end
+    refreshTextBlock(KART.CtNameTextWidgets)
+    refreshTextBlock(KART.CtHealthTextWidgets)
+    RefreshCtDebuffAnchorBtn()
+    RefreshCtDebuffGrowthBtn()
+    RefreshCtBuffAnchorBtn()
+    RefreshCtBuffGrowthBtn()
     if KART.LayoutSwapSoundChips then KART.LayoutSwapSoundChips() end
     if KART.BtnCtSwapFont and KART.BtnCtSwapFont.text then
         local name = (KART_Settings and KART_Settings.ct and KART_Settings.ct.taunt
@@ -1500,11 +1321,6 @@ KART.UI:RegisterLocaleRefresher(function() -- luacheck: ignore 561
         KART.BtnCtSwapFont.text:SetText(L.BTN_FONT_PREFIX .. name)
     end
     if CT.RefreshAskButton then CT.RefreshAskButton() end
-    if KART.CtFlyoutTabButtons then
-        KART.CtFlyoutTabButtons[1].text:SetText(L.TAB_CT_LOOK)
-        KART.CtFlyoutTabButtons[2].text:SetText(L.TAB_CT_TEXT)
-        KART.CtFlyoutTabButtons[3].text:SetText(L.TAB_CT_AURAS)
-    end
 end)
 
 function CT.SyncRootWidgets()
