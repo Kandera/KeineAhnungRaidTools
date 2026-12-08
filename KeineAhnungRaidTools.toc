@@ -57,3 +57,5 @@ BreakTimer.lua
 RCOwed.lua [AllowLoadGameType standard]
 LootHistory.lua [AllowLoadGameType standard]
 LootHistoryRC.lua [AllowLoadGameType standard]
+LootCouncilSession.lua [AllowLoadGameType standard]
+LootCouncilTrade.lua [AllowLoadGameType standard]
