@@ -367,19 +367,12 @@ if KART.SettingsPanel and KART.UI and KART.UI.CreateCard then
     BT.PlaceSettingsCard()
     KART.CbBreakShowImages = KART.UI:CreateSettingsCheckbox(card, {
         name = "KART_BreakShowImages",
-        label = KART.L.SET_BREAK_IMAGES,
+        labelKey = "SET_BREAK_IMAGES",
         store = KART.SettingsStore,
         key = "breakShowImages",
         y = -20,
-        tooltip = KART.L.DESC_BREAK_IMAGES,
+        tooltipKey = "DESC_BREAK_IMAGES",
     })
-    KART.UI:RegisterLocaleRefresher(function()
-        local L = KART.L
-        if KART.CbBreakShowImages then
-            KART.CbBreakShowImages.text:SetText(L.SET_BREAK_IMAGES)
-            KART.CbBreakShowImages.tooltipText = L.DESC_BREAK_IMAGES
-        end
-    end)
 end
 
 function BT.SyncWidgets()

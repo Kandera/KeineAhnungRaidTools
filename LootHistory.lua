@@ -605,9 +605,9 @@ function LH.SetExportMode(mode)
     LH.RefreshExportDialog()
 end
 
--- Hand-rolled dialog (not a StaticPopup, same reasoning as LC.ShowOfficerNoteDialog in
--- LootCouncil.lua) showing the export text in a read-only, pre-selected edit box so the user
--- can Ctrl+C it out — WoW addons have no filesystem access to write a file directly.
+-- Hand-rolled dialog, not a StaticPopup: the export text sits in a read-only, pre-selected
+-- edit box so the user can Ctrl+C it out. A StaticPopup does not keep that selection. WoW
+-- addons have no filesystem access to write a file directly.
 function LH.ShowExportDialog()
     if not LH.exportDialog then
         local f = CreateFrame("Frame", "KART_LHExportDialog", UIParent, "BackdropTemplate")

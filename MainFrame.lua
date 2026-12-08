@@ -382,10 +382,10 @@ scrollFrame:SetPoint("TOPLEFT", clickArea, "TOPLEFT", 208, -92)
 scrollFrame:SetPoint("BOTTOMRIGHT", clickArea, "BOTTOMRIGHT", -30, 24)
 
 local scrollChild = CreateFrame("Frame", nil, scrollFrame)
--- Height has headroom beyond what the tallest tab (Loot Council's raid-wide settings box)
--- needs at the default font, since that box's height depends on wrapped label text and can
--- grow with the user's chosen font/size (see LC.RelayoutRaidBox) — better a bit of empty
--- scroll space than content silently clipped below the scrollable area.
+-- Height has headroom for the tallest settings and co-tank panels at the default font.
+-- Wrapped label text can grow with the user's font size. The 750 was not remeasured when the
+-- loot-council box left; do not shrink it without measuring the live panels. Empty scroll
+-- space is cheaper than content clipped below the scrollable area.
 scrollChild:SetSize(540, 750)
 scrollFrame:SetScrollChild(scrollChild)
 
