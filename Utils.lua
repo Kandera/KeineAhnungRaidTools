@@ -232,6 +232,12 @@ KART.Defaults = {
                 point = "CENTER", relativePoint = "CENTER", x = 0, y = 160,
             },
         },
+        -- Missing keys fill in through MergeDefaults. No schema bump.
+        aggro = {
+            enabled = false,
+            fontSize = 32,
+            point = "CENTER", relativePoint = "CENTER", x = 0, y = 260,
+        },
     },
     showBuffCheck = false,
     buffCheckAlpha = 90,

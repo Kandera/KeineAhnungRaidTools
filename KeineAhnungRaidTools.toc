@@ -35,6 +35,7 @@ SettingsUI.lua
 CoTank.lua
 CoTankUI.lua
 CoTankTaunt.lua
+CoTankAggro.lua
 CoTankSettings.lua
 GroupLogic.lua
 RaidleadBar.lua

@@ -4,6 +4,7 @@ local CT = KART.CT
 
 -- Co-tank roster, snapshot, and the live row events.
 -- The row chrome is CoTankUI.lua. Taunt ask and the alert watcher are CoTankTaunt.lua.
+-- The no-aggro hint is CoTankAggro.lua.
 -- CT_ASK is registered in CoTankTaunt.lua at file load, whether or not the settings tab is open.
 -- The row event frame is created in CT.Enable, which Core calls after every file has loaded.
 
@@ -267,6 +268,9 @@ function CT.OnInstance()
     CT.Refresh()
 end
 
+-- CoTankAggro.lua owns the body. The stub keeps Refresh safe when that file is absent.
+function CT.RefreshAggro() end
+
 function CT.Refresh()
     local combat = InCombatLockdown()
     if not CT.ShouldShow() then
@@ -283,12 +287,14 @@ function CT.Refresh()
         CT.RefreshPreview()
         CT.RefreshSwapLine()
         CT.RefreshAlertLine()
+        CT.RefreshAggro()
         return
     end
     CT.pendingHide = nil
     if combat and not CT.row then
         CT.RefreshPreview()
         CT.RefreshAlertLine()
+        CT.RefreshAggro()
         return
     end
     local row = CT.EnsureRow()
@@ -323,6 +329,7 @@ function CT.Refresh()
     CT.RefreshPreview()
     CT.RefreshSwapLine()
     CT.RefreshAlertLine()
+    CT.RefreshAggro()
     if KART.IsEditModeActive and KART.IsEditModeActive() and KART.RefreshEditModeChrome then
         KART.RefreshEditModeChrome()
     end
@@ -410,6 +417,7 @@ function CT.Disable()
         CT.askBtn:Hide()
     end
     CT.HideAlertLine()
+    CT.RefreshAggro()
 end
 
 function CT.SyncWidgets() -- luacheck: ignore 561
@@ -533,6 +541,10 @@ function CT.SyncWidgets() -- luacheck: ignore 561
             KART.CtSwapColorPreview:SetColorTexture(c.r or 1, c.g or 0.82, c.b or 0, 1)
         end
     end
+
+    local aggro = ct.aggro or {}
+    setChecked(KART.CbCtAggroEnabled, aggro.enabled == true)
+    setSlider(KART.SldCtAggroSize, aggro.fontSize or 32)
 
     if KART.RefreshCtGradientSwatches then KART.RefreshCtGradientSwatches() end
     CT.Enable()

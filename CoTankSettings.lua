@@ -1288,6 +1288,45 @@ function KART.LayoutSwapSoundChips()
 end
 KART.LayoutSwapSoundChips()
 
+local function CtAggro()
+    if not KART_Settings then
+        return { enabled = false, fontSize = 32 }
+    end
+    local ct = CtStore()
+    ct.aggro = ct.aggro or {}
+    local aggro = ct.aggro
+    if aggro.enabled == nil then aggro.enabled = false end
+    if aggro.fontSize == nil then aggro.fontSize = 32 end
+    return aggro
+end
+local function CtAggroChanged()
+    if CT.RefreshAggro then CT.RefreshAggro() end
+end
+
+local ctAggroTitle = KART.CoTankPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+ctAggroTitle:SetPoint("TOPLEFT", ctSwapCard, "BOTTOMLEFT", 0, -18)
+KART.UI:RegisterLabel(ctAggroTitle, "LABEL_CT_AGGRO")
+
+local ctAggroCard = KART.UI:CreateCard(KART.CoTankPanel)
+ctAggroCard:SetPoint("TOPLEFT", ctAggroTitle, "BOTTOMLEFT", 0, -10)
+ctAggroCard:SetSize(500, 120)
+
+KART.CbCtAggroEnabled = KART.UI:CreateSettingsCheckbox(ctAggroCard, {
+    name = "KART_CtAggroEnabled", labelKey = "SET_CT_AGGRO_ENABLED",
+    store = CtAggro, key = "enabled", y = -20,
+    tooltipKey = "DESC_CT_AGGRO_ENABLED",
+    onChanged = CtAggroChanged,
+})
+KART.CbCtAggroEnabled.text:SetWidth(430)
+KART.CbCtAggroEnabled.text:SetJustifyH("LEFT")
+
+KART.SldCtAggroSize = KART.UI:CreateSettingsSlider(ctAggroCard, {
+    name = "KART_CtAggroSizeSlider", labelKey = "SET_CT_AGGRO_SIZE",
+    tooltipKey = "DESC_CT_AGGRO_SIZE",
+    min = 16, max = 64, store = CtAggro, key = "fontSize", y = -64,
+    onChanged = CtAggroChanged,
+})
+
 KART.UI:RegisterLocaleRefresher(function()
     L = KART.L
     if KART.CtAuraEngineNote then KART.CtAuraEngineNote:SetText(KART.CT.AuraEngineNoteText()) end
@@ -1321,6 +1360,7 @@ KART.UI:RegisterLocaleRefresher(function()
         KART.BtnCtSwapFont.text:SetText(L.BTN_FONT_PREFIX .. name)
     end
     if CT.RefreshAskButton then CT.RefreshAskButton() end
+    if CT.RefreshAggro then CT.RefreshAggro() end
 end)
 
 function CT.SyncRootWidgets()
@@ -1347,6 +1387,7 @@ if KART.RegisterModule then
             -- Take-it width is measured in the live font; ApplyStyle restyles the label but does not
             -- re-fit the button.
             if KART.CT and KART.CT.RefreshAskButton then KART.CT.RefreshAskButton() end
+            if KART.CT and KART.CT.RefreshAggro then KART.CT.RefreshAggro() end
             if KART.CtPreviewStateChips then
                 for _, chip in ipairs(KART.CtPreviewStateChips) do chip:Refresh() end
                 if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end

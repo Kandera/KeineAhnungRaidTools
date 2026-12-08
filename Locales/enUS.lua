@@ -26,6 +26,7 @@ KART.L_enUS = {
     EDIT_MODE_LABEL_TAUNT = "Taunt",
     EDIT_MODE_LABEL_TAUNT_SWAP = "Taunt Swap",
     EDIT_MODE_LABEL_TAUNT_ALERT = "Taunt Alert",
+    EDIT_MODE_LABEL_AGGRO = "No Aggro",
     EDIT_MODE_LABEL_BUFFCHECK = "Buff-Checker",
     DESC_EDIT_MODE = "Place module frames on the screen. Saved locks stay as they were.",
     LINK_CURSEFORGE = "CurseForge",
@@ -504,6 +505,12 @@ KART.L_enUS = {
     SET_CT_SWAP_SOUND_WARNING = "Warning",
     SET_CT_SWAP_SOUND_READY = "Ready Check",
     CT_TAUNT_ALERT_VERB = "Taunted",
+    LABEL_CT_AGGRO = "No Aggro",
+    SET_CT_AGGRO_ENABLED = "No Aggro Warning",
+    DESC_CT_AGGRO_ENABLED = "Blinks while you are a tank in combat and not tanking your target. Off until you turn it on.",
+    SET_CT_AGGRO_SIZE = "Text Size",
+    DESC_CT_AGGRO_SIZE = "Size of the No Aggro text.",
+    CT_AGGRO_TEXT = "NO AGGRO",
 
     -- WoWUtils invites
     WU_REMOVE_CONFIRM_TEXT = "Remove %d players from the raid? They will have to be invited again.",
