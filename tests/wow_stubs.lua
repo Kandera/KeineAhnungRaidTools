@@ -1316,12 +1316,14 @@ function _G.GetLootRollItemInfo(rollID)
     if canNeed == nil then canNeed = true end
     local canGreed = r.canGreed
     if canGreed == nil then canGreed = true end
+    local canTransmog = r.canTransmog
+    if canTransmog == nil then canTransmog = false end
     return r.texture or "tex", r.name or "Item", r.count or 1, r.quality or 4,
         r.bindOnPickUp and true or false,
         canNeed and true or false,
         canGreed and true or false,
         r.canDisenchant and true or false,
-        0, 0, 0, 0, false
+        0, 0, 0, 0, canTransmog and true or false
 end
 function _G.GetLootRollItemLink(rollID)
     local r = KARTTEST.rolls and KARTTEST.rolls[rollID]
@@ -1330,6 +1332,13 @@ end
 function _G.RollOnLoot(rollID, rollType)
     KARTTEST.lootRolls[#KARTTEST.lootRolls + 1] = {
         rollID = rollID, rollType = rollType, by = KARTTEST.activeUnit,
+    }
+end
+-- ConfirmLootRoll(rollID, roll). Wiki.lua:3567. Not marked protected.
+KARTTEST.confirmedRolls = KARTTEST.confirmedRolls or {}
+function _G.ConfirmLootRoll(rollID, roll)
+    KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls + 1] = {
+        rollID = rollID, roll = roll, by = KARTTEST.activeUnit,
     }
 end
 

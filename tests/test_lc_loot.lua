@@ -9,6 +9,9 @@ local RaidSim = F.RaidSim
 local BRAMOR = "Player-1096-0A1B2C3D"
 local MERRIT = "Player-1096-0A1B2C3E"
 local ALRIC = "Player-1096-0A1B2C40"
+local SINJA = "Player-1096-0A1B2C41"
+local BENCH = "Player-1096-0BEEF001"
+local TRANSMOG = 4
 
 local ENC = 3172
 local WIPE = 3173
@@ -19,6 +22,12 @@ local QA = 3177
 local QB = 3178
 local EA = 3179
 local EB = 3180
+local UNCLEAR = 3181
+local ROW = 3182
+local WINDOW = 3183
+local OLD = 3184
+local NEW = 3185
+local RING = 3186
 
 local PLATE = 248111
 local RECIPE = 248222
@@ -26,6 +35,9 @@ local MOUNT = 248333
 local BOE = 248444
 local LATE = 248555
 local OKAY = 248666
+local TOKEN = 248777
+local UNBOUND = 248888
+local WEAPON = 248999
 
 local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilSession.lua",
@@ -42,15 +54,33 @@ print = function(...)
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = tostring(select(i, ...)) end
     local text = table.concat(parts, "\t")
-    if text:find("not auto-passing", 1, true) then
+    if text:find("Leaving the roll up", 1, true)
+        or text:find("Der Wurf bleibt liegen", 1, true)
+        or text:find("Unclear drops were counted", 1, true)
+        or text:find("Unklare Drops wurden", 1, true) then
         notices[#notices + 1] = text
         return
     end
     return realPrint(...)
 end
 
+local realToken = UnitTokenFromGUID
+local realConnected = UnitIsConnected
+local realPosition = UnitPosition
+local prevMale = LOCALIZED_CLASS_NAMES_MALE
+local prevFemale = LOCALIZED_CLASS_NAMES_FEMALE
+local prevClasses = ITEM_CLASSES_ALLOWED
+
 local function restore()
     print = realPrint
+    _G.UnitTokenFromGUID = realToken
+    _G.UnitIsConnected = realConnected
+    _G.UnitPosition = realPosition
+    _G.LOCALIZED_CLASS_NAMES_MALE = prevMale
+    _G.LOCALIZED_CLASS_NAMES_FEMALE = prevFemale
+    _G.ITEM_CLASSES_ALLOWED = prevClasses
+    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = nil end
+    if sim then sim.failCallback = nil end
     if KARTTEST.instance then KARTTEST.instance.instanceType = "raid" end
     KARTTEST.inGuildGroup = nil
     KARTTEST.position = nil
@@ -58,7 +88,13 @@ local function restore()
     KARTTEST.encounterDrops = {}
     KARTTEST.rolls = {}
     KARTTEST.lootRolls = {}
+    KARTTEST.secretValues = {}
     if bramor and bramor.member then bramor.member.offline = false end
+    if sim then
+        for _, client in ipairs(sim.clients) do
+            if client.name == "Sinja" and client.member then client.member.guid = SINJA end
+        end
+    end
     local late = KARTTEST.items and KARTTEST.items[LATE]
     if late then late.cached = true end
     if sim then
@@ -163,6 +199,14 @@ local function quiet(before, label)
     T.eq(#KARTTEST.lootRolls, before, label)
 end
 
+local function usable(client, link)
+    local result
+    RaidSim.As(client, function()
+        result = client.KART.LCRelevance.Usable(link)
+    end)
+    return result
+end
+
 local function start()
     local ok
     refill()
@@ -199,9 +243,22 @@ local ok, err = xpcall(function()
         id = LATE, name = "Late", classID = 4, subclassID = 4,
         bind = 1, equipLoc = "INVTYPE_HEAD", quality = 4, ilvl = 200,
     })
+    local okayItem = KARTTEST.AddItem({
+        id = OKAY, name = "Okay", classID = 4, subclassID = 0,
+        bind = 1, equipLoc = "INVTYPE_FINGER", quality = 4, ilvl = 200,
+    })
+    local tokenItem = KARTTEST.AddItem({
+        id = TOKEN, name = "Token", classID = 4, subclassID = 0,
+        bind = 1, equipLoc = "INVTYPE_FINGER", quality = 4, ilvl = 200,
+        classesAllowed = { "Mage" },
+    })
+    local weaponItem = KARTTEST.AddItem({
+        id = WEAPON, name = "Axe", classID = 2, subclassID = 1,
+        bind = 1, equipLoc = "INVTYPE_WEAPON", quality = 4, ilvl = 200,
+    })
     KARTTEST.AddItem({
-        id = OKAY, name = "Okay", classID = 4, subclassID = 4,
-        bind = 1, equipLoc = "INVTYPE_HEAD", quality = 4, ilvl = 200,
+        id = UNBOUND, name = "Unbound", classID = 4, subclassID = 4,
+        equipLoc = "INVTYPE_HEAD", quality = 4, ilvl = 200,
     })
 
     -- ===== Switch off -----------------------------------------------------------------
@@ -216,7 +273,11 @@ local ok, err = xpcall(function()
     local timers = #KARTTEST.timers
     encounter(bramor, ENC, 1)
     roll(bramor, offRoll)
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", offRoll, LOOT_ROLL_TYPE_NEED, "")
+    end)
     T.eq(#KARTTEST.lootRolls, 0, "the switch off does not roll")
+    T.eq(#KARTTEST.confirmedRolls, 0, "the switch off does not confirm a roll")
     T.eq(#KARTTEST.timers, timers, "the switch off arms no timer")
     T.eq(#RaidSim.Sent(sim, "CL_"), 0, "the switch off sends no council event")
     T.eq(#bramor.KART.LCLoot.Queue(), 0, "the switch off queues nothing")
@@ -231,10 +292,13 @@ local ok, err = xpcall(function()
         client.env.KART_Settings.lcAutoPass = true
     end
     KARTTEST.inGuildGroup = true
-    KARTTEST.containSpec = function(id, classID)
-        if id == OKAY then return true end
-        return classID == 6
-    end
+    -- A false from DoesItemContainSpec must not become a pass. The armor rule
+    -- is what decides plate, and a ring stays open.
+    KARTTEST.containSpec = function() return false end
+    _G.LOCALIZED_CLASS_NAMES_MALE = {
+        MAGE = "Mage", DRUID = "Druid", DEATHKNIGHT = "Death Knight", PRIEST = "Priest",
+    }
+    _G.LOCALIZED_CLASS_NAMES_FEMALE = { MAGE = "Magierin" }
 
     -- ===== Numbering ------------------------------------------------------------------
     KARTTEST.encounterDrops[ENC] = {
@@ -303,15 +367,46 @@ local ok, err = xpcall(function()
     T.eq(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderBoe), false, "a boe is not council loot")
     T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderNil), "a missing link is unknown")
 
+    local savedClasses = ITEM_CLASSES_ALLOWED
+    _G.ITEM_CLASSES_ALLOWED = "Classes: %1$s"
+    T.eq(usable(alric, tokenItem.link), true, "a mage is named on the class line")
+    T.eq(usable(merrit, tokenItem.link), false, "a druid is outside the class line")
+    _G.ITEM_CLASSES_ALLOWED = savedClasses
+    T.eq(usable(bramor, plate.link), true, "plate fits the death knight")
+    T.eq(usable(alric, plate.link), false, "plate does not fit the mage")
+    T.eq(usable(alric, okayItem.link), true, "a ring stays open when the spec check is false")
+    T.eq(usable(alric, weaponItem.link), true, "a weapon stays open when the spec check is false")
+
     KARTTEST.lootRolls = {}
     RaidSim.ClearLog(sim)
     roll(bramor, holderNeed)
     expect(holderNeed, LOOT_ROLL_TYPE_NEED, bramor.unit, "the holder needs")
+    local confirms = #KARTTEST.confirmedRolls
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", holderNeed, LOOT_ROLL_TYPE_NEED, "")
+    end)
+    T.eq(#KARTTEST.confirmedRolls, confirms + 1, "the holder confirms the need")
+    T.eq(KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls].rollID, holderNeed, "the confirm is that roll")
+    T.eq(KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls].roll, LOOT_ROLL_TYPE_NEED, "the confirm repeats need")
+    T.eq(KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls].by, bramor.unit, "the holder confirms it")
+    RaidSim.As(alric, function()
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", holderNeed, LOOT_ROLL_TYPE_NEED, "")
+    end)
+    T.eq(#KARTTEST.confirmedRolls, confirms + 1, "another client does not confirm the holder's roll")
     roll(bramor, holderGreed)
     expect(holderGreed, LOOT_ROLL_TYPE_GREED, bramor.unit, "the holder greeds when need is refused")
     local held = #KARTTEST.lootRolls
     roll(bramor, holderNeither)
     quiet(held, "the holder does not pass when neither roll is offered")
+    local holderTransmog = rollId()
+    arm(holderTransmog, plate.link, false, false)
+    KARTTEST.rolls[holderTransmog].canTransmog = true
+    roll(bramor, holderTransmog)
+    expect(holderTransmog, TRANSMOG, bramor.unit, "the holder takes transmog when need and greed are closed")
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", holderTransmog, TRANSMOG, "")
+    end)
+    T.eq(#KARTTEST.confirmedRolls, confirms + 1, "a transmog roll is not confirmed")
     roll(bramor, holderRecipe)
     expect(holderRecipe, LOOT_ROLL_TYPE_NEED, bramor.unit, "the holder needs a recipe")
     held = #KARTTEST.lootRolls
@@ -326,6 +421,11 @@ local ok, err = xpcall(function()
     expect(merritPlate, LOOT_ROLL_TYPE_PASS, merrit.unit, "the distributor passes")
     roll(alric, alricPlate)
     expect(alricPlate, LOOT_ROLL_TYPE_PASS, alric.unit, "another raider passes")
+    local alricTransmog = rollId()
+    arm(alricTransmog, plate.link, false, false)
+    KARTTEST.rolls[alricTransmog].canTransmog = true
+    roll(alric, alricTransmog)
+    expect(alricTransmog, LOOT_ROLL_TYPE_PASS, alric.unit, "only the holder takes transmog")
     roll(alric, alricRecipe)
     expect(alricRecipe, LOOT_ROLL_TYPE_PASS, alric.unit, "a recipe follows the same pass rule")
     held = #KARTTEST.lootRolls
@@ -351,8 +451,9 @@ local ok, err = xpcall(function()
     roll(alric, skipB)
     T.eq(#KARTTEST.lootRolls, quietRolls, "auto-pass off does not roll")
     T.eq(#notices, said + 1, "one reason line for the kill")
-    T.eq(notices[#notices], "|cff00ff00KART:|r not auto-passing: auto-pass is off",
-        "the line names auto-pass")
+    T.eq(notices[#notices],
+        "|cff00ff00KART:|r Leaving the roll up: the personal pass is switched off",
+        "the line names the personal pass")
     KARTTEST.encounterDrops[WIPE + 50] = {
         { lootListID = 1, itemHyperlink = mount.link },
     }
@@ -377,6 +478,11 @@ local ok, err = xpcall(function()
     end
     KARTTEST.inGuildGroup = false
     noRoll("a group that is not a guild does not pass", function() end)
+    local holderBefore = #KARTTEST.lootRolls
+    local holderPug = rollId()
+    arm(holderPug, plate.link, true, true)
+    roll(bramor, holderPug)
+    quiet(holderBefore, "the holder does not need outside a guild group")
     KARTTEST.inGuildGroup = true
     bramor.member.offline = true
     noRoll("an offline holder is not passed for", function() end)
@@ -384,8 +490,37 @@ local ok, err = xpcall(function()
     KARTTEST.position = { [BRAMOR] = 111 }
     noRoll("a different map is not passed for", function() end)
     KARTTEST.position = nil
+    local secretHits = { connected = 0, position = 0 }
+    _G.UnitTokenFromGUID = function(guid)
+        if guid == BRAMOR then
+            local secret = "holder-secret"
+            KARTTEST.secretValues[secret] = true
+            return secret
+        end
+        return realToken(guid)
+    end
+    _G.UnitIsConnected = function(unit)
+        if KARTTEST.secretValues[unit] then secretHits.connected = secretHits.connected + 1 end
+        return realConnected(unit)
+    end
+    _G.UnitPosition = function(unit)
+        if KARTTEST.secretValues[unit] then secretHits.position = secretHits.position + 1 end
+        return realPosition(unit)
+    end
+    noRoll("a secret holder token is not passed for", function() end)
+    T.eq(secretHits.connected, 0, "a secret token is not passed to UnitIsConnected")
+    T.eq(secretHits.position, 0, "a secret token is not passed to UnitPosition")
+    _G.UnitTokenFromGUID = realToken
+    _G.UnitIsConnected = realConnected
+    _G.UnitPosition = realPosition
+    KARTTEST.secretValues = {}
     KARTTEST.instance.instanceType = "none"
     noRoll("a client outside an instance does not pass", function() end)
+    holderBefore = #KARTTEST.lootRolls
+    local holderOut = rollId()
+    arm(holderOut, plate.link, true, true)
+    roll(bramor, holderOut)
+    quiet(holderBefore, "the holder does not need outside an instance")
     KARTTEST.instance.instanceType = "raid"
 
     -- ===== Open -----------------------------------------------------------------------
@@ -405,6 +540,12 @@ local ok, err = xpcall(function()
     T.eq(#merrit.KART.LCLoot.Queue(), 0, "the opened kill leaves the queue")
     T.eq(bramor.KART.LC.State().sessionId, state.sessionId, "the raid has the same session")
     T.eq(#RaidSim.Sent(sim, "CL_OPENED"), opened + 1, "starting sends one open")
+    T.eq(answer(alric, k1, ALRIC) and answer(alric, k1, ALRIC).index, 1,
+        "the pass answer arrives in this session")
+    T.eq(answer(alric, k2, ALRIC) and answer(alric, k2, ALRIC).index, 1,
+        "the second copy is answered in this session")
+    T.is_nil(answer(bramor, k1, BRAMOR), "the holder writes no automatic answer")
+    T.is_nil(answer(alric, kr, ALRIC), "a recipe gets no automatic answer")
 
     local sessionId = state.sessionId
     local opens = #RaidSim.Sent(sim, "CL_OPENED")
@@ -412,10 +553,12 @@ local ok, err = xpcall(function()
     for _, client in ipairs(sim.clients) do
         gaps = gaps + client.KART.LC.diag.gapRequested
     end
+    local answersBefore = #RaidSim.Sent(sim, "CL_ANSWER")
     local after = rollId()
     arm(after, plate.link, true, true)
     roll(alric, after)
     expect(after, LOOT_ROLL_TYPE_PASS, alric.unit, "a roll during the session still passes")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), answersBefore, "a roll does not write the pass answer")
     T.eq(merrit.KART.LC.State().sessionId, sessionId, "a roll does not change the session")
     T.eq(#RaidSim.Sent(sim, "CL_OPENED"), opens, "a roll does not open another session")
     local gapsAfter = 0
@@ -446,7 +589,6 @@ local ok, err = xpcall(function()
     -- ===== Unknown until the item loads ----------------------------------------------
     reset()
     local lateItem = KARTTEST.items[LATE]
-    local okayItem = KARTTEST.items[OKAY]
     lateItem.cached = true
     okayItem.cached = true
     KARTTEST.encounterDrops[NILENC] = {
@@ -454,10 +596,10 @@ local ok, err = xpcall(function()
         { lootListID = 2, itemHyperlink = okayItem.link },
     }
     local nilAt = encounter(merrit, NILENC, 1)
-    T.eq(start(), true, "the unloaded-item session starts")
+    lateItem.cached = false
+    T.eq(start(), true, "the unread session still opens")
     local lateKey = key(LATE, 1, NILENC, nilAt)
     local okayKey = key(OKAY, 1, NILENC, nilAt)
-    lateItem.cached = false
     local lateRoll = rollId()
     local holderLate = rollId()
     arm(lateRoll, lateItem.link, true, true)
@@ -539,7 +681,7 @@ local ok, err = xpcall(function()
         "the eight-second reread does not replace the winner")
     KARTTEST.AdvanceTime(12)
     T.eq(merrit.KART.LCSession.Held(merrit.KART.LC.State(), winKey).playerGUID, BRAMOR,
-        "the twenty-second reread does not replace the winner")
+        "there is no twenty-second reread to replace the winner")
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "later rereads do not write another hold")
     T.eq(#RaidSim.Sent(sim, "CL_HELD"), 1, "later rereads do not send another hold")
 
@@ -566,6 +708,11 @@ local ok, err = xpcall(function()
     T.eq(waiting[1].encounterID, QB, "the waiting kill is the second encounter")
     T.eq(waiting[1].killedAt, qbAt, "the waiting kill keeps its clock")
     T.eq(waiting[1].drops[1], key(RECIPE, 1, QB, qbAt), "the waiting kill keeps its drop")
+    local sinja
+    for _, client in ipairs(sim.clients) do
+        if client.guid == SINJA then sinja = client end
+    end
+    sinja.member.guid = BENCH
     T.eq(start(), false, "a start while the session is open does nothing")
     T.eq(#merrit.KART.LCLoot.Queue(), 1, "the refused start leaves the queue")
     local ended
@@ -590,6 +737,9 @@ local ok, err = xpcall(function()
     T.eq(second.encounter, QB, "the next session is the second encounter")
     T.eq(second.killedAt, qbAt, "the next session keeps the second clock")
     T.truthy(second.drops[key(RECIPE, 1, QB, qbAt)], "the next session has the recipe")
+    T.eq(second.raid[SINJA], true, "the waiting kill keeps the roster from the kill")
+    T.is_nil(second.raid[BENCH], "the swapped bench slot is not the kill roster")
+    sinja.member.guid = SINJA
 
     -- ===== Three hours ---------------------------------------------------------------
     reset()
@@ -614,13 +764,191 @@ local ok, err = xpcall(function()
     T.eq(still.closed, false, "the open session did not end itself")
     T.eq(countKind(still, "CL_OPENED"), 1, "the wait did not open the second kill")
 
+    -- ===== Unknown bind on the last read ---------------------------------------------
+    reset()
+    local unbound = KARTTEST.items[UNBOUND]
+    KARTTEST.encounterDrops[UNCLEAR] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListID = 2, itemHyperlink = unbound.link },
+    }
+    local unclearAt = encounter(merrit, UNCLEAR, 1)
+    T.is_nil(queued(UNCLEAR), "an unknown bind waits on the early reads")
+    KARTTEST.AdvanceTime(24)
+    T.is_nil(queued(UNCLEAR), "the read before the last one still waits")
+    local saidUnclear = #notices
+    KARTTEST.AdvanceTime(1)
+    local unclearKill = queued(UNCLEAR)
+    T.truthy(unclearKill, "the last read keeps the kill")
+    T.eq(#unclearKill.drops, 2, "the unknown bind is numbered with the plate")
+    T.eq(#notices, saidUnclear + 1, "one line names the unclear drops")
+    T.eq(notices[#notices], "|cff00ff00KART:|r " .. string.format(
+        merrit.KART.L.LC_UNCLEAR_DROPS, UNBOUND),
+        "the line names the unclear item")
+    T.eq(unclearKill.killedAt, unclearAt, "the last read keeps the kill clock")
+
+    -- ===== A nil row does not block another winner ------------------------------------
+    reset()
+    lateItem.cached = true
+    local rowWinner = {}
+    KARTTEST.encounterDrops[ROW] = {
+        { lootListID = 1, itemHyperlink = lateItem.link },
+        { lootListID = 2, itemHyperlink = plate.link, winner = rowWinner },
+    }
+    local rowAt = encounter(merrit, ROW, 1)
+    T.eq(start(), true, "the two-row session starts")
+    local rowKey = key(PLATE, 1, ROW, rowAt)
+    lateItem.cached = false
+    rowWinner.playerGUID = BRAMOR
+    RaidSim.ClearLog(sim)
+    KARTTEST.AdvanceTime(3)
+    local rowHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), rowKey)
+    T.truthy(rowHeld, "the readable row is held while the other row is unread")
+    T.eq(rowHeld.playerGUID, BRAMOR, "the held row is the plate's winner")
+
+    -- ===== The roll window, not a fixed 20 seconds ------------------------------------
+    reset()
+    local lateWinner = {}
+    KARTTEST.encounterDrops[WINDOW] = {
+        { lootListID = 4, itemHyperlink = plate.link, winner = lateWinner },
+    }
+    local windowAt = encounter(merrit, WINDOW, 1)
+    local windowKey = key(PLATE, 1, WINDOW, windowAt)
+    T.eq(start(), true, "the window session starts with no winner")
+    local windowRoll = rollId()
+    arm(windowRoll, plate.link, true, true)
+    RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("START_LOOT_ROLL", windowRoll, 10, nil)
+    end)
+    KARTTEST.AdvanceTime(8)
+    T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), windowKey),
+        "three and eight seconds see no winner")
+    lateWinner.playerGUID = BRAMOR
+    KARTTEST.AdvanceTime(4)
+    local windowHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), windowKey)
+    T.truthy(windowHeld, "rollTime plus two seconds reads the manual winner")
+    T.eq(windowHeld.playerGUID, BRAMOR, "the window read holds the history winner")
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the window read writes one hold")
+
+    -- ===== lootListID, not a reshuffled copy number -----------------------------------
+    reset()
+    local listed = {}
+    KARTTEST.encounterDrops[WINDOW + 1] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListID = 2, itemHyperlink = plate.link },
+    }
+    local listedAt = encounter(merrit, WINDOW + 1, 1)
+    T.eq(start(), true, "the two copies start")
+    local copyTwo = key(PLATE, 2, WINDOW + 1, listedAt)
+    KARTTEST.encounterDrops[WINDOW + 1] = {
+        { lootListID = 2, itemHyperlink = plate.link, winner = listed },
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    listed.playerGUID = ALRIC
+    RaidSim.ClearLog(sim)
+    KARTTEST.AdvanceTime(3)
+    local listedHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), copyTwo)
+    T.truthy(listedHeld, "lootListID 2 is the second copy")
+    T.eq(listedHeld.playerGUID, ALRIC, "the winner stays on the copy it was numbered from")
+    T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), key(PLATE, 1, WINDOW + 1, listedAt)),
+        "the first copy is not given the other row's winner")
+
+    -- ===== A false answer is not retried and not held --------------------------------
+    reset()
+    KARTTEST.encounterDrops[OLD] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    local oldAt = encounter(merrit, OLD, 1)
+    T.eq(start(), true, "the answer session opens")
+    local oldKey = key(PLATE, 1, OLD, oldAt)
+    T.eq(answer(alric, oldKey, ALRIC) and answer(alric, oldKey, ALRIC).index, 1,
+        "the open writes the pass before any later roll")
+    local sentBefore = alric.KART.LC.diag.sent
+    local retriedBefore = alric.KART.LC.diag.retried
+    local droppedBefore = alric.KART.LC.diag.dropped
+    sim.failCallback = true
+    RaidSim.As(alric, function()
+        alric.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = oldKey,
+            playerGUID = ALRIC,
+            senderGUID = ALRIC,
+            senderNo = 2,
+            index = 1,
+        })
+    end)
+    sim.failCallback = nil
+    T.eq(alric.KART.LC.diag.sent, sentBefore + 1, "the failed answer was handed off once")
+    T.eq(alric.KART.LC.diag.retried, retriedBefore, "the failed answer is not a retry")
+    _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.AdvanceTime(0.5)
+    T.eq(alric.KART.LC.diag.sent, sentBefore + 1, "half a second does not send the answer again")
+    T.eq(alric.KART.LC.diag.retried, retriedBefore, "half a second does not count a retry")
+    T.eq(alric.KART.LC.diag.dropped, droppedBefore, "the answer is not dropped")
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    RaidSim.As(alric, function()
+        KARTTEST.SetRestriction(1, 0)
+    end)
+    T.eq(alric.KART.LC.diag.sent, sentBefore + 1, "opening the gate does not flush an answer")
+    T.eq(alric.KART.LC.diag.retried, retriedBefore, "opening the gate does not retry an answer")
+
+    -- ===== A load from the previous session does not answer the next one -------------
+    refill()
+    RaidSim.As(merrit, function()
+        local cur = merrit.KART.LC.State()
+        merrit.KART.LC.Broadcast({
+            kind = "CL_ENDED",
+            logNo = (cur.logNo or 0) + 1,
+            generation = cur.generation,
+            sessionId = cur.sessionId,
+        })
+    end)
+    local plateItem = KARTTEST.items[PLATE]
+    plateItem.cached = true
+    KARTTEST.encounterDrops[NEW] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    local newAt = encounter(merrit, NEW, 1)
+    T.truthy(queued(NEW), "the cached plate is queued")
+    plateItem.cached = false
+    T.eq(start(), true, "the unread plate opens")
+    local newKey = key(PLATE, 1, NEW, newAt)
+    T.is_nil(answer(alric, newKey, ALRIC), "an unread plate has no pass yet")
+    refill()
+    RaidSim.As(merrit, function()
+        local cur = merrit.KART.LC.State()
+        merrit.KART.LC.Broadcast({
+            kind = "CL_ENDED",
+            logNo = (cur.logNo or 0) + 1,
+            generation = cur.generation,
+            sessionId = cur.sessionId,
+        })
+    end)
+    KARTTEST.encounterDrops[RING] = {
+        { lootListID = 1, itemHyperlink = okayItem.link },
+    }
+    local ringAt = encounter(merrit, RING, 1)
+    T.eq(start(), true, "the ring session opens")
+    local ringKey = key(OKAY, 1, RING, ringAt)
+    T.is_nil(answer(alric, ringKey, ALRIC), "a ring stays unanswered")
+    local staleSent = alric.KART.LC.diag.sent
+    RaidSim.As(alric, function()
+        KARTTEST.CacheItem(PLATE)
+    end)
+    T.eq(alric.KART.LC.diag.sent, staleSent, "a stale load does not send into the new session")
+    T.is_nil(answer(alric, ringKey, ALRIC), "the ring stays unanswered after the old item loads")
+    local closed = alric.KART.LC.State("e" .. NEW .. "t" .. newAt)
+    local closedRow = closed and closed.answers and closed.answers[newKey]
+    T.is_nil(closedRow and closedRow[ALRIC], "the closed plate session gets no pass from the late load")
+    plateItem.cached = true
+
     for i = 1, #KARTTEST.lootRolls do
         local row = KARTTEST.lootRolls[i]
         if row.by == bramor.unit then
             local kept = row.rollType == LOOT_ROLL_TYPE_NEED or row.rollType == LOOT_ROLL_TYPE_GREED
+                or row.rollType == TRANSMOG
             T.eq(kept, true, "the holder never passes")
         else
-            T.eq(row.rollType, LOOT_ROLL_TYPE_PASS, "only the holder needs or greeds")
+            T.eq(row.rollType, LOOT_ROLL_TYPE_PASS, "only the holder needs, greeds, or takes transmog")
         end
     end
 end, debug.traceback)

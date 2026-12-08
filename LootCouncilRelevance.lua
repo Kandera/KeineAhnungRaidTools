@@ -4,14 +4,13 @@ if KART.IS_FOREVER then return end
 KART.LCRelevance = KART.LCRelevance or {}
 local Rel = KART.LCRelevance
 local LC = KART.LC
-local LCSession = KART.LCSession
 local KAUtil = LibStub("KAUtil-1.0")
 
--- Three-valued council loot, and whether this character can use it.
--- nil stays open: no council answer, and the caller does not roll.
--- A free CL_ANSWER is written only once the item is loaded and the class
--- cannot use it. Transmog waits for the button list. This file never calls
--- RollOnLoot.
+-- Three-valued council loot, and whether this character should pass it.
+-- nil means the item cannot be read yet: no answer, and the caller does not roll.
+-- false is a free pass answer. true stays open: the window may still pass, but
+-- no automatic answer is written. This file never calls RollOnLoot.
+-- A free answer is computed when the session opens, for that session's drops.
 
 local CLASS_ID = {
     WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5,
@@ -19,10 +18,18 @@ local CLASS_ID = {
     DRUID = 11, DEMONHUNTER = 12, EVOKER = 13,
 }
 
-local function ItemID(link)
-    if type(link) ~= "string" then return nil end
-    return tonumber(link:match("item:(%d+)"))
-end
+-- Which of the four armor types the class wears. A mismatch is a pass.
+-- Anything else, including a match, stays open: DoesItemContainSpec is not
+-- asked, because its false on rings and weapons is unmeasured.
+local WORN_ARMOR = {
+    WARRIOR = "Plate", PALADIN = "Plate", DEATHKNIGHT = "Plate",
+    HUNTER = "Mail", SHAMAN = "Mail", EVOKER = "Mail",
+    ROGUE = "Leather", MONK = "Leather", DRUID = "Leather", DEMONHUNTER = "Leather",
+    PRIEST = "Cloth", MAGE = "Cloth", WARLOCK = "Cloth",
+}
+
+local answerEpoch = 0
+local waiting = {}
 
 -- Journals first. A token is Miscellaneous subclass 0 and stays in. An
 -- unresolved subclass is not treated as a collectible. Housing has no journal.
@@ -43,20 +50,29 @@ function Rel.IsCollectible(itemID, classID, subclassID)
     return false
 end
 
--- true: BoP or a recipe, and not a collectible. false: known to be neither.
--- nil: the link or the bind is not loaded yet. A collectible is false before
--- the cache check, so an uncached mount does not stay open.
-function Rel.CouncilLink(link)
-    if type(link) ~= "string" or link == "" then return nil end
+-- council: BoP or a recipe, and not a collectible.
+-- out: known to be neither.
+-- unread: the link or the item data is not loaded yet.
+-- unbound: the item is loaded and its bind is not a number.
+function Rel.RowFate(link)
+    if type(link) ~= "string" or link == "" then return "unread" end
     local itemID, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(link)
-    if type(classID) ~= "number" then return nil end
-    if Rel.IsCollectible(itemID, classID, subclassID) then return false end
+    if type(classID) ~= "number" then return "unread" end
+    if Rel.IsCollectible(itemID, classID, subclassID) then return "out" end
     local name, _, _, _, _, _, _, _, _, _, _, _, _, bindType = C_Item.GetItemInfo(link)
-    if type(name) ~= "string" then return nil end
-    if classID == Enum.ItemClass.Recipe then return true end
-    if type(bindType) ~= "number" then return nil end
-    if bindType == Enum.ItemBind.OnAcquire then return true end
-    return false
+    if type(name) ~= "string" then return "unread" end
+    if classID == Enum.ItemClass.Recipe then return "council" end
+    if type(bindType) ~= "number" then return "unbound" end
+    if bindType == Enum.ItemBind.OnAcquire then return "council" end
+    return "out"
+end
+
+-- true: council. false: known to be outside. nil: not loaded, or bind unknown.
+function Rel.CouncilLink(link)
+    local fate = Rel.RowFate(link)
+    if fate == "council" then return true end
+    if fate == "out" then return false end
+    return nil
 end
 
 function Rel.CouncilCouldTakeRoll(rollID)
@@ -83,68 +99,148 @@ local function ClassNames()
     return map
 end
 
--- The list half of ITEM_CLASSES_ALLOWED, or nil when this is not that line.
-local function MatchClassLine(text, template)
-    if type(text) ~= "string" or type(template) ~= "string" then return nil end
-    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    local escaped = template:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
-    local pattern = "^" .. escaped:gsub("%%%%s", "(.+)") .. "$"
-    return text:match(pattern)
+-- Drop |c........ and |r by walking the line. The result is plain text.
+local function PlainLine(text)
+    local parts = {}
+    local i, n = 1, #text
+    while i <= n do
+        local ch = text:sub(i, i)
+        if ch == "|" then
+            local nxt = text:sub(i + 1, i + 1)
+            if nxt == "r" then
+                i = i + 2
+            elseif nxt == "c" then
+                i = i + 2
+                local skip = 0
+                while skip < 8 and i <= n do
+                    i = i + 1
+                    skip = skip + 1
+                end
+            else
+                parts[#parts + 1] = ch
+                i = i + 1
+            end
+        else
+            parts[#parts + 1] = ch
+            i = i + 1
+        end
+    end
+    return table.concat(parts)
 end
 
-local function ParseClassList(text, classByName, delimiter)
-    if type(text) ~= "string" or text == "" or type(delimiter) ~= "string" or delimiter == "" then
-        return nil
+-- The one hole in ITEM_CLASSES_ALLOWED: "%s", or a positional "%1$s".
+local function Hole(template)
+    local i, n = 1, #template
+    while i <= n do
+        if template:sub(i, i) == "%" then
+            if template:sub(i + 1, i + 1) == "s" then return i, i + 1 end
+            local j = i + 1
+            while j <= n and template:sub(j, j):match("%d") do j = j + 1 end
+            if j > i + 1 and template:sub(j, j + 1) == "$s" then return i, j + 1 end
+        end
+        i = i + 1
     end
-    local set = {}
-    local first = 1
-    repeat
-        local last = text:find(delimiter, first, true)
-        local name = last and text:sub(first, last - 1) or text:sub(first)
-        name = name:match("^%s*(.-)%s*$")
-        local token = name and classByName[name]
-        if not token then return nil end
-        set[token] = true
-        if not last then return set end
-        first = last + #delimiter
-    until first > #text
     return nil
 end
 
--- The class tokens on the tooltip line, or nil when there is no line or it
--- cannot be read. An unreadable line locks nobody out.
-local function AllowedClasses(itemID)
+-- The name list between the template's head and tail, or nil when this line
+-- is not that template.
+local function Between(line, template)
+    if type(line) ~= "string" or type(template) ~= "string" then return nil end
+    local plain = PlainLine(line)
+    local from, to = Hole(template)
+    if not from then return nil end
+    local head = template:sub(1, from - 1)
+    local tail = template:sub(to + 1)
+    if #plain < #head + #tail then return nil end
+    if head ~= "" and plain:sub(1, #head) ~= head then return nil end
+    if tail ~= "" then
+        if plain:sub(-#tail) ~= tail then return nil end
+        return plain:sub(#head + 1, #plain - #tail)
+    end
+    return plain:sub(#head + 1)
+end
+
+-- Every piece of a literal delimiter, trimmed. The pieces are collected
+-- first; mapping them onto classes is a second step.
+local function Pieces(body, delimiter)
+    local out = {}
+    local dlen = #delimiter
+    local startAt, i, n = 1, 1, #body
+    while i <= n do
+        if dlen > 0 and i + dlen - 1 <= n and body:sub(i, i + dlen - 1) == delimiter then
+            out[#out + 1] = KAUtil.TrimString(body:sub(startAt, i - 1))
+            i = i + dlen
+            startAt = i
+        else
+            i = i + 1
+        end
+    end
+    out[#out + 1] = KAUtil.TrimString(body:sub(startAt))
+    return out
+end
+
+local function NameTokens(body, classByName, delimiter)
+    if type(body) ~= "string" or body == "" then return nil end
+    if type(classByName) ~= "table" then return nil end
+    if type(delimiter) ~= "string" or delimiter == "" then return nil end
+    local names = Pieces(body, delimiter)
+    local set = {}
+    for i = 1, #names do
+        local token = classByName[names[i]]
+        if not token then return nil end
+        set[token] = true
+    end
+    if not next(set) then return nil end
+    return set
+end
+
+-- Class tokens named on the tooltip, or nil when there is no such line or it
+-- cannot be read. An unreadable line locks nobody out. Nothing is cached.
+local function ClassRestriction(itemID)
     if not C_TooltipInfo or not C_TooltipInfo.GetHyperlink then return nil end
     local info = C_TooltipInfo.GetHyperlink("item:" .. itemID)
     if not info or type(info.lines) ~= "table" or #info.lines == 0 then return nil end
     local template = ITEM_CLASSES_ALLOWED
+    if type(template) ~= "string" then return nil end
     local delimiter = LIST_DELIMITER
     if type(delimiter) ~= "string" or delimiter == "" then delimiter = ", " end
+    local names = ClassNames()
     for i = 1, #info.lines do
         local text = info.lines[i].leftText
         if KAUtil.IsSecret(text) then return nil end
         if type(text) == "string" then
-            local list = MatchClassLine(text, template)
-            if list then return ParseClassList(list, ClassNames(), delimiter) end
+            local body = Between(text, template)
+            if body then return NameTokens(body, names, delimiter) end
         end
     end
     return nil
 end
 
-local function LineOnly(allowed, token)
-    if allowed and not allowed[token] then return false end
-    if allowed then return true end
+-- false when cloth, leather, mail, or plate is not this class's armor.
+-- nil for every other subclass, and when the armor does fit.
+local function ArmorMismatch(token, itemClass, subclassID)
+    if itemClass ~= Enum.ItemClass.Armor then return nil end
+    local wornName = WORN_ARMOR[token]
+    local worn = wornName and Enum.ItemArmorSubclass[wornName]
+    if type(worn) ~= "number" or type(subclassID) ~= "number" then return nil end
+    local cloth = Enum.ItemArmorSubclass.Cloth
+    local leather = Enum.ItemArmorSubclass.Leather
+    local mail = Enum.ItemArmorSubclass.Mail
+    local plate = Enum.ItemArmorSubclass.Plate
+    if subclassID ~= cloth and subclassID ~= leather and subclassID ~= mail and subclassID ~= plate then
+        return nil
+    end
+    if subclassID ~= worn then return false end
     return nil
 end
 
--- true, false, or nil when the item or the class line is not readable.
--- Armor and weapons ask DoesItemContainSpec with spec 0. Tokens, cosmetic
--- armor, and anything without an equip slot follow only the class line.
+-- false: the class line excludes this class, or the armor type does not fit.
+-- nil: the item is not loaded, or a value is secret. true: stay open.
 function Rel.Usable(link)
     if type(link) ~= "string" or link == "" then return nil end
     local token = ClassToken()
-    local classID = token and CLASS_ID[token]
-    if not classID then return nil end
+    if not token or not CLASS_ID[token] then return nil end
     local itemID, _, _, equipLoc, _, itemClass, subclassID = C_Item.GetItemInfoInstant(link)
     if not itemID then return nil end
     if KAUtil.IsSecret(equipLoc) or KAUtil.IsSecret(itemClass) or KAUtil.IsSecret(subclassID) then
@@ -152,64 +248,83 @@ function Rel.Usable(link)
     end
     local name = C_Item.GetItemInfo(link)
     if type(name) ~= "string" then return nil end
-    local allowed = AllowedClasses(itemID)
+    local allowed = ClassRestriction(itemID)
     if allowed and not allowed[token] then return false end
-    local armor = Enum.ItemClass.Armor
-    local weapon = Enum.ItemClass.Weapon
-    if not equipLoc or equipLoc == ""
-        or (itemClass ~= armor and itemClass ~= weapon)
-        or (itemClass == armor and subclassID == Enum.ItemArmorSubclass.Cosmetic) then
-        return LineOnly(allowed, token)
-    end
-    local result = C_Item.DoesItemContainSpec(link, classID, 0)
-    if KAUtil.IsSecret(result) or type(result) ~= "boolean" then return nil end
-    return result
+    if ArmorMismatch(token, itemClass, subclassID) == false then return false end
+    return true
 end
 
-local function Opened(state)
-    local log = state.log or {}
-    for i = 1, #log do
-        local ev = log[i]
-        if ev.kind == "CL_OPENED" and not ev.skipped and type(ev.drops) == "table" then
-            return ev
-        end
-    end
-    return nil
+local function Answered(state, dropKey, me)
+    local rows = state.answers and state.answers[dropKey]
+    return (rows and rows[me]) and true or false
 end
 
--- The first drop of this item the player has not answered, in open order.
-local function Unanswered(state, itemID, me)
-    local ev = Opened(state)
-    if not ev then return nil end
-    for i = 1, #ev.drops do
-        local drop = ev.drops[i]
-        if type(drop) == "table" and drop.itemID == itemID then
-            local key = LCSession.DropKey(drop.itemID, drop.copy, ev.encounter, ev.killedAt)
-            local rows = key and state.answers[key]
-            if key and state.drops[key] and not (rows and rows[me]) then return key end
-        end
-    end
-    return nil
-end
-
--- One pass answer when this character cannot use a loaded council item.
--- No session, or a usable or still unreadable item: the line stays empty.
-function Rel.MaybeAnswer(link)
-    if Rel.Usable(link) ~= false then return end
-    local itemID = ItemID(link)
-    if not itemID or not LC or not LC.SendFree or not LC.State then return end
+local function SendPass(sessionId, dropKey)
     local state = LC.State()
-    if not state or not state.sessionId or state.closed then return end
+    if not state or state.closed or state.sessionId ~= sessionId then return end
     local me = UnitGUID("player")
     if not me or not state.raid or not state.raid[me] then return end
-    local key = Unanswered(state, itemID, me)
-    if not key then return end
+    if not state.drops or not state.drops[dropKey] then return end
+    if Answered(state, dropKey, me) then return end
     LC.SendFree({
         kind = "CL_ANSWER",
-        dropKey = key,
+        dropKey = dropKey,
         playerGUID = me,
         senderGUID = me,
         senderNo = 1,
         index = 1,
     })
+end
+
+local function WaitKey(sessionId, dropKey)
+    return sessionId .. "\0" .. dropKey
+end
+
+-- One load callback for this session and drop. A later session does not
+-- receive it, and a second load does not arm it again.
+local function ArmAnswer(sessionId, dropKey, itemID)
+    local token = WaitKey(sessionId, dropKey)
+    if waiting[token] then return end
+    waiting[token] = true
+    local stamp = answerEpoch
+    Item:CreateFromItemLink("item:" .. itemID):ContinueOnItemLoad(function()
+        if stamp ~= answerEpoch then
+            waiting[token] = nil
+            return
+        end
+        local state = LC.State()
+        if not state or state.closed or state.sessionId ~= sessionId
+            or not state.drops or not state.drops[dropKey] then
+            waiting[token] = nil
+            return
+        end
+        local usable = Rel.Usable("item:" .. itemID)
+        if usable == false then SendPass(sessionId, dropKey) end
+        waiting[token] = nil
+    end)
+end
+
+-- Each drop of this session. nil waits once for the item. false writes one
+-- pass on this sessionId and dropKey. true writes nothing.
+function Rel.Consider(state)
+    if not state or state.closed or type(state.sessionId) ~= "string" then return end
+    if not LC or not LC.SendFree or type(state.drops) ~= "table" then return end
+    local me = UnitGUID("player")
+    if not me or not state.raid or not state.raid[me] then return end
+    for dropKey, drop in pairs(state.drops) do
+        if type(dropKey) == "string" and type(drop) == "table" and type(drop.itemID) == "number"
+            and not Answered(state, dropKey, me) then
+            local usable = Rel.Usable("item:" .. drop.itemID)
+            if usable == nil then
+                ArmAnswer(state.sessionId, dropKey, drop.itemID)
+            elseif usable == false then
+                SendPass(state.sessionId, dropKey)
+            end
+        end
+    end
+end
+
+function Rel.Reset()
+    answerEpoch = answerEpoch + 1
+    waiting = {}
 end

@@ -119,7 +119,7 @@ read_globals = {
     "LE_GAME_ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
     "GameFontNormal",
     -- Loot rolls
-    "GetLootRollItemLink", "GetLootRollItemInfo", "RollOnLoot",
+    "GetLootRollItemLink", "GetLootRollItemInfo", "RollOnLoot", "ConfirmLootRoll",
     "LOOT_ROLL_TYPE_PASS", "LOOT_ROLL_TYPE_NEED", "LOOT_ROLL_TYPE_GREED", "LOOT_ROLL_TYPE_DISENCHANT",
     -- Chat / time / misc
     "SendChatMessage", "GetTime", "LoggingCombat", "hooksecurefunc",
