@@ -389,10 +389,10 @@ end
 -- Lifted out of the source rather than driven through a render: the two functions are pure, and what
 -- is under test is where they cut, not what the row looks like.
 do
-    local src = assert(io.open("BuffChecker.lua", "r")):read("*a")
+    local src = assert(io.open("BuffCheckerWindow.lua", "r")):read("*a")
     local floor = src:match("\nlocal function Utf8Floor%(s, i%).-\nend\n")
     local trunc = src:match("\nlocal function SetTruncatedName%(fontString, text, maxWidth%).-\nend\n")
-    T.truthy(floor and trunc, "both truncation helpers were found in BuffChecker.lua")
+    T.truthy(floor and trunc, "both truncation helpers were found in BuffCheckerWindow.lua")
 
     local chunk = assert(loadstring(floor .. trunc .. "\nreturn SetTruncatedName"))
     local SetTruncatedName = chunk()
@@ -510,9 +510,9 @@ end
 -- source for the same reason the truncation helpers are: the amount that matters is a single byte,
 -- and driving it through a render would put a locale-dependent label in front of it.
 do
-    local src = assert(io.open("BuffChecker.lua", "r")):read("*a")
+    local src = assert(io.open("BuffCheckerWindow.lua", "r")):read("*a")
     local split = src:match("\nlocal function SplitNameLines%(prefix, names%).-\nend\n")
-    T.truthy(split, "the split helper was found in BuffChecker.lua")
+    T.truthy(split, "the split helper was found in BuffCheckerWindow.lua")
     local SplitNameLines = assert(loadstring("local CHAT_MSG_MAX = 255\n" .. split
         .. "\nreturn SplitNameLines"))()
 
@@ -562,7 +562,7 @@ end
 -- valid UTF-8, still ends in "...", and still fits the column -- so every assertion there passes
 -- while the name column throws away a character it had room for on every single row.
 do
-    local src = assert(io.open("BuffChecker.lua", "r")):read("*a")
+    local src = assert(io.open("BuffCheckerWindow.lua", "r")):read("*a")
     local floor = src:match("\nlocal function Utf8Floor%(s, i%).-\nend\n")
     local trunc = src:match("\nlocal function SetTruncatedName%(fontString, text, maxWidth%).-\nend\n")
     local chunk = assert(loadstring(floor .. trunc .. "\nreturn SetTruncatedName, Utf8Floor"))
