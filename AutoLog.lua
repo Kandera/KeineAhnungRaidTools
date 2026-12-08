@@ -1,8 +1,9 @@
 local addonName, KART = ...
 
 -- Auto Combat Log: starts/stops LoggingCombat() based on the content filters configured in
--- the Automation tab. Evaluation is event-driven (PLAYER_ENTERING_WORLD, CHALLENGE_MODE_START
--- routed here from Core.lua) plus re-runs from the settings widgets' callbacks.
+-- the Automation tab. Evaluation is event-driven (Core's OnEnteringWorld hook, and
+-- CHALLENGE_MODE_START still called directly from Core.lua) plus re-runs from the settings
+-- widgets' callbacks.
 KART.AutoLog = {}
 
 -- Maps GetInstanceInfo() difficultyIDs to the settings toggle that must be on for that
@@ -89,4 +90,11 @@ function KART.AutoLog.Evaluate()
         KART_Settings.autoLogOwned = false
         print("|cff00ff00KART:|r " .. KART.L.MSG_AL_STOPPED)
     end
+end
+
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+if KART.RegisterModule then
+    KART.RegisterModule("autolog", {
+        OnEnteringWorld = KART.AutoLog.Evaluate,
+    })
 end

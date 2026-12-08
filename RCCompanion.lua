@@ -649,3 +649,17 @@ function RC.RedirectRcHistory()
     end
     rcHistoryRedirected = true
 end
+
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+-- RCOwed.lua loads after this file and only on retail, so the owed reminder is looked up
+-- when the hook runs.
+if KART.RegisterModule then
+    KART.RegisterModule("rc", {
+        SyncWidgets = RC.SyncWidgets,
+        OnRosterUpdate = RC.OnRosterUpdate,
+        OnEnteringWorld = RC.HookVotingFrame,
+        OnRegenEnabled = function()
+            if RC.OnOwedOutOfCombat then RC.OnOwedOutOfCombat() end
+        end,
+    })
+end

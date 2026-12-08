@@ -78,10 +78,20 @@ Wired("KART.RequestMissingHellosThrottled()", "the missing handshakes are asked 
 
 
 
-Wired("KART.RC.OnRosterUpdate()", "RC council is pushed on roster change")
-
 Wired("KART.RC.Enable()", "RC companion Enable is wired from Core.lua")
-Wired("KART.RC.OnOwedOutOfCombat()", "owed reminder reappears after combat")
+
+do
+    local rcSrc = assert(io.open("RCCompanion.lua", "r")):read("*a")
+    local ctSrc = assert(io.open("CoTankSettings.lua", "r")):read("*a")
+    T.truthy(rcSrc:find("OnRosterUpdate = RC.OnRosterUpdate", 1, true),
+        "RC registers OnRosterUpdate")
+    T.truthy(rcSrc:find("RC.OnOwedOutOfCombat()", 1, true),
+        "RC's regen hook calls OnOwedOutOfCombat")
+    T.truthy(ctSrc:find("OnRosterUpdate = CT.Refresh", 1, true),
+        "Co-Tank registers Refresh on roster change")
+    T.truthy(ctSrc:find("KART.CtFlyout:SetScale", 1, true),
+        "the Co-Tank style hook scales the flyout")
+end
 Wired("KART.RC.OpenOwedWindow()", "/kart owed opens the winner reminder")
 Wired('cmd == "history"', "/kart history is a slash command")
 Wired("KART.LH.Toggle", "/kart history opens the loot history")
@@ -100,13 +110,9 @@ do
 
     local branch = code:match('elseif event == "GROUP_ROSTER_UPDATE" then\n(.-)\nelseif event ==')
 
-    T.truthy(branch and branch:find("KART.RC.OnRosterUpdate()", 1, true),
+    T.truthy(branch and branch:find('CallModuleHook("OnRosterUpdate")', 1, true),
 
-        "the roster branch calls RC.OnRosterUpdate")
-
-    T.truthy(branch and branch:find("KART.CT.Refresh", 1, true),
-
-        "the roster branch calls CT.Refresh")
+        "the roster branch dispatches OnRosterUpdate")
 
 end
 
@@ -145,7 +151,22 @@ Wired('frame:RegisterEvent("PLAYER_GUILD_UPDATE")', "PLAYER_GUILD_UPDATE is regi
 Wired("KART.HandleGuildRosterUpdate()", "guild roster updates refresh rank chips and pending invites")
 
 Wired("KART.MainFrame:SetScale", "window scale is applied to the main frame")
-Wired("KART.CtFlyout:SetScale", "and to the Co-Tank flyout")
+Wired('CallModuleHook("OnStyleUpdate")', "UpdateStyles asks modules to restyle")
+do
+    local scaleAt = code:find("KART.MainFrame:SetScale", 1, true)
+    local applyAt = code:find("KART.UI:ApplyStyle", 1, true)
+    local styleAt = code:find('CallModuleHook("OnStyleUpdate")', 1, true)
+    local bordersAt = styleAt and code:find("KART.UI:RefreshPixelBorders()", styleAt, true)
+    local syncAt = code:find('CallModuleHook("SyncWidgets")', 1, true)
+    local stylesFn = code:find("KART.UpdateStyles()", 1, true)
+    T.truthy(applyAt and scaleAt and applyAt < scaleAt,
+        "ApplyStyle runs before the main window scale")
+    T.truthy(scaleAt and styleAt and scaleAt < styleAt,
+        "the main window scale is applied before module style hooks")
+    T.truthy(bordersAt, "RefreshPixelBorders still runs after the style hooks")
+    T.truthy(syncAt and stylesFn and syncAt < stylesFn,
+        "SyncWidgets runs before UpdateStyles")
+end
 
 Wired('elseif event == "PLAYER_REGEN_DISABLED" then', "PLAYER_REGEN_DISABLED is routed")
 
@@ -155,6 +176,27 @@ do
     local branch = code:match('elseif event == "PLAYER_REGEN_ENABLED" then\n(.-)\nelseif event ==')
     T.truthy(branch and branch:find("KART.HandleAutoPromote()", 1, true),
         "regen retries auto-promote skipped during combat")
+    T.truthy(branch and branch:find('CallModuleHook("OnRegenEnabled")', 1, true),
+        "regen dispatches OnRegenEnabled")
+end
+do
+    local roles = code:match('elseif event == "PLAYER_ROLES_ASSIGNED" then\n(.-)\nelseif event ==')
+    T.truthy(roles and roles:find("KART.CT.Refresh", 1, true),
+        "a role change still refreshes the co-tank row directly")
+    T.truthy(not (roles and roles:find("OnRosterUpdate", 1, true)),
+        "a role change does not run the roster hooks")
+end
+do
+    local branch = code:match('elseif event == "PLAYER_ENTERING_WORLD" then\n(.-)\nelseif event ==')
+    T.truthy(branch and branch:find('CallModuleHook("OnEnteringWorld")', 1, true),
+        "entering the world dispatches OnEnteringWorld")
+    T.truthy(branch and branch:find('KASC:AnnounceHello("GUILD")', 1, true),
+        "the guild hello stays in Core")
+end
+do
+    local branch = code:match('elseif event == "CHALLENGE_MODE_START" then\n(.-)\nelseif event ==')
+    T.truthy(branch and branch:find("KART.AutoLog.Evaluate()", 1, true),
+        "challenge mode still evaluates the combat log directly")
 end
 
 

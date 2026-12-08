@@ -25,6 +25,24 @@ function KART.ApplySettingsMap(settingsMap)
     end
 end
 
+-- Files that load before Core.lua register here, at file load. Core.lua only
+-- dispatches the five hooks. Registering the same name again replaces that
+-- entry, so a second load does not run the hook twice.
+function KART.RegisterModule(name, hooks)
+    local list = KART._modules
+    if not list then
+        list = {}
+        KART._modules = list
+    end
+    for i = 1, #list do
+        if list[i].name == name then
+            list[i].hooks = hooks
+            return
+        end
+    end
+    list[#list + 1] = { name = name, hooks = hooks }
+end
+
 -- =====================================================================
 --  Reading another unit's group standing, on a client that may refuse to say
 -- =====================================================================

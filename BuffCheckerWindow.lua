@@ -929,3 +929,52 @@ function KART.UpdateBuffCheck(isPreview)
     RefreshOkBanner(false)
     if KART.RefreshStatusStripThrottled then KART.RefreshStatusStripThrottled() end
 end
+
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+-- The buff-check rows are not part of KART.UI's generic registries. Names are truncated by
+-- measuring the current font (SetTruncatedName), so the repaint stays after the SetFont calls.
+if KART.RegisterModule then
+    local function RefreshBuffCheckStyle()
+        if not KART.BuffCheckFrame or not KART_Settings then return end
+        local fontPath = KART.UI:GetFontPath(KART_Settings.fontName)
+        local titleSize = KART_Settings.titleFontSize or 12 -- matches Defaults.titleFontSize
+        local contentSize = KART_Settings.contentFontSize or 12
+        -- Artwork background: only the ground texture fades with buffCheckAlpha so rows,
+        -- buttons and text stay fully readable at low opacities.
+        if KART.BuffCheckFrame.bg then
+            KART.BuffCheckFrame.bg:SetAlpha((KART_Settings.buffCheckAlpha or 90) / 100)
+        end
+        if KART.BuffCheckFrame.title then
+            KART.BuffCheckFrame.title:SetFont(fontPath, titleSize, "OUTLINE")
+            KART.BuffCheckFrame.title:SetTextColor(1, 1, 1)
+        end
+        -- Headers im BuffChecker
+        if KART.BuffCheckFrame.hName then KART.BuffCheckFrame.hName:SetFont(fontPath, 10, "") end
+        if KART.BuffCheckFrame.hRdy then KART.BuffCheckFrame.hRdy:SetFont(fontPath, 10, "") end
+        if KART.BuffCheckFrame.hIlvl then KART.BuffCheckFrame.hIlvl:SetFont(fontPath, 10, "") end
+        if KART.BuffCheckFrame.headerStrings then
+            for _, h in pairs(KART.BuffCheckFrame.headerStrings) do
+                h:SetFont(fontPath, 10, "")
+            end
+        end
+        -- Spielerzeilen im BuffChecker
+        if KART.BuffCheckFrame.rows then
+            for _, row in ipairs(KART.BuffCheckFrame.rows) do
+                if row.name then row.name:SetFont(fontPath, contentSize, "") end
+                if row.ilvlText then row.ilvlText:SetFont(fontPath, contentSize, "") end
+                for _, ind in pairs(row.indicators) do
+                    if ind.SetFont then ind:SetFont(fontPath, contentSize, "") end
+                    if ind.text and ind.text.SetFont then ind.text:SetFont(fontPath, contentSize, "") end
+                end
+            end
+        end
+        if KART.BuffCheckFrame:IsShown() and KART.UpdateBuffCheckThrottled then
+            KART.UpdateBuffCheckThrottled()
+        end
+    end
+
+    KART.RegisterModule("buffcheck", {
+        OnEnteringWorld = KART.RegisterLibDurability,
+        OnStyleUpdate = RefreshBuffCheckStyle,
+    })
+end

@@ -480,13 +480,15 @@ end
 
 do
     local core = assert(io.open("Core.lua", "r")):read("*a")
-    T.truthy(core:find("KART.CT.SyncWidgets", 1, true), "Core.lua calls CT.SyncWidgets")
+    local settings = assert(io.open("CoTankSettings.lua", "r")):read("*a")
+    T.truthy(core:find('CallModuleHook("SyncWidgets")', 1, true), "Core.lua dispatches SyncWidgets")
+    T.truthy(settings:find("SyncWidgets = CT.SyncWidgets", 1, true), "Co-Tank registers CT.SyncWidgets")
     local mf = assert(io.open("MainFrame.lua", "r")):read("*a")
     for _, name in ipairs({ "ApplyLayout", "HostPreview", "SetPreviewState", "Paint", "EnsureRow" }) do
         T.eq(mf:find("KART.CT." .. name, 1, true), nil,
             "MainFrame.lua does not call CT." .. name)
     end
-    T.eq(core:find("KART.CT.OnRoster", 1, true), nil, "Core.lua calls Refresh, not OnRoster")
+    T.eq(core:find("KART.CT.OnRoster", 1, true), nil, "Core.lua does not call CT.OnRoster")
     T.eq(core:find("KART.CT.ApplyLayout", 1, true), nil, "Core.lua does not call CT.ApplyLayout")
 end
 
@@ -1410,7 +1412,12 @@ end
 
 do
     local core = assert(io.open("Core.lua", "r")):read("*a")
-    T.truthy(core:find("RefreshAskButton", 1, true), "UpdateStyles resizes the take-it button after a font change")
+    local settings = assert(io.open("CoTankSettings.lua", "r")):read("*a")
+    local hook = settings:match('RegisterModule%("cotank".-OnStyleUpdate = function%(%)(.-)\n        end,')
+    T.truthy(core:find('CallModuleHook("OnStyleUpdate")', 1, true),
+        "UpdateStyles runs the module style hooks")
+    T.truthy(hook and hook:find("RefreshAskButton", 1, true) and hook:find("KART.CtFlyout:SetScale", 1, true),
+        "the Co-Tank style hook resizes the take-it button after a font change")
 end
 
 do

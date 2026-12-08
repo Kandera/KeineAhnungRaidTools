@@ -1129,3 +1129,19 @@ KART.UI:RegisterLocaleRefresher(function()
     end
     if KART.AddonVersionNote then KART.AddonVersionNote:SetText(L.NOTE_ADDON_VERSIONS) end
 end)
+
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+if KART.RegisterModule then
+    KART.RegisterModule("settings", {
+        SyncWidgets = KART.SyncMainFrameWidgets,
+        OnStyleUpdate = function()
+            if KART.ColorPreview and KART_Settings then
+                local r, g, b = KART_Settings.accentR/100, KART_Settings.accentG/100, KART_Settings.accentB/100
+                KART.ColorPreview:SetColorTexture(r, g, b, 1)
+            end
+            if KART.InviteChannelChips then
+                for _, chip in ipairs(KART.InviteChannelChips) do chip:Refresh() end
+            end
+        end,
+    })
+end
