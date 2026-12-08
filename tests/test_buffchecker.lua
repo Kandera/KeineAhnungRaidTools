@@ -9,7 +9,7 @@
 -- Driven through a real raid rather than by calling the handlers: what is being checked is that the
 -- validation is WIRED, not that a local function works.
 
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 -- One raider answers a request. KASC drops a sender's own message, so this reaches everyone else.

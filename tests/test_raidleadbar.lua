@@ -5,7 +5,7 @@
 -- so a bar that hides without dropping them leaves whatever key it claimed dead for everything else
 -- until a reload. That is the one thing in this file that can break something outside it.
 
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 local sim = F.NewRaid()
