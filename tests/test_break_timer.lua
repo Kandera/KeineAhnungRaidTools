@@ -416,7 +416,7 @@ do
     env.BigWigsLoader = nil
     env.DBM = nil
     env.IsInGroup = function() return true end
-    env.IsEncounterInProgress = nil
+    env.C_InstanceEncounter = nil
     KART.UnitLeads = function() return true end
     KART.UnitAssists = function() return false end
     env.KART_Settings.breakShowImages = false
@@ -439,10 +439,10 @@ do
     T.eq(#env._brkSent, 0, "slash under one minute is rejected")
     cmd("61")
     T.eq(#env._brkSent, 0, "slash over 60 minutes is rejected")
-    env.IsEncounterInProgress = function() return true end
+    env.C_InstanceEncounter = { IsEncounterInProgress = function() return true end }
     cmd("12")
     T.eq(#env._brkSent, 0, "slash during an encounter is rejected")
-    env.IsEncounterInProgress = nil
+    env.C_InstanceEncounter = nil
     T.eq(printed[1], KART.L.BREAK_WRONG_FORMAT, "0.5 prints wrong-format message")
     T.eq(printed[2], KART.L.BREAK_WRONG_FORMAT, "61 prints wrong-format message")
     T.eq(printed[3], KART.L.BREAK_ENCOUNTER, "encounter prints encounter message")
