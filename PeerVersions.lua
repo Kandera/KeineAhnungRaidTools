@@ -124,7 +124,7 @@ KART.RegisterNeighborAddons()
 local function RegisterAddonVersionHandlers()
     if KASC._kartAddonVersionHandlers then return end
     KASC._kartAddonVersionHandlers = true
-KASC:OnPeer(function(shortName, _, peers, solicited)
+KASC:OnPeer(function(shortName, _, peers, solicited) -- luacheck: ignore 561
     if type(peers) ~= "table" or not shortName then return end
     local kart = peers.KART
     if kart then

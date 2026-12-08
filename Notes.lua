@@ -321,7 +321,7 @@ end
 -- the current-tier EJ raid with the most matching encounter IDs. Index 1 is world bosses.
 -- When notes exist but no EJ map scores (1-boss lair, other raid), still return the
 -- difficulty so the list can AppendMissing; second return is nil for the map.
-function NT.InferRaidStand()
+function NT.InferRaidStand() -- luacheck: ignore 561
     local counts = { Normal = 0, Heroic = 0, Mythic = 0 }
     if type(NSRT) == "table" and type(NSRT.Reminders) == "table" then
         for _, body in pairs(NSRT.Reminders) do

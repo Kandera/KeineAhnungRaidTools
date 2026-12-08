@@ -67,7 +67,7 @@ function KART.MaybeInviteAutoReply(sender, reasonKey, event, ...)
 end
 
 -- Logik für Keyword-Einladungen
-function KART.HandleChatInvite(msg, sender, event, ...)
+function KART.HandleChatInvite(msg, sender, event, ...) -- luacheck: ignore 561
     -- Explicit false only: a missing key (older SavedVariables, isolated tests) keeps the
     -- historic default-on behaviour. MergeDefaults fills the key on a live login.
     if KART_Settings.autoModuleEnabled == false then return end

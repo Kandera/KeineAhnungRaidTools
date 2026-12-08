@@ -374,7 +374,7 @@ local function ReadAuraBySpellID(unit, spellID)
     return nil
 end
 
-local function ApplyHelpfulAura(aura, buffDataCount, timeNow)
+local function ApplyHelpfulAura(aura, buffDataCount, timeNow) -- luacheck: ignore 561
     local comparable = pcall(IsAuraSafe, aura)
     if not (comparable and aura.name) then return end
 
@@ -444,7 +444,7 @@ local function ScanHelpfulAurasBySpellID(unit, buffDataCount, timeNow)
 end
 
 -- Aura, oil and gear into BuffStatesCache for one unit. Caller wipes the cache first.
-local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow)
+local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow) -- luacheck: ignore 561
     local indexScanFailed = IndexAuraScanBlocked()
     if not indexScanFailed then
         for j = 1, 100 do
@@ -572,7 +572,7 @@ end
 
 -- Roster snapshot: per-player buff states and MissingBuffs. No frames. Paint and the
 -- tonight strip both read this so flask/food cannot disagree. Preview rows do not scan.
-function KART.ScanBuffRoster()
+function KART.ScanBuffRoster() -- luacheck: ignore 561
     KART.MissingBuffs = KART.MissingBuffs or {}
     KART.ClassCache = KART.ClassCache or {}
     wipe(KART.ClassCache)

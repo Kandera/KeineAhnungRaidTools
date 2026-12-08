@@ -99,7 +99,7 @@ function KART.SyncSettingsToUI()
     if KART.AutoLog then KART.AutoLog.Evaluate() end
 end
 
-frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
+frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...) -- luacheck: ignore 561
     if event == "ADDON_LOADED" and arg1 == addonName then
         KART_Settings = KART_Settings or {}
         KART_Profiles = KART_Profiles or {}

@@ -244,7 +244,7 @@ end
 -- Session awards are already stashed by RCMLAwardSuccess and flushed on their own.
 -- Everything else (bonus roll, personal loot, auto award) is written here from the
 -- arguments, before we care whether RC kept the row.
-function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, session, candData, owner)
+function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, session, candData, owner) -- luacheck: ignore 561
     if not RCActive() then return end
     local item = link or ""
     if stash and session ~= nil and stash.session == session

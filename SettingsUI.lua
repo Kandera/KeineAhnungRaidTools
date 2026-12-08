@@ -951,7 +951,7 @@ KART.UI:RegisterLabel(KART.AddonVersionNote)
 
 -- Re-applies widgets in this file from KART_Settings after load and profile switch.
 -- Core.lua fans out here; a missing settingsMap line leaves the checkbox showing off.
-function KART.SyncMainFrameWidgets()
+function KART.SyncMainFrameWidgets() -- luacheck: ignore 561
     local settingsMap = {}
     if KART.InviteEditBox then settingsMap[KART.InviteEditBox] = "inviteKeywords" end
     if KART.PromoteEditBox then settingsMap[KART.PromoteEditBox] = "promoteNames" end

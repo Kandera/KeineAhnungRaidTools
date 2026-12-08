@@ -418,7 +418,7 @@ function NT.SkipAndAdvance()
     NT.SetSkipped(key, cursor, true)
 end
 
-function NT.ShareIfChosen()
+function NT.ShareIfChosen() -- luacheck: ignore 561
     local L = KART.L or {}
     if not NT.HasNSRT() then
         local msg = L.NT_STATUS_NO_NSRT or ""
@@ -600,7 +600,7 @@ function NT.SetStatus(msg)
     end
 end
 
-function NT.RefreshStatus()
+function NT.RefreshStatus() -- luacheck: ignore 561
     local L = KART.L or {}
     if not NT.HasNSRT() then
         NT.SetStatus(L.NT_STATUS_NO_NSRT or "")

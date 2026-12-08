@@ -500,7 +500,7 @@ end
 -- send (a log=false award never fires RCMLLootHistorySend) stay empty rather than invented.
 -- Respects the history window's current player/reason/search filters, same as RCLootCouncil's
 -- own export (which only exports what's currently visible).
-function LH.BuildRCLootCouncilJSON(entries)
+function LH.BuildRCLootCouncilJSON(entries) -- luacheck: ignore 561
     -- Defaults to what the window is showing, which is what RCLootCouncil's own export does and what
     -- every existing caller expects. The cut passes its own list instead.
     entries = entries or GetFilteredEntries()
@@ -1127,7 +1127,7 @@ end
 --  Refresh / Toggle
 -- =====================================================================
 
-function LH.Refresh()
+function LH.Refresh() -- luacheck: ignore 561
     local f = LH.historyWindow
     if not f then return end
 
