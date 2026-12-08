@@ -99,8 +99,29 @@ local RESTRICT_CHALLENGE_MODE = 2 -- Enum.AddOnRestrictionType.ChallengeMode
 
 local activeRestrictions = {}
 
+-- The restriction event is not the only clock. A reload during the pull can miss
+-- it, and SeedRestrictions only asks once. These two calls are the live answer:
+-- C_InstanceEncounter.IsEncounterInProgress, and C_ChatInfo.InChatMessagingLockdown.
+-- Both are pcall'd. A missing or throwing API leaves the gate as it was.
+local function LiveRestricted()
+    local encounter = C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress
+    if type(encounter) == "function" then
+        local ok, inProgress = pcall(encounter)
+        if ok and inProgress then return true end
+    end
+    local lockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if type(lockdown) == "function" then
+        local ok, locked = pcall(lockdown)
+        if ok and locked then return true end
+    end
+    return false
+end
+
 local function CommsRestricted()
-    return activeRestrictions[RESTRICT_ENCOUNTER] or activeRestrictions[RESTRICT_CHALLENGE_MODE] or false
+    return activeRestrictions[RESTRICT_ENCOUNTER]
+        or activeRestrictions[RESTRICT_CHALLENGE_MODE]
+        or LiveRestricted()
+        or false
 end
 KASC.CommsRestricted = CommsRestricted
 
