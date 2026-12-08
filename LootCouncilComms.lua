@@ -14,6 +14,8 @@ local AceComm = LibStub("AceComm-3.0")
 -- session, checks CL_OPENED against the published sheet, and asks the writer for a hole.
 -- The session and the gap question use AceComm prefix KARTCL. Bulk uses KARTCLB.
 -- The packed text is a stand-in until the codec in Stufe 3.
+-- While comms are restricted, ordered broadcasts wait in order and leave when KASC
+-- releases its own held sends. A gap question that does not leave sets no lock.
 -- No frame, no ticker, no saved variables. Login and Load do not ask.
 
 local PREFIX = "KARTCL"
@@ -29,6 +31,7 @@ local currentId = nil
 local askedAt = {}
 local openGaps = {}
 local repliedAt = {}
+local held = {}
 
 local function CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
@@ -238,6 +241,31 @@ local function SendRaw(kind, body, author, dest, channel, target)
     return true
 end
 
+local function FlushHeld()
+    if KASC.CommsRestricted() or #held == 0 then return end
+    local pending = held
+    held = {}
+    for i = 1, #pending do
+        local item = pending[i]
+        SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target)
+    end
+end
+
+-- KASC releases its held sends from the restriction event and from ENCOUNTER_END.
+-- CommsRestricted still reads the live encounter and the chat lockdown, so a flag
+-- that clears while either is up waits for the same call KASC waits for.
+local releaseChanged = KASC.OnRestrictionChanged
+function KASC:OnRestrictionChanged(restrictionType, state)
+    releaseChanged(self, restrictionType, state)
+    FlushHeld()
+end
+
+local releaseEnded = KASC.OnEncounterEnd
+function KASC:OnEncounterEnd()
+    releaseEnded(self)
+    FlushHeld()
+end
+
 local function TransportGUID(sender)
     if type(sender) ~= "string" or sender == "" then return nil end
     local key, pending = Identity.ResolvePlayer(sender)
@@ -307,7 +335,7 @@ local function NoteCaught(state)
 end
 
 -- One question per pause while this client is still behind. A send that did not
--- leave sets no lock. The hold queue across an encounter is Stufe 3.
+-- leave sets no lock. The question itself is not queued: the next event asks again.
 local function Ask(state, gapLogNo)
     if not CouncilOn() or not state or not state.sessionId or state.closed then return end
     if KASC.CommsRestricted() then return end
@@ -364,7 +392,6 @@ end
 -- asker per pause: a missed reply can be asked again, a burst of the same whisper cannot.
 local function OnGap(env, fromName, transport)
     if type(fromName) ~= "string" or fromName == "" or not transport then return end
-    if not KAUtil.IsFullNameInGroup(fromName) then return end
     if UnitGUID("player") ~= env.dest or KASC.CommsRestricted() then return end
     local body = env.body
     if type(body) ~= "table" then return end
@@ -385,6 +412,7 @@ local function OnGap(env, fromName, transport)
 end
 
 local function OnComm(_, text, distribution, sender)
+    if not KAUtil.IsFullNameInGroup(sender) then return end
     if not CouncilOn() or type(text) ~= "string" then return end
     local ok, env = pcall(LC.Decode, text)
     if not ok or type(env) ~= "table" then return end
@@ -416,6 +444,7 @@ function LC.Reset()
     askedAt = {}
     openGaps = {}
     repliedAt = {}
+    held = {}
 end
 
 function LC.State(sessionId)
@@ -439,8 +468,16 @@ function LC.Broadcast(ev)
     if why == "sheet" or why == "bad" or why == "sender" or why == "generation" or why == "gap" then
         return ok, why
     end
-    -- Local apply already happened. Stufe 3 queues through the encounter; this step does not send.
-    if KASC.CommsRestricted() then return ok, why end
+    -- The local log is already applied. The send waits out the restriction, in order.
+    -- Retries and the three delays stay in Stufe 3.
+    if KASC.CommsRestricted() then
+        held[#held + 1] = {
+            kind = ev.kind,
+            body = CopyEvent(ev),
+            author = UnitGUID("player"),
+        }
+        return ok, why
+    end
     SendRaw(ev.kind, ev, UnitGUID("player"), nil, nil, nil)
     return ok, why
 end

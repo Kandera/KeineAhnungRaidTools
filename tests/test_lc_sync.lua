@@ -157,6 +157,14 @@ local function historyRow(client)
     return nil
 end
 
+local function historyId(client, id)
+    local rows = client.KART.LH.VisibleRows()
+    for i = 1, #rows do
+        if rows[i].id == id then return rows[i] end
+    end
+    return nil
+end
+
 local function assertHistory(client, label, stamp)
     local row = historyRow(client)
     T.truthy(row, label .. " has the award row")
@@ -779,3 +787,101 @@ T.eq(realmGaps[1].target, "Merrit-Draenor", "the whisper uses the writer's realm
 T.eq(alric.KART.LC.State("realm").logNo, 3, "the reply from the other realm arrives")
 merrit.member.realm = savedMember
 merrit.realm = savedClient
+
+-- ===== A same short name outside the raid --------------------------------------------
+
+reset()
+sheet(MERRIT)
+RaidSim.ClearLog(sim)
+T.eq(broadcast(merrit, opened("out", MERRIT, 1)), true, "the outsider session opens")
+T.eq(broadcast(merrit, {
+    kind = "CL_GIVEN", logNo = 2, generation = 1, sessionId = "out",
+    dropKey = KEY, winnerGUID = CORVIN, holderGUID = BRAMOR, reason = REASON,
+    item = ITEM_TEXT, awardedBy = MERRIT,
+}), true, "the outsider session awards")
+local outside = {
+    kind = "CL_HELD", logNo = 3, generation = 1, sessionId = "out",
+    dropKey = KEY, playerGUID = CORVIN,
+}
+local outsideText = merrit.KART.LC.Encode("CL_HELD", outside, MERRIT, nil)
+RaidSim.As(alric, function()
+    local frame = alric.AceComm.frame
+    frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", outsideText, "WHISPER", "Merrit-Outland")
+end)
+T.eq(alric.KART.LC.State("out").logNo, 2, "a whisper from outside the raid is dropped")
+T.is_nil(alric.KART.LCSession.Held(alric.KART.LC.State("out"), KEY), "the outsider writes no holder")
+T.eq(broadcast(merrit, {
+    kind = "CL_HELD", logNo = 3, generation = 1, sessionId = "out",
+    dropKey = KEY, playerGUID = BRAMOR,
+}), true, "the writer's held event still applies")
+T.eq(alric.KART.LC.State("out").logNo, 3, "the writer's held event reaches the raid")
+T.eq(alric.KART.LCSession.Held(alric.KART.LC.State("out"), KEY).playerGUID, BRAMOR,
+    "the holder is the writer's")
+
+-- ===== Restricted broadcasts leave in order when the gate opens ----------------------
+
+reset()
+sheet(MERRIT)
+RaidSim.ClearLog(sim)
+local HOLD = bramor.KART.LCSession.DropKey(ITEM, 3, ENC, KILL)
+T.eq(broadcast(merrit, opened("hold", MERRIT, 3)), true, "the held-send session opens")
+for n = 2, 4 do
+    T.eq(broadcast(merrit, {
+        kind = "CL_HELD", logNo = n, generation = 1, sessionId = "hold",
+        dropKey = HOLD, playerGUID = BRAMOR,
+    }), true, "log number " .. n .. " is sent before the restriction")
+end
+RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 2) end)
+RaidSim.ClearLog(sim)
+local heldGive = {
+    kind = "CL_GIVEN", logNo = 5, generation = 1, sessionId = "hold",
+    dropKey = HOLD, winnerGUID = SINJA, holderGUID = BRAMOR, reason = REASON,
+    item = ITEM_TEXT, awardedBy = MERRIT,
+}
+T.eq(broadcast(merrit, heldGive), true, "the award applies locally under the restriction")
+T.eq(broadcast(merrit, {
+    kind = "CL_ENDED", logNo = 6, generation = 1, sessionId = "hold",
+}), true, "the close applies locally under the restriction")
+T.eq(#sim.log, 0, "neither event leaves while comms are restricted")
+T.eq(merrit.KART.LC.State("hold").logNo, 6, "the writer is on log number 6")
+T.eq(merrit.KART.LC.State("hold").closed, true, "the writer is closed")
+T.eq(alric.KART.LC.State("hold").logNo, 4, "a peer stays on log number 4")
+T.is_nil(historyId(alric, HOLD), "a peer has no row until the send leaves")
+refill()
+RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 0) end)
+for _, client in ipairs(sim.clients) do
+    local state = client.KART.LC.State("hold")
+    T.eq(state.logNo, 6, client.name .. " reaches log number 6")
+    T.eq(state.closed, true, client.name .. " is closed")
+    local row = historyId(client, HOLD)
+    T.truthy(row, client.name .. " has the award row")
+    T.eq(row.winner, SINJA, client.name .. " winner")
+    T.eq(row.time, heldGive.awardedAt, client.name .. " time")
+    T.eq(row.epoch, client.env.KART_LootHistoryEpoch, client.name .. " epoch")
+    T.eq(row.item, ITEM_TEXT, client.name .. " item")
+    T.eq(row.reason, REASON, client.name .. " reason")
+end
+
+-- The restriction flag can clear while the encounter is still up. The send waits
+-- for ENCOUNTER_END, which is when KASC flushes a hold that outlived the flag.
+reset()
+sheet(MERRIT)
+RaidSim.ClearLog(sim)
+T.eq(broadcast(merrit, opened("endrel", MERRIT, 1)), true, "the encounter-release session opens")
+_G.C_InstanceEncounter = { IsEncounterInProgress = function() return true end }
+RaidSim.ClearLog(sim)
+T.eq(broadcast(merrit, {
+    kind = "CL_HELD", logNo = 2, generation = 1, sessionId = "endrel",
+    dropKey = KEY, playerGUID = BRAMOR,
+}), true, "the event applies during the encounter")
+RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 0) end)
+T.eq(#sim.log, 0, "a clear during the encounter does not send")
+T.eq(alric.KART.LC.State("endrel").logNo, 1, "the peer waits for the encounter to end")
+_G.C_InstanceEncounter.IsEncounterInProgress = function() return false end
+refill()
+RaidSim.As(merrit, function()
+    KARTTEST.FireEvent("ENCOUNTER_END", ENC, "Boss", 16, 20, 1)
+end)
+T.eq(alric.KART.LC.State("endrel").logNo, 2, "ENCOUNTER_END sends the held event")
+T.eq(merrit.KART.LC.State("endrel").logNo, 2, "the writer kept log number 2")
+_G.C_InstanceEncounter = nil
