@@ -1,4 +1,5 @@
 -- Co-Tank settings tab and Look/Text/Auras flyout. Same module as CoTank.lua (KART.CT).
+-- CoTankUI.lua and CoTankTaunt.lua load before this file. AuraEngineNoteText is defined in CoTankUI.lua.
 local addonName, KART = ...
 local KAUI = LibStub("KAUI-1.0")
 local LSM = LibStub("LibSharedMedia-3.0", true)
