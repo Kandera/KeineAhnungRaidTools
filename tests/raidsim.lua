@@ -29,6 +29,9 @@ local CLIENT_FILES = {
     "PeerVersions.lua",
     "GroupLogic.lua",
     "BuffChecker.lua",
+    -- Receivers register at file load. The window only paints.
+    "BuffCheckerComms.lua",
+    "BuffCheckerWindow.lua",
     "Invite.lua",
     "InviteActions.lua",
     "Notes.lua",

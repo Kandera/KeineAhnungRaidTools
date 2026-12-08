@@ -38,6 +38,8 @@ RaidleadBar.lua
 Profiles.lua
 ForeverBuffs.lua
 BuffChecker.lua
+BuffCheckerComms.lua
+BuffCheckerWindow.lua
 Invite.lua
 InviteActions.lua
 Notes.lua
