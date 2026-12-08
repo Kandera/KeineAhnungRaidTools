@@ -8,14 +8,13 @@ name: Coverage
 #
 # But it ran INSIDE Check, so a push showed one run that stayed amber for as long as coverage took,
 # and there was no way to see from the outside that the part which decides "may this ship" had
-# finished in about eighty seconds. On 2026-08-10 that mattered: coverage had grown to 107 minutes
-# (luacov turns LuaJIT's compiler off, and the loot-history tests advance simulated time across the
-# four-hour trade window through second-by-second tickers), while the gate ahead of it -- the
-# moved-symbol check, luacheck and the offline suite -- still took 80 seconds all together.
+# finished. On 2026-08-10 that mattered: coverage had grown to 107 minutes. luacov turns LuaJIT's
+# compiler off, and the archived council suite walked simulated time across a four-hour trade
+# window and, once, seven days. That suite is not in this tree. The gate ahead of coverage -- the
+# moved-symbol check, luacheck and the offline suite -- was about 80 seconds that day.
 #
-# The maintainer ships fixes DURING a raid night. A gate that answers in eighty seconds and a
-# coverage report that answers in two hours are both fine; one run that looks like it takes two
-# hours is not.
+# The maintainer ships fixes DURING a raid night. The ship gate and the coverage report answer
+# different questions, and one run must not look like the slow one.
 #
 # ON DEMAND ONLY, and deliberately not on a schedule.
 #
@@ -24,8 +23,8 @@ name: Coverage
 # a precondition of a deliberate piece of work, not a background metric -- and the run that matters
 # is the LOCAL one, immediately before the sweep, on the tree being swept.
 #
-# A number produced at 03:00 on a runner and read by nobody answers no question anyone asked, and it
-# burns close to two hours doing it. So: available when someone wants it, silent otherwise.
+# A number produced at 03:00 on a runner and read by nobody answers no question anyone asked.
+# So: available when someone wants it, silent otherwise.
 
 on:
   workflow_dispatch:

@@ -16,9 +16,9 @@
 
 -- it must not start failing on a machine where the luacov rock is missing. What coverage answers is
 
--- a different question from "do the tests pass": which branches of a 176 KB LootCouncil.lua the 950
+-- a different question from "do the tests pass": which branches this suite never reaches.
 
--- assertions never reach at all. An untested branch is where a fix lands quietly wrong.
+-- An untested branch is where a fix lands quietly wrong. LootCouncil.lua is not in this tree.
 
 --
 

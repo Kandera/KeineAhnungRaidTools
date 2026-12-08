@@ -25,7 +25,7 @@ end
 -- table. They exist because 12.1 can make UnitIsGroupLeader/Assistant return secret values for
 -- another unit, which raise when used (docs/BACKLOG-12.1.md, P4); the real ones pcall and fall back
 -- to the last answer they got. Nothing about auto-promote depends on that, so plain pass-throughs
--- are the honest stand-in -- the guard itself is asserted in tests/test_lc_senderguards.lua.
+-- are the honest stand-in. The secret-value guard lives in Utils.lua. This file does not load it.
 KART.UnitLeads   = function(unit) return UnitIsGroupLeader(unit) end
 KART.UnitAssists = function(unit) return UnitIsGroupAssistant(unit) end
 

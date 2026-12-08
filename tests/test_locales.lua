@@ -70,22 +70,25 @@ end
 -- Read out of the source, like tests/test_core_wiring.lua, because there is no other way to see a
 -- reference that was never taken.
 
-local SOURCES = {
-    "Core.lua", "MainFrame.lua", "SettingsUI.lua", "Utils.lua", "Chrome.lua", "Diagnostics.lua", "PeerVersions.lua",
-    "Profiles.lua", "AutoLog.lua",
-    "BuffChecker.lua", "BuffCheckerWindow.lua", "GroupLogic.lua", "Invite.lua", "InviteActions.lua", "Notes.lua", "NotesSync.lua", "NotesUI.lua", "RaidleadBar.lua", "RaidleadBarTools.lua",
-    "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua", "CoTankSettings.lua",
-    "RCCompanion.lua",
-    "BreakTimer.lua",
-    "RCOwed.lua",
-    "LootHistory.lua",
-}
+-- Filled from the .toc after Slurp exists, so a new addon file is covered without extending
+-- this list by hand. Libs/ define no KART.L keys. Locales/ are the tables under test.
+local SOURCES
 
 local function Slurp(path)
     local f = assert(io.open(path, "r"), path)
     local text = f:read("*a")
     f:close()
     return text
+end
+
+SOURCES = {}
+for line in Slurp("KeineAhnungRaidTools.toc"):gmatch("[^\r\n]+") do
+    -- A load tag may follow the path (`Foo.lua [AllowLoadGameType standard]`). The anchor in
+    -- tests/test_settings_sync.lua stops at end of line and would skip those files.
+    local path = line:match("^([%w_/\\%.%-]+%.lua)")
+    if path and not path:match("^Libs") and not path:match("^Locales") then
+        SOURCES[#SOURCES + 1] = (path:gsub("\\", "/"))
+    end
 end
 
 do
@@ -134,8 +137,8 @@ end
 
 do
     -- Keys reached by name rather than written out: BuffChecker builds its rows from BuffData's
-    -- labelKey/reportLabelKey, and the quality menu from "LC_QUALITY_" .. n. Neither is visible to
-    -- the scan above, and a buff added without its string renders as an empty label.
+    -- labelKey/reportLabelKey. That is not visible to the scan above, and a buff added without
+    -- its string renders as an empty label.
     local en = LoadLocale("Locales/enUS.lua").L_enUS
     local src = Slurp("BuffChecker.lua")
     local seen = 0
