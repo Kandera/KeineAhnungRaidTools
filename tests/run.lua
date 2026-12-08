@@ -256,6 +256,7 @@ dofile("tests/test_loot_history.lua")
 dofile("tests/test_lc_session.lua")
 dofile("tests/test_lc_sync.lua")
 dofile("tests/test_lc_comms.lua")
+dofile("tests/test_lc_loot.lua")
 dofile("tests/test_kernpfad.lua")
 
 

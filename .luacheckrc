@@ -100,11 +100,11 @@ read_globals = {
     "UISpecialFrames", "UIErrorsFrame", "ShoppingTooltip1", "ShoppingTooltip2",
     -- Unit / group API
     "UnitName", "UnitGUID", "UnitExists", "UnitClass", "UnitIsPlayer", "UnitOwnerGUID",
-    "UnitIsGroupLeader", "UnitIsGroupAssistant",
+    "UnitIsGroupLeader", "UnitIsGroupAssistant", "UnitTokenFromGUID", "UnitPosition",
     "UnitIsUnit", "UnitIsConnected", "UnitIsDeadOrGhost", "UnitInRange", "UnitGroupRolesAssigned", "GetPartyAssignment",
     "UnitCanAttack", "UnitAffectingCombat", "UnitDetailedThreatSituation",
     "UnitHealth", "UnitHealthMax", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
-    "IsInRaid", "IsInGroup", "IsInGuild", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
+    "IsInRaid", "IsInGroup", "IsInGuild", "IsInGuildGroup", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
     "Ambiguate", "GetGuildInfo", "PromoteToAssistant", "UninviteUnit",
     "ClearOverrideBindings", "SetOverrideBindingClick", "GetReadyCheckStatus", "ConfirmReadyCheck",
     "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetDifficultyInfo",
@@ -120,6 +120,7 @@ read_globals = {
     "GameFontNormal",
     -- Loot rolls
     "GetLootRollItemLink", "GetLootRollItemInfo", "RollOnLoot",
+    "LOOT_ROLL_TYPE_PASS", "LOOT_ROLL_TYPE_NEED", "LOOT_ROLL_TYPE_GREED", "LOOT_ROLL_TYPE_DISENCHANT",
     -- Chat / time / misc
     "SendChatMessage", "GetTime", "LoggingCombat", "hooksecurefunc",
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
@@ -131,7 +132,8 @@ read_globals = {
     "LE_PARTY_CATEGORY_HOME", "LE_PARTY_CATEGORY_INSTANCE",
     -- Global string/color constants
     "YES", "NO", "ACCEPT", "CANCEL", "OKAY", "CLOSE", "UNKNOWN", "ENCHANTED_TOOLTIP",
-    "ITEM_CLASSES_ALLOWED", "ITEM_SOULBOUND", "BIND_TRADE_TIME_REMAINING",
+    "ITEM_CLASSES_ALLOWED", "ITEM_SOULBOUND", "BIND_TRADE_TIME_REMAINING", "LIST_DELIMITER",
+    "LOCALIZED_CLASS_NAMES_MALE", "LOCALIZED_CLASS_NAMES_FEMALE",
     "ITEM_ACCOUNTBOUND", "ITEM_BNETACCOUNTBOUND", "ITEM_ACCOUNTBOUND_UNTIL_EQUIP",
     "INT_SPELL_DURATION_HOURS", "INT_SPELL_DURATION_MIN", "INT_SPELL_DURATION_SEC",
     "CLASS_ICON_TEXCOORDS", "RAID_CLASS_COLORS", "ITEM_QUALITY_COLORS",

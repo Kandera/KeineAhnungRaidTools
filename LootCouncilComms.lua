@@ -27,6 +27,9 @@ local PROTO = 1
 local ASK_PAUSE = 5
 local RETRY_AFTER = { 0.5, 1.5, 4 }
 
+-- Last write wins. Not ordered, not retried, and not held across a restriction.
+local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
+
 local sheet = { distributor = nil }
 local sessions = {}
 local currentId = nil
@@ -469,6 +472,18 @@ local function OnGap(env, fromName, transport)
     end
 end
 
+-- A free event lands on the open session. The transport author is the sender.
+-- Drop keys carry the kill, so a late answer cannot enter the next session.
+local function ApplyLoose(ev, author)
+    if type(ev) ~= "table" or not FREE[ev.kind] then return false, "bad" end
+    local state = currentId and sessions[currentId]
+    if not state or state.closed or not state.sessionId then return false, "bad" end
+    local copy = CopyEvent(ev)
+    copy.senderGUID = author
+    if not Guid(copy.playerGUID) then copy.playerGUID = author end
+    return LCSession.TakeLoose(state, copy, nil)
+end
+
 local function OnComm(_, text, distribution, sender)
     if not KAUtil.IsFullNameInGroup(sender) then return end
     if not CouncilOn() or type(text) ~= "string" then return end
@@ -487,6 +502,10 @@ local function OnComm(_, text, distribution, sender)
     if type(env.body) ~= "table" or env.body.kind ~= env.kind then return end
     local author = AuthorFor(env.body, env, distribution, transport)
     if not author then return end
+    if FREE[env.kind] then
+        ApplyLoose(env.body, author)
+        return
+    end
     ApplyOrdered(env.body, author)
 end
 
@@ -499,6 +518,10 @@ AceComm:RegisterComm(BULK, function() end)
 
 function LC.SetSheet(spec)
     sheet.distributor = spec and spec.distributor or nil
+end
+
+function LC.Writer()
+    return SheetWriter()
 end
 
 function LC.Reset()
@@ -552,6 +575,23 @@ function LC.Broadcast(ev)
     FlushHeld()
     SendRaw(ev.kind, ev, UnitGUID("player"), nil, nil, nil)
     return ok, why
+end
+
+-- The player's own answer, ballot, or gear. Applied here first, then sent.
+-- A restriction keeps the local row and does not queue the message.
+function LC.SendFree(ev)
+    if not CouncilOn() then return false, "off" end
+    if type(ev) ~= "table" or not FREE[ev.kind] then return false, "bad" end
+    local state = currentId and sessions[currentId]
+    if not state or state.closed or not state.sessionId then return false, "bad" end
+    local me = UnitGUID("player")
+    if not Guid(ev.senderGUID) then ev.senderGUID = me end
+    if not Guid(ev.playerGUID) then ev.playerGUID = me end
+    local ok, why = LCSession.TakeLoose(state, ev, nil)
+    if not ok then return false, why end
+    if KASC.CommsRestricted() then return true, why end
+    SendRaw(ev.kind, ev, me, nil, nil, nil)
+    return true
 end
 
 -- A login and a load do not ask the writer and do not send the sheet.
