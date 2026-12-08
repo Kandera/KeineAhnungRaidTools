@@ -483,7 +483,8 @@ function BT.TryRegisterSlash()
     -- variable, and every Blizzard slash command read through it afterwards (/tm from a macro)
     -- is blamed on KART as ADDON_ACTION_FORBIDDEN. Writing a field into it is fine.
     SlashCmdList.KARTBREAK = function(input)
-        if IsEncounterInProgress and IsEncounterInProgress() then
+        local inEncounter = C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress
+        if inEncounter and inEncounter() then
             print(KART.L.BREAK_ENCOUNTER)
             return
         end
