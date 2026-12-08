@@ -16,6 +16,8 @@ local AGGRO_DEFAULTS = {
 
 local AGGRO_EVENTS = {
     "UNIT_THREAT_SITUATION_UPDATE",
+    -- Threat on the current target can change without a target change.
+    "UNIT_THREAT_LIST_UPDATE",
     "PLAYER_TARGET_CHANGED",
     "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED",
@@ -90,9 +92,9 @@ local function SyncAggroEvents()
     end
 end
 
--- UnitAffectingCombat can answer with a secret during a raid pull. A secret
--- counts as in combat. The harness stubs this function; InCombatLockdown is
--- only the fallback when the API is missing.
+-- UnitDocumentation does not mark UnitAffectingCombat, UnitExists or
+-- UnitCanAttack as secret. IsSecret still runs before `not` and `==`.
+-- InCombatLockdown is only the fallback when UnitAffectingCombat is missing.
 local function PlayerInCombat()
     if type(UnitAffectingCombat) ~= "function" then
         return InCombatLockdown()
@@ -102,8 +104,8 @@ local function PlayerInCombat()
     return fighting == true or fighting == 1
 end
 
--- No target, or a target the player cannot attack. A secret attack answer
--- counts as attackable so the threat read still runs.
+-- No target, or a target the player cannot attack, hides the hint.
+-- UnitCanAttack is not a secret API; IsSecret still precedes the comparison.
 local function AggroTargetLive()
     local exists = UnitExists("target")
     if CT.IsSecret(exists) or not exists then return false end
@@ -139,6 +141,15 @@ local function EnsureBlink(text)
     -- Stored before Play. The group lives on the text, never on the parent.
     text.kartBlink = group
     if group.Play then group:Play() end
+end
+
+-- Hide does not promise that a looping child animation is still running.
+-- Every path that shows the parent restarts the group when it is idle.
+local function ReplayBlink(frame)
+    local text = frame.text
+    local anim = text and text.kartBlink
+    if not anim or not anim.IsPlaying then return end
+    if not anim:IsPlaying() then anim:Play() end
 end
 
 -- The harness answers GetNumPoints with 0. GetNumPointsSet is the real count
@@ -238,12 +249,14 @@ local function ApplyAggroTanking(frame, isTanking)
     if CT.IsSecret(isTanking) then
         frame:SetAlphaFromBoolean(isTanking, 0, 1)
         frame:Show()
+        ReplayBlink(frame)
         return
     end
     -- Hide before restoring alpha. The secret path may have left the frame
     -- shown at alpha 0, and raising alpha first would flash the text.
     frame:SetShown(isTanking == false)
     frame:SetAlpha(1)
+    if frame:IsShown() then ReplayBlink(frame) end
 end
 
 local function TouchEditChrome()
@@ -268,6 +281,7 @@ function CT.RefreshAggro()
     if mode == "edit" then
         frame:SetAlpha(1)
         frame:Show()
+        ReplayBlink(frame)
     elseif mode == "live" then
         if type(UnitDetailedThreatSituation) ~= "function" then
             frame:SetShown(false)

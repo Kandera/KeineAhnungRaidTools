@@ -99,6 +99,7 @@ end
 
 local EVENTS = {
     "UNIT_THREAT_SITUATION_UPDATE",
+    "UNIT_THREAT_LIST_UPDATE",
     "PLAYER_TARGET_CHANGED",
     "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED",
@@ -239,6 +240,7 @@ Arm({ module = false, tanking = false })
 CT.RefreshAggro()
 T.eq(Shown(), false, "the module off hides the warning")
 T.eq(Registered("UNIT_THREAT_SITUATION_UPDATE"), false, "module off drops the threat event")
+T.eq(Registered("UNIT_THREAT_LIST_UPDATE"), false, "module off drops the threat list event")
 
 Arm({ edit = true, target = false, combat = false, enabled = true })
 CT.RefreshAggro()
@@ -340,8 +342,56 @@ threatValue = true
 KARTTEST.FireEvent("UNIT_THREAT_SITUATION_UPDATE", "player")
 T.eq(Shown(), false, "a threat event hides the warning when the player is tanking")
 threatValue = false
+KARTTEST.FireEvent("UNIT_THREAT_LIST_UPDATE", "player")
+T.truthy(Shown(), "a threat list update shows it again without a target change")
+threatValue = true
+KARTTEST.FireEvent("UNIT_THREAT_LIST_UPDATE")
+T.eq(Shown(), false, "a threat list update hides the warning when the player is tanking")
+threatValue = false
 KARTTEST.FireEvent("PLAYER_TARGET_CHANGED")
 T.truthy(Shown(), "a target change shows it again when the player is not tanking")
+
+-- The harness has no AnimationGroup. IsPlaying stays true on the catch-all,
+-- which would hide a missed restart, so the group is stubbed here.
+local blink = frame.text.kartBlink
+local plays = 0
+local playing = true
+function blink:IsPlaying() return playing end
+function blink:Play()
+    plays = plays + 1
+    playing = true
+end
+Arm({ tanking = false })
+plays = 0
+playing = true
+CT.RefreshAggro()
+T.eq(plays, 0, "a blink that is already playing is not restarted")
+Arm({ tanking = true })
+plays = 0
+playing = false
+CT.RefreshAggro()
+T.eq(Shown(), false, "tanking still hides the warning")
+T.eq(plays, 0, "hiding does not play the blink")
+Arm({ tanking = false })
+plays = 0
+playing = false
+CT.RefreshAggro()
+T.truthy(Shown(), "not tanking shows the warning again")
+T.eq(plays, 1, "showing an idle blink plays it")
+Arm({ edit = true, target = false, combat = false })
+plays = 0
+playing = false
+CT.RefreshAggro()
+T.eq(plays, 1, "the edit preview plays an idle blink")
+KARTTEST.secretValues[secret] = true
+Arm({ tanking = secret })
+plays = 0
+playing = false
+local okBlink, errBlink = pcall(function() CT.RefreshAggro() end)
+T.truthy(okBlink, "replaying the blink does not compare isTanking: " .. tostring(errBlink))
+T.truthy(Shown(), "the secret path still shows the frame")
+T.eq(plays, 1, "the secret show path plays an idle blink")
+KARTTEST.secretValues[secret] = nil
 
 env.KART_Settings.ct.aggro.fontSize = 48
 CT.RefreshAggro()
