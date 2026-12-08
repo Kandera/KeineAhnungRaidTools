@@ -41,3 +41,7 @@ luacov.report.out
 
 # Local 3.x loot council archive (not shipped, not committed)
 archive/
+
+# Check workflow installs LuaJIT and LuaRocks into the workspace.
+.lua/
+.luarocks/

@@ -48,7 +48,8 @@ fi
 # Keys referenced from addon code. Locales/ defines them, Libs/ is vendored, tests/ builds
 # its own fixtures -- none of the three are call sites.
 grep -rhoE '\bL\.[A-Z][A-Z0-9_]+\b|\bL\["[A-Z][A-Z0-9_]+"\]' \
-        --include='*.lua' --exclude-dir=Libs --exclude-dir=Locales --exclude-dir=tests . \
+        --include='*.lua' --exclude-dir=Libs --exclude-dir=Locales --exclude-dir=tests \
+        --exclude-dir=.lua --exclude-dir=.luarocks . \
     | sed -E 's/^L\.//; s/^L\["//; s/"\]$//' \
     | sort -u > /tmp/kart_used.txt
 
