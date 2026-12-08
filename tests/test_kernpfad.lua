@@ -63,6 +63,10 @@ local env = setmetatable({
 
 local ownerBefore = KARTTEST.frameOwner
 local rosterBefore = KARTTEST.SnapshotRoster()
+-- The load schedules C_Timer.After on the shared queue (status strip, auto-promote,
+-- control loss). This file runs last today; a later file would AdvanceTime into them.
+local timersBefore = KARTTEST.timers
+KARTTEST.timers = {}
 KARTTEST.frameOwner = "kernpfad"
 KARTTEST.SetParty({})
 
@@ -113,4 +117,5 @@ if loadOk then
 end
 
 KARTTEST.frameOwner = ownerBefore
+KARTTEST.timers = timersBefore
 KARTTEST.RestoreRoster(rosterBefore)
