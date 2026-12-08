@@ -10,11 +10,13 @@ local function LoadCoTank(forever)
     local kart = { L = {}, IS_FOREVER = forever or nil }
     env.KART = kart
     function kart.IsEditModeActive() return false end
-    local f = assert(io.open("CoTank.lua", "r"))
-    local chunk = assert(loadstring(f:read("*a"), "@CoTank.lua"))
-    f:close()
-    setfenv(chunk, env)
-    chunk("KeineAhnungRaidTools", kart)
+    for _, path in ipairs({ "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua" }) do
+        local f = assert(io.open(path, "r"))
+        local chunk = assert(loadstring(f:read("*a"), "@" .. path))
+        f:close()
+        setfenv(chunk, env)
+        chunk("KeineAhnungRaidTools", kart)
+    end
     return kart.CT, env, kart
 end
 

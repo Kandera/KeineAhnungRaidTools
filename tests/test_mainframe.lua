@@ -18,7 +18,7 @@ local KART = me.KART
 -- what those two controls do IS the call into them.
 RaidSim.As(me, function()
     me.KART.CreateTabTitle = me.KART.CreateTabTitle or function() end
-    for _, path in ipairs({ "MainFrame.lua", "SettingsUI.lua", "BreakTimer.lua", "Notes.lua", "NotesSync.lua", "NotesUI.lua", "CoTank.lua", "CoTankSettings.lua", "Profiles.lua", "RaidleadBar.lua" }) do
+    for _, path in ipairs({ "MainFrame.lua", "SettingsUI.lua", "BreakTimer.lua", "Notes.lua", "NotesSync.lua", "NotesUI.lua", "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua", "CoTankSettings.lua", "Profiles.lua", "RaidleadBar.lua" }) do
         local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
         setfenv(chunk, me.env)
         chunk("KeineAhnungRaidTools", KART)

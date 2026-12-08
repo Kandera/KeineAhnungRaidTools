@@ -78,7 +78,7 @@ local SOURCES = {
     "Core.lua", "MainFrame.lua", "SettingsUI.lua", "Utils.lua", "Chrome.lua", "Diagnostics.lua", "PeerVersions.lua",
     "Profiles.lua", "AutoLog.lua",
     "BuffChecker.lua", "BuffCheckerWindow.lua", "GroupLogic.lua", "Invite.lua", "InviteActions.lua", "Notes.lua", "NotesSync.lua", "NotesUI.lua", "RaidleadBar.lua",
-    "CoTank.lua", "CoTankSettings.lua",
+    "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua", "CoTankSettings.lua",
     "RCCompanion.lua",
     "BreakTimer.lua",
     "RCOwed.lua",

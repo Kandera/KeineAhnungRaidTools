@@ -33,6 +33,8 @@ PeerVersions.lua
 MainFrame.lua
 SettingsUI.lua
 CoTank.lua
+CoTankUI.lua
+CoTankTaunt.lua
 CoTankSettings.lua
 GroupLogic.lua
 RaidleadBar.lua

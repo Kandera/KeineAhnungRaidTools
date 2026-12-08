@@ -5,9 +5,11 @@ env.KART = KART
 KART.editModeActive = false
 function KART.IsEditModeActive() return KART.editModeActive == true end
 do
-    local chunk = assert(loadstring(assert(io.open("CoTank.lua", "r")):read("*a"), "@CoTank.lua"))
-    setfenv(chunk, env)
-    chunk("KeineAhnungRaidTools", KART)
+    for _, path in ipairs({ "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua" }) do
+        local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
+        setfenv(chunk, env)
+        chunk("KeineAhnungRaidTools", KART)
+    end
     for _, name in ipairs({
         "PickCoTank", "ShouldShow", "BlankSnapshot", "FillLiveSnapshot",
         "FillTestSnapshot", "RowAlpha", "SafeTruthy", "Invented", "FormatHealthText",
@@ -172,10 +174,13 @@ do
 end
 
 do
-    local src = assert(io.open("CoTank.lua", "r")):read("*a")
-    T.truthy(not src:find("RCLootCouncil", 1, true), "CoTank.lua does not name RCLootCouncil")
-    T.truthy(not src:find("KART.RC", 1, true), "CoTank.lua does not name KART.RC")
-    T.truthy(not src:find("GetAuraDataByIndex", 1, true), "CoTank.lua does not index-scan auras")
+    local src = ""
+    for _, path in ipairs({ "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua" }) do
+        src = src .. assert(io.open(path, "r")):read("*a")
+    end
+    T.truthy(not src:find("RCLootCouncil", 1, true), "co-tank files do not name RCLootCouncil")
+    T.truthy(not src:find("KART.RC", 1, true), "co-tank files do not name KART.RC")
+    T.truthy(not src:find("GetAuraDataByIndex", 1, true), "co-tank files do not index-scan auras")
 end
 
 do
