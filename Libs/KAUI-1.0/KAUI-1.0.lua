@@ -561,6 +561,46 @@ function nsProto.CreateModernButton(ns, parent, text, tooltipText)
     return b
 end
 
+-- Toggle chip. The caller owns the click and reports on/off through PaintChip.
+-- CreateModernButton's OnLeave paints resting gray, which would make an ON chip look off
+-- the moment the mouse leaves, so enter and leave are replaced here.
+function nsProto.CreateToggleChip(ns, parent, text)
+    local btn = ns:CreateModernButton(parent, text or "")
+    function btn:PaintChip(on)
+        self.chipOn = on and true or false
+        local r, g, b = ns:AccentColor()
+        if self.chipOn then
+            self:SetBackdropColor(r, g, b, 0.55)
+            self:SetBackdropBorderColor(r, g, b, 1)
+            self.text:SetTextColor(1, 1, 1)
+        else
+            self:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
+            self:SetBackdropBorderColor(0.22, 0.22, 0.22, 1)
+            self.text:SetTextColor(0.55, 0.55, 0.55)
+        end
+    end
+    btn:SetScript("OnEnter", function(self)
+        local r, g, b = ns:AccentColor()
+        if self.chipOn then
+            local lr, lg, lb = KAUI.Lighten(r, g, b, 0.12)
+            self:SetBackdropColor(lr, lg, lb, 0.75)
+        else
+            self:SetBackdropColor(0.18, 0.18, 0.18, 1)
+        end
+        if self.tooltipText then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self.text:GetText() or "", 1, 1, 1)
+            GameTooltip:AddLine(self.tooltipText, nil, nil, nil, true)
+            GameTooltip:Show()
+        end
+    end)
+    btn:SetScript("OnLeave", function(self)
+        GameTooltip:Hide()
+        if self.Refresh then self:Refresh() end
+    end)
+    return btn
+end
+
 -- Grow a modern button so its label is not clipped by the rounded mask.
 function nsProto:FitButtonToLabel(btn, pad)
     if not btn or not btn.text or not btn.text.GetStringWidth then return end
