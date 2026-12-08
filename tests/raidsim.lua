@@ -23,6 +23,10 @@ local CLIENT_FILES = {
     "Locales/enUS.lua",
     "Locales/deDE.lua",
     "Utils.lua",
+    -- Split out of Utils.lua. RaidSim never loads Core.lua, which only calls into these.
+    "Chrome.lua",
+    "Diagnostics.lua",
+    "PeerVersions.lua",
     "GroupLogic.lua",
     "BuffChecker.lua",
     "Invite.lua",

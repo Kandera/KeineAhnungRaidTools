@@ -121,7 +121,7 @@ end
 -- Note what must NOT be used to extend the table above: asking the raid what it wears. That returns
 -- whatever people have, outdated enchants included, so it would approve precisely the case the check
 -- exists to catch. The accepted set comes from the game's own data, never from a survey — see the
--- note in StartEnchantScan (Utils.lua), whose tally is for human eyes only.
+-- note in StartEnchantScan (Diagnostics.lua), whose tally is for human eyes only.
 
 -- Equip locations that can carry a temporary weapon enchant (oil, sharpening stone, poison, imbue).
 -- A shield or a caster off-hand cannot, and an empty hand has nothing to oil.

@@ -27,6 +27,9 @@ Locales\enUS.lua
 Locales\deDE.lua
 
 Utils.lua
+Chrome.lua
+Diagnostics.lua
+PeerVersions.lua
 MainFrame.lua
 CoTank.lua
 CoTankSettings.lua

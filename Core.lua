@@ -396,7 +396,7 @@ end)
 --  Addon-message handlers -- ready-check reasons
 -- =====================================================================
 -- Peer version bookkeeping (HELLO compare, UPDATE_AVAILABLE, neighbor versions) lives in
--- Utils.lua so RaidSim clients, which never load this file, still see it.
+-- PeerVersions.lua so RaidSim clients, which never load this file, still see it.
 
 -- RC_REASON: Core.lua owns the cache's lifecycle (READY_CHECK above wipes KART.ReadyCheckReasons)
 -- and the sending dialog (KART.ShowReadyCheckReasonDialog below), so the receiver lives here too.
