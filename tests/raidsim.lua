@@ -427,7 +427,7 @@ function RaidSim.Install(sim)
     _G.C_ChatInfo.SendAddonMessage = function(prefix, msg, channel, target)
         local from = RaidSim.active
         if not from then error("raidsim: a message was sent with no active client", 0) end
-        sim.log[#sim.log + 1] = { from = from.name, msg = msg, channel = channel, target = target }
+        sim.log[#sim.log + 1] = { from = from.name, msg = msg, channel = channel, target = target, prefix = prefix }
         -- The transport caps a payload at 255 bytes and drops anything longer without telling the
         -- sender. The addon carries three separate guards against that cap; none of them was
         -- reachable from a harness that delivered a message of any length.

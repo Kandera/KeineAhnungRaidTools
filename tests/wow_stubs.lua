@@ -402,6 +402,7 @@ function _G.GetTime() return KARTTEST.now end
 -- Offset from a fixed epoch rather than from the real one, so a failure reproduces tomorrow as well.
 KARTTEST.epoch = 1785000000
 function _G.time() return KARTTEST.epoch + math.floor(KARTTEST.now) end
+function _G.GetServerTime() return time() end
 
 -- Frames ------------------------------------------------------------------------------
 -- No-op frame: enough for a library that creates an event frame or a scanning tooltip at
