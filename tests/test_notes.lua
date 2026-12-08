@@ -1,5 +1,6 @@
--- NSRT Notes: sequence, cursor, generation. Isolated load of Notes.lua.
--- Wrap LibStub so Notes.lua never registers onto run.lua's shared _G KASC
+-- NSRT Notes: sequence, cursor, generation. Isolated load of Notes.lua,
+-- NotesSync.lua, and NotesUI.lua. Wrap LibStub so NotesSync.lua never
+-- registers onto run.lua's shared _G KASC
 -- (RegisterMessage asserts on duplicate tokens).
 local env = setmetatable({}, { __index = _G })
 env.KART_Settings = {}
@@ -35,9 +36,11 @@ do
     })
 end
 do
-    local chunk = assert(loadstring(assert(io.open("Notes.lua", "r"):read("*a")), "@Notes.lua"))
-    setfenv(chunk, env)
-    chunk("KeineAhnungRaidTools", KART)
+    for _, path in ipairs({ "Notes.lua", "NotesSync.lua", "NotesUI.lua" }) do
+        local chunk = assert(loadstring(assert(io.open(path, "r"):read("*a")), "@" .. path))
+        setfenv(chunk, env)
+        chunk("KeineAhnungRaidTools", KART)
+    end
 end
 local NT = KART.NT
 

@@ -580,7 +580,7 @@ local frame = CreateFrame("Frame")
 pcall(frame.RegisterEvent, frame, "ADDON_RESTRICTION_STATE_CHANGED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 -- ENCOUNTER_END is the release for a hold that outlived the restriction event. It is not
--- pcall'd: Notes.lua already registers it plain, and a client without it cannot run that
+-- pcall'd: NotesSync.lua already registers it plain, and a client without it cannot run that
 -- file either. Payload is encounterID, encounterName, difficultyID, groupSize, success.
 frame:RegisterEvent("ENCOUNTER_END")
 frame:SetScript("OnEvent", function(_, event, a, b)
