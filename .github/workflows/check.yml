@@ -14,7 +14,7 @@ jobs:
       # luacheck rock are cached in the next step, so a hit does not apt-get
       # and does not build either one again. How many seconds that saves is
       # unmeasured until this file runs on the remote.
-      - uses: leafo/gh-actions-lua@v13
+      - uses: leafo/gh-actions-lua@32909a2dea0a48c433aec79e7fcd31b4cd55800f # v13
         with:
           luaVersion: "luajit-2.1"
 
@@ -38,7 +38,7 @@ jobs:
           path: .luarocks
           key: luarocks-3.13.0-luacheck-1.2.0-luajit-2.1-${{ runner.os }}
 
-      - uses: leafo/gh-actions-luarocks@v6
+      - uses: leafo/gh-actions-luarocks@1c4a92caecc8f6850f673cbadfd57b3e555417ce # v6
         if: steps.rocks.outputs.cache-hit != 'true'
         with:
           luaRocksVersion: "3.13.0"
