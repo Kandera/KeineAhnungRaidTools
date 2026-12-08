@@ -19,6 +19,13 @@ local originalMenuInitialize
 local hookedVotingFrame
 local hookedMenuFrame
 
+-- True while the RC companion is the loot path. The KART council sets
+-- kartCouncilActive before a distribution. Nothing sets it until that
+-- switch exists, so the default is on. Off means every RC entry returns.
+function RC.IsActive()
+    return not (KART_Settings and KART_Settings.kartCouncilActive == true)
+end
+
 local function ShowNickNames()
     return KART_Settings and KART_Settings.rcShowNickNames ~= false
 end
@@ -51,6 +58,10 @@ end
 -- a KART closure on that client's Award/menu taints TradeFrame: the session stays
 -- open and the next InitiateTrade is "you are already trading" until reload.
 local function WrappedAward(self, session, winnerName, response, ...)
+    if not RC.IsActive() then
+        if originalAwardFn then return originalAwardFn(self, session, winnerName, response, ...) end
+        return
+    end
     if suppressAward then return end
     local addon = RC.GetAddon()
     if addon and addon.isMasterLooter then
@@ -60,6 +71,10 @@ local function WrappedAward(self, session, winnerName, response, ...)
 end
 
 local function WrappedRightClickMenu(self, ...)
+    if not RC.IsActive() then
+        if originalRightClickMenu then return originalRightClickMenu(self, ...) end
+        return
+    end
     local addon = RC.GetAddon()
     if not addon or not originalRightClickMenu then return end
     if not addon.isMasterLooter and not addon.isCouncil then
@@ -101,7 +116,7 @@ function RC.SyncAwardWrap()
         originalAwardFn = ml.Award
     end
     EnsureMLStatusHooks(addon)
-    if ShouldRelayAward(addon) then
+    if RC.IsActive() and ShouldRelayAward(addon) then
         ml.Award = WrappedAward
         if hookedVotingFrame and originalRightClickMenu then
             hookedVotingFrame.RightClickMenu = WrappedRightClickMenu
@@ -126,6 +141,7 @@ local function HookSetCellName(vf)
     local originalSetCellName = vf.SetCellName
     vf.SetCellName = function(rowFrame, frame, data, cols, row, realrow, column, fShow, table, ...)
         pcall(originalSetCellName, rowFrame, frame, data, cols, row, realrow, column, fShow, table, ...)
+        if not RC.IsActive() then return end
         if frame and frame.text and data and data[realrow] and data[realrow].name then
             local display = RC.DisplayName(data[realrow].name)
             if type(frame.text.GetText) == "function" then
@@ -148,6 +164,7 @@ local function HookSetCellName(vf)
 end
 
 function RC.HookVotingFrame()
+    if not RC.IsActive() then return end
     local addon = RC.GetAddon()
     if not addon then return end
     if not RC.SyncAwardWrap() then return end
@@ -186,6 +203,7 @@ end
 -- same tooltip from KART. The arrow button collapses that tooltip; we follow it.
 -- A failure here leaves RC's tooltip as it was.
 function RC.ShowKartAwards(vf, row, data)
+    if not RC.IsActive() then return end
     if not (KART.LH and vf and vf.frame and vf.frame.moreInfo) then return end
     local tip = vf.frame.moreInfo
     if VotingMoreInfoOpen(RC.GetAddon()) == false then
@@ -240,6 +258,7 @@ function RC.HookVotingHistory(vf)
     if type(vf.GetItemAwardHistory) == "function" then
         local original = vf.GetItemAwardHistory
         vf.GetItemAwardHistory = function(self, item)
+            if not RC.IsActive() then return original(self, item) end
             local ok, kart = pcall(function()
                 return KART.LH and KART.LH.WinnersOf and KART.LH.WinnersOf(item)
             end)
@@ -251,6 +270,7 @@ function RC.HookVotingHistory(vf)
         local original = vf.UpdateMoreInfo
         vf.UpdateMoreInfo = function(self, row, data)
             pcall(original, self, row, data)
+            if not RC.IsActive() then return end
             pcall(RC.ShowKartAwards, self, row, data)
         end
     end
@@ -346,7 +366,7 @@ local function IsCouncilGUID(guid)
 end
 
 function RC.RequestAward(session, winnerName, response, ...)
-    if not RC.IsRCLoaded() then return end
+    if not RC.IsActive() or not RC.IsRCLoaded() then return end
     local addon = RC.GetAddon()
     if addon.isMasterLooter then
         local ml = _G.RCLootCouncilML
@@ -403,6 +423,7 @@ local function HistoryDataForRelay(addon, ml, session, winner)
 end
 
 function RC.HandleAwardRequest(payload, ctx)
+    if not RC.IsActive() then return end
     if ctx.channel ~= "WHISPER" then return end
     local addon = RC.GetAddon()
     if not addon or not addon.isMasterLooter then return end
@@ -431,6 +452,7 @@ function RC.HandleAwardRequest(payload, ctx)
 end
 
 function RC.PushCouncilToRC()
+    if not RC.IsActive() then return end
     if not UnitIsGroupLeader("player") or not RC.IsRCLoaded() then return end
     local addon = RC.GetAddon()
     addon.db.profile.council = RC.ResolvedCouncilGUIDs()
@@ -442,6 +464,7 @@ end
 
 function RC.ForcePushCouncil()
     local L = KART.L or {}
+    if not RC.IsActive() then return false end
     if not RC.IsRCLoaded() then
         print(L.RC_SYNC_NOT_LOADED
             or "|cffff0000KART:|r RCLootCouncil is not loaded — cannot sync the council.")
@@ -461,6 +484,7 @@ function RC.ForcePushCouncil()
 end
 
 function RC.OnRosterUpdate()
+    if not RC.IsActive() then return end
     RC.PushCouncilToRC()
     if RC.IsRCLoaded() then
         RC.SyncAwardWrap()
@@ -576,7 +600,9 @@ function RC.Enable()
     KART_Settings.rcCouncilMembers = KART_Settings.rcCouncilMembers or ""
     if not awardRegistered then
         awardRegistered = true
-        KASC:RegisterMessage("RC_AWARD", { payload = true, group = true, enabled = RC.IsRCLoaded },
+        KASC:RegisterMessage("RC_AWARD", { payload = true, group = true, enabled = function()
+            return RC.IsRCLoaded() and RC.IsActive()
+        end },
             function(payload, ctx)
                 RC.HandleAwardRequest(payload, ctx)
             end)
@@ -584,6 +610,11 @@ function RC.Enable()
     RC.BuildSettingsCard()
     RC.UpdateStatusLabel()
     if type(RC.EnableOwed) == "function" then RC.EnableOwed() end
+    -- The slash wrapper checks IsActive itself. Install it even when the
+    -- council path is already on, so a later switch back to RC does not
+    -- depend on a second install (rcHistoryRedirected stays set).
+    RC.RedirectRcHistory()
+    if not RC.IsActive() then return end
     if not RC.IsRCLoaded() then
         if not RC.warnedMissing then
             RC.warnedMissing = true
@@ -593,7 +624,6 @@ function RC.Enable()
         return
     end
     RC.HookVotingFrame()
-    RC.RedirectRcHistory()
 end
 
 -- /rc history opens KART. /rclc history stays on RC's own handler (ACECONSOLE_RCLC).
@@ -611,7 +641,7 @@ function RC.RedirectRcHistory()
     local handler = SlashCmdList and SlashCmdList.ACECONSOLE_RC
     if type(handler) ~= "function" then return end
     SlashCmdList.ACECONSOLE_RC = function(input, editBox)
-        if IsRcHistoryCommand(input) and KART.LH and KART.LH.Toggle then
+        if RC.IsActive() and IsRcHistoryCommand(input) and KART.LH and KART.LH.Toggle then
             KART.LH.Toggle()
             return
         end

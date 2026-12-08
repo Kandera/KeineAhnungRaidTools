@@ -372,6 +372,12 @@ T.eq(toggles, 1, "/rc history opens the KART history")
 T.eq(#rcCalls, 0, "/rc history does not open RC's history")
 SlashCmdList.ACECONSOLE_RC("version")
 T.eq(rcCalls[1], "version", "/rc version still reaches RC")
+KART_Settings.kartCouncilActive = true
+local rcCallsBefore = #rcCalls
+SlashCmdList.ACECONSOLE_RC("history")
+T.eq(toggles, 1, "an inactive companion does not open KART history")
+T.eq(#rcCalls, rcCallsBefore + 1, "an inactive companion lets /rc history through to RC")
+KART_Settings.kartCouncilActive = nil
 SlashCmdList.ACECONSOLE_RCLC("history")
 T.eq(rclcCalls[1], "history", "/rclc history still opens RC's history")
 SlashCmdList.ACECONSOLE_RC = previousRc
@@ -386,4 +392,30 @@ RCLootCouncil.Getdb = function()
 end
 fake:UpdateMoreInfo(1, { { name = "Ann" } })
 T.eq(tip.shown, true, "the voting arrow shows KART's tooltip with RC's")
+
+-- Off means off. The switch is set before a distribution, so there is no open-session case.
+T.eq(RC.IsActive(), true, "the RC companion stays on until the council switch is on")
+KART_Settings.kartCouncilActive = true
+T.eq(RC.IsActive(), false, "kartCouncilActive turns the RC companion off")
+KARTTEST.rcAwards = {}
+RC.HandleAwardRequest("1:Ann-TarrenMill:1", { sender = "Bob-TarrenMill", channel = "WHISPER" })
+T.eq(#KARTTEST.rcAwards, 0, "an inactive companion does not call RC Award")
+local awardBefore = KASC.diag.sentByToken.RC_AWARD or 0
+RC.RequestAward(1, "Ann-TarrenMill", 1)
+T.eq((KASC.diag.sentByToken.RC_AWARD or 0) - awardBefore, 0,
+    "an inactive companion does not send RC_AWARD")
+KARTTEST.rcCouncilSent = 0
+RC.PushCouncilToRC()
+T.eq(KARTTEST.rcCouncilSent, 0, "an inactive companion does not push the council")
+T.eq(RC.ForcePushCouncil(), false, "an inactive companion does not sync the council")
+KARTTEST.rcMenuOpened = nil
+RCLootCouncil.isMasterLooter = false
+RCLootCouncil.isCouncil = true
+menuFrame.initialize(vf)
+T.eq(KARTTEST.rcMenuOpened, nil, "an inactive companion does not spoof the council menu")
+local linesBefore = #lines
+fake:UpdateMoreInfo(1, { { name = "Ann" } })
+T.eq(#lines, linesBefore, "an inactive companion does not redraw the voting tooltip")
+KART_Settings.kartCouncilActive = nil
+T.eq(RC.IsActive(), true, "clearing the switch turns the RC companion back on")
 
