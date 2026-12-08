@@ -76,6 +76,7 @@ local function SameItem(a, b)
 end
 
 function RC.OwedShouldShow()
+    if RC.IsActive and not RC.IsActive() then return false end
     if not OwedEnabled() then return false end
     local store = RC.EnsureOwedStore()
     if store.dismissed then return false end
@@ -192,6 +193,7 @@ end
 
 function RC.OpenOwedWindow()
     local L = KART.L or {}
+    if RC.IsActive and not RC.IsActive() then return false end
     if not OwedEnabled() then
         print(L.RC_OWED_DISABLED or "|cffff0000KART:|r Winner trade reminder is switched off.")
         return false
@@ -203,6 +205,7 @@ function RC.OpenOwedWindow()
 end
 
 function RC.HandleOwedAward(session, winner, trader)
+    if RC.IsActive and not RC.IsActive() then return end
     local store = RC.EnsureOwedStore()
     session = tonumber(session) or session
     if not IsPlayer(winner) or IsPlayer(trader) then
@@ -221,6 +224,7 @@ function RC.HandleOwedAward(session, winner, trader)
 end
 
 function RC.HandleOwedIncomingLinks(links)
+    if RC.IsActive and not RC.IsActive() then return end
     if type(links) ~= "table" then return end
     local store = RC.EnsureOwedStore()
     local kept = {}
@@ -241,10 +245,12 @@ function RC.HandleOwedIncomingLinks(links)
 end
 
 function RC.OnOwedOutOfCombat()
+    if RC.IsActive and not RC.IsActive() then return end
     RC.RefreshOwedDisplay()
 end
 
 function RC.TryTradeOwed(index)
+    if RC.IsActive and not RC.IsActive() then return false end
     local row = RC.OwedItems()[index]
     if not row or not row.trader then return false end
     local short = Ambiguate(row.trader, "short")
@@ -283,6 +289,7 @@ local function EnsureOwedEvents()
     owedEvents:RegisterEvent("TRADE_SHOW")
     owedEvents:RegisterEvent("TRADE_TARGET_ITEM_CHANGED")
     owedEvents:SetScript("OnEvent", function(_, event)
+        if RC.IsActive and not RC.IsActive() then return end
         if event == "TRADE_SHOW" then
             wipe(incomingLinks)
         else
@@ -297,10 +304,12 @@ local function HookTradeUI()
     local tradeUI = addon and addon.TradeUI
     if type(tradeUI) ~= "table" or type(tradeUI.OnAwardReceived) ~= "function" then return end
     hooksecurefunc(tradeUI, "OnAwardReceived", function(_, session, winner, trader)
+        if RC.IsActive and not RC.IsActive() then return end
         pcall(RC.HandleOwedAward, session, winner, trader)
     end)
     if type(tradeUI.OnEvent_UI_INFO_MESSAGE) == "function" then
         hooksecurefunc(tradeUI, "OnEvent_UI_INFO_MESSAGE", function(_, _, ...)
+            if RC.IsActive and not RC.IsActive() then return end
             if select(1, ...) == _G.LE_GAME_ERR_TRADE_COMPLETE then
                 -- TARGET_ITEM_CHANGED already filled incomingLinks. Re-reading
                 -- the slots here would wipe that snapshot once the frame is gone.

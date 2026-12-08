@@ -168,3 +168,14 @@ store.leftover = true
 RC.EnableOwed()
 T.eq(RC.EnsureOwedStore().schemaVersion, 1, "a shapeless store is rebuilt")
 T.eq(type(RC.EnsureOwedStore().items), "table", "rebuilt store has an items list")
+
+KART_Settings.kartCouncilActive = true
+ResetOwed()
+RC.HandleOwedAward(1, "Bob-TarrenMill", "Lead-TarrenMill")
+T.eq(#RC.OwedItems(), 0, "an inactive companion does not add an owed row")
+T.eq(RC.OpenOwedWindow(), false, "an inactive companion does not open the owed window")
+T.eq(RC.TryTradeOwed(1), false, "an inactive companion does not start an owed trade")
+KARTTEST.tradeTargetItems = { LINK }
+KARTTEST.FireEvent("TRADE_TARGET_ITEM_CHANGED", 1)
+T.eq(#RC.OwedItems(), 0, "an inactive companion ignores a trade snapshot")
+KART_Settings.kartCouncilActive = nil
