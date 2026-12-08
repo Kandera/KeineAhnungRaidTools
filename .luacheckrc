@@ -40,10 +40,11 @@ files["tests/"] = {
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
 }
 
--- MainFrame.lua:850 shadows the upvalue `L` (the locale table) from line 2. Single occurrence
--- in the whole tree; a real but narrow finding, reported as a concern rather than fixed here --
--- Task 1 vendors checks against unchanged code and must not edit addon files to satisfy them.
+-- Each locale refresher re-reads KART.L (`local L = KART.L`) so a language switch does not
+-- keep the table captured at file load. That shadows the file-level L on purpose. It was one
+-- function in MainFrame.lua before the settings cards moved to SettingsUI.lua.
 files["MainFrame.lua"] = { ignore = { "431" } }
+files["SettingsUI.lua"] = { ignore = { "431" } }
 
 globals = {
     -- SavedVariables
