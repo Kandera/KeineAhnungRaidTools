@@ -10,7 +10,7 @@
 -- responders in KASC have carried a cooldown for exactly this reason, and this one never did. Asking:
 -- KART asked once per channel change, i.e. during raid formation, and never again.
 
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 -- Answering ----------------------------------------------------------------------------------------

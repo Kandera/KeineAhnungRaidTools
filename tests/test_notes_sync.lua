@@ -1,5 +1,5 @@
 -- NSRT Notes: KASC NT_STATE last-write and no publish-on-hello (raidsim).
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 do

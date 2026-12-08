@@ -1,6 +1,6 @@
 -- The transport underneath KASC: ChatThrottleLib's queue and AceComm's multipart assembly.
 
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 do

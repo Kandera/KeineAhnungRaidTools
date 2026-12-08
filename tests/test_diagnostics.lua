@@ -1,6 +1,6 @@
 -- KASC transport diagnostics (4.0: built-in LC /kart status removed).
 
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 local OUTSIDER = "Nobody-Elsewhere"

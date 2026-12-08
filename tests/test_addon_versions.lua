@@ -4,7 +4,7 @@
 -- comparison for RCLootCouncil / NSRT / wowutils, gated on the addon actually being loaded so a
 -- KART-only user is never told to update something they do not run.
 
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 local function WipeAddonStubs()

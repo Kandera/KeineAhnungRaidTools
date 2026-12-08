@@ -161,7 +161,7 @@ end
 
 do
 
-    local F2 = dofile("tests/lc_fixture.lua")
+    local F2 = dofile("tests/raid_fixture.lua")
 
     local sim = F2.NewRaid()
 

@@ -4,7 +4,7 @@
 -- it. Most of that is layout and genuinely not worth asserting about -- but three things in it are
 -- decisions rather than decoration, and one of them destroys every setting the player has.
 
-local F = dofile("tests/lc_fixture.lua")
+local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 local sim = F.NewRaid()

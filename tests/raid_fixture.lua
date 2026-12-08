@@ -1,10 +1,10 @@
--- The raid every Loot Council multi-client test runs against, and the handful of verbs that drive it.
+-- The raid the multi-client tests run against, and the handful of verbs that drive it.
 --
 -- Shared rather than copied: the fixture IS part of what the tests assert -- real item IDs, a mixed
 -- German/English raid, every raider on a different combination of the personal switches -- and two
 -- copies of it would drift apart exactly where the interesting failures live.
 
-if KARTTEST.lcFixture then return KARTTEST.lcFixture end
+if KARTTEST.raidFixture then return KARTTEST.raidFixture end
 
 local RaidSim = dofile("tests/raidsim.lua")
 local F = { RaidSim = RaidSim }
@@ -369,5 +369,5 @@ function F.AssertAgreed(sim, rollID, what, clients)
          "the whole raid agrees " .. what)
 end
 
-KARTTEST.lcFixture = F
+KARTTEST.raidFixture = F
 return F
