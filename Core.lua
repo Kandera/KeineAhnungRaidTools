@@ -99,294 +99,347 @@ function KART.SyncSettingsToUI()
     if KART.AutoLog then KART.AutoLog.Evaluate() end
 end
 
-frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...) -- luacheck: ignore 561
-    if event == "ADDON_LOADED" and arg1 == addonName then
-        KART_Settings = KART_Settings or {}
-        KART_Profiles = KART_Profiles or {}
-        KART_PlayerCache = KART_PlayerCache or {}
-        if not KART.IS_FOREVER then KART_RCOwed = KART_RCOwed or {} end
-        KASC:AttachCache(KART_PlayerCache)
-        KASC:Init("KART")
-        -- Prune identity-cache entries not seen for 90+ days so the SavedVariable doesn't
-        -- grow forever (it gains one entry per distinct group member ever encountered).
-        local pruneCutoff = time() - 90 * 24 * 60 * 60
-        for guid, entry in pairs(KART_PlayerCache) do
-            if (entry.lastSeen or 0) < pruneCutoff then KART_PlayerCache[guid] = nil end
-        end
-        -- Reconcile the "KART owns the combat log" flag with reality.
-        -- as well as on login, and LoggingCombat() SURVIVES a reload while it never survives a
-        -- logout — so only clear the flag when nothing is actually logging. Clearing it
-        -- unconditionally would orphan a log KART started before a mid-raid /reload, leaving it
-        -- running forever because AutoLog.Evaluate's stop branch requires ownership.
-        if not LoggingCombat() then KART_Settings.autoLogOwned = false end
+local function OnOwnAddonLoaded() -- luacheck: ignore 561
+    KART_Settings = KART_Settings or {}
+    KART_Profiles = KART_Profiles or {}
+    KART_PlayerCache = KART_PlayerCache or {}
+    if not KART.IS_FOREVER then KART_RCOwed = KART_RCOwed or {} end
+    KASC:AttachCache(KART_PlayerCache)
+    KASC:Init("KART")
+    -- Prune identity-cache entries not seen for 90+ days so the SavedVariable doesn't
+    -- grow forever (it gains one entry per distinct group member ever encountered).
+    local pruneCutoff = time() - 90 * 24 * 60 * 60
+    for guid, entry in pairs(KART_PlayerCache) do
+        if (entry.lastSeen or 0) < pruneCutoff then KART_PlayerCache[guid] = nil end
+    end
+    -- Reconcile the "KART owns the combat log" flag with reality.
+    -- as well as on login, and LoggingCombat() SURVIVES a reload while it never survives a
+    -- logout — so only clear the flag when nothing is actually logging. Clearing it
+    -- unconditionally would orphan a log KART started before a mid-raid /reload, leaving it
+    -- running forever because AutoLog.Evaluate's stop branch requires ownership.
+    if not LoggingCombat() then KART_Settings.autoLogOwned = false end
 
-        if KART_Settings.language == nil then KART_Settings.language = "Auto" end
+    if KART_Settings.language == nil then KART_Settings.language = "Auto" end
 
-        -- Apply language: copy the chosen locale's VALUES into KART.L instead of replacing
-        -- the reference — several files capture `local L = KART.L` at load time, and all
-        -- statically-built UI re-reads via locale refreshers below. enUS is the base; deDE
-        -- overlays it, so missing German keys fall back to English automatically.
-        local currentLang = KART_Settings.language
-        if currentLang == "Auto" then currentLang = GetLocale() end
-        wipe(KART.L)
-        for k, v in pairs(KART.L_enUS) do KART.L[k] = v end
-        if currentLang == "deDE" and KART.L_deDE then
-            for k, v in pairs(KART.L_deDE) do KART.L[k] = v end
-        end
+    -- Apply language: copy the chosen locale's VALUES into KART.L instead of replacing
+    -- the reference — several files capture `local L = KART.L` at load time, and all
+    -- statically-built UI re-reads via locale refreshers below. enUS is the base; deDE
+    -- overlays it, so missing German keys fall back to English automatically.
+    local currentLang = KART_Settings.language
+    if currentLang == "Auto" then currentLang = GetLocale() end
+    wipe(KART.L)
+    for k, v in pairs(KART.L_enUS) do KART.L[k] = v end
+    if currentLang == "deDE" and KART.L_deDE then
+        for k, v in pairs(KART.L_deDE) do KART.L[k] = v end
+    end
 
-        -- Fill in any missing defaults (top-level and nested). MergeDefaults deep-copies table
-        -- defaults (keybinds, minimap) rather than assigning them by reference — a reference would
-        -- let the live settings mutate KART.Defaults itself, which then made "Reset Defaults" a
-        -- no-op for those keys within the same session — and merges sub-keys added by a later
-        -- addon version into a settings blob saved before they existed.
-        KAUtil.MergeDefaults(KART_Settings, KART.Defaults)
-        if KART.CT and KART.CT.MigrateProfile then
-            KART.CT.MigrateProfile(KART_Settings.ct)
-        end
+    -- Fill in any missing defaults (top-level and nested). MergeDefaults deep-copies table
+    -- defaults (keybinds, minimap) rather than assigning them by reference — a reference would
+    -- let the live settings mutate KART.Defaults itself, which then made "Reset Defaults" a
+    -- no-op for those keys within the same session — and merges sub-keys added by a later
+    -- addon version into a settings blob saved before they existed.
+    KAUtil.MergeDefaults(KART_Settings, KART.Defaults)
+    if KART.CT and KART.CT.MigrateProfile then
+        KART.CT.MigrateProfile(KART_Settings.ct)
+    end
 
-        if KART.RC then KART.RC.Enable() end
-        if KART.RegisterNeighborAddons then KART.RegisterNeighborAddons() end
+    if KART.RC then KART.RC.Enable() end
+    if KART.RegisterNeighborAddons then KART.RegisterNeighborAddons() end
 
-        -- Minimap Icon mit LibDBIcon registrieren (KART_Settings.minimap is guaranteed a table by
-        -- the Defaults merge above — Defaults.minimap = {}).
-        local dbIcon = LibStub("LibDBIcon-1.0", true)
-        if dbIcon then
-            dbIcon:Register("KeineAhnungRaidTools", ldb, KART_Settings.minimap)
-            -- Register decides visibility from the saved table's own `hide` flag, which settings
-            -- blobs written before that flag was maintained do not carry. Without this, a player
-            -- who had turned the icon off got it back on every login (B4).
-            KART.UpdateMinimapButton()
-        end
+    -- Minimap Icon mit LibDBIcon registrieren (KART_Settings.minimap is guaranteed a table by
+    -- the Defaults merge above — Defaults.minimap = {}).
+    local dbIcon = LibStub("LibDBIcon-1.0", true)
+    if dbIcon then
+        dbIcon:Register("KeineAhnungRaidTools", ldb, KART_Settings.minimap)
+        -- Register decides visibility from the saved table's own `hide` flag, which settings
+        -- blobs written before that flag was maintained do not carry. Without this, a player
+        -- who had turned the icon off got it back on every login (B4).
+        KART.UpdateMinimapButton()
+    end
 
-        -- Re-apply every statically-built UI text with the now-selected language.
-        KART.UI:ApplyLocaleRefreshers()
+    -- Re-apply every statically-built UI text with the now-selected language.
+    KART.UI:ApplyLocaleRefreshers()
 
-        KART.SyncSettingsToUI()
-        if KART.CT then KART.CT.Enable() end
+    KART.SyncSettingsToUI()
+    if KART.CT then KART.CT.Enable() end
 
-        AddonCompartmentFrame:RegisterAddon({
-            text = PRODUCT,
-            icon = "Interface\\AddOns\\KeineAhnungRaidTools\\KAimg.png", -- addon icon path
-            registerForAnyClick = true,
-            func = function() 
-                if KART.MainFrame:IsShown() then KART.MainFrame:Hide() else KART.MainFrame:Show() KART.ShowTab(1) end
-            end,
-        })
-        
-        -- Set the real version (KART.Version only becomes available here)
-        if KART.MainFrame and KART.RefreshVersionText then
-            KART.RefreshVersionText()
-        elseif KART.MainFrame and KART.MainFrame.versionText then
-            KART.MainFrame.versionText:SetText("v" .. KART.Version)
-        end
+    AddonCompartmentFrame:RegisterAddon({
+        text = PRODUCT,
+        icon = "Interface\\AddOns\\KeineAhnungRaidTools\\KAimg.png", -- addon icon path
+        registerForAnyClick = true,
+        func = function() 
+            if KART.MainFrame:IsShown() then KART.MainFrame:Hide() else KART.MainFrame:Show() KART.ShowTab(1) end
+        end,
+    })
+    
+    -- Set the real version (KART.Version only becomes available here)
+    if KART.MainFrame and KART.RefreshVersionText then
+        KART.RefreshVersionText()
+    elseif KART.MainFrame and KART.MainFrame.versionText then
+        KART.MainFrame.versionText:SetText("v" .. KART.Version)
+    end
 
-        -- Styles nach der Erstellung aller Frames final anwenden
-        KART.UpdateStyles()
+    -- Styles nach der Erstellung aller Frames final anwenden
+    KART.UpdateStyles()
+end
 
-    elseif event == "ADDON_LOADED" then
-        if arg1 == "RCLootCouncil" and KART.RC then KART.RC.Enable() end
-        if (arg1 == "BigWigs" or arg1 == "DBM-Core") and KART.BT and KART.BT.HookBossMods then
-            KART.BT.HookBossMods()
-        end
-        if (arg1 == "RCLootCouncil" or arg1 == "NorthernSkyRaidTools" or arg1 == "wowutils")
-            and KART.RegisterNeighborAddons then
-            KART.RegisterNeighborAddons()
+local function OnOtherAddonLoaded(arg1)
+    if arg1 == "RCLootCouncil" and KART.RC then KART.RC.Enable() end
+    if (arg1 == "BigWigs" or arg1 == "DBM-Core") and KART.BT and KART.BT.HookBossMods then
+        KART.BT.HookBossMods()
+    end
+    if (arg1 == "RCLootCouncil" or arg1 == "NorthernSkyRaidTools" or arg1 == "wowutils")
+        and KART.RegisterNeighborAddons then
+        KART.RegisterNeighborAddons()
+        KASC:AnnounceHelloIfChanged()
+    end
+end
+
+local function OnAddonLoaded(_, arg1)
+    if arg1 == addonName then
+        OnOwnAddonLoaded()
+    else
+        OnOtherAddonLoaded(arg1)
+    end
+end
+
+local function OnChatInvite(event, arg1, arg2, ...)
+    local channels = KART_Settings.inviteChannels or {}
+    local enabled = (event == "CHAT_MSG_WHISPER" and channels.WHISPER)
+        or (event == "CHAT_MSG_BN_WHISPER" and channels.BN)
+        or (event == "CHAT_MSG_GUILD" and channels.GUILD)
+        or (event == "CHAT_MSG_OFFICER" and channels.OFFICER)
+    if enabled then
+        KART.HandleChatInvite(arg1, arg2, event, ...)
+    end
+end
+
+local function OnGroupRosterUpdate()
+    -- Before anything reads a unit token: the tokens have just been renumbered, so what this
+    -- client last knew about raid7 is about somebody else now (see KART.UnitLeads).
+    KART.ForgetUnitStanding()
+    KART.UpdateRaidleadBarVisibility()
+
+    -- Announce whenever the CHANNEL changes, not once per group. The old one-shot latch meant a
+    -- party that converts to a raid never re-announced, and anyone who missed that single PARTY
+    -- packet was never told again — leaving a permanent "no KART detected" marker on a raider
+    -- who plainly had it (B19). Tracking the channel also covers rejoining a group of the same
+    -- kind, since leaving clears it below.
+    --
+    -- AnnounceHelloIfChanged on top: it also fires when our capabilities change (enabling the
+    -- Loot Council module, say) rather than only when the channel does.
+    if IsInGroup() then
+        local channel = KASC:DefaultChannel()
+        if KART.announcedChannel ~= channel then
+            KART.announcedChannel = channel
+            KASC:AnnounceHello()
+            -- Our own announce only tells the group about US — it does nothing for players who
+            -- already announced before we joined, so pull everyone else's current version too,
+            -- the same way /kart v does.
+            KASC:RequestHello()
+        else
             KASC:AnnounceHelloIfChanged()
         end
-
-    elseif event == "CHAT_MSG_GUILD" or event == "CHAT_MSG_OFFICER"
-        or event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_BN_WHISPER" then
-        local channels = KART_Settings.inviteChannels or {}
-        local enabled = (event == "CHAT_MSG_WHISPER" and channels.WHISPER)
-            or (event == "CHAT_MSG_BN_WHISPER" and channels.BN)
-            or (event == "CHAT_MSG_GUILD" and channels.GUILD)
-            or (event == "CHAT_MSG_OFFICER" and channels.OFFICER)
-        if enabled then
-            KART.HandleChatInvite(arg1, arg2, event, ...)
-        end
-
-    elseif event == "GROUP_ROSTER_UPDATE" then
-        -- Before anything reads a unit token: the tokens have just been renumbered, so what this
-        -- client last knew about raid7 is about somebody else now (see KART.UnitLeads).
-        KART.ForgetUnitStanding()
-        KART.UpdateRaidleadBarVisibility()
-
-        -- Announce whenever the CHANNEL changes, not once per group. The old one-shot latch meant a
-        -- party that converts to a raid never re-announced, and anyone who missed that single PARTY
-        -- packet was never told again — leaving a permanent "no KART detected" marker on a raider
-        -- who plainly had it (B19). Tracking the channel also covers rejoining a group of the same
-        -- kind, since leaving clears it below.
-        --
-        -- AnnounceHelloIfChanged on top: it also fires when our capabilities change (enabling the
-        -- Loot Council module, say) rather than only when the channel does.
-        if IsInGroup() then
-            local channel = KASC:DefaultChannel()
-            if KART.announcedChannel ~= channel then
-                KART.announcedChannel = channel
-                KASC:AnnounceHello()
-                -- Our own announce only tells the group about US — it does nothing for players who
-                -- already announced before we joined, so pull everyone else's current version too,
-                -- the same way /kart v does.
-                KASC:RequestHello()
-            else
-                KASC:AnnounceHelloIfChanged()
-            end
-            -- ...and ask again for whatever never arrived. The announce above happens once per
-            -- channel change, in the middle of raid formation, and an answer lost to Blizzard's rate
-            -- limiter there stayed lost for the evening (B120). Self-limiting: it asks only about
-            -- peers with no version recorded, so it goes quiet as soon as the table is complete.
-            KART.RequestMissingHellosThrottled()
-        else
-            KART.announcedChannel = nil
-        end
-
-        -- Before the refresh below, so a departed player's data is gone rather than redrawn.
-        KART.PruneDepartedPeers()
-        -- Performance: Update BuffCheck nur wenn Fenster offen
-        if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then KART.UpdateBuffCheckThrottled() end
-        if KART.RefreshStatusStripThrottled then KART.RefreshStatusStripThrottled() end
-
-        -- The autoConvertToRaid setting itself does NOT trigger here: converting the instant a
-        -- party reaches 5 members catches groups that never wanted a 6th. The setting instead
-        -- converts when a 6th player requests an invite (GroupLogic.lua), or via a bulk WoWUtils
-        -- invite (InviteActions.lua). The roster event below only serves the latter's deferred one-shot
-        -- flag, converting once the invitees actually fill the party.
-        if KART.pendingBulkRaidConvert and not InCombatLockdown() and UnitIsGroupLeader("player") and GetNumGroupMembers() >= 5 and not IsInRaid() then
-            C_PartyInfo.ConvertToRaid()
-        end
-        -- One-shot flag set by a bulk WoWUtils invite (InviteActions.lua) that started while solo/small:
-        -- convert once the invitees fill the party, then clear it (also on leaving the group).
-        if IsInRaid() or not IsInGroup() then KART.pendingBulkRaidConvert = false end
-        KART.HandleAutoPromoteThrottled()
-        CallModuleHook("OnRosterUpdate")
-        
-    elseif event == "PLAYER_ROLES_ASSIGNED" then
-        if KART.CT then KART.CT.Refresh() end
-        
-    elseif event == "READY_CHECK" then
-        KART.ReadyCheckReasons = wipe(KART.ReadyCheckReasons or {})
-        if KART.RCDialog then KART.RCDialog:Hide() end
-        -- Arms the reason dialog for this check -- see READY_CHECK_CONFIRM below, which fires more
-        -- than once for the same answer and would otherwise act on all of them.
-        KART.rcSelfAnswered = false
-
-        -- KART's own copy of the ready-check result, because Blizzard's GetReadyCheckStatus is
-        -- cleared once the check resolves and the Buff Checker's Rdy column then goes blank -- which
-        -- is precisely when it is wanted, to chase up whoever was not ready. Seeded as "waiting" for
-        -- everyone so a player who never answers still reads as such afterwards, rather than as no
-        -- entry at all. arg1 is the initiator, who counts as ready without ever confirming.
-        KART.ReadyCheckStatus = wipe(KART.ReadyCheckStatus or {})
-        for unit in KAUtil.EachGroupUnit() do
-            local n = UnitName(unit)
-            if n then KART.ReadyCheckStatus[n] = "waiting" end
-        end
-        if arg1 then KART.ReadyCheckStatus[arg1:match("([^%-]+)") or arg1] = "ready" end
-        -- Also gate on the module toggle: ShowBuffCheck itself refuses and prints
-        -- BC_MODULE_DISABLED_MSG when the module is off, which would spam chat on every single ready
-        -- check for anyone who enabled "show on ready check" without enabling the module.
-        if KART_Settings.showBuffCheck and KART_Settings.bcModuleEnabled ~= false and KART.ShowBuffCheck then
-            KART.ShowBuffCheck()
-            -- LibDurability is LibStub-only (no global) — a bare global lookup here was always
-            -- nil, so the durability request on ready check never fired.
-            local durabilityLib = LibStub and LibStub("LibDurability", true)
-            if durabilityLib and durabilityLib.RequestDurability then
-                durabilityLib:RequestDurability()
-            end
-        end
-        if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
-            KART.UpdateBuffCheckThrottled()
-        end
-    elseif event == "READY_CHECK_CONFIRM" or event == "READY_CHECK_FINISHED" then
-        -- Our own answer is what opens the extended ready check's reason dialog. This replaced a
-        -- hooksecurefunc on the global ConfirmReadyCheck: that global still exists, and the hook
-        -- still attaches to it, but Blizzard's ready-check frame no longer calls it, so the dialog
-        -- never appeared for anyone (verified in-game 2026-07-27 -- declining printed no hook call).
-        --
-        -- arg1 is a UNIT TOKEN, not a name, and arrives as both "player" and the group token
-        -- ("raid1"/"party1") for one single answer, so both fire here. rcSelfAnswered collapses that
-        -- to one dialog per check; READY_CHECK above re-arms it.
-        --
-        -- READY_CHECK_FINISHED carries different arguments entirely, hence the event check.
-        -- 0 is not treated as ready either -- the replaced hook accepted that shape and nothing
-        -- documents which one this event uses.
-        local isReady = arg2 and arg2 ~= 0
-        if event == "READY_CHECK_CONFIRM" and arg1 then
-            -- Every confirmation, not just our own: this is the snapshot the Rdy column falls back
-            -- on once Blizzard clears its own status. Recording the same answer twice under two
-            -- tokens is harmless -- both resolve to the same name and the same value.
-            local n = UnitName(arg1)
-            if n and KART.ReadyCheckStatus then
-                KART.ReadyCheckStatus[n] = isReady and "ready" or "notready"
-            end
-        end
-        if event == "READY_CHECK_CONFIRM" and not KART.rcSelfAnswered
-           and arg1 and UnitIsUnit(arg1, "player") then
-            KART.rcSelfAnswered = true
-            if isReady then
-                if KART.RCDialog then KART.RCDialog:Hide() end
-            -- Raids only, not any group. A Mythic+ party ready-checks before nearly every pull, so
-            -- in a five-man this asked for a written reason over and over for something the group
-            -- would just say out loud (GitHub issue #10). The reason travels to the raid to spare
-            -- twenty people a chat exchange; four people do not need it.
-            elseif IsInRaid() and KART_Settings.rcReasonDialog ~= false then
-                KART.ShowReadyCheckReasonDialog()
-            end
-        end
-        if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
-            KART.UpdateBuffCheckThrottled()
-        end
-    elseif event == "PLAYER_REGEN_DISABLED" then
-        if KART.SetEditModeActive then KART.SetEditModeActive(false) end
-        if KART.RCDialog then KART.RCDialog:Hide() end
-        if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
-            local delay = KART_Settings.bcCombatDelay or 2
-            KART.bcHideGen = (KART.bcHideGen or 0) + 1
-            local myGen = KART.bcHideGen
-            C_Timer.After(delay > 0 and delay or 0.01, function()
-                -- Only hide if we're still in the same combat — a cancelled generation (combat
-                -- ended, see PLAYER_REGEN_ENABLED) or a no-longer-in-combat state means the delayed
-                -- hide is stale and would wrongly close a window the player is now free to read.
-                if KART.bcHideGen == myGen and InCombatLockdown() and KART.BuffCheckFrame then
-                    KART.BuffCheckFrame:Hide()
-                end
-            end)
-        end
-    elseif event == "PLAYER_REGEN_ENABLED" then
-        KART.bcHideGen = (KART.bcHideGen or 0) + 1 -- cancel any pending combat-hide from above
-        -- Restore edit-mode strata skipped during combat (PaintEditOutline), then the bar
-        -- reapplies yield-to-map. Also re-applies keybinds via its tail call, which covers
-        -- the case where a login/reload during combat had to defer them (KART.keybindsPending,
-        -- see KART.ApplyKeybinds).
-        if KART.RefreshEditModeChrome then KART.RefreshEditModeChrome() end
-        KART.UpdateRaidleadBarVisibility()
-        if KART.HandleAutoPromote then KART.HandleAutoPromote() end
-        CallModuleHook("OnRegenEnabled")
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        -- arg1 = isInitialLogin, arg2 = isReloadingUi. Only announce our version to the guild on an
-        -- actual login/reload — this event also fires on every loading screen (zone/instance change),
-        -- and re-announcing then just spams the guild addon channel.
-        if arg1 or arg2 then
-            C_Timer.After(5, function()
-                if IsInGuild() then
-                    KASC:AnnounceHello("GUILD")
-                end
-            end)
-        end
-        CallModuleHook("OnEnteringWorld")
-    elseif event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
-        -- Guild-rank invite chips and the council-era B124 lesson: the roster is not loaded until
-        -- something asks. canRequest (arg1 on GUILD_ROSTER_UPDATE) means Blizzard wants a refresh.
-        if event == "GUILD_ROSTER_UPDATE" and arg1 and KART.RequestGuildRoster then
-            KART.RequestGuildRoster()
-        end
-        if KART.HandleGuildRosterUpdate then KART.HandleGuildRosterUpdate() end
-    elseif event == "PLAYER_CONTROL_LOST" then
-        KART.OnControlLost()
-    elseif event == "CHALLENGE_MODE_START" then
-        if KART.AutoLog then KART.AutoLog.Evaluate() end
-    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
-        KART.UI:RefreshPixelBorders()
+        -- ...and ask again for whatever never arrived. The announce above happens once per
+        -- channel change, in the middle of raid formation, and an answer lost to Blizzard's rate
+        -- limiter there stayed lost for the evening (B120). Self-limiting: it asks only about
+        -- peers with no version recorded, so it goes quiet as soon as the table is complete.
+        KART.RequestMissingHellosThrottled()
+    else
+        KART.announcedChannel = nil
     end
+
+    -- Before the refresh below, so a departed player's data is gone rather than redrawn.
+    KART.PruneDepartedPeers()
+    -- Performance: Update BuffCheck nur wenn Fenster offen
+    if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then KART.UpdateBuffCheckThrottled() end
+    if KART.RefreshStatusStripThrottled then KART.RefreshStatusStripThrottled() end
+
+    -- The autoConvertToRaid setting itself does NOT trigger here: converting the instant a
+    -- party reaches 5 members catches groups that never wanted a 6th. The setting instead
+    -- converts when a 6th player requests an invite (GroupLogic.lua), or via a bulk WoWUtils
+    -- invite (InviteActions.lua). The roster event below only serves the latter's deferred one-shot
+    -- flag, converting once the invitees actually fill the party.
+    if KART.pendingBulkRaidConvert and not InCombatLockdown() and UnitIsGroupLeader("player") and GetNumGroupMembers() >= 5 and not IsInRaid() then
+        C_PartyInfo.ConvertToRaid()
+    end
+    -- One-shot flag set by a bulk WoWUtils invite (InviteActions.lua) that started while solo/small:
+    -- convert once the invitees fill the party, then clear it (also on leaving the group).
+    if IsInRaid() or not IsInGroup() then KART.pendingBulkRaidConvert = false end
+    KART.HandleAutoPromoteThrottled()
+    CallModuleHook("OnRosterUpdate")
+end
+
+local function OnPlayerRolesAssigned()
+    if KART.CT then KART.CT.Refresh() end
+end
+
+local function OnReadyCheck(_, arg1)
+    KART.ReadyCheckReasons = wipe(KART.ReadyCheckReasons or {})
+    if KART.RCDialog then KART.RCDialog:Hide() end
+    -- Arms the reason dialog for this check -- see READY_CHECK_CONFIRM below, which fires more
+    -- than once for the same answer and would otherwise act on all of them.
+    KART.rcSelfAnswered = false
+
+    -- KART's own copy of the ready-check result, because Blizzard's GetReadyCheckStatus is
+    -- cleared once the check resolves and the Buff Checker's Rdy column then goes blank -- which
+    -- is precisely when it is wanted, to chase up whoever was not ready. Seeded as "waiting" for
+    -- everyone so a player who never answers still reads as such afterwards, rather than as no
+    -- entry at all. arg1 is the initiator, who counts as ready without ever confirming.
+    KART.ReadyCheckStatus = wipe(KART.ReadyCheckStatus or {})
+    for unit in KAUtil.EachGroupUnit() do
+        local n = UnitName(unit)
+        if n then KART.ReadyCheckStatus[n] = "waiting" end
+    end
+    if arg1 then KART.ReadyCheckStatus[arg1:match("([^%-]+)") or arg1] = "ready" end
+    -- Also gate on the module toggle: ShowBuffCheck itself refuses and prints
+    -- BC_MODULE_DISABLED_MSG when the module is off, which would spam chat on every single ready
+    -- check for anyone who enabled "show on ready check" without enabling the module.
+    if KART_Settings.showBuffCheck and KART_Settings.bcModuleEnabled ~= false and KART.ShowBuffCheck then
+        KART.ShowBuffCheck()
+        -- LibDurability is LibStub-only (no global) — a bare global lookup here was always
+        -- nil, so the durability request on ready check never fired.
+        local durabilityLib = LibStub and LibStub("LibDurability", true)
+        if durabilityLib and durabilityLib.RequestDurability then
+            durabilityLib:RequestDurability()
+        end
+    end
+    if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
+        KART.UpdateBuffCheckThrottled()
+    end
+end
+
+local function OnReadyCheckConfirm(event, arg1, arg2)
+    -- Our own answer is what opens the extended ready check's reason dialog. This replaced a
+    -- hooksecurefunc on the global ConfirmReadyCheck: that global still exists, and the hook
+    -- still attaches to it, but Blizzard's ready-check frame no longer calls it, so the dialog
+    -- never appeared for anyone (verified in-game 2026-07-27 -- declining printed no hook call).
+    --
+    -- arg1 is a UNIT TOKEN, not a name, and arrives as both "player" and the group token
+    -- ("raid1"/"party1") for one single answer, so both fire here. rcSelfAnswered collapses that
+    -- to one dialog per check; READY_CHECK above re-arms it.
+    --
+    -- READY_CHECK_FINISHED carries different arguments entirely, hence the event check.
+    -- 0 is not treated as ready either -- the replaced hook accepted that shape and nothing
+    -- documents which one this event uses.
+    local isReady = arg2 and arg2 ~= 0
+    if event == "READY_CHECK_CONFIRM" and arg1 then
+        -- Every confirmation, not just our own: this is the snapshot the Rdy column falls back
+        -- on once Blizzard clears its own status. Recording the same answer twice under two
+        -- tokens is harmless -- both resolve to the same name and the same value.
+        local n = UnitName(arg1)
+        if n and KART.ReadyCheckStatus then
+            KART.ReadyCheckStatus[n] = isReady and "ready" or "notready"
+        end
+    end
+    if event == "READY_CHECK_CONFIRM" and not KART.rcSelfAnswered
+       and arg1 and UnitIsUnit(arg1, "player") then
+        KART.rcSelfAnswered = true
+        if isReady then
+            if KART.RCDialog then KART.RCDialog:Hide() end
+        -- Raids only, not any group. A Mythic+ party ready-checks before nearly every pull, so
+        -- in a five-man this asked for a written reason over and over for something the group
+        -- would just say out loud (GitHub issue #10). The reason travels to the raid to spare
+        -- twenty people a chat exchange; four people do not need it.
+        elseif IsInRaid() and KART_Settings.rcReasonDialog ~= false then
+            KART.ShowReadyCheckReasonDialog()
+        end
+    end
+    if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
+        KART.UpdateBuffCheckThrottled()
+    end
+end
+
+local function OnRegenDisabled()
+    if KART.SetEditModeActive then KART.SetEditModeActive(false) end
+    if KART.RCDialog then KART.RCDialog:Hide() end
+    if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
+        local delay = KART_Settings.bcCombatDelay or 2
+        KART.bcHideGen = (KART.bcHideGen or 0) + 1
+        local myGen = KART.bcHideGen
+        C_Timer.After(delay > 0 and delay or 0.01, function()
+            -- Only hide if we're still in the same combat — a cancelled generation (combat
+            -- ended, see PLAYER_REGEN_ENABLED) or a no-longer-in-combat state means the delayed
+            -- hide is stale and would wrongly close a window the player is now free to read.
+            if KART.bcHideGen == myGen and InCombatLockdown() and KART.BuffCheckFrame then
+                KART.BuffCheckFrame:Hide()
+            end
+        end)
+    end
+end
+
+local function OnRegenEnabled()
+    KART.bcHideGen = (KART.bcHideGen or 0) + 1 -- cancel any pending combat-hide from above
+    -- Restore edit-mode strata skipped during combat (PaintEditOutline), then the bar
+    -- reapplies yield-to-map. Also re-applies keybinds via its tail call, which covers
+    -- the case where a login/reload during combat had to defer them (KART.keybindsPending,
+    -- see KART.ApplyKeybinds).
+    if KART.RefreshEditModeChrome then KART.RefreshEditModeChrome() end
+    KART.UpdateRaidleadBarVisibility()
+    if KART.HandleAutoPromote then KART.HandleAutoPromote() end
+    CallModuleHook("OnRegenEnabled")
+end
+
+local function OnEnteringWorld(_, arg1, arg2)
+    -- arg1 = isInitialLogin, arg2 = isReloadingUi. Only announce our version to the guild on an
+    -- actual login/reload — this event also fires on every loading screen (zone/instance change),
+    -- and re-announcing then just spams the guild addon channel.
+    if arg1 or arg2 then
+        C_Timer.After(5, function()
+            if IsInGuild() then
+                KASC:AnnounceHello("GUILD")
+            end
+        end)
+    end
+    CallModuleHook("OnEnteringWorld")
+end
+
+local function OnGuildRoster(event, arg1)
+    -- Guild-rank invite chips and the council-era B124 lesson: the roster is not loaded until
+    -- something asks. canRequest (arg1 on GUILD_ROSTER_UPDATE) means Blizzard wants a refresh.
+    if event == "GUILD_ROSTER_UPDATE" and arg1 and KART.RequestGuildRoster then
+        KART.RequestGuildRoster()
+    end
+    if KART.HandleGuildRosterUpdate then KART.HandleGuildRosterUpdate() end
+end
+
+local function OnControlLost()
+    KART.OnControlLost()
+end
+
+local function OnChallengeModeStart()
+    if KART.AutoLog then KART.AutoLog.Evaluate() end
+end
+
+local function OnDisplayChanged()
+    KART.UI:RefreshPixelBorders()
+end
+
+local eventHandlers = {
+    ADDON_LOADED = OnAddonLoaded,
+    CHAT_MSG_GUILD = OnChatInvite,
+    CHAT_MSG_OFFICER = OnChatInvite,
+    CHAT_MSG_WHISPER = OnChatInvite,
+    CHAT_MSG_BN_WHISPER = OnChatInvite,
+    GROUP_ROSTER_UPDATE = OnGroupRosterUpdate,
+    PLAYER_ROLES_ASSIGNED = OnPlayerRolesAssigned,
+    READY_CHECK = OnReadyCheck,
+    READY_CHECK_CONFIRM = OnReadyCheckConfirm,
+    READY_CHECK_FINISHED = OnReadyCheckConfirm,
+    PLAYER_REGEN_DISABLED = OnRegenDisabled,
+    PLAYER_REGEN_ENABLED = OnRegenEnabled,
+    PLAYER_ENTERING_WORLD = OnEnteringWorld,
+    GUILD_ROSTER_UPDATE = OnGuildRoster,
+    PLAYER_GUILD_UPDATE = OnGuildRoster,
+    PLAYER_CONTROL_LOST = OnControlLost,
+    CHALLENGE_MODE_START = OnChallengeModeStart,
+    UI_SCALE_CHANGED = OnDisplayChanged,
+    DISPLAY_SIZE_CHANGED = OnDisplayChanged,
+}
+
+frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
+    local handler = eventHandlers[event]
+    if handler then handler(event, arg1, arg2, ...) end
 end)
 
 -- =====================================================================
