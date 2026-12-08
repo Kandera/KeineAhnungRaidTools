@@ -17,7 +17,7 @@ do
 end
 local RC = KART.RC
 
-T.is_nil(KART.LC, "4.0 does not create a built-in loot council namespace")
+T.is_nil(KART.LC, "RCCompanion.lua does not create the council namespace")
 
 KARTTEST.RemoveRC()
 T.eq(KART.RC.IsRCLoaded(), false, "no RC addon means the companion is inert")

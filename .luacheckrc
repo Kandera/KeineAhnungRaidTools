@@ -72,7 +72,7 @@ read_globals = {
     -- Libraries
     "LibStub", "NSAPI",
     -- WoW string/table aliases
-    "strmatch", "wipe", "time", "date",
+    "strmatch", "wipe", "time", "date", "GetServerTime",
     -- Core API
     "CreateFrame", "UIParent", "GameTooltip", "GameFontHighlightSmall", "Item", "PixelUtil",
     "TooltipComparisonManager", "GameTooltip_SuppressAutomaticCompareItem",

@@ -22,7 +22,7 @@ F.MEMBERS = {
 
 -- Returns the sim, the raid leader (Bramor), one assistant-shaped member (Merrit) and one
 -- plain raider (Alric). Callers use those three positions.
-function F.NewRaid()
+function F.NewRaid(extraFiles)
     -- A raid is normally all on one realm, so the client's own realm must match the fixture's.
     -- Otherwise every member reads as cross-realm and the same-realm half of every group check
     -- goes unexercised.
@@ -30,7 +30,7 @@ function F.NewRaid()
     KARTTEST.now = 1000
     KARTTEST.timers = {}
     KARTTEST.solo, KARTTEST.popups = {}, {}
-    local sim = RaidSim.New(F.MEMBERS)
+    local sim = RaidSim.New(F.MEMBERS, extraFiles)
     RaidSim.Install(sim)
     return sim, sim.byName.Bramor, sim.byName.Merrit, sim.byName.Alric
 end

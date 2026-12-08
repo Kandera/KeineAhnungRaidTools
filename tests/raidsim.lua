@@ -130,6 +130,11 @@ local function Boot(client)
     -- ADDON_LOADED in the game; the harness does not load Core.lua, so they are created here.
     client.env.KART_Settings       = {}
     client.env.KART_Profiles       = {}
+    -- History is a SavedVariable. Without a per-client table the lookup falls
+    -- through to _G, and a raid client would read whatever the last test left.
+    client.env.KART_LootHistory = {}
+    client.env.KART_LootHistoryEpoch = 1
+    client.env.KART_LootHistoryDeleted = {}
     -- Blizzard's dialog registry is a global table, and every client registers its own handlers
     -- into it under the same names. Shared, the last client to load would own every confirm
     -- dialog in the raid -- accepting a reassign would run somebody else's assignment.
@@ -215,6 +220,12 @@ local function Boot(client)
 
     RaidSim.active = client
     for _, path in ipairs(CLIENT_FILES) do loadInto(client, path) end
+    -- Loaded in this boot, while LibStub still points at this client. A file loaded after
+    -- every client has booted would register on the last client's libraries.
+    local extra = client.sim and client.sim.extraFiles
+    if extra then
+        for _, path in ipairs(extra) do loadInto(client, path) end
+    end
 
     -- KART.L is assembled by Core.lua, which the harness does not load: English first, then the
     -- German file laid over it, exactly as Core does. A client's language is part of its
@@ -238,8 +249,8 @@ local function Boot(client)
     return client
 end
 
-function RaidSim.New(members)
-    local sim = { clients = {}, byName = {}, log = {} }
+function RaidSim.New(members, extraFiles)
+    local sim = { clients = {}, byName = {}, log = {}, extraFiles = extraFiles }
     for i, m in ipairs(members) do
         sim.clients[i] = NewClient(sim, m)
         sim.byName[m.name] = sim.clients[i]
@@ -416,7 +427,7 @@ function RaidSim.Install(sim)
     _G.C_ChatInfo.SendAddonMessage = function(prefix, msg, channel, target)
         local from = RaidSim.active
         if not from then error("raidsim: a message was sent with no active client", 0) end
-        sim.log[#sim.log + 1] = { from = from.name, msg = msg, channel = channel, target = target }
+        sim.log[#sim.log + 1] = { from = from.name, msg = msg, channel = channel, target = target, prefix = prefix }
         -- The transport caps a payload at 255 bytes and drops anything longer without telling the
         -- sender. The addon carries three separate guards against that cap; none of them was
         -- reachable from a harness that delivered a message of any length.
