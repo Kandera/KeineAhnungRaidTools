@@ -1456,7 +1456,7 @@ function KART.LayoutSwapSoundChips()
 end
 KART.LayoutSwapSoundChips()
 
-KART.UI:RegisterLocaleRefresher(function()
+KART.UI:RegisterLocaleRefresher(function() -- luacheck: ignore 561
     L = KART.L
     -- Co-Tank tab
     KART.CbCtModuleEnabled.text:SetText(L.SET_CT_MODULE_ENABLED)  KART.CbCtModuleEnabled.tooltipText = L.DESC_CT_MODULE_ENABLED

@@ -158,7 +158,7 @@ local function visibleBossRows()
     return rows, key
 end
 
-function NT.RefreshBossList()
+function NT.RefreshBossList() -- luacheck: ignore 561
     local panel = NT.bossListFrame
     if not panel or NT._refreshingList then return end
     NT._refreshingList = true

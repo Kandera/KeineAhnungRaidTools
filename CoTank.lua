@@ -412,7 +412,7 @@ function CT.Disable()
     CT.HideAlertLine()
 end
 
-function CT.SyncWidgets()
+function CT.SyncWidgets() -- luacheck: ignore 561
     if CT.SyncRootWidgets then CT.SyncRootWidgets() end
     local ct = KART_Settings and KART_Settings.ct
     if not ct then

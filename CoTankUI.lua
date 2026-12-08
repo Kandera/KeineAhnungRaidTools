@@ -778,7 +778,7 @@ local function StripPixelSize(cfg)
     return w, h
 end
 
-local function BuildDummyStrip(row, key, cfg, r, g, b)
+local function BuildDummyStrip(row, key, cfg, r, g, b) -- luacheck: ignore 561
     local host = StripHost(row)
     local strip = row[key]
     if not strip or strip.isAuraEngine or (strip.GetParent and strip:GetParent() ~= host) then
@@ -1147,7 +1147,7 @@ local function PlaceHealAbsorb(row, start, shown, max, fill)
     tex:Show()
 end
 
-function CT.Paint(snap, row)
+function CT.Paint(snap, row) -- luacheck: ignore 561
     row = row or CT.row
     if not row or not snap then return end
     local ct = CtSettings() or {}

@@ -466,7 +466,7 @@ function KART.UpdateBuffCheckThrottled()
     end)
 end
 
-local function setInd(row, idx, has, buffData, classes, extra)
+local function setInd(row, idx, has, buffData, classes, extra) -- luacheck: ignore 561
     local ind = row.indicators[idx]
     if not ind then return end
     local classNeeded = buffData.class
@@ -706,7 +706,7 @@ local function SetTruncatedName(fontString, text, maxWidth)
     fontString:SetText(best ~= "" and best or "...")
 end
 
-function KART.UpdateBuffCheck(isPreview)
+function KART.UpdateBuffCheck(isPreview) -- luacheck: ignore 561
     if not KART.BuffCheckFrame then return end
     -- Remember which mode the window is currently rendering. The throttled refresh (fired by roster
     -- events, incoming sync data and KART.UpdateStyles) has no argument of its own, so without this

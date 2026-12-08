@@ -3,6 +3,9 @@
 -- global, which is what catches a typo in a global name.
 std = "lua51"
 max_line_length = false
+-- 25 is the ceiling for a new function. The 21 functions already over it carry
+-- `-- luacheck: ignore 561` on their own line. Do not exempt a whole file.
+max_cyclomatic_complexity = 25
 -- vendored verbatim, not ours to lint
 exclude_files = { "Libs/LibStub/", "Libs/CallbackHandler-1.0/", "Libs/AceComm-3.0/", "archive/" }
 
@@ -22,6 +25,8 @@ ignore = { "211/addonName", "611", "612" }
 -- wow_stubs.lua exports the roster controls as KARTTEST, so every test file can use them
 -- without a require. Declared here rather than excluding tests/ from linting altogether.
 files["tests/"] = {
+    -- Long linear cases are normal in a test file. The ceiling applies to addon code.
+    max_cyclomatic_complexity = false,
     globals = { "T", "KARTTEST", "NSAPI", "UIParent", "C_ChatInfo", "C_Item", "strmatch",
                 "wipe", "UnitExists", "UnitName", "UnitGUID", "UnitIsPlayer", "UnitOwnerGUID",
                 "UnitIsGroupLeader",

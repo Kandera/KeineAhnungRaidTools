@@ -202,7 +202,7 @@ end
 -- We do not edit RC. After its tooltip runs, if KART has rows we redraw that
 -- same tooltip from KART. The arrow button collapses that tooltip; we follow it.
 -- A failure here leaves RC's tooltip as it was.
-function RC.ShowKartAwards(vf, row, data)
+function RC.ShowKartAwards(vf, row, data) -- luacheck: ignore 561
     if not RC.IsActive() then return end
     if not (KART.LH and vf and vf.frame and vf.frame.moreInfo) then return end
     local tip = vf.frame.moreInfo
