@@ -1,7 +1,7 @@
 -- Co-Tank "No Aggro". isTanking is secret in a raid pull: the secret case must
 -- reach SetAlphaFromBoolean and must not compare the value or apply `not`.
--- Combat is InCombatLockdown (KARTTEST.inCombat). UnitAffectingCombat stays
--- false so a switch back to that API fails the live cases.
+-- Combat is UnitAffectingCombat. InCombatLockdown is only the fallback when
+-- that API is missing, so the lockdown flag stays raised during the live cases.
 
 local savedRoster = KARTTEST.SnapshotRoster()
 local savedActive = KARTTEST.activeUnit
@@ -34,6 +34,7 @@ local CT = KART.CT
 local threatCalls = 0
 local threatValue = false
 local canAttack = true
+local inCombat = true
 
 local function InstallApis()
     _G.UnitDetailedThreatSituation = function()
@@ -41,8 +42,7 @@ local function InstallApis()
         return threatValue
     end
     _G.UnitCanAttack = function() return canAttack end
-    -- Not the combat gate. Live code reads InCombatLockdown.
-    _G.UnitAffectingCombat = function() return false end
+    _G.UnitAffectingCombat = function() return inCombat end
 end
 
 local function Tank(role)
@@ -59,9 +59,12 @@ local function Arm(opts)
     opts = opts or {}
     Tank(opts.role)
     canAttack = opts.attack ~= false
+    inCombat = opts.combat ~= false
     threatValue = opts.tanking
     threatCalls = 0
-    KARTTEST.inCombat = opts.combat ~= false
+    -- Raised on purpose. A gate that reads only InCombatLockdown would ignore
+    -- UnitAffectingCombat and still show the warning out of combat.
+    KARTTEST.inCombat = true
     if opts.target == false then KARTTEST.target = nil end
     if opts.instance then KARTTEST.instance.instanceType = opts.instance end
     KART.editModeActive = opts.edit == true
@@ -77,11 +80,11 @@ local function Arm(opts)
 end
 
 local function Shown()
-    return CT.aggroHint and CT.aggroHint:IsShown() or false
+    return CT.aggroFrame and CT.aggroFrame:IsShown() or false
 end
 
 local function Hint()
-    return CT.aggroHint
+    return CT.aggroFrame
 end
 
 local function Registered(event)
@@ -108,9 +111,9 @@ T.eq(threatCalls, 1, "the threat API is read once")
 T.truthy(Hint(), "the hint frame exists")
 T.eq(Hint() and Hint():GetAlpha(), 1, "a plain boolean uses full alpha")
 T.eq(Hint() and Hint().text:GetText(), "NO AGGRO", "english warning text")
-T.eq(Hint() and Hint():GetHeight(), 40, "default text size is 32 plus padding")
-T.truthy(Hint() and Hint().text.aggroBlink, "the blink animation is on the text")
-T.eq(Hint() and Hint().aggroBlink, nil, "the parent frame does not own the blink")
+T.eq(Hint() and Hint():GetHeight(), 44, "default text size is 32 plus padding")
+T.truthy(Hint() and Hint().text.kartBlink, "the blink animation is on the text")
+T.eq(Hint() and Hint().kartBlink, nil, "the parent frame does not own the blink")
 for i = 1, #EVENTS do
     T.truthy(Registered(EVENTS[i]), EVENTS[i] .. " is registered while the switch is on")
 end
@@ -180,7 +183,35 @@ Arm({ combat = false, tanking = false })
 CT.RefreshAggro()
 T.eq(Shown(), false, "out of combat hides the warning")
 T.eq(threatCalls, 0, "out of combat does not ask the threat API")
-T.eq(KARTTEST.inCombat, false, "the out-of-combat case cleared the lockdown flag")
+T.eq(KARTTEST.inCombat, true, "lockdown stays raised so it cannot be the combat gate")
+
+Arm({ tanking = false, combat = false })
+_G.UnitAffectingCombat = nil
+KARTTEST.inCombat = false
+threatCalls = 0
+CT.RefreshAggro()
+T.eq(Shown(), false, "without UnitAffectingCombat a clear lockdown hides the warning")
+T.eq(threatCalls, 0, "the lockdown fallback does not ask the threat API")
+KARTTEST.inCombat = true
+threatCalls = 0
+CT.RefreshAggro()
+T.truthy(Shown(), "without UnitAffectingCombat lockdown shows the warning")
+T.eq(threatCalls, 1, "the lockdown fallback reads the threat API")
+
+local combatSecret = setmetatable({}, {
+    __eq = function() error("secret compare") end,
+    __lt = function() error("secret compare") end,
+    __le = function() error("secret compare") end,
+})
+KARTTEST.secretValues[combatSecret] = true
+Arm({ tanking = false, combat = false })
+_G.UnitAffectingCombat = function() return combatSecret end
+threatCalls = 0
+local okCombat, errCombat = pcall(function() CT.RefreshAggro() end)
+T.truthy(okCombat, "secret combat is not compared: " .. tostring(errCombat))
+T.truthy(Shown(), "a secret combat answer still shows the warning")
+T.eq(threatCalls, 1, "a secret combat answer still reads the threat API")
+KARTTEST.secretValues[combatSecret] = nil
 
 Arm({ role = "DAMAGER", tanking = false })
 CT.RefreshAggro()
@@ -229,7 +260,7 @@ local secret = setmetatable({}, {
 })
 KARTTEST.secretValues[secret] = true
 Arm({ tanking = secret })
-local frame = CT.EnsureAggroHint()
+local frame = CT.EnsureAggroFrame()
 local seen = {}
 local alphaWrites = 0
 local origSetAlpha = frame.SetAlpha
@@ -255,24 +286,25 @@ for line in src:lines() do
     lines[n] = line
 end
 src:close()
-local sawAssign = false
+local sawSecretCheck = false
 debug.sethook(function(event, lineNo)
     if event ~= "line" then return end
     local info = debug.getinfo(2, "S")
     if not info or not info.source or not info.source:find("CoTankAggro", 1, true) then return end
     local line = lines[lineNo] or ""
-    if line:find("local isTanking", 1, true) then sawAssign = true end
+    if line:find("IsSecret(isTanking)", 1, true) then sawSecretCheck = true end
+    -- The parameter binding names isTanking. The comparison must not run.
     if line:find("isTanking", 1, true)
         and not line:find("IsSecret", 1, true)
         and not line:find("SetAlphaFromBoolean", 1, true)
-        and not line:find("local isTanking", 1, true) then
+        and not line:find("function ApplyAggroTanking", 1, true) then
         error("secret isTanking used outside SetAlphaFromBoolean: " .. line)
     end
 end, "l")
 local ok, err = pcall(function() CT.RefreshAggro() end)
 debug.sethook()
 T.truthy(ok, "secret isTanking is not compared: " .. tostring(err))
-T.truthy(sawAssign, "the secret path executed the isTanking assignment")
+T.truthy(sawSecretCheck, "the secret path checked issecretvalue before any compare")
 T.truthy(Shown(), "a secret boolean leaves the frame shown")
 T.eq(#seen, 1, "SetAlphaFromBoolean is the one visibility call")
 T.truthy(seen[1] and rawequal(seen[1].value, secret), "the secret value is passed through")
@@ -313,7 +345,7 @@ T.truthy(Shown(), "a target change shows it again when the player is not tanking
 
 env.KART_Settings.ct.aggro.fontSize = 48
 CT.RefreshAggro()
-T.eq(frame:GetHeight(), 56, "the size slider changes the text height")
+T.eq(frame:GetHeight(), 60, "the size slider changes the text height")
 
 frame:ClearAllPoints()
 frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", 4, 8)

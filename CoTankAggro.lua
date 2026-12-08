@@ -240,8 +240,10 @@ local function ApplyAggroTanking(frame, isTanking)
         frame:Show()
         return
     end
-    frame:SetAlpha(1)
+    -- Hide before restoring alpha. The secret path may have left the frame
+    -- shown at alpha 0, and raising alpha first would flash the text.
     frame:SetShown(isTanking == false)
+    frame:SetAlpha(1)
 end
 
 local function TouchEditChrome()
@@ -254,8 +256,8 @@ function CT.RefreshAggro()
     SyncAggroEvents()
     if not AggroSwitchOn() then
         if CT.aggroFrame then
-            CT.aggroFrame:SetAlpha(1)
             CT.aggroFrame:Hide()
+            CT.aggroFrame:SetAlpha(1)
         end
         TouchEditChrome()
         return
@@ -268,14 +270,14 @@ function CT.RefreshAggro()
         frame:Show()
     elseif mode == "live" then
         if type(UnitDetailedThreatSituation) ~= "function" then
-            frame:SetAlpha(1)
             frame:SetShown(false)
+            frame:SetAlpha(1)
         else
             ApplyAggroTanking(frame, UnitDetailedThreatSituation("player", "target"))
         end
     else
-        frame:SetAlpha(1)
         frame:Hide()
+        frame:SetAlpha(1)
     end
     TouchEditChrome()
 end
