@@ -38,6 +38,16 @@ local function Wired(needle, label)
 
 end
 
+-- The event chain is a table of handlers. Comments are already gone from `code`, so a handler
+-- slice runs from its `local function` to the next one.
+local function Handler(name)
+    local s = code:find("local function " .. name, 1, true)
+    if not s then return nil end
+    local e = code:find("\nlocal function ", s + 1, true)
+        or code:find("\nlocal eventHandlers", s + 1, true)
+    return e and code:sub(s, e - 1) or nil
+end
+
 
 
 T.truthy(not toc:find("LootCouncil%.lua", 1, true), "toc does not list LootCouncil.lua")
@@ -107,42 +117,45 @@ Wired("channels.OFFICER", "officer chat is gated by inviteChannels")
 
 
 do
-
-    local branch = code:match('elseif event == "GROUP_ROSTER_UPDATE" then\n(.-)\nelseif event ==')
-
-    T.truthy(branch and branch:find('CallModuleHook("OnRosterUpdate")', 1, true),
-
-        "the roster branch dispatches OnRosterUpdate")
-
+    local roster = Handler("OnGroupRosterUpdate")
+    T.truthy(roster and roster:find("local function OnGroupRosterUpdate()\nKART.ForgetUnitStanding()", 1, true),
+        "ForgetUnitStanding stays the first call on a roster update")
+    T.truthy(roster and roster:find('CallModuleHook("OnRosterUpdate")', 1, true),
+        "the roster handler dispatches OnRosterUpdate")
 end
 
 
 
 do
-
-    local branch = code:match('elseif event == "ADDON_LOADED" then\n(.-)\nelseif event ==')
-
-    T.truthy(branch and branch:find('arg1 == "RCLootCouncil"', 1, true)
-
-        and branch:find("KART.RC.Enable()", 1, true),
-
+    local own = Handler("OnOwnAddonLoaded")
+    local function at(needle) return own and own:find(needle, 1, true) end
+    local merge, mig = at("KAUtil.MergeDefaults"), at("KART.CT.MigrateProfile")
+    local loc, sync = at("KART.UI:ApplyLocaleRefreshers()"), at("KART.SyncSettingsToUI()")
+    local styles = at("KART.UpdateStyles()")
+    T.truthy(merge and mig and loc and sync and styles
+        and merge < mig and mig < loc and loc < sync and sync < styles,
+        "own ADDON_LOADED keeps MergeDefaults, schema migrate, locale, sync, then styles")
+    local other = Handler("OnOtherAddonLoaded")
+    T.truthy(other and other:find('arg1 == "RCLootCouncil"', 1, true)
+        and other:find("KART.RC.Enable()", 1, true),
         "RCLootCouncil ADDON_LOADED re-enables the RC companion")
-
-    T.truthy(branch and branch:find("KART.BT.HookBossMods", 1, true),
-
+    T.truthy(other and other:find("KART.BT.HookBossMods", 1, true),
         "late-loaded BigWigs or DBM re-hooks the break timer")
-
-    T.truthy(branch and branch:find("KART.RegisterNeighborAddons()", 1, true),
-
+    T.truthy(other and other:find("KART.RegisterNeighborAddons()", 1, true),
         "late-loaded neighbors re-register on the hello")
-
+    local loaded = Handler("OnAddonLoaded")
+    T.truthy(loaded and loaded:find("if arg1 == addonName then", 1, true)
+        and loaded:find("else", 1, true)
+        and loaded:find("OnOwnAddonLoaded()", 1, true)
+        and loaded:find("OnOtherAddonLoaded(arg1)", 1, true),
+        "the two ADDON_LOADED arms stay mutually exclusive")
 end
 
 
 
 Wired('frame:RegisterEvent("PLAYER_CONTROL_LOST")', "PLAYER_CONTROL_LOST is registered")
 
-Wired('elseif event == "PLAYER_CONTROL_LOST" then', "and routed in the event handler")
+Wired('PLAYER_CONTROL_LOST = OnControlLost', "and routed in the event handler")
 
 Wired("KART.OnControlLost()", "which is what re-opens what Blizzard closed")
 
@@ -168,35 +181,56 @@ do
         "SyncWidgets runs before UpdateStyles")
 end
 
-Wired('elseif event == "PLAYER_REGEN_DISABLED" then', "PLAYER_REGEN_DISABLED is routed")
+Wired('PLAYER_REGEN_DISABLED = OnRegenDisabled', "PLAYER_REGEN_DISABLED is routed")
 
 Wired("KART.SetEditModeActive(false)", "combat leaves edit mode")
 Wired("KART.RefreshEditModeChrome()", "regen restores edit-mode chrome")
 do
-    local branch = code:match('elseif event == "PLAYER_REGEN_ENABLED" then\n(.-)\nelseif event ==')
+    local branch = Handler("OnRegenEnabled")
     T.truthy(branch and branch:find("KART.HandleAutoPromote()", 1, true),
         "regen retries auto-promote skipped during combat")
     T.truthy(branch and branch:find('CallModuleHook("OnRegenEnabled")', 1, true),
         "regen dispatches OnRegenEnabled")
 end
 do
-    local roles = code:match('elseif event == "PLAYER_ROLES_ASSIGNED" then\n(.-)\nelseif event ==')
+    local roles = Handler("OnPlayerRolesAssigned")
     T.truthy(roles and roles:find("KART.CT.Refresh", 1, true),
         "a role change still refreshes the co-tank row directly")
     T.truthy(not (roles and roles:find("OnRosterUpdate", 1, true)),
         "a role change does not run the roster hooks")
 end
 do
-    local branch = code:match('elseif event == "PLAYER_ENTERING_WORLD" then\n(.-)\nelseif event ==')
+    local branch = Handler("OnEnteringWorld")
     T.truthy(branch and branch:find('CallModuleHook("OnEnteringWorld")', 1, true),
         "entering the world dispatches OnEnteringWorld")
     T.truthy(branch and branch:find('KASC:AnnounceHello("GUILD")', 1, true),
         "the guild hello stays in Core")
 end
 do
-    local branch = code:match('elseif event == "CHALLENGE_MODE_START" then\n(.-)\nelseif event ==')
+    local branch = Handler("OnChallengeModeStart")
     T.truthy(branch and branch:find("KART.AutoLog.Evaluate()", 1, true),
         "challenge mode still evaluates the combat log directly")
+end
+do
+    T.truthy(code:find("CHAT_MSG_GUILD = OnChatInvite", 1, true)
+        and code:find("CHAT_MSG_OFFICER = OnChatInvite", 1, true)
+        and code:find("CHAT_MSG_WHISPER = OnChatInvite", 1, true)
+        and code:find("CHAT_MSG_BN_WHISPER = OnChatInvite", 1, true),
+        "the four chat events share one invite handler")
+    T.truthy(code:find("READY_CHECK_CONFIRM = OnReadyCheckConfirm", 1, true)
+        and code:find("READY_CHECK_FINISHED = OnReadyCheckConfirm", 1, true),
+        "ready-check confirm and finished share one handler")
+    T.truthy(code:find("GUILD_ROSTER_UPDATE = OnGuildRoster", 1, true)
+        and code:find("PLAYER_GUILD_UPDATE = OnGuildRoster", 1, true),
+        "the two guild events share one handler")
+    T.truthy(code:find("UI_SCALE_CHANGED = OnDisplayChanged", 1, true)
+        and code:find("DISPLAY_SIZE_CHANGED = OnDisplayChanged", 1, true),
+        "scale and display size share one handler")
+    T.truthy(code:find('frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)\nlocal handler = eventHandlers[event]\nif handler then handler(event, arg1, arg2, ...) end\nend)', 1, true),
+        "the dispatcher only looks the handler up")
+    T.truthy(code:find('frame:RegisterEvent("PLAYER_LOGOUT")', 1, true)
+        and not code:find("PLAYER_LOGOUT =", 1, true),
+        "PLAYER_LOGOUT stays registered and still has no handler")
 end
 
 
