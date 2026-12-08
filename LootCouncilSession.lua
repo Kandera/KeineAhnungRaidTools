@@ -1,0 +1,352 @@
+local addonName, KART = ...
+if KART.IS_FOREVER then return end
+
+KART.LCSession = KART.LCSession or {}
+local LCSession = KART.LCSession
+
+-- Ordered session log, plus the free last-write rows.
+-- Pure: no frames, no sends, no saved variables. A gap is an outcome only.
+
+local ORDERED = {
+    CL_OPENED = true,
+    CL_LOTS = true,
+    CL_HELD = true,
+    CL_GIVEN = true,
+    CL_TAKEN_BACK = true,
+    CL_CORRECTED = true,
+    CL_WRITER = true,
+    CL_ENDED = true,
+}
+
+-- ===== Plain values -----------------------------------------------------------------
+
+local function IsInteger(n)
+    return type(n) == "number" and n % 1 == 0
+end
+
+local function Guid(value)
+    if type(value) == "string" and value ~= "" then return value end
+    return nil
+end
+
+local function CopyPlain(value, depth)
+    if type(value) ~= "table" then return value end
+    if depth > 6 then return {} end
+    local out = {}
+    for k, v in pairs(value) do
+        if type(v) == "table" then
+            out[k] = CopyPlain(v, depth + 1)
+        elseif type(v) ~= "function" and type(v) ~= "userdata" then
+            out[k] = v
+        end
+    end
+    return out
+end
+
+local function SenderNo(ev)
+    if IsInteger(ev.senderNo) and ev.senderNo >= 0 then return ev.senderNo end
+    return nil
+end
+
+-- ===== Blank, key, replay -----------------------------------------------------------
+
+function LCSession.Blank()
+    return {
+        sessionId = nil,
+        encounter = nil,
+        killedAt = nil,
+        drops = {},
+        raid = {},
+        sheetHash = nil,
+        writer = nil,
+        generation = 0,
+        logNo = 0,
+        closed = false,
+        log = {},
+        answers = {},
+        ballots = {},
+        loadouts = {},
+    }
+end
+
+function LCSession.DropKey(itemID, copy, encounterID, killedAt)
+    if not IsInteger(itemID) or not IsInteger(copy) then return nil end
+    if not IsInteger(encounterID) or not IsInteger(killedAt) then return nil end
+    return "k" .. itemID .. "c" .. copy .. "e" .. encounterID .. "t" .. killedAt
+end
+
+-- Events whose logNo is strictly greater. The log lives on the state.
+function LCSession.After(state, logNo)
+    local log = state
+    if type(state) == "table" and type(state.log) == "table" then log = state.log end
+    local out = {}
+    if type(log) ~= "table" then return out end
+    local floor = IsInteger(logNo) and logNo or 0
+    for i = 1, #log do
+        local ev = log[i]
+        if type(ev) == "table" and IsInteger(ev.logNo) and ev.logNo > floor then
+            out[#out + 1] = ev
+        end
+    end
+    return out
+end
+
+-- ===== Views over the ordered log ---------------------------------------------------
+-- The numbers, the award and the held record are the log read back. They are not
+-- a second store. CL_HELD never rewrites the holder named by CL_GIVEN.
+
+function LCSession.Lots(state)
+    local lots
+    local log = state and state.log or {}
+    for i = 1, #log do
+        local ev = log[i]
+        if ev.kind == "CL_LOTS" and type(ev.lots) == "table" then
+            lots = ev.lots
+        elseif ev.kind == "CL_OPENED" and type(ev.lots) == "table" then
+            lots = ev.lots
+        end
+    end
+    return lots
+end
+
+function LCSession.Award(state, dropKey)
+    if not state or not state.drops or not state.drops[dropKey] then return nil end
+    local award
+    local log = state.log or {}
+    for i = 1, #log do
+        local ev = log[i]
+        if ev.dropKey == dropKey then
+            if ev.kind == "CL_GIVEN" then
+                award = {
+                    winnerGUID = ev.winnerGUID,
+                    reason = ev.reason,
+                    answer = ev.answer,
+                    awardedBy = ev.awardedBy,
+                    holderGUID = ev.holderGUID,
+                }
+            elseif ev.kind == "CL_TAKEN_BACK" then
+                award = nil
+            elseif ev.kind == "CL_CORRECTED" and award then
+                if ev.winnerGUID ~= nil then award.winnerGUID = ev.winnerGUID end
+                if ev.reason ~= nil then award.reason = ev.reason end
+            end
+        end
+    end
+    return award
+end
+
+function LCSession.Held(state, dropKey)
+    if not state or not state.drops or not state.drops[dropKey] then return nil end
+    local held
+    local log = state.log or {}
+    for i = 1, #log do
+        local ev = log[i]
+        if ev.kind == "CL_HELD" and ev.dropKey == dropKey then
+            held = { playerGUID = ev.playerGUID, deadline = ev.deadline }
+        end
+    end
+    return held
+end
+
+-- ===== Ordered events ---------------------------------------------------------------
+
+local function OrderedShape(ev)
+    return type(ev) == "table" and type(ev.kind) == "string" and IsInteger(ev.logNo)
+end
+
+-- Same session opened again is a duplicate before the gap check, and does not reset.
+-- A different session is not folded in here: the next kill waits outside this reducer.
+local function Sequence(state, ev)
+    if ev.kind == "CL_OPENED" and state.sessionId and state.sessionId == ev.sessionId then
+        return "dup"
+    end
+    if ev.logNo <= state.logNo then return "dup" end
+    if ev.logNo > state.logNo + 1 then return "gap" end
+    return nil
+end
+
+local function GenerationFits(state, ev)
+    if ev.kind == "CL_OPENED" then return true end
+    if not IsInteger(ev.generation) then return false end
+    if ev.kind == "CL_WRITER" then return ev.generation == state.generation + 1 end
+    return ev.generation == state.generation
+end
+
+local function OpenIsValid(state, ev)
+    if type(ev.drops) ~= "table" then return false end
+    if not Guid(ev.sessionId) or not Guid(ev.writer) then return false end
+    if not IsInteger(ev.encounter) or not IsInteger(ev.killedAt) then return false end
+    if state.sessionId and state.sessionId ~= ev.sessionId then return false end
+    return true
+end
+
+local function AcceptOrdered(state, ev)
+    local kind = ev.kind
+    if not ORDERED[kind] then return false end
+    if kind ~= "CL_OPENED" and not state.sessionId then return false end
+    if kind == "CL_OPENED" then return OpenIsValid(state, ev) end
+    if kind == "CL_LOTS" then return type(ev.lots) == "table" end
+    if kind == "CL_WRITER" then return Guid(ev.writer) ~= nil end
+    if kind == "CL_ENDED" then return true end
+    if kind == "CL_HELD" then
+        return Guid(ev.dropKey) ~= nil and Guid(ev.playerGUID) ~= nil
+            and (ev.deadline == nil or IsInteger(ev.deadline))
+    end
+    if kind == "CL_GIVEN" then
+        return Guid(ev.dropKey) ~= nil and Guid(ev.winnerGUID) ~= nil and Guid(ev.holderGUID) ~= nil
+    end
+    if kind == "CL_TAKEN_BACK" or kind == "CL_CORRECTED" then
+        return Guid(ev.dropKey) ~= nil
+    end
+    return false
+end
+
+local function FillOpen(state, ev)
+    state.sessionId = ev.sessionId
+    state.encounter = ev.encounter
+    state.killedAt = ev.killedAt
+    state.sheetHash = type(ev.sheetHash) == "string" and ev.sheetHash or nil
+    state.writer = ev.writer
+    state.generation = IsInteger(ev.generation) and ev.generation or 1
+    state.closed = false
+    state.drops = {}
+    state.raid = {}
+    for i = 1, #ev.drops do
+        local drop = ev.drops[i]
+        if type(drop) == "table" then
+            local key
+            if IsInteger(drop.itemID) and IsInteger(drop.copy) then
+                key = LCSession.DropKey(drop.itemID, drop.copy, ev.encounter, ev.killedAt)
+            end
+            if type(key) ~= "string" then key = drop.dropKey end
+            if type(key) == "string" and key ~= "" then
+                state.drops[key] = {
+                    itemID = drop.itemID,
+                    copy = drop.copy,
+                    encounterID = ev.encounter,
+                    killedAt = ev.killedAt,
+                }
+            end
+        end
+    end
+    if type(ev.raid) == "table" then
+        for i = 1, #ev.raid do
+            local guid = ev.raid[i]
+            if type(guid) == "string" and guid ~= "" then state.raid[guid] = true end
+        end
+    end
+end
+
+local function CommitOrdered(state, ev)
+    if ev.kind == "CL_OPENED" then
+        FillOpen(state, ev)
+    elseif ev.kind == "CL_WRITER" then
+        state.writer = ev.writer
+        state.generation = ev.generation
+    elseif ev.kind == "CL_ENDED" then
+        state.closed = true
+    end
+    state.log[#state.log + 1] = CopyPlain(ev, 1)
+    state.logNo = ev.logNo
+end
+
+function LCSession.TakeOrdered(state, ev)
+    if type(state) ~= "table" or not OrderedShape(ev) then return false, "bad" end
+    local seq = Sequence(state, ev)
+    if seq == "dup" then return true, "dup" end
+    if seq == "gap" then return false, "gap" end
+    if not ORDERED[ev.kind] then return false, "bad" end
+    if not GenerationFits(state, ev) then return false, "generation" end
+    if not AcceptOrdered(state, ev) then return false, "bad" end
+    CommitOrdered(state, ev)
+    return true
+end
+
+-- ===== Free events ------------------------------------------------------------------
+
+local function InCouncil(council, guid)
+    if not guid or type(council) ~= "table" then return false end
+    if council[guid] == true then return true end
+    for i = 1, #council do
+        if council[i] == guid then return true end
+    end
+    return false
+end
+
+local function TakeAnswer(state, ev, council)
+    local dropKey = Guid(ev.dropKey)
+    local playerGUID = Guid(ev.playerGUID)
+    local senderGUID = Guid(ev.senderGUID)
+    local senderNo = SenderNo(ev)
+    if not dropKey or not state.drops[dropKey] or not playerGUID or not senderGUID or not senderNo then
+        return false, "bad"
+    end
+    if senderGUID ~= playerGUID and not InCouncil(council, senderGUID) then
+        return false, "foreign"
+    end
+    local byDrop = state.answers[dropKey]
+    local row = byDrop and byDrop[playerGUID]
+    if row and row.senderNo >= senderNo then return false, "old" end
+    if not byDrop then
+        byDrop = {}
+        state.answers[dropKey] = byDrop
+    end
+    byDrop[playerGUID] = {
+        index = ev.index,
+        note = ev.note,
+        senderNo = senderNo,
+        senderGUID = senderGUID,
+    }
+    return true
+end
+
+local function TakeBallot(state, ev, council)
+    local dropKey = Guid(ev.dropKey)
+    local senderGUID = Guid(ev.senderGUID)
+    local senderNo = SenderNo(ev)
+    if not dropKey or not state.drops[dropKey] or not senderGUID or not senderNo then
+        return false, "bad"
+    end
+    if not Guid(ev.candidate) then return false, "bad" end
+    -- The row is the sender's own ballot. The candidate may be someone else.
+    if ev.playerGUID ~= nil and ev.playerGUID ~= senderGUID then return false, "self" end
+    if not InCouncil(council, senderGUID) then return false, "foreign" end
+    local byDrop = state.ballots[dropKey]
+    local row = byDrop and byDrop[senderGUID]
+    if row and row.senderNo >= senderNo then return false, "old" end
+    if not byDrop then
+        byDrop = {}
+        state.ballots[dropKey] = byDrop
+    end
+    byDrop[senderGUID] = { candidate = ev.candidate, senderNo = senderNo }
+    return true
+end
+
+local function TakeGear(state, ev)
+    local playerGUID = Guid(ev.playerGUID)
+    local senderGUID = Guid(ev.senderGUID)
+    local senderNo = SenderNo(ev)
+    if not playerGUID or not senderGUID or not senderNo then return false, "bad" end
+    if senderGUID ~= playerGUID then return false, "self" end
+    local row = state.loadouts[playerGUID]
+    if row and row.senderNo >= senderNo then return false, "old" end
+    state.loadouts[playerGUID] = {
+        spec = ev.spec,
+        tier = ev.tier,
+        gear = type(ev.gear) == "table" and CopyPlain(ev.gear, 1) or nil,
+        sim = ev.sim,
+        senderNo = senderNo,
+    }
+    return true
+end
+
+function LCSession.TakeLoose(state, ev, council)
+    if type(state) ~= "table" or type(ev) ~= "table" or type(ev.kind) ~= "string" then
+        return false, "bad"
+    end
+    if not state.sessionId then return false, "bad" end
+    if ev.kind == "CL_ANSWER" then return TakeAnswer(state, ev, council) end
+    if ev.kind == "CL_BALLOT" then return TakeBallot(state, ev, council) end
+    if ev.kind == "CL_GEAR" then return TakeGear(state, ev) end
+    return false, "bad"
+end
