@@ -229,27 +229,24 @@ end
 -- Session awards are already stashed by RCMLAwardSuccess and flushed on their own.
 -- Everything else (bonus roll, personal loot, auto award) is written here from the
 -- arguments, before we care whether RC kept the row.
-function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, session, candData, owner) -- luacheck: ignore 561
-    if not RCActive() then return end
-    local item = link or ""
-    if stash and session ~= nil and stash.session == session
-        and stash.winner == (winner or "") and stash.item == item then
-        if boss and not stash.boss then stash.boss = boss end
-        if type(reason) == "table" then
-            if reason.text and reason.text ~= "" then stash.reason = reason.text end
-            stash.isAwardReason = true
-            stash.responseID = reason.sort and (reason.sort - 400) or responseID
-            stash.color = ColorOf(reason.color) or stash.color
-        elseif responseID ~= nil then
-            stash.responseID = responseID
-        end
-        if type(candData) == "table" then
-            if candData.votes ~= nil then stash.votes = candData.votes end
-            if type(candData.note) == "string" and candData.note ~= "" then stash.note = candData.note end
-        end
-        if owner and not stash.owner then stash.owner = owner end
-        return
+local function ApplyTrackToStash(boss, reason, responseID, candData, owner)
+    if boss and not stash.boss then stash.boss = boss end
+    if type(reason) == "table" then
+        if reason.text and reason.text ~= "" then stash.reason = reason.text end
+        stash.isAwardReason = true
+        stash.responseID = reason.sort and (reason.sort - 400) or responseID
+        stash.color = ColorOf(reason.color) or stash.color
+    elseif responseID ~= nil then
+        stash.responseID = responseID
     end
+    if type(candData) == "table" then
+        if candData.votes ~= nil then stash.votes = candData.votes end
+        if type(candData.note) == "string" and candData.note ~= "" then stash.note = candData.note end
+    end
+    if owner and not stash.owner then stash.owner = owner end
+end
+
+local function TrackHistoryArgs(item, boss, reason, responseID, candData, owner)
     local responseText, responseId, isReason = "", responseID, false
     if type(reason) == "table" then
         responseText = reason.text or ""
@@ -258,7 +255,7 @@ function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, sessio
     elseif type(responseID) == "string" then
         responseText = responseID
     end
-    LH.OnHistorySend({
+    return {
         lootWon = item,
         boss = boss,
         response = responseText,
@@ -268,7 +265,18 @@ function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, sessio
         votes = type(candData) == "table" and candData.votes or nil,
         note = type(candData) == "table" and candData.note or nil,
         owner = owner,
-    }, winner, session)
+    }
+end
+
+function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, session, candData, owner)
+    if not RCActive() then return end
+    local item = link or ""
+    if stash and session ~= nil and stash.session == session
+        and stash.winner == (winner or "") and stash.item == item then
+        ApplyTrackToStash(boss, reason, responseID, candData, owner)
+        return
+    end
+    LH.OnHistorySend(TrackHistoryArgs(item, boss, reason, responseID, candData, owner), winner, session)
 end
 
 function LH.HookTrackAndLog(ml)

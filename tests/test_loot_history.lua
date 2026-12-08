@@ -495,6 +495,8 @@ local ml = {
 LH.HookTrackAndLog(ml)
 ml:TrackAndLogLoot("Ann", "item:3", "Mainspec", "Boss", nil, 1)
 T.eq(#KART_LootHistory, 0, "an inactive companion does not capture TrackAndLog")
+LH.OnTrackWithoutHistory("Ann", "item:4", "Mainspec", "Boss", nil, 1)
+T.eq(#KART_LootHistory, 0, "an inactive companion does not capture a track without history")
 LH.AcceptAdd(LH.EncodeRow({
     id = "quiet", epoch = 1, time = 1787097600 + 20, dateStr = "2026/09/22",
     item = "item:quiet", winner = "Ann", reason = "Mainspec",
@@ -508,6 +510,159 @@ RCLootCouncilML.running = true
 LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Mainspec")
 KARTTEST.AdvanceTime(0)
 T.eq(#KART_LootHistory, 1, "clearing the switch lets RC capture write again")
+
+-- OnTrackWithoutHistory, characterized before the named-step split.
+ResetLog()
+RCLootCouncilML.running = true
+LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Free")
+T.eq(#KART_LootHistory, 0, "the award is still only a stash")
+LH.OnTrackWithoutHistory("Ann", "item:1", 1, "Boss",
+    { text = "Free", sort = 403, color = { r = 0.2, g = 0.4, b = 0.6 } },
+    1, { votes = 3, note = "bis" }, "Ann")
+T.eq(#KART_LootHistory, 0, "a matching stash returns before a new row is written")
+LH.OnTrackWithoutHistory("Ann", "item:1", 8, "OtherBoss",
+    { text = "Other" }, 1, { note = "" }, "Eve")
+KARTTEST.AdvanceTime(0)
+T.eq(#KART_LootHistory, 1, "the matching tracks flush as the one stashed award")
+T.eq(KART_LootHistory[1].boss, "Boss", "a later track does not replace a boss the stash already has")
+T.eq(KART_LootHistory[1].owner, "Ann", "a later track does not replace an owner the stash already has")
+T.eq(KART_LootHistory[1].reason, "Other", "a later reason text does replace the stash reason")
+T.eq(KART_LootHistory[1].note, "bis", "an empty note does not replace the stash note")
+T.eq(KART_LootHistory[1].votes, 3, "a track without votes leaves the stash votes")
+T.eq(KART_LootHistory[1].responseID, 8, "a reason table without sort stores the response id argument")
+T.eq(KART_LootHistory[1].isAwardReason, true, "a reason table marks the stash as an award reason")
+T.eq(KART_LootHistory[1].color.r, 0.2, "the first track's color stays when the second reason has none")
+
+ResetLog()
+LH.OnTrackWithoutHistory("Bob", "item:bonus", 7, "BonusBoss",
+    { text = "Bonus", sort = 410, color = { 1, 0, 0 } },
+    nil, { votes = 1, note = "keep" }, "Bob")
+T.eq(#KART_LootHistory, 1, "a track with no matching stash writes its own row")
+T.eq(KART_LootHistory[1].winner, "Bob", "the standalone track keeps the winner")
+T.eq(KART_LootHistory[1].item, "item:bonus", "the standalone track keeps the item")
+T.eq(KART_LootHistory[1].boss, "BonusBoss", "the standalone track keeps the boss")
+T.eq(KART_LootHistory[1].reason, "Bonus", "a reason table's text is the row reason")
+T.eq(KART_LootHistory[1].responseID, 10, "reason.sort - 400 is the row response id")
+T.eq(KART_LootHistory[1].isAwardReason, true, "a reason table sets isAwardReason")
+T.eq(KART_LootHistory[1].votes, 1, "candidate votes are stored on the row")
+T.eq(KART_LootHistory[1].note, "keep", "a candidate note is stored on the row")
+T.eq(KART_LootHistory[1].owner, "Bob", "the track owner is stored on the row")
+T.eq(KART_LootHistory[1].color.r, 1, "a color array's first channel is red")
+T.eq(KART_LootHistory[1].color.g, 0, "a color array's second channel is green")
+
+ResetLog()
+LH.OnTrackWithoutHistory("Cat", "item:9", "BONUSROLL", "Boss", nil, nil, nil, nil)
+T.eq(KART_LootHistory[1].reason, "BONUSROLL", "a string response id is the reason text")
+T.eq(KART_LootHistory[1].responseID, "BONUSROLL", "a string response id stays the response id")
+T.eq(KART_LootHistory[1].isAwardReason, false, "a string response id is not an award reason")
+
+-- LH.Refresh, characterized before the named-step split.
+KART.L = KART.L or {}
+KART.L.LH_COUNT_FORMAT = "%d of %d entries"
+KART.L.LH_PAGE_INDICATOR = "Page %d / %d"
+KART.L.LH_NO_REASON = "No reason"
+KART.UI = KART.UI or {}
+function KART.UI:RegisterLabel() end
+function KART.UI:GetRowStripeColor() return 0.2, 0.2, 0.2 end
+function KART.UI:AccentColor() return 1, 0.5, 0 end
+
+LH.historyWindow = nil
+LH.Refresh()
+T.eq(LH.historyWindow, nil, "refresh without a window returns")
+
+local function HistoryLabel()
+    return CreateFrame("Frame")
+end
+local function HistoryButton()
+    local b = CreateFrame("Button")
+    b.text = CreateFrame("Frame")
+    return b
+end
+local window = {
+    countText = HistoryLabel(),
+    emptyLabel = HistoryLabel(),
+    scrollFrame = CreateFrame("Frame"),
+    scrollChild = CreateFrame("Frame"),
+    pageIndicator = HistoryLabel(),
+    prevPageBtn = HistoryButton(),
+    nextPageBtn = HistoryButton(),
+    rows = {},
+}
+LH.historyWindow = window
+LH.filters.player, LH.filters.playerIds, LH.filters.reason = nil, nil, nil
+LH.filters.search, LH.filters.hideBonus = "", false
+LH.currentPage = 4
+LH._lastFilterSig = nil
+_G.KART_LootHistory = {}
+_G.KART_LootHistoryEpoch = 1
+LH.Refresh()
+T.eq(window.countText:GetText(), "0 of 0 entries", "an empty log counts zero of zero")
+T.eq(window.emptyLabel:IsShown(), true, "an empty log shows the empty label")
+T.eq(LH.currentPage, 1, "a changed filter signature snaps back to page 1")
+T.eq(window.pageIndicator:IsShown(), false, "a single page hides the pager")
+
+local link = "|cffa335ee|Hitem:4242::::::::::::|h[Blade]|h|r"
+local tint = { r = 0.2, g = 0.4, b = 0.6 }
+_G.KART_LootHistory = {
+    {
+        id = "old", epoch = 1, time = 1787097600, item = "", winner = "Bob",
+        difficulty = "", responseID = nil,
+    },
+    {
+        id = "new", epoch = 1, time = 1787097700, item = link, winner = "Ann",
+        class = "WARRIOR", reason = "Mainspec", color = tint, note = "a|b",
+        difficulty = "Mythic",
+    },
+}
+window.pageSize = 1
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), "2 of 2 entries", "both rows pass an empty filter")
+T.eq(window.emptyLabel:IsShown(), false, "a non-empty page hides the empty label")
+T.eq(window.pageIndicator:GetText(), "Page 1 / 2", "page size 1 of two rows is two pages")
+T.eq(window.prevPageBtn.text:GetTextColor(), 0.35, "page 1 dims the previous button")
+T.eq(window.nextPageBtn.text:GetTextColor(), 1, "page 1 leaves the next button lit")
+local newest = window.rows[1]
+T.eq(newest.playerText:GetText(), "Ann", "page 1 paints the newest row")
+T.eq(newest.playerText:GetTextColor(), RAID_CLASS_COLORS.WARRIOR.r, "the name uses the class color")
+T.eq(newest.itemText:GetText(), link, "a real item link is shown as itself")
+T.eq(newest.icon:IsShown(), true, "a real item link shows the icon")
+T.eq(newest.icon:GetTexture(), "Interface\\Icons\\INV_Misc_QuestionMark",
+    "an unknown item id still gets the question-mark icon")
+T.eq(newest.reasonText:GetText(), string.format("|cff%02x%02x%02x%s|r",
+    math.floor(tint.r * 255), math.floor(tint.g * 255), math.floor(tint.b * 255), "Mainspec"),
+    "a colored reason uses the same hex the row paints")
+T.eq(newest.noteText:GetText(), "a||b", "a note pipe is escaped for the font string")
+T.eq(newest.note, "a|b", "the raw note stays on the row for the tooltip")
+T.eq(newest.difficultyText:GetText(), "Mythic", "a stored difficulty is shown")
+T.eq(newest.dateText:GetText(), date("%d.%m %H:%M", 1787097700), "the date uses the row's time")
+local stripeA = select(4, newest.bg:GetColorTexture())
+T.eq(stripeA, 0.1, "an odd row uses the lighter stripe")
+
+window.rows[2] = CreateFrame("Frame")
+window.rows[2]:Show()
+LH.currentPage = 1
+LH.Refresh()
+T.eq(window.rows[2]:IsShown(), false, "a row past the page is hidden")
+
+LH.currentPage = 2
+LH.Refresh()
+T.eq(window.rows[1].playerText:GetText(), "Bob", "page 2 paints the older row")
+T.eq(window.rows[1].itemText:GetText(), "???", "an empty item paints ???")
+T.eq(window.rows[1].icon:IsShown(), false, "an empty item hides the icon")
+T.eq(window.rows[1].reasonText:GetText(), "|cff666666No reason|r", "a missing reason uses the grey label")
+T.eq(window.rows[1].playerText:GetTextColor(), 0.8, "a row without a class uses the grey name")
+T.eq(window.rows[1].difficultyText:GetText(), "—", "a missing difficulty paints an em dash")
+T.eq(window.prevPageBtn.text:GetTextColor(), 1, "page 2 lights the previous button")
+T.eq(window.nextPageBtn.text:GetTextColor(), 0.35, "the last page dims the next button")
+
+LH.filters.search = "no-such-item"
+LH.Refresh()
+T.eq(LH.currentPage, 1, "changing the search snaps back to page 1")
+T.eq(window.countText:GetText(), "0 of 2 entries", "the count is filtered against the whole log")
+T.eq(window.emptyLabel:IsShown(), true, "a filter that matches nothing shows the empty label")
+LH.filters.search = ""
+LH.historyWindow = nil
 
 KARTTEST.RestoreRoster(rosterBefore)
 KARTTEST.activeUnit = activeBefore

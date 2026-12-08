@@ -1127,7 +1127,191 @@ end
 --  Refresh / Toggle
 -- =====================================================================
 
-function LH.Refresh() -- luacheck: ignore 561
+local function EnsureHistoryPageSize(f)
+    if (not f.pageSize) and f.scrollFrame then
+        local h = f.scrollFrame:GetHeight()
+        if h and h > 0 then f.pageSize = math.max(1, math.floor(h / 26)) end
+    end
+end
+
+local function HistoryFilterSignature()
+    return (LH.filters.player or "") .. "\1" .. (LH.filters.reason or "") .. "\1"
+        .. (LH.filters.search or "") .. "\1" .. (LH.filters.hideBonus and "1" or "0")
+end
+
+local function ShowHistoryPageControls(f, totalPages)
+    if totalPages > 1 then
+        f.pageIndicator:SetText(string.format(KART.L.LH_PAGE_INDICATOR, LH.currentPage, totalPages))
+        f.pageIndicator:Show()
+        f.prevPageBtn:Show(); f.nextPageBtn:Show()
+        local pc = (LH.currentPage > 1) and 1 or 0.35
+        f.prevPageBtn.text:SetTextColor(pc, pc, pc)
+        local nc = (LH.currentPage < totalPages) and 1 or 0.35
+        f.nextPageBtn.text:SetTextColor(nc, nc, nc)
+    else
+        f.pageIndicator:Hide()
+        f.prevPageBtn:Hide(); f.nextPageBtn:Hide()
+    end
+end
+
+local function CreateHistoryRow(f)
+    local row = CreateFrame("Frame", nil, f.scrollChild)
+    row:SetHeight(24)
+
+    row.bg = row:CreateTexture(nil, "BACKGROUND")
+    row.bg:SetAllPoints()
+
+    row.dateText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(row.dateText)
+    row.dateText:SetPoint("LEFT", 6, 0)
+    row.dateText:SetWidth(68)
+    row.dateText:SetJustifyH("LEFT")
+
+    row.playerText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(row.playerText)
+    row.playerText:SetPoint("LEFT", 76, 0)
+    row.playerText:SetWidth(88)
+    row.playerText:SetJustifyH("LEFT")
+
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(18, 18)
+    row.icon:SetPoint("LEFT", 166, 0)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    row.itemText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(row.itemText)
+    row.itemText:SetPoint("LEFT", 188, 0)
+    row.itemText:SetWidth(176)
+    row.itemText:SetJustifyH("LEFT")
+    row.itemText:SetWordWrap(false)
+
+    row.difficultyText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(row.difficultyText)
+    row.difficultyText:SetPoint("LEFT", 368, 0)
+    row.difficultyText:SetWidth(68)
+    row.difficultyText:SetJustifyH("LEFT")
+    row.difficultyText:SetTextColor(0.7, 0.7, 0.7)
+
+    row.reasonText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(row.reasonText)
+    row.reasonText:SetPoint("LEFT", 440, 0)
+    row.reasonText:SetWidth(100)
+    row.reasonText:SetJustifyH("LEFT")
+    row.reasonText:SetWordWrap(false)
+
+    row.noteText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(row.noteText)
+    row.noteText:SetPoint("LEFT", 548, 0)
+    row.noteText:SetPoint("RIGHT", -24, 0)
+    row.noteText:SetJustifyH("LEFT")
+    row.noteText:SetWordWrap(false)
+    row.noteText:SetTextColor(0.75, 0.75, 0.75)
+
+    -- Mouse belongs to the column, not the row. The item tooltip only opens
+    -- over the item, without the equipped-gear comparison. The note tooltip
+    -- only opens over the note.
+    row.itemHit = CreateFrame("Frame", nil, row)
+    row.itemHit:SetPoint("LEFT", 160, 0)
+    row.itemHit:SetSize(200, 24)
+    row.itemHit:EnableMouse(true)
+    row.itemHit:SetScript("OnEnter", function(self)
+        local link = self:GetParent().itemLink
+        if not KAUtil.IsRealItemLink(link) then return end
+        -- Set before SetHyperlink: FinalizeItemTooltip reads this and skips the
+        -- equipped-gear comparison. Shift-compare still asks for it, so clear
+        -- afterwards as well. OnHide resets the flag.
+        if GameTooltip_SuppressAutomaticCompareItem then
+            GameTooltip_SuppressAutomaticCompareItem(GameTooltip)
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink(link)
+        GameTooltip:Show()
+        if TooltipComparisonManager then TooltipComparisonManager:Clear(GameTooltip) end
+    end)
+    row.itemHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    row.noteHit = CreateFrame("Frame", nil, row)
+    row.noteHit:SetPoint("LEFT", 548, 0)
+    row.noteHit:SetPoint("RIGHT", row, "RIGHT", -24, 0)
+    row.noteHit:SetHeight(24)
+    row.noteHit:EnableMouse(true)
+    row.noteHit:SetScript("OnEnter", function(self)
+        local note = self:GetParent().note
+        if type(note) ~= "string" or note == "" then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText((note:gsub("|", "||")), 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    row.noteHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    row.deleteBtn = CreateFrame("Button", nil, row)
+    row.deleteBtn:SetSize(18, 18)
+    row.deleteBtn:SetPoint("RIGHT", -2, 0)
+    row.deleteBtn.text = row.deleteBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.deleteBtn.text:SetPoint("CENTER")
+    row.deleteBtn.text:SetText("×")
+    row.deleteBtn:SetScript("OnClick", function(self)
+        LH.ConfirmDelete(self:GetParent().entryId)
+    end)
+    row.deleteBtn:SetScript("OnEnter", function(self)
+        self.text:SetTextColor(KART.UI:AccentColor())
+    end)
+    row.deleteBtn:SetScript("OnLeave", function(self)
+        self.text:SetTextColor(1, 1, 1)
+    end)
+    return row
+end
+
+local function PaintHistoryRow(row, e, i, f)
+    row:Show()
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * 26)
+    row:SetPoint("RIGHT", f.scrollChild, "RIGHT", 0, 0)
+    local lr, lg, lb = KART.UI:GetRowStripeColor()
+    row.bg:SetColorTexture(lr, lg, lb, i % 2 == 0 and 0.35 or 0.1)
+
+    row.dateText:SetText(date("%d.%m %H:%M", e.time or 0))
+
+    local nr, ng, nb = 0.8, 0.8, 0.8
+    if e.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[e.class] then
+        nr, ng, nb = RAID_CLASS_COLORS[e.class].r, RAID_CLASS_COLORS[e.class].g, RAID_CLASS_COLORS[e.class].b
+    end
+    row.playerText:SetText(e.winner)
+    row.playerText:SetTextColor(nr, ng, nb)
+
+    row.itemLink = e.item
+    if KAUtil.IsRealItemLink(e.item) then
+        local itemID = C_Item.GetItemInfoInstant(e.item)
+        local icon = itemID and C_Item.GetItemIconByID(itemID)
+        row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        row.icon:Show()
+        row.itemText:SetText(e.item)
+    else
+        row.icon:Hide()
+        row.itemText:SetText(e.item ~= "" and e.item or "???")
+    end
+
+    local diffName = LH.DifficultyDisplay(e)
+    row.difficultyText:SetText((diffName and diffName ~= "") and diffName or "—")
+
+    if e.reason and e.reason ~= "" then
+        local c = e.color
+        if c then
+            row.reasonText:SetText(string.format("|cff%02x%02x%02x%s|r",
+                math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), e.reason))
+        else
+            row.reasonText:SetText(e.reason)
+        end
+    else
+        row.reasonText:SetText("|cff666666" .. KART.L.LH_NO_REASON .. "|r")
+    end
+
+    row.entryId = e.id
+    row.note = e.note
+    row.noteText:SetText(((e.note or ""):gsub("|", "||")))
+end
+
+function LH.Refresh()
     local f = LH.historyWindow
     if not f then return end
 
@@ -1141,16 +1325,12 @@ function LH.Refresh() -- luacheck: ignore 561
     -- inner scrollbar. Cached once the frame has a real height (the first Refresh runs pre-Show, so
     -- GetHeight is 0 then); 11 until then — its true value at the default window size, so even that
     -- first pre-show render is already correct.
-    if (not f.pageSize) and f.scrollFrame then
-        local h = f.scrollFrame:GetHeight()
-        if h and h > 0 then f.pageSize = math.max(1, math.floor(h / 26)) end
-    end
+    EnsureHistoryPageSize(f)
     local pageSize = f.pageSize or 11
 
     -- Snap back to the first (newest) page whenever the active filter/search changes; Prev/Next move
     -- within the same result set and leave the signature untouched, so they don't trigger a reset.
-    local sig = (LH.filters.player or "") .. "\1" .. (LH.filters.reason or "") .. "\1"
-        .. (LH.filters.search or "") .. "\1" .. (LH.filters.hideBonus and "1" or "0")
+    local sig = HistoryFilterSignature()
     if sig ~= LH._lastFilterSig then
         LH.currentPage = 1
         LH._lastFilterSig = sig
@@ -1160,18 +1340,7 @@ function LH.Refresh() -- luacheck: ignore 561
     LH.currentPage = math.min(math.max(LH.currentPage or 1, 1), totalPages)
     local startIdx = (LH.currentPage - 1) * pageSize
 
-    if totalPages > 1 then
-        f.pageIndicator:SetText(string.format(KART.L.LH_PAGE_INDICATOR, LH.currentPage, totalPages))
-        f.pageIndicator:Show()
-        f.prevPageBtn:Show(); f.nextPageBtn:Show()
-        local pc = (LH.currentPage > 1) and 1 or 0.35
-        f.prevPageBtn.text:SetTextColor(pc, pc, pc)
-        local nc = (LH.currentPage < totalPages) and 1 or 0.35
-        f.nextPageBtn.text:SetTextColor(nc, nc, nc)
-    else
-        f.pageIndicator:Hide()
-        f.prevPageBtn:Hide(); f.nextPageBtn:Hide()
-    end
+    ShowHistoryPageControls(f, totalPages)
 
     local pageCount = 0
     for i = 1, pageSize do
@@ -1180,160 +1349,10 @@ function LH.Refresh() -- luacheck: ignore 561
         pageCount = i
         local row = f.rows[i]
         if not row then
-            row = CreateFrame("Frame", nil, f.scrollChild)
-            row:SetHeight(24)
-
-            row.bg = row:CreateTexture(nil, "BACKGROUND")
-            row.bg:SetAllPoints()
-
-            row.dateText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            KART.UI:RegisterLabel(row.dateText)
-            row.dateText:SetPoint("LEFT", 6, 0)
-            row.dateText:SetWidth(68)
-            row.dateText:SetJustifyH("LEFT")
-
-            row.playerText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            KART.UI:RegisterLabel(row.playerText)
-            row.playerText:SetPoint("LEFT", 76, 0)
-            row.playerText:SetWidth(88)
-            row.playerText:SetJustifyH("LEFT")
-
-            row.icon = row:CreateTexture(nil, "ARTWORK")
-            row.icon:SetSize(18, 18)
-            row.icon:SetPoint("LEFT", 166, 0)
-            row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
-            row.itemText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            KART.UI:RegisterLabel(row.itemText)
-            row.itemText:SetPoint("LEFT", 188, 0)
-            row.itemText:SetWidth(176)
-            row.itemText:SetJustifyH("LEFT")
-            row.itemText:SetWordWrap(false)
-
-            row.difficultyText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            KART.UI:RegisterLabel(row.difficultyText)
-            row.difficultyText:SetPoint("LEFT", 368, 0)
-            row.difficultyText:SetWidth(68)
-            row.difficultyText:SetJustifyH("LEFT")
-            row.difficultyText:SetTextColor(0.7, 0.7, 0.7)
-
-            row.reasonText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            KART.UI:RegisterLabel(row.reasonText)
-            row.reasonText:SetPoint("LEFT", 440, 0)
-            row.reasonText:SetWidth(100)
-            row.reasonText:SetJustifyH("LEFT")
-            row.reasonText:SetWordWrap(false)
-
-            row.noteText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            KART.UI:RegisterLabel(row.noteText)
-            row.noteText:SetPoint("LEFT", 548, 0)
-            row.noteText:SetPoint("RIGHT", -24, 0)
-            row.noteText:SetJustifyH("LEFT")
-            row.noteText:SetWordWrap(false)
-            row.noteText:SetTextColor(0.75, 0.75, 0.75)
-
-            -- Mouse belongs to the column, not the row. The item tooltip only opens
-            -- over the item, without the equipped-gear comparison. The note tooltip
-            -- only opens over the note.
-            row.itemHit = CreateFrame("Frame", nil, row)
-            row.itemHit:SetPoint("LEFT", 160, 0)
-            row.itemHit:SetSize(200, 24)
-            row.itemHit:EnableMouse(true)
-            row.itemHit:SetScript("OnEnter", function(self)
-                local link = self:GetParent().itemLink
-                if not KAUtil.IsRealItemLink(link) then return end
-                -- Set before SetHyperlink: FinalizeItemTooltip reads this and skips the
-                -- equipped-gear comparison. Shift-compare still asks for it, so clear
-                -- afterwards as well. OnHide resets the flag.
-                if GameTooltip_SuppressAutomaticCompareItem then
-                    GameTooltip_SuppressAutomaticCompareItem(GameTooltip)
-                end
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetHyperlink(link)
-                GameTooltip:Show()
-                if TooltipComparisonManager then TooltipComparisonManager:Clear(GameTooltip) end
-            end)
-            row.itemHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-            row.noteHit = CreateFrame("Frame", nil, row)
-            row.noteHit:SetPoint("LEFT", 548, 0)
-            row.noteHit:SetPoint("RIGHT", row, "RIGHT", -24, 0)
-            row.noteHit:SetHeight(24)
-            row.noteHit:EnableMouse(true)
-            row.noteHit:SetScript("OnEnter", function(self)
-                local note = self:GetParent().note
-                if type(note) ~= "string" or note == "" then return end
-                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                GameTooltip:SetText((note:gsub("|", "||")), 1, 1, 1, 1, true)
-                GameTooltip:Show()
-            end)
-            row.noteHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-
-            row.deleteBtn = CreateFrame("Button", nil, row)
-            row.deleteBtn:SetSize(18, 18)
-            row.deleteBtn:SetPoint("RIGHT", -2, 0)
-            row.deleteBtn.text = row.deleteBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-            row.deleteBtn.text:SetPoint("CENTER")
-            row.deleteBtn.text:SetText("×")
-            row.deleteBtn:SetScript("OnClick", function(self)
-                LH.ConfirmDelete(self:GetParent().entryId)
-            end)
-            row.deleteBtn:SetScript("OnEnter", function(self)
-                self.text:SetTextColor(KART.UI:AccentColor())
-            end)
-            row.deleteBtn:SetScript("OnLeave", function(self)
-                self.text:SetTextColor(1, 1, 1)
-            end)
-
+            row = CreateHistoryRow(f)
             f.rows[i] = row
         end
-
-        row:Show()
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * 26)
-        row:SetPoint("RIGHT", f.scrollChild, "RIGHT", 0, 0)
-        local lr, lg, lb = KART.UI:GetRowStripeColor()
-        row.bg:SetColorTexture(lr, lg, lb, i % 2 == 0 and 0.35 or 0.1)
-
-        row.dateText:SetText(date("%d.%m %H:%M", e.time or 0))
-
-        local nr, ng, nb = 0.8, 0.8, 0.8
-        if e.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[e.class] then
-            nr, ng, nb = RAID_CLASS_COLORS[e.class].r, RAID_CLASS_COLORS[e.class].g, RAID_CLASS_COLORS[e.class].b
-        end
-        row.playerText:SetText(e.winner)
-        row.playerText:SetTextColor(nr, ng, nb)
-
-        row.itemLink = e.item
-        if KAUtil.IsRealItemLink(e.item) then
-            local itemID = C_Item.GetItemInfoInstant(e.item)
-            local icon = itemID and C_Item.GetItemIconByID(itemID)
-            row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
-            row.icon:Show()
-            row.itemText:SetText(e.item)
-        else
-            row.icon:Hide()
-            row.itemText:SetText(e.item ~= "" and e.item or "???")
-        end
-
-        local diffName = LH.DifficultyDisplay(e)
-        row.difficultyText:SetText((diffName and diffName ~= "") and diffName or "—")
-
-        if e.reason and e.reason ~= "" then
-            local c = e.color
-            if c then
-                row.reasonText:SetText(string.format("|cff%02x%02x%02x%s|r",
-                    math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), e.reason))
-            else
-                row.reasonText:SetText(e.reason)
-            end
-        else
-            row.reasonText:SetText("|cff666666" .. KART.L.LH_NO_REASON .. "|r")
-        end
-
-        row.entryId = e.id
-        row.note = e.note
-        row.noteText:SetText(((e.note or ""):gsub("|", "||")))
+        PaintHistoryRow(row, e, i, f)
     end
 
     for i = pageCount + 1, #f.rows do

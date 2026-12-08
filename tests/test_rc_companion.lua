@@ -393,6 +393,84 @@ end
 fake:UpdateMoreInfo(1, { { name = "Ann" } })
 T.eq(tip.shown, true, "the voting arrow shows KART's tooltip with RC's")
 
+-- RC.ShowKartAwards, characterized before the named-step split.
+local doubles = {}
+tip.ClearLines = function() lines = {} end
+tip.AddLine = function(_, text) lines[#lines + 1] = text end
+tip.AddDoubleLine = function(_, left, right, _, _, _, rr, rg, rb)
+    doubles[#doubles + 1] = { left = left, right = right, rr = rr, rg = rg, rb = rb }
+end
+KART.LH.RecentFor = function() return {} end
+KART.LH.WinnersOf = function() return {} end
+tip.shown = false
+local cleared = false
+local prevClear = tip.ClearLines
+tip.ClearLines = function() cleared = true; lines = {} end
+RC.ShowKartAwards(fake, 1, { { name = "Ann" } })
+T.eq(cleared, false, "no KART rows leaves the tooltip untouched")
+T.eq(tip.shown, false, "no KART rows does not show the tooltip")
+tip.ClearLines = prevClear
+
+local hid = false
+tip.Hide = function(self) hid = true; self.shown = false end
+RCLootCouncil.Getdb = function()
+    return { modules = { RCVotingFrame = { moreInfo = false } } }
+end
+tip.shown = true
+RC.ShowKartAwards(fake, 1, { { name = "Ann" } })
+T.eq(hid, true, "a closed voting arrow hides the tooltip and returns")
+RCLootCouncil.Getdb = function()
+    return { modules = { RCVotingFrame = { moreInfo = true } } }
+end
+
+lines, doubles = {}, {}
+tip.shown = false
+KART.LH.RecentFor = function(name)
+    T.eq(name, "Ann", "the data row names the recent lookup")
+    return { { item = "Blade", reason = "MS", dateStr = "09/01", color = { r = 0.25 } } }
+end
+KART.LH.WinnersOf = function(link)
+    T.eq(link, "|Hitem:9|h[Blade]|h", "winners are looked up by the voting item text")
+    return { Bob = { { response = "OS", color = { 0.1, 0.2, 0.3 } } } }
+end
+RC.ShowKartAwards(fake, 1, { { name = "Ann" } })
+T.eq(tip.shown, true, "rows show the tooltip")
+T.eq(lines[1], "Ann", "the header is the plain name when RC has no class coloring")
+T.eq(lines[2], "Latest items won", "the recent section uses the fallback title")
+T.eq(doubles[1].left, "Blade", "the recent line's left side is the item")
+T.eq(doubles[1].right, "09/01  MS", "the recent line joins date and reason")
+T.eq(doubles[1].rr, 0.25, "a recent color table uses .r when [1] is absent")
+T.eq(doubles[1].rg, 1, "a missing green channel falls back to 1")
+T.eq(lines[3], " ", "the winners section starts with a blank line")
+T.eq(lines[4], "Already awarded  |Hitem:9|h[Blade]|h", "the winners title keeps the item text")
+T.eq(doubles[2].left, "Bob", "a winner line names that winner")
+T.eq(doubles[2].right, "OS", "a winner line shows the response")
+T.eq(doubles[2].rr, 0.1, "a winner color array uses the first channel, not .r")
+T.eq(doubles[2].rg, 0.2, "a winner color array uses the second channel")
+T.eq(doubles[2].rb, 0.3, "a winner color array uses the third channel")
+
+local asked
+KART.LH.RecentFor = function(name)
+    asked = name
+    return { { item = "x" } }
+end
+KART.LH.WinnersOf = function() error("winners are not looked up without an item text") end
+local selFrame = {
+    frame = {
+        moreInfo = tip,
+        content = {},
+        itemText = { GetText = function() return nil end },
+        st = {
+            GetSelection = function() return 4 end,
+            GetRow = function() return { name = "Cara" } end,
+        },
+    },
+}
+lines, doubles = {}, {}
+RC.ShowKartAwards(selFrame, nil, nil)
+T.eq(asked, "Cara", "the selection row names the tooltip when data has no name")
+T.eq(doubles[1].right, "  ", "a recent row without date or reason still joins the two blanks")
+
 -- Off means off. The switch is set before a distribution, so there is no open-session case.
 T.eq(RC.IsActive(), true, "the RC companion stays on until the council switch is on")
 KART_Settings.kartCouncilActive = true
