@@ -891,6 +891,230 @@ function _G.CopyToClipboard(text)
     return true
 end
 
+-- C_EncodingUtil ----------------------------------------------------------------------
+-- Harness stand-in. Not retail CBOR, Deflate, or Base64.
+-- SerializeCBOR writes a deterministic Lua dump and does not apply the council's
+-- depth or map limits. Those live in LootCouncilComms, so a test can round-trip a
+-- value the decoder then rejects. CompressString and DecompressString wrap the dump
+-- with a marker and do not deflate. EncodeBase64 and DecodeBase64 are real Base64,
+-- standard or URL-safe, with padding. Each step inverts the other, including a
+-- string longer than 255 bytes.
+-- The retail enums, read at the call: Deflate = 0, OptimizeForSize = 2, StandardUrlSafe = 1.
+_G.Enum.CompressionMethod = { Deflate = 0, Zlib = 1, Gzip = 2 }
+_G.Enum.CompressionLevel = { Default = 0, OptimizeForSpeed = 1, OptimizeForSize = 2 }
+_G.Enum.Base64Variant = { Standard = 0, StandardUrlSafe = 1 }
+
+local CODEC_MARK = "\000"
+
+local function codecKeyLess(a, b)
+    local ta, tb = type(a), type(b)
+    if ta ~= tb then return ta < tb end
+    return a < b
+end
+
+local function codecNum(n)
+    if n == math.floor(n) and n >= -1e15 and n <= 1e15 then
+        return string.format("%.0f", n)
+    end
+    return string.format("%.17g", n)
+end
+
+local function codecWrite(value)
+    if value == nil then return "0" end
+    local kind = type(value)
+    if kind == "boolean" then return value and "T" or "F" end
+    if kind == "number" then
+        local text = codecNum(value)
+        return "N" .. #text .. ":" .. text
+    end
+    if kind == "string" then return "S" .. #value .. ":" .. value end
+    if kind ~= "table" then return nil end
+    local keys = {}
+    for key in pairs(value) do
+        local tk = type(key)
+        if tk ~= "string" and tk ~= "number" then return nil end
+        keys[#keys + 1] = key
+    end
+    table.sort(keys, codecKeyLess)
+    local parts = { "M" .. #keys .. ":" }
+    for i = 1, #keys do
+        local keyText = codecWrite(keys[i])
+        local valText = codecWrite(value[keys[i]])
+        if not keyText or not valText then return nil end
+        parts[#parts + 1] = keyText
+        parts[#parts + 1] = valText
+    end
+    return table.concat(parts)
+end
+
+local codecRead
+
+local function codecScalar(text, index, tag)
+    local lenText, nextIndex = text:match("^(%d+):()", index + 1)
+    local len = tonumber(lenText)
+    if not len or not nextIndex or len < 0 then return nil, index, false end
+    if nextIndex + len - 1 > #text then return nil, index, false end
+    local raw = text:sub(nextIndex, nextIndex + len - 1)
+    if tag == "N" then
+        local n = tonumber(raw)
+        if type(n) ~= "number" then return nil, index, false end
+        return n, nextIndex + len, true
+    end
+    return raw, nextIndex + len, true
+end
+
+local function codecMap(text, index)
+    local countText, nextIndex = text:match("^(%d+):()", index + 1)
+    local entries = tonumber(countText)
+    if not entries or not nextIndex or entries < 0 then
+        return nil, index, false
+    end
+    local unpacked = {}
+    local cursor = nextIndex
+    for _ = 1, entries do
+        local key, afterKey, keyOk = codecRead(text, cursor)
+        if not keyOk then return nil, index, false end
+        if type(key) ~= "string" and type(key) ~= "number" then return nil, index, false end
+        local item, afterItem, itemOk = codecRead(text, afterKey)
+        if not itemOk then return nil, index, false end
+        unpacked[key] = item
+        cursor = afterItem
+    end
+    return unpacked, cursor, true
+end
+
+codecRead = function(text, index)
+    if type(index) ~= "number" or index > #text then
+        return nil, index, false
+    end
+    local tag = text:sub(index, index)
+    if tag == "0" then return nil, index + 1, true end
+    if tag == "T" then return true, index + 1, true end
+    if tag == "F" then return false, index + 1, true end
+    if tag == "N" or tag == "S" then return codecScalar(text, index, tag) end
+    if tag == "M" then return codecMap(text, index) end
+    return nil, index, false
+end
+
+local B64_STD = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64_URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+local function b64Map(alphabet)
+    local map = {}
+    for i = 1, #alphabet do map[alphabet:sub(i, i)] = i - 1 end
+    return map
+end
+
+local B64_STD_MAP = b64Map(B64_STD)
+local B64_URL_MAP = b64Map(B64_URL)
+
+local function b64encode(data, url)
+    local alphabet = url and B64_URL or B64_STD
+    local out = {}
+    local i = 1
+    local n = #data
+    while i <= n do
+        local a = data:byte(i)
+        local avail = n - i + 1
+        local b = avail >= 2 and data:byte(i + 1) or 0
+        local c = avail >= 3 and data:byte(i + 2) or 0
+        local triple = a * 65536 + b * 256 + c
+        local c1 = math.floor(triple / 262144) % 64
+        local c2 = math.floor(triple / 4096) % 64
+        local c3 = math.floor(triple / 64) % 64
+        local c4 = triple % 64
+        out[#out + 1] = alphabet:sub(c1 + 1, c1 + 1)
+        out[#out + 1] = alphabet:sub(c2 + 1, c2 + 1)
+        out[#out + 1] = avail >= 2 and alphabet:sub(c3 + 1, c3 + 1) or "="
+        out[#out + 1] = avail >= 3 and alphabet:sub(c4 + 1, c4 + 1) or "="
+        i = i + 3
+    end
+    return table.concat(out)
+end
+
+local function b64decode(data, url)
+    if type(data) ~= "string" or data == "" or #data % 4 ~= 0 then return nil end
+    local map = url and B64_URL_MAP or B64_STD_MAP
+    local out = {}
+    for i = 1, #data, 4 do
+        local s1, s2 = data:sub(i, i), data:sub(i + 1, i + 1)
+        local s3, s4 = data:sub(i + 2, i + 2), data:sub(i + 3, i + 3)
+        local v1, v2 = map[s1], map[s2]
+        if not v1 or not v2 then return nil end
+        if s3 == "=" and s4 ~= "=" then return nil end
+        local v3 = s3 == "=" and 0 or map[s3]
+        local v4 = s4 == "=" and 0 or map[s4]
+        if s3 ~= "=" and not v3 then return nil end
+        if s4 ~= "=" and not v4 then return nil end
+        local triple = v1 * 262144 + v2 * 4096 + v3 * 64 + v4
+        out[#out + 1] = string.char(math.floor(triple / 65536) % 256)
+        if s3 ~= "=" then out[#out + 1] = string.char(math.floor(triple / 256) % 256) end
+        if s4 ~= "=" then out[#out + 1] = string.char(triple % 256) end
+    end
+    return table.concat(out)
+end
+
+local function urlSafe(variant)
+    return variant == _G.Enum.Base64Variant.StandardUrlSafe
+end
+
+-- The encode path notes the envelope so a split chunk can be matched by kind.
+-- AceComm cuts the text before the harness sees it, and the kind is not in the clear.
+local codecNote = nil
+
+_G.C_EncodingUtil = {
+    SerializeCBOR = function(value)
+        codecNote = nil
+        if type(value) == "table" and type(value.kind) == "string" then
+            local logNo = type(value.body) == "table" and value.body.logNo or nil
+            codecNote = { kind = value.kind, logNo = logNo }
+        end
+        if type(value) ~= "table" and type(value) ~= "string"
+            and type(value) ~= "number" and type(value) ~= "boolean" and value ~= nil then
+            return nil
+        end
+        return codecWrite(value, 1)
+    end,
+    DeserializeCBOR = function(source)
+        if type(source) ~= "string" or source == "" then return nil end
+        local value, cursor, ok = codecRead(source, 1, 1)
+        if not ok or cursor ~= #source + 1 then return nil end
+        return value
+    end,
+    CompressString = function(source, method, level)
+        KARTTEST.codecCall = KARTTEST.codecCall or {}
+        KARTTEST.codecCall.method = method
+        KARTTEST.codecCall.level = level
+        if type(source) ~= "string" then return nil end
+        if method ~= nil and method ~= _G.Enum.CompressionMethod.Deflate then return nil end
+        return CODEC_MARK .. source
+    end,
+    DecompressString = function(source, method)
+        if type(source) ~= "string" or source:sub(1, 1) ~= CODEC_MARK then return nil end
+        if method ~= nil and method ~= _G.Enum.CompressionMethod.Deflate then return nil end
+        return source:sub(2)
+    end,
+    EncodeBase64 = function(source, variant)
+        KARTTEST.codecCall = KARTTEST.codecCall or {}
+        KARTTEST.codecCall.variant = variant
+        if type(source) ~= "string" then return nil end
+        local out = b64encode(source, urlSafe(variant))
+        -- Only the compressed envelope is a council payload. A raw Base64 probe must not
+        -- inherit the previous note.
+        if codecNote and source:sub(1, 1) == CODEC_MARK then
+            KARTTEST.codecByText = KARTTEST.codecByText or {}
+            KARTTEST.codecByText[out] = codecNote
+            if #out > 255 then KARTTEST.codecByText[out:sub(1, 254)] = codecNote end
+        end
+        codecNote = nil
+        return out
+    end,
+    DecodeBase64 = function(source, variant)
+        if type(source) ~= "string" then return nil end
+        return b64decode(source, urlSafe(variant))
+    end,
+}
+
 -- Items -------------------------------------------------------------------------------
 KARTTEST.inventory = {}   -- [slot] = itemLink
 function _G.GetInventoryItemLink(_, slot) return KARTTEST.inventory[slot] end

@@ -126,6 +126,7 @@ read_globals = {
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
     "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",
     "C_ChatInfo", "C_InstanceEncounter", "C_Item", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
+    "C_EncodingUtil", "Enum",
     "C_MountJournal", "C_PetJournal", "C_ToyBox", "C_TooltipInfo", "C_CVar", "GetBuildInfo",
     "LE_PARTY_CATEGORY_HOME", "LE_PARTY_CATEGORY_INSTANCE",
     -- Global string/color constants

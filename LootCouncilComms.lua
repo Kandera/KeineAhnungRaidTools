@@ -13,17 +13,19 @@ local AceComm = LibStub("AceComm-3.0")
 -- The reducer stays in LootCouncilSession. This file routes each event to its own
 -- session, checks CL_OPENED against the published sheet, and asks the writer for a hole.
 -- The session and the gap question use AceComm prefix KARTCL. Bulk uses KARTCLB.
--- The packed text is a stand-in until the codec in Stufe 3.
--- While comms are restricted, ordered broadcasts wait in order and leave when KASC
--- releases its own held sends. A gap question that does not leave sets no lock.
+-- The payload is the envelope: SerializeCBOR, Deflate at OptimizeForSize, then
+-- URL-safe Base64. A failed send is the fourth callback argument false. It leaves
+-- again after 0.5, 1.5 and 4 seconds, then it is dropped and counted.
+-- While comms are restricted, ordered broadcasts and a due retry wait in the order
+-- they were created and leave when KASC releases its hold. A gap question is not
+-- retried and is not queued. A send that does not leave clears the ask lock.
 -- No frame, no ticker, no saved variables. Login and Load do not ask.
 
 local PREFIX = "KARTCL"
 local BULK = "KARTCLB"
 local PROTO = 1
 local ASK_PAUSE = 5
-local MAX_DEPTH = 8
-local MAX_MAP = 256
+local RETRY_AFTER = { 0.5, 1.5, 4 }
 
 local sheet = { distributor = nil }
 local sessions = {}
@@ -32,6 +34,11 @@ local askedAt = {}
 local openGaps = {}
 local repliedAt = {}
 local held = {}
+local notedVersion = {}
+local timerEpoch = 0
+local nextSeq = 0
+
+LC.diag = { sent = 0, retried = 0, dropped = 0, gapRequested = 0 }
 
 local function CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
@@ -53,129 +60,83 @@ local function WhisperDest(unit)
     return name
 end
 
--- ===== Pack ---------------------------------------------------------------------------
--- Length-prefixed so a colon inside a GUID or an item string is just text.
--- Stufe 3 replaces this with the CBOR envelope. The fields stay the same.
-
-local function KeyLess(a, b)
-    local ta, tb = type(a), type(b)
-    if ta ~= tb then return ta < tb end
-    return a < b
-end
-
-local function PackValue(value, out)
-    local kind = type(value)
-    if value == nil then
-        out[#out + 1] = "0"
-        return
-    end
-    if kind == "boolean" then
-        out[#out + 1] = value and "T" or "F"
-        return
-    end
-    if kind == "number" then
-        local text = tostring(value)
-        out[#out + 1] = "N" .. #text .. ":" .. text
-        return
-    end
-    if kind == "string" then
-        out[#out + 1] = "S" .. #value .. ":" .. value
-        return
-    end
-    if kind ~= "table" then
-        out[#out + 1] = "0"
-        return
-    end
-    local keys = {}
-    for key in pairs(value) do keys[#keys + 1] = key end
-    table.sort(keys, KeyLess)
-    out[#out + 1] = "M" .. #keys .. ":"
-    for i = 1, #keys do
-        PackValue(keys[i], out)
-        PackValue(value[keys[i]], out)
-    end
-end
-
-local function Pack(value)
-    local out = {}
-    PackValue(value, out)
-    return table.concat(out)
-end
-
-local ReadScalar, ReadMap, UnpackAt
-
-ReadScalar = function(text, index, tag)
-    local lenText, nextIndex = text:match("^(%d+):()", index + 1)
-    local len = tonumber(lenText)
-    if not len or not nextIndex or len < 0 then return nil, index, false end
-    if nextIndex + len - 1 > #text then return nil, index, false end
-    local raw = text:sub(nextIndex, nextIndex + len - 1)
-    if tag == "N" then
-        local n = tonumber(raw)
-        if type(n) ~= "number" then return nil, index, false end
-        return n, nextIndex + len, true
-    end
-    return raw, nextIndex + len, true
-end
-
--- A nil key is a failed parse. A nil value (tag 0) is allowed and is not a key.
-ReadMap = function(text, index, depth)
-    local countText, nextIndex = text:match("^(%d+):()", index + 1)
-    local count = tonumber(countText)
-    if not count or not nextIndex or count < 0 or count > MAX_MAP then
-        return nil, index, false
-    end
-    local unpacked = {}
-    local cursor = nextIndex
-    for _ = 1, count do
-        local key, afterKey, keyOk = UnpackAt(text, cursor, depth + 1)
-        if not keyOk then return nil, index, false end
-        if type(key) ~= "string" and type(key) ~= "number" then return nil, index, false end
-        local item, afterItem, itemOk = UnpackAt(text, afterKey, depth + 1)
-        if not itemOk then return nil, index, false end
-        unpacked[key] = item
-        cursor = afterItem
-    end
-    return unpacked, cursor, true
-end
-
-UnpackAt = function(text, index, depth)
-    if depth > MAX_DEPTH or type(index) ~= "number" or index > #text then
-        return nil, index, false
-    end
-    local tag = text:sub(index, index)
-    if tag == "0" then return nil, index + 1, true end
-    if tag == "T" then return true, index + 1, true end
-    if tag == "F" then return false, index + 1, true end
-    if tag == "N" or tag == "S" then return ReadScalar(text, index, tag) end
-    if tag == "M" then return ReadMap(text, index, depth) end
-    return nil, index, false
-end
-
-local function Unpack(text)
-    if type(text) ~= "string" or text == "" then return nil end
-    local value, _, ok = UnpackAt(text, 1, 1)
-    if not ok or type(value) ~= "table" then return nil end
-    return value
-end
-
 local function OptionalString(value)
     return value == nil or type(value) == "string"
 end
 
+-- Retail DeserializeCBOR walks much deeper than this. The council bound stays
+-- the Stufe 2 limit: depth 8, 256 entries in one table, and only string, number,
+-- boolean, or table. The walk runs only while the switch is on.
+local MAX_DEPTH = 8
+local MAX_ENTRIES = 256
+
+local function AllowedValue(value)
+    local kind = type(value)
+    return kind == "string" or kind == "number" or kind == "boolean" or kind == "table"
+end
+
+local function WithinBounds(value, depth)
+    if type(value) ~= "table" then return AllowedValue(value) end
+    if depth > MAX_DEPTH then return false end
+    local count = 0
+    for key, item in pairs(value) do
+        count = count + 1
+        if count > MAX_ENTRIES then return false end
+        if not AllowedValue(key) or not AllowedValue(item) then return false end
+        if type(key) == "table" and not WithinBounds(key, depth + 1) then return false end
+        if type(item) == "table" and not WithinBounds(item, depth + 1) then return false end
+    end
+    return true
+end
+
+local function CopyBody(body)
+    if type(body) ~= "table" then return body end
+    local copy = {}
+    for k, v in pairs(body) do copy[k] = v end
+    return copy
+end
+
+-- ===== Envelope -----------------------------------------------------------------------
+-- A bad payload returns nil. A readable envelope whose proto is not 1 comes back
+-- with the reason "version": one notice per sender, then the message is dropped.
+-- Decode never raises into the handler.
+
 local function DecodeText(text)
-    if type(text) ~= "string" then return nil end
-    if text:sub(1, #BULK + 1) == BULK .. ":" then text = text:sub(#BULK + 2) end
-    if text:sub(1, #PREFIX + 1) == PREFIX .. ":" then text = text:sub(#PREFIX + 2) end
-    local kind, _, packed = text:match("^([^:]+):(%d+):(.*)$")
-    if type(kind) ~= "string" or kind == "" then return nil end
-    if type(packed) ~= "string" or packed == "" then return nil end
-    local envelope = Unpack(packed)
-    if type(envelope) ~= "table" or envelope.kind ~= kind then return nil end
-    if type(envelope.proto) ~= "number" or envelope.proto ~= PROTO then return nil end
-    if not OptionalString(envelope.dest) or not OptionalString(envelope.scope) then return nil end
-    if not OptionalString(envelope.sender) or type(envelope.body) ~= "table" then return nil end
-    return envelope
+    if type(text) ~= "string" or text == "" then return nil end
+    local raw = C_EncodingUtil.DecodeBase64(text, Enum.Base64Variant.StandardUrlSafe)
+    if type(raw) ~= "string" then return nil end
+    local plain = C_EncodingUtil.DecompressString(raw, Enum.CompressionMethod.Deflate)
+    if type(plain) ~= "string" then return nil end
+    local value = C_EncodingUtil.DeserializeCBOR(plain)
+    if type(value) ~= "table" then return nil end
+    if CouncilOn() and not WithinBounds(value, 1) then return nil end
+    if type(value.proto) ~= "number" then return nil end
+    if type(value.kind) ~= "string" or value.kind == "" then return nil end
+    if not OptionalString(value.dest) or not OptionalString(value.scope) then return nil end
+    if not OptionalString(value.sender) or type(value.body) ~= "table" then return nil end
+    if value.proto ~= PROTO then return value, "version" end
+    return value
+end
+
+function LC.Encode(kind, body, author, dest)
+    local envelope = {
+        proto = PROTO,
+        kind = kind,
+        dest = dest,
+        scope = "council",
+        sender = author,
+        body = body,
+    }
+    local packed = C_EncodingUtil.SerializeCBOR(envelope)
+    local compressed = C_EncodingUtil.CompressString(
+        packed, Enum.CompressionMethod.Deflate, Enum.CompressionLevel.OptimizeForSize)
+    return C_EncodingUtil.EncodeBase64(compressed, Enum.Base64Variant.StandardUrlSafe)
+end
+
+function LC.Decode(text)
+    local ok, env, why = pcall(DecodeText, text)
+    if not ok or why == "version" or type(env) ~= "table" then return nil end
+    return env
 end
 
 -- ===== Sheet --------------------------------------------------------------------------
@@ -203,29 +164,71 @@ end
 
 -- ===== Wire ---------------------------------------------------------------------------
 
-function LC.Encode(kind, body, author, dest)
-    local logNo = 0
-    if type(body) == "table" and type(body.logNo) == "number" then logNo = body.logNo end
-    local envelope = {
-        proto = PROTO,
-        kind = kind,
-        dest = dest,
-        scope = "council",
-        sender = author,
-        body = body,
-    }
-    return kind .. ":" .. tostring(logNo) .. ":" .. Pack(envelope)
+local SendRaw, ScheduleRetry, Dispatch
+
+-- One notice per transport sender. A later bad version from the same sender is quiet.
+local function NoteVersion(sender)
+    if type(sender) ~= "string" or sender == "" or notedVersion[sender] then return end
+    notedVersion[sender] = true
+    print("|cff00ff00KART:|r unknown council protocol from " .. sender)
 end
 
-function LC.Decode(text)
-    local ok, env = pcall(DecodeText, text)
-    if not ok or type(env) ~= "table" then return nil end
-    return env
+-- Creation order, not arrival order. A retry of N waits in front of an N+1 that
+-- was queued while the retry was still armed.
+local function AllocSeq()
+    nextSeq = nextSeq + 1
+    return nextSeq
 end
 
--- Stufe 3 reads the fourth argument (false means the send failed). This step only
--- keeps the callback on the call. The three delays are not scheduled here.
-local function OnSent()
+local function Hold(item)
+    local at = #held + 1
+    local seq = item.seq or 0
+    for i = 1, #held do
+        if seq < (held[i].seq or 0) then
+            at = i
+            break
+        end
+    end
+    for i = #held, at, -1 do
+        held[i + 1] = held[i]
+    end
+    held[at] = item
+end
+
+local function ReleaseAsk(body)
+    local id = type(body) == "table" and Guid(body.sessionId) or nil
+    if not id then return end
+    askedAt[id] = nil
+    openGaps[id] = nil
+end
+
+ScheduleRetry = function(item)
+    local n = (item.attempt or 0) + 1
+    if n > #RETRY_AFTER then
+        LC.diag.dropped = LC.diag.dropped + 1
+        return
+    end
+    item.attempt = n
+    local ticket = item.ticket
+    C_Timer.After(RETRY_AFTER[n], function()
+        if ticket ~= timerEpoch then return end
+        Dispatch(item)
+    end)
+end
+
+-- A retry that comes due during a restriction joins the same wait list, in
+-- front of anything created after it. A gap question is never put there.
+Dispatch = function(item)
+    if not CouncilOn() then return end
+    if item.kind == "CL_GAP" then
+        ReleaseAsk(item.body)
+        return
+    end
+    if KASC.CommsRestricted() then
+        Hold(item)
+        return
+    end
+    SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target, item.attempt, item.seq)
 end
 
 local function Channel()
@@ -234,10 +237,56 @@ local function Channel()
     return "RAID"
 end
 
-local function SendRaw(kind, body, author, dest, channel, target)
+-- The fourth argument is the boolean the shipped AceComm forwards. false fails the
+-- whole logical message once, including a chunk that is not the last. sent >= total
+-- with a true boolean is the one success. The enum return is not read.
+-- The reset ticket is taken here, before the callback. A reset inside that callback
+-- cannot arm a retry. A gap question is not retried: false only clears its ask lock.
+-- The five-second ask from the next hole is what tries again.
+SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
     if not CouncilOn() then return false end
+    if kind == "CL_GAP" and KASC.CommsRestricted() then
+        ReleaseAsk(body)
+        return false
+    end
     if KASC.CommsRestricted() then return false end
-    AceComm:SendCommMessage(PREFIX, LC.Encode(kind, body, author, dest), channel or Channel(), target, "NORMAL", OnSent)
+    local item = {
+        kind = kind,
+        body = CopyBody(body),
+        author = author,
+        dest = dest,
+        channel = channel,
+        target = target,
+        attempt = attempt or 0,
+        seq = seq or AllocSeq(),
+        ticket = timerEpoch,
+    }
+    local isRetry = item.attempt > 0
+    local finished = false
+    local function onSent(_, sent, total, ok)
+        if item.ticket ~= timerEpoch then return end
+        if finished then return end
+        if ok == false then
+            finished = true
+            if item.kind == "CL_GAP" then
+                ReleaseAsk(item.body)
+                return
+            end
+            ScheduleRetry(item)
+            return
+        end
+        if ok == true and type(sent) == "number" and type(total) == "number" and sent >= total then
+            finished = true
+        end
+    end
+    local encoded, text = pcall(LC.Encode, kind, item.body, author, dest)
+    if not encoded or type(text) ~= "string" then
+        LC.diag.dropped = LC.diag.dropped + 1
+        return false
+    end
+    LC.diag.sent = LC.diag.sent + 1
+    if isRetry then LC.diag.retried = LC.diag.retried + 1 end
+    AceComm:SendCommMessage(PREFIX, text, channel or Channel(), target, "NORMAL", onSent)
     return true
 end
 
@@ -253,7 +302,7 @@ local function FlushHeld()
     held = {}
     for i = 1, #pending do
         local item = pending[i]
-        SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target)
+        SendRaw(item.kind, item.body, item.author, item.dest, item.channel, item.target, item.attempt, item.seq)
     end
 end
 
@@ -363,7 +412,10 @@ local function Ask(state, gapLogNo)
     askedAt[state.sessionId] = now
     openGaps[state.sessionId] = { dest = writer, through = throughNo }
     local sent = SendRaw("CL_GAP", { logNo = have, sessionId = state.sessionId }, UnitGUID("player"), writer, "WHISPER", name)
-    if sent then return end
+    if sent then
+        LC.diag.gapRequested = LC.diag.gapRequested + 1
+        return
+    end
     askedAt[state.sessionId] = nil
     openGaps[state.sessionId] = nil
 end
@@ -420,8 +472,13 @@ end
 local function OnComm(_, text, distribution, sender)
     if not KAUtil.IsFullNameInGroup(sender) then return end
     if not CouncilOn() or type(text) ~= "string" then return end
-    local ok, env = pcall(LC.Decode, text)
-    if not ok or type(env) ~= "table" then return end
+    local ok, env, why = pcall(DecodeText, text)
+    if not ok then return end
+    if why == "version" then
+        NoteVersion(sender)
+        return
+    end
+    if type(env) ~= "table" then return end
     local transport = TransportGUID(sender)
     if env.kind == "CL_GAP" then
         OnGap(env, sender, transport)
@@ -451,6 +508,13 @@ function LC.Reset()
     openGaps = {}
     repliedAt = {}
     held = {}
+    notedVersion = {}
+    timerEpoch = timerEpoch + 1
+    nextSeq = 0
+    LC.diag.sent = 0
+    LC.diag.retried = 0
+    LC.diag.dropped = 0
+    LC.diag.gapRequested = 0
 end
 
 function LC.State(sessionId)
@@ -475,13 +539,13 @@ function LC.Broadcast(ev)
         return ok, why
     end
     -- The local log is already applied. The send waits out the restriction, in order.
-    -- Retries and the three delays stay in Stufe 3.
     if KASC.CommsRestricted() then
-        held[#held + 1] = {
+        Hold({
             kind = ev.kind,
             body = CopyEvent(ev),
             author = UnitGUID("player"),
-        }
+            seq = AllocSeq(),
+        })
         return ok, why
     end
     -- A lockdown can end without either release hook. Older events leave first.

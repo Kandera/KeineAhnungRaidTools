@@ -55,12 +55,34 @@ local function refill()
     end
 end
 
+-- The stand-in codec does not deflate. A reply to several clients can exceed
+-- ChatThrottleLib's burst, and the tail waits for the next clock slice. These cases
+-- assert the log, not the rate limit, and the ask pause must stay where it is.
+-- Grant a fresh burst and despool in place. KARTTEST.now does not move.
+local function drain()
+    for _ = 1, 8 do
+        local busy = false
+        for _, c in ipairs(sim.clients) do
+            local ctl = c.CTL
+            if ctl and ctl.Frame and ctl.Frame:IsShown() then
+                busy = true
+                ctl.avail = ctl.BURST
+                ctl.OnUpdateDelay = 0
+                RaidSim.As(c, ctl.OnUpdate, ctl.Frame, 0.08)
+            end
+        end
+        if KARTTEST.FlushEcho then KARTTEST.FlushEcho() end
+        if not busy then return end
+    end
+end
+
 local function broadcast(client, ev)
     local ok, why
     refill()
     RaidSim.As(client, function()
         ok, why = client.KART.LC.Broadcast(ev)
     end)
+    drain()
     return ok, why
 end
 
@@ -70,6 +92,7 @@ local function inject(client, ev, author, channel, target)
     RaidSim.As(client, function()
         client.AceComm:SendCommMessage("KARTCL", text, channel or "RAID", target, "NORMAL", function() end)
     end)
+    drain()
 end
 
 local function whisperText(client, text, target)
@@ -77,6 +100,7 @@ local function whisperText(client, text, target)
     RaidSim.As(client, function()
         client.AceComm:SendCommMessage("KARTCL", text, "WHISPER", target, "NORMAL", function() end)
     end)
+    drain()
 end
 
 local function opened(sessionId, writer, copy)
@@ -97,7 +121,7 @@ end
 local function decoded()
     local decode = bramor.KART.LC.Decode
     local out = {}
-    for _, entry in ipairs(sim.log) do
+    for _, entry in ipairs(RaidSim.Messages(sim)) do
         local env = decode(entry.msg)
         if env then
             out[#out + 1] = {
@@ -121,8 +145,11 @@ local function ofKind(kind)
 end
 
 local function logHas(token)
+    for _, row in ipairs(decoded()) do
+        if row.env.kind == token or row.prefix == token then return true end
+    end
     for _, entry in ipairs(sim.log) do
-        if entry.prefix == token or (entry.msg and entry.msg:find(token, 1, true)) then return true end
+        if entry.prefix == token then return true end
     end
     return false
 end
@@ -195,22 +222,70 @@ do
     T.eq(openEnv.body.raid[5], SINJA, "the raid list survives the envelope")
     T.eq(#openEnv.body.raid, 5, "the raid list keeps its length")
     T.is_nil(openEnv.dest, "an ordered event has no whisper dest")
-    T.eq(bramor.KART.LC.Decode("KARTCL:" .. text).kind, "CL_GAP", "a prefixed payload still decodes")
+    T.is_nil(bramor.KART.LC.Decode("KARTCL:" .. text), "the acecomm prefix is not part of the payload")
     local bad = {
         "CL_GIVEN:2:M1:0T",
         "CL_GIVEN:2:M5:",
         "CL_GIVEN:2:M1:N3:abcT",
         "KARTCL:CL_GIVEN:2:M1:0T",
-        "CL_GIVEN:2:" .. string.rep("M1:S1:a", 32),
+        "!!!!",
     }
     for i = 1, #bad do
         local ok, err = pcall(bramor.KART.LC.Decode, bad[i])
         T.eq(ok, true, "broken text does not throw")
         T.is_nil(err, "broken text does not decode")
     end
-    local typed = bramor.KART.LC.Encode("CL_GIVEN", { logNo = 2 }, MERRIT, nil)
-    local protoBad = typed:gsub("N1:1", "S1:1", 1)
-    T.is_nil(bramor.KART.LC.Decode(protoBad), "a string proto does not decode")
+    local stringProto = {
+        proto = "1", kind = "CL_GIVEN", scope = "council",
+        body = { kind = "CL_GIVEN", logNo = 2 },
+    }
+    local stringText = C_EncodingUtil.EncodeBase64(
+        C_EncodingUtil.CompressString(
+            C_EncodingUtil.SerializeCBOR(stringProto),
+            Enum.CompressionMethod.Deflate, Enum.CompressionLevel.OptimizeForSize),
+        Enum.Base64Variant.StandardUrlSafe)
+    T.is_nil(bramor.KART.LC.Decode(stringText), "a string proto does not decode")
+
+    -- Depth and width are the council walk, not the stand-in. The envelope is
+    -- depth 1, so a body of eight tables sits at depth 9.
+    local function chain(n)
+        local node = { ok = true }
+        for _ = 2, n do node = { inner = node } end
+        return node
+    end
+    local function wide(n)
+        local map = {}
+        for i = 1, n do map["k" .. i] = i end
+        return map
+    end
+    local function encoded(body)
+        return bramor.KART.LC.Encode("CL_HELD", body, MERRIT, nil)
+    end
+    local function leaf(envelope)
+        local node = envelope and envelope.body
+        while type(node) == "table" and type(node.inner) == "table" do node = node.inner end
+        return node
+    end
+    local deep = encoded(chain(8))
+    flag(false)
+    local offOk, offEnv = pcall(bramor.KART.LC.Decode, deep)
+    T.eq(offOk, true, "a deep body does not throw while the switch is off")
+    T.eq(type(offEnv), "table", "the depth bound waits until the switch is on")
+    flag(true)
+    local deepOk, deepEnv = pcall(bramor.KART.LC.Decode, deep)
+    T.eq(deepOk, true, "a body at depth 9 does not throw")
+    T.is_nil(deepEnv, "a body at depth 9 is dropped")
+    local fitOk, fitEnv = pcall(bramor.KART.LC.Decode, encoded(chain(7)))
+    T.eq(fitOk, true, "a body at depth 8 does not throw")
+    T.eq(type(fitEnv), "table", "a body at depth 8 is kept")
+    T.eq(leaf(fitEnv).ok, true, "the depth 8 leaf survives")
+    local wideOk, wideEnv = pcall(bramor.KART.LC.Decode, encoded(wide(257)))
+    T.eq(wideOk, true, "a body of 257 entries does not throw")
+    T.is_nil(wideEnv, "a body of 257 entries is dropped")
+    local kept = bramor.KART.LC.Decode(encoded(wide(256)))
+    T.eq(type(kept), "table", "a body of 256 entries is kept")
+    T.eq(kept and kept.body.k256, 256, "the 256th entry survives")
+    flag(false)
 end
 
 -- ===== Switch: off is RC, on is the council ------------------------------------------
@@ -905,10 +980,12 @@ T.eq(broadcast(merrit, {
     dropKey = KEY, playerGUID = BRAMOR,
 }), true, "the next event flushes the waiting award first")
 local wire = {}
-for _, entry in ipairs(sim.log) do
+for _, entry in ipairs(RaidSim.Messages(sim)) do
     if entry.channel ~= "WHISPER" and entry.prefix == "KARTCL" then
-        local kind, n = entry.msg:match("^%W?([%u_]+):(%d+)")
-        if kind then wire[#wire + 1] = kind .. ":" .. n end
+        local env = bramor.KART.LC.Decode(entry.msg)
+        if env and type(env.body) == "table" and type(env.body.logNo) == "number" then
+            wire[#wire + 1] = env.kind .. ":" .. tostring(env.body.logNo)
+        end
     end
 end
 T.eq(wire[1], "CL_GIVEN:2", "log number 2 leaves before log number 3")
