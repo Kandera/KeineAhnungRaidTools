@@ -291,7 +291,9 @@ local function CommitOrdered(state, ev)
 end
 
 -- An open session has one writer, and that writer also sends CL_WRITER.
--- An empty or closed log has no writer yet: CL_OPENED is sent by the writer it names.
+-- An empty log has no writer yet: CL_OPENED is sent by the writer it names.
+-- A closed log takes no new CL_OPENED. Sequence rejects every new sessionId
+-- as "bad". The caller passes a fresh Blank() for the next session (Stufe 2).
 local function SenderOk(state, ev, senderGUID)
     local sender = Guid(senderGUID)
     if not sender then return false end
@@ -300,8 +302,10 @@ local function SenderOk(state, ev, senderGUID)
 end
 
 -- R1. TakeOrdered takes the sender. An open session accepts only state.writer,
---     including CL_WRITER, the click that hands that writer on. An empty or
---     closed log accepts only CL_OPENED sent by the writer the event names.
+--     including CL_WRITER, the click that hands that writer on. An empty log
+--     accepts only CL_OPENED sent by the writer it names. A closed log takes
+--     no new CL_OPENED: Sequence rejects every new sessionId as "bad", and
+--     the caller passes a fresh Blank() (routing in Stufe 2).
 --     A wrong sender returns "sender" and changes nothing.
 -- R2. CL_OPENED and CL_WRITER are never skipped. Bad content is "bad" and
 --     leaves the log number.
@@ -316,6 +320,7 @@ function LCSession.TakeOrdered(state, ev, senderGUID)
     if (not state.sessionId or state.closed) and ev.kind ~= "CL_OPENED" then
         return false, "bad"
     end
+    -- Reviewed: the gap check stays before the sender check, so a missed CL_WRITER is a gap on the new writer's first event; foreign junk can cost one extra CL_GAP.
     if seq == "gap" then return false, "gap" end
     if not ORDERED[ev.kind] then return false, "bad" end
     if not SenderOk(state, ev, senderGUID) then return false, "sender" end
