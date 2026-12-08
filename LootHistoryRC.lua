@@ -32,20 +32,6 @@ local function RCActive()
     return true
 end
 
-local function Split(s, sep)
-    local out, startAt = {}, 1
-    if s == nil then return out end
-    while true do
-        local a, b = string.find(s, sep, startAt, true)
-        if not a then
-            out[#out + 1] = string.sub(s, startAt)
-            return out
-        end
-        out[#out + 1] = string.sub(s, startAt, a - 1)
-        startAt = b + 1
-    end
-end
-
 function LH.ResetAwardState()
     stash = nil
     generation = 0
@@ -349,7 +335,7 @@ end
 function LH.AcceptRepl(payload, ctx)
     if not RCActive() then return end
     if not LH.SenderMayLog(ctx) then return end
-    local parts = Split(payload, LH.SEP)
+    local parts = LH.Split(payload, LH.SEP)
     local oldId = parts[1]
     if not oldId or oldId == "" then return end
     table.remove(parts, 1)

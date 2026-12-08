@@ -13,7 +13,6 @@ local LSM = LibStub("LibSharedMedia-3.0", true)
 -- has created KART_Settings -- passing the table directly here would freeze each widget onto nil
 -- forever. Passed as `store` instead of the table itself, so KAUI resolves the current global at
 -- click/drag time rather than capturing it now (see ResolveStore in KAUI-1.0.lua).
-local function SettingsStore() return KART_Settings end
 
 -- 5. Raidlead Panel Inhalt (Hier binden wir die RaidleadBar ein!)
 -- Tab titles are fixed header-zone FontStrings (KART.CreateTabTitle), outside the scroll
@@ -44,7 +43,7 @@ end
 -- Checkbox zur Aktivierung
 KART.CbActivate = KART.UI:CreateSettingsCheckbox(rlCard, {
     name = "KART_RaidleadBarCheck", label = L.SET_RL_ACTIVATE,
-    store = SettingsStore, key = "showRaidleadBar", y = -20,
+    store = KART.SettingsStore, key = "showRaidleadBar", y = -20,
     onChanged = function()
         KART.UpdateRaidleadBarVisibility() -- Funktion aus RaidleadBar.lua
         KART.RefreshModuleChips()
@@ -56,7 +55,7 @@ PinRlToggle(KART.CbActivate, -20)
 -- Checkbox zum Sperren
 KART.CbLock = KART.UI:CreateSettingsCheckbox(rlCard, {
     name = "KART_RaidleadBarLockCheck", label = L.SET_RL_LOCK,
-    store = SettingsStore, key = "lockRaidleadBar", y = -50,
+    store = KART.SettingsStore, key = "lockRaidleadBar", y = -50,
     tooltip = L.DESC_RL_LOCK,
 })
 PinRlToggle(KART.CbLock, -50)
@@ -64,7 +63,7 @@ PinRlToggle(KART.CbLock, -50)
 -- Checkbox für Auto-Hide
 KART.CbAutoHide = KART.UI:CreateSettingsCheckbox(rlCard, {
     name = "KART_RaidleadBarAutoHideCheck", label = L.SET_RL_AUTOHIDE,
-    store = SettingsStore, key = "autoHideRaidleadBar", y = -80,
+    store = KART.SettingsStore, key = "autoHideRaidleadBar", y = -80,
     onChanged = function()
         KART.UpdateRaidleadBarVisibility() -- Funktion aus RaidleadBar.lua
     end,
@@ -74,7 +73,7 @@ PinRlToggle(KART.CbAutoHide, -80)
 
 KART.CbAutoHideCombat = KART.UI:CreateSettingsCheckbox(rlCard, {
     name = "KART_RaidleadBarCombatHideCheck", label = L.SET_RL_AUTOHIDE_COMBAT,
-    store = SettingsStore, key = "autoHideRaidleadBarCombat", y = -110,
+    store = KART.SettingsStore, key = "autoHideRaidleadBarCombat", y = -110,
     onChanged = function()
         KART.UpdateRaidleadBarVisibility()
     end,
@@ -84,7 +83,7 @@ PinRlToggle(KART.CbAutoHideCombat, -110)
 
 KART.CbRlBarYieldMap = KART.UI:CreateSettingsCheckbox(rlCard, {
     name = "KART_RaidleadBarYieldMapCheck", label = L.SET_RL_YIELD_MAP,
-    store = SettingsStore, key = "rlBarYieldToMap", y = -140,
+    store = KART.SettingsStore, key = "rlBarYieldToMap", y = -140,
     onChanged = function()
         if KART.ApplyRaidleadBarStrata then KART.ApplyRaidleadBarStrata() end
     end,
@@ -98,14 +97,14 @@ PinRlToggle(KART.CbRlBarYieldMap, -140)
 -- the card back to a single unused-right column.
 KART.CbRcReasonDialog = KART.UI:CreateSettingsCheckbox(rlCard, {
     name = "KART_RcReasonDialogCheck", label = L.SET_RL_RC_REASON,
-    store = SettingsStore, key = "rcReasonDialog", y = -175,
+    store = KART.SettingsStore, key = "rcReasonDialog", y = -175,
     tooltip = L.DESC_RL_RC_REASON,
 })
 PinRlToggle(KART.CbRcReasonDialog, -175)
 
 KART.CbHideBlizzardRaidManager = KART.UI:CreateSettingsCheckbox(rlCard, {
     name = "KART_HideBlizzardRaidManagerCheck", label = L.SET_RL_HIDE_BLIZZARD,
-    store = SettingsStore, key = "hideBlizzardRaidManager", y = -210,
+    store = KART.SettingsStore, key = "hideBlizzardRaidManager", y = -210,
     onChanged = function()
         if KART.ApplyBlizzardRaidManagerVisibility then
             KART.ApplyBlizzardRaidManagerVisibility(not (KART.ShouldHideBlizzardRaidManager
@@ -120,14 +119,14 @@ PinRlToggle(KART.CbHideBlizzardRaidManager, -210)
 -- at click time, so no macrotext attribute needs updating here anymore.
 KART.PullSlider = KART.UI:CreateSettingsSlider(rlCard, {
     name = "KART_PullTimerSlider", label = L.SET_PULL_TIMER,
-    min = 5, max = 30, store = SettingsStore, key = "pullTimerDuration", y = -20,
+    min = 5, max = 30, store = KART.SettingsStore, key = "pullTimerDuration", y = -20,
     tooltip = L.DESC_PULL_TIMER,
 })
 PinRlSlider(KART.PullSlider, -36)
 
 KART.SldRlBarStrata = KART.UI:CreateSettingsSlider(rlCard, {
     name = "KART_RlBarStrataSlider", label = L.SET_RL_STRATA,
-    min = 1, max = #KART.StrataLevels, store = SettingsStore, key = "rlBarFrameStrata", y = -64,
+    min = 1, max = #KART.StrataLevels, store = KART.SettingsStore, key = "rlBarFrameStrata", y = -64,
     tooltip = L.DESC_RL_STRATA,
     onChanged = function()
         if KART.ApplyRaidleadBarStrata then KART.ApplyRaidleadBarStrata() end
@@ -135,15 +134,15 @@ KART.SldRlBarStrata = KART.UI:CreateSettingsSlider(rlCard, {
     valueIsText = true,
 })
 PinRlSlider(KART.SldRlBarStrata, -80)
-local function UpdateRlBarStrataSliderText(self)
+local function UpdateStrataSliderText(self)
     self.valueText:SetText(KART.StrataSliderLabel(self:GetValue()))
 end
-KART.SldRlBarStrata:HookScript("OnValueChanged", UpdateRlBarStrataSliderText)
-KART.SldRlBarStrata:HookScript("OnShow", UpdateRlBarStrataSliderText)
+KART.SldRlBarStrata:HookScript("OnValueChanged", UpdateStrataSliderText)
+KART.SldRlBarStrata:HookScript("OnShow", UpdateStrataSliderText)
 
 KART.SldRlBarScale = KART.UI:CreateSettingsSlider(rlCard, {
     name = "KART_RlBarScaleSlider", label = L.SET_RL_SCALE,
-    min = 50, max = 150, store = SettingsStore, key = "rlBarScale", y = -108,
+    min = 50, max = 150, store = KART.SettingsStore, key = "rlBarScale", y = -108,
     onChanged = function()
         if KART.ApplyRaidleadBarLook then KART.ApplyRaidleadBarLook() end
     end,
@@ -153,7 +152,7 @@ PinRlSlider(KART.SldRlBarScale, -124)
 
 KART.SldRlBarButtonSize = KART.UI:CreateSettingsSlider(rlCard, {
     name = "KART_RlBarButtonSizeSlider", label = L.SET_RL_BUTTON_SIZE,
-    min = 16, max = 32, store = SettingsStore, key = "rlBarButtonSize", y = -152,
+    min = 16, max = 32, store = KART.SettingsStore, key = "rlBarButtonSize", y = -152,
     onChanged = function()
         if KART.ApplyRaidleadBarLook then KART.ApplyRaidleadBarLook() end
     end,
@@ -163,7 +162,7 @@ PinRlSlider(KART.SldRlBarButtonSize, -168)
 
 KART.SldRlBarAlpha = KART.UI:CreateSettingsSlider(rlCard, {
     name = "KART_RlBarAlphaSlider", label = L.SET_RL_ALPHA,
-    min = 20, max = 100, store = SettingsStore, key = "rlBarAlpha", y = -196,
+    min = 20, max = 100, store = KART.SettingsStore, key = "rlBarAlpha", y = -196,
     onChanged = function()
         if KART.ApplyRaidleadBarLook then KART.ApplyRaidleadBarLook() end
     end,
@@ -309,7 +308,7 @@ bcCard:SetSize(500, 160)
 -- Labels must not cross into the neighboring column / past the card edge (FontStrings don't clip).
 KART.CbBcModuleEnabled = KART.UI:CreateSettingsCheckbox(bcCard, {
     name = "KART_BcModuleEnabled", label = L.SET_BC_MODULE_ENABLED,
-    store = SettingsStore, key = "bcModuleEnabled", y = -20,
+    store = KART.SettingsStore, key = "bcModuleEnabled", y = -20,
     tooltip = L.DESC_BC_MODULE_ENABLED,
     onChanged = function() KART.RefreshModuleChips() end,
 })
@@ -318,7 +317,7 @@ KART.CbBcModuleEnabled.text:SetJustifyH("LEFT")
 
 KART.CbShowBuffCheck = KART.UI:CreateSettingsCheckbox(bcCard, {
     name = "KART_ShowBuffCheck", label = L.SET_BC_READYCHECK,
-    store = SettingsStore, key = "showBuffCheck", y = -50,
+    store = KART.SettingsStore, key = "showBuffCheck", y = -50,
     tooltip = L.DESC_BC_READYCHECK,
 })
 KART.CbShowBuffCheck.text:SetWidth(190)
@@ -326,7 +325,7 @@ KART.CbShowBuffCheck.text:SetJustifyH("LEFT")
 
 KART.CbGrayOffline = KART.UI:CreateSettingsCheckbox(bcCard, {
     name = "KART_GrayOffline", label = L.SET_GRAY_OFFLINE,
-    store = SettingsStore, key = "grayOffline", y = -80,
+    store = KART.SettingsStore, key = "grayOffline", y = -80,
     tooltip = L.DESC_GRAY_OFFLINE,
 })
 
@@ -343,7 +342,7 @@ end)
 
 KART.SldBuffCheckAlpha = KART.UI:CreateSettingsSlider(bcCard, {
     name = "KART_BuffCheckAlphaSlider", label = L.SET_BC_ALPHA,
-    min = 0, max = 100, store = SettingsStore, key = "buffCheckAlpha", y = -30,
+    min = 0, max = 100, store = KART.SettingsStore, key = "buffCheckAlpha", y = -30,
     tooltip = L.DESC_BC_ALPHA,
     onChanged = function() KART.UpdateStyles() end,
 })
@@ -351,7 +350,7 @@ KART.SldBuffCheckAlpha:ClearAllPoints()
 KART.SldBuffCheckAlpha:SetPoint("TOPLEFT", bcCard, "TOPLEFT", 260, -46)
 KART.SldCombatDelay = KART.UI:CreateSettingsSlider(bcCard, {
     name = "KART_BuffCheckCombatDelaySlider", label = L.SET_BC_COMBAT_DELAY,
-    min = 0, max = 30, store = SettingsStore, key = "bcCombatDelay", y = -90,
+    min = 0, max = 30, store = KART.SettingsStore, key = "bcCombatDelay", y = -90,
     tooltip = L.DESC_BC_COMBAT_DELAY,
 })
 KART.SldCombatDelay:ClearAllPoints()
@@ -365,7 +364,7 @@ autoEnableCard:SetPoint("TOPLEFT", KART.PromotePanel, "TOPLEFT", 20, -12)
 autoEnableCard:SetSize(500, 50)
 KART.CbAutoModule = KART.UI:CreateSettingsCheckbox(autoEnableCard, {
     name = "KART_AutoModuleEnabled", label = L.SET_AUTO_MODULE_ENABLED,
-    store = SettingsStore, key = "autoModuleEnabled", y = -20,
+    store = KART.SettingsStore, key = "autoModuleEnabled", y = -20,
     tooltip = L.DESC_AUTO_MODULE_ENABLED,
     onChanged = function() KART.RefreshModuleChips() end,
 })
@@ -479,7 +478,7 @@ KART.InviteChannelChips = {
 
 KART.CbAutoRaid = KART.UI:CreateSettingsCheckbox(autoCard, {
     name = "KART_AutoRaidCheck", label = L.SET_AUTO_RAID,
-    store = SettingsStore, key = "autoConvertToRaid", y = -200,
+    store = KART.SettingsStore, key = "autoConvertToRaid", y = -200,
     tooltip = L.DESC_AUTO_RAID,
 })
 KART.CbAutoRaid:ClearAllPoints()
@@ -635,34 +634,34 @@ end
 
 KART.CbAlEnabled = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlEnabled", label = L.SET_AL_ENABLED,
-    store = SettingsStore, key = "autoLogEnabled", y = -20,
+    store = KART.SettingsStore, key = "autoLogEnabled", y = -20,
     onChanged = AutoLogChanged, tooltip = L.DESC_AL_ENABLED,
 })
 KART.CbAlEnabled.text:SetWidth(430)
 KART.CbAlEnabled.text:SetJustifyH("LEFT")
 KART.CbAlRaidLFR = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlRaidLFR", label = L.SET_AL_RAID_LFR,
-    store = SettingsStore, key = "autoLogRaidLFR", y = -50,
+    store = KART.SettingsStore, key = "autoLogRaidLFR", y = -50,
     onChanged = AutoLogChanged,
 })
 KART.CbAlRaidNormal = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlRaidNormal", label = KART.IS_FOREVER and L.SET_AL_RAIDS or L.SET_AL_RAID_NORMAL,
-    store = SettingsStore, key = "autoLogRaidNormal", y = -80,
+    store = KART.SettingsStore, key = "autoLogRaidNormal", y = -80,
     onChanged = AutoLogChanged,
 })
 KART.CbAlRaidHeroic = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlRaidHeroic", label = L.SET_AL_RAID_HEROIC,
-    store = SettingsStore, key = "autoLogRaidHeroic", y = -110,
+    store = KART.SettingsStore, key = "autoLogRaidHeroic", y = -110,
     onChanged = AutoLogChanged,
 })
 KART.CbAlRaidMythic = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlRaidMythic", label = L.SET_AL_RAID_MYTHIC,
-    store = SettingsStore, key = "autoLogRaidMythic", y = -140,
+    store = KART.SettingsStore, key = "autoLogRaidMythic", y = -140,
     onChanged = AutoLogChanged,
 })
 KART.CbAlMythicPlus = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlMythicPlus", label = L.SET_AL_MPLUS,
-    store = SettingsStore, key = "autoLogMythicPlus", y = -50,
+    store = KART.SettingsStore, key = "autoLogMythicPlus", y = -50,
     onChanged = AutoLogChanged,
 })
 KART.CbAlMythicPlus:ClearAllPoints()
@@ -671,7 +670,7 @@ KART.CbAlMythicPlus.text:SetWidth(192)
 KART.CbAlMythicPlus.text:SetJustifyH("LEFT")
 KART.SldAlMinKey = KART.UI:CreateSettingsSlider(alCard, {
     name = "KART_AlMinKeySlider", label = L.SET_AL_MIN_KEY,
-    min = 2, max = 20, store = SettingsStore, key = "autoLogMinKey", y = -80,
+    min = 2, max = 20, store = KART.SettingsStore, key = "autoLogMinKey", y = -80,
     tooltip = L.DESC_AL_MIN_KEY,
 })
 KART.SldAlMinKey:HookScript("OnValueChanged", AutoLogChanged)
@@ -679,7 +678,7 @@ KART.SldAlMinKey:ClearAllPoints()
 KART.SldAlMinKey:SetPoint("TOPLEFT", alCard, "TOPLEFT", 260, -96)
 KART.CbAlDungeons = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlDungeons", label = KART.IS_FOREVER and L.SET_AL_DUNGEONS_FOREVER or L.SET_AL_DUNGEONS,
-    store = SettingsStore, key = "autoLogDungeons", y = -110,
+    store = KART.SettingsStore, key = "autoLogDungeons", y = -110,
     onChanged = AutoLogChanged,
 })
 KART.CbAlDungeons:ClearAllPoints()
@@ -688,7 +687,7 @@ KART.CbAlDungeons.text:SetWidth(192)
 KART.CbAlDungeons.text:SetJustifyH("LEFT")
 KART.CbAlDelves = KART.UI:CreateSettingsCheckbox(alCard, {
     name = "KART_AlDelves", label = L.SET_AL_DELVES,
-    store = SettingsStore, key = "autoLogDelves", y = -140,
+    store = KART.SettingsStore, key = "autoLogDelves", y = -140,
     onChanged = AutoLogChanged,
 })
 KART.CbAlDelves:ClearAllPoints()
@@ -718,7 +717,7 @@ ifCard:SetSize(242, 215)
 
 KART.CbMinimap = KART.UI:CreateSettingsCheckbox(ifCard, {
     name = "KART_MinimapCheck", label = L.SET_MINIMAP,
-    store = SettingsStore, key = "showMinimapIcon", y = -20,
+    store = KART.SettingsStore, key = "showMinimapIcon", y = -20,
     onChanged = function()
         KART.UpdateMinimapButton()
     end,
@@ -726,7 +725,7 @@ KART.CbMinimap = KART.UI:CreateSettingsCheckbox(ifCard, {
 })
 KART.SldUiScale = KART.UI:CreateSettingsSlider(ifCard, {
     name = "KART_UiScaleSlider", label = L.SET_UI_SCALE,
-    min = 50, max = 150, store = SettingsStore, key = "uiScale", y = -60,
+    min = 50, max = 150, store = KART.SettingsStore, key = "uiScale", y = -60,
     tooltip = L.DESC_UI_SCALE,
     onChanged = function() KART.UpdateStyles() end,
 })
@@ -737,7 +736,7 @@ KART.SldUiScale = KART.UI:CreateSettingsSlider(ifCard, {
 KART.SldUiScale:HookScript("OnMouseUp", function() KART.UpdateStyles() end)
 KART.SldBgAlpha = KART.UI:CreateSettingsSlider(ifCard, {
     name = "KART_BgAlphaSlider", label = L.SET_BG_ALPHA,
-    min = 20, max = 100, store = SettingsStore, key = "bgAlpha", y = -105,
+    min = 20, max = 100, store = KART.SettingsStore, key = "bgAlpha", y = -105,
     tooltip = L.DESC_BG_ALPHA,
     onChanged = function() KART.UpdateStyles() end,
 })
@@ -748,14 +747,11 @@ KART.SldBgAlpha = KART.UI:CreateSettingsSlider(ifCard, {
 -- because the saved value equals the slider's current one).
 KART.SldFrameStrata = KART.UI:CreateSettingsSlider(ifCard, {
     name = "KART_FrameStrataSlider", label = L.SET_FRAME_STRATA,
-    min = 1, max = #KART.StrataLevels, store = SettingsStore, key = "frameStrata", y = -150,
+    min = 1, max = #KART.StrataLevels, store = KART.SettingsStore, key = "frameStrata", y = -150,
     tooltip = L.DESC_FRAME_STRATA,
     onChanged = function() KART.UpdateStyles() end,
     valueIsText = true, -- shows the stratum NAME, so its value box stays read-only
 })
-local function UpdateStrataSliderText(self)
-    self.valueText:SetText(KART.StrataSliderLabel(self:GetValue()))
-end
 KART.SldFrameStrata:HookScript("OnValueChanged", UpdateStrataSliderText)
 KART.SldFrameStrata:HookScript("OnShow", UpdateStrataSliderText)
 
@@ -766,13 +762,13 @@ txtCard:SetSize(242, 215)
 
 KART.SldMenuSize = KART.UI:CreateSettingsSlider(txtCard, {
     name = "KART_MenuSizeSlider", label = L.LABEL_FONT_SIZE_MENU,
-    min = 8, max = 20, store = SettingsStore, key = "menuFontSize", y = -20,
+    min = 8, max = 20, store = KART.SettingsStore, key = "menuFontSize", y = -20,
     tooltip = L.DESC_MENU_SIZE,
     onChanged = function() KART.UpdateStyles() end,
 })
 KART.SldContentSize = KART.UI:CreateSettingsSlider(txtCard, {
     name = "KART_ContentSizeSlider", label = L.LABEL_FONT_SIZE_CONTENT,
-    min = 8, max = 20, store = SettingsStore, key = "contentFontSize", y = -65,
+    min = 8, max = 20, store = KART.SettingsStore, key = "contentFontSize", y = -65,
     tooltip = L.DESC_CONTENT_SIZE,
     onChanged = function() KART.UpdateStyles() end,
 })
@@ -950,44 +946,52 @@ KART.UI:RegisterLabel(KART.AddonVersionNote)
 
 -- Re-applies widgets in this file from KART_Settings after load and profile switch.
 -- Core.lua fans out here; a missing settingsMap line leaves the checkbox showing off.
-function KART.SyncMainFrameWidgets() -- luacheck: ignore 561
+function KART.SyncMainFrameWidgets()
     local settingsMap = {}
+    -- Edit boxes stay written out. A checkbox or slider here is store[key] with no conversion.
+    -- The co-tank scale slider is not one of these: it stores a fraction and lives in CT.SyncWidgets.
     if KART.InviteEditBox then settingsMap[KART.InviteEditBox] = "inviteKeywords" end
     if KART.PromoteEditBox then settingsMap[KART.PromoteEditBox] = "promoteNames" end
-    if KART.CbActivate then settingsMap[KART.CbActivate] = "showRaidleadBar" end
-    if KART.CbLock then settingsMap[KART.CbLock] = "lockRaidleadBar" end
-    if KART.CbAutoHide then settingsMap[KART.CbAutoHide] = "autoHideRaidleadBar" end
-    if KART.CbAutoHideCombat then settingsMap[KART.CbAutoHideCombat] = "autoHideRaidleadBarCombat" end
-    if KART.CbRcReasonDialog then settingsMap[KART.CbRcReasonDialog] = "rcReasonDialog" end
-    if KART.PullSlider then settingsMap[KART.PullSlider] = "pullTimerDuration" end
-    if KART.CbBcModuleEnabled then settingsMap[KART.CbBcModuleEnabled] = "bcModuleEnabled" end
-    if KART.CbAutoModule then settingsMap[KART.CbAutoModule] = "autoModuleEnabled" end
-    if KART.CbShowBuffCheck then settingsMap[KART.CbShowBuffCheck] = "showBuffCheck" end
-    if KART.SldBuffCheckAlpha then settingsMap[KART.SldBuffCheckAlpha] = "buffCheckAlpha" end
-    if KART.SldCombatDelay then settingsMap[KART.SldCombatDelay] = "bcCombatDelay" end
-    if KART.CbGrayOffline then settingsMap[KART.CbGrayOffline] = "grayOffline" end
-    if KART.CbMinimap then settingsMap[KART.CbMinimap] = "showMinimapIcon" end
-    if KART.CbAutoRaid then settingsMap[KART.CbAutoRaid] = "autoConvertToRaid" end
-    if KART.CbAlEnabled then settingsMap[KART.CbAlEnabled] = "autoLogEnabled" end
-    if KART.CbAlRaidLFR then settingsMap[KART.CbAlRaidLFR] = "autoLogRaidLFR" end
-    if KART.CbAlRaidNormal then settingsMap[KART.CbAlRaidNormal] = "autoLogRaidNormal" end
-    if KART.CbAlRaidHeroic then settingsMap[KART.CbAlRaidHeroic] = "autoLogRaidHeroic" end
-    if KART.CbAlRaidMythic then settingsMap[KART.CbAlRaidMythic] = "autoLogRaidMythic" end
-    if KART.CbAlMythicPlus then settingsMap[KART.CbAlMythicPlus] = "autoLogMythicPlus" end
-    if KART.SldAlMinKey then settingsMap[KART.SldAlMinKey] = "autoLogMinKey" end
-    if KART.CbAlDungeons then settingsMap[KART.CbAlDungeons] = "autoLogDungeons" end
-    if KART.CbAlDelves then settingsMap[KART.CbAlDelves] = "autoLogDelves" end
-    if KART.SldUiScale then settingsMap[KART.SldUiScale] = "uiScale" end
-    if KART.SldMenuSize then settingsMap[KART.SldMenuSize] = "menuFontSize" end
-    if KART.SldContentSize then settingsMap[KART.SldContentSize] = "contentFontSize" end
-    if KART.SldBgAlpha then settingsMap[KART.SldBgAlpha] = "bgAlpha" end
-    if KART.SldFrameStrata then settingsMap[KART.SldFrameStrata] = "frameStrata" end
-    if KART.SldRlBarStrata then settingsMap[KART.SldRlBarStrata] = "rlBarFrameStrata" end
-    if KART.CbRlBarYieldMap then settingsMap[KART.CbRlBarYieldMap] = "rlBarYieldToMap" end
-    if KART.CbHideBlizzardRaidManager then settingsMap[KART.CbHideBlizzardRaidManager] = "hideBlizzardRaidManager" end
-    if KART.SldRlBarScale then settingsMap[KART.SldRlBarScale] = "rlBarScale" end
-    if KART.SldRlBarButtonSize then settingsMap[KART.SldRlBarButtonSize] = "rlBarButtonSize" end
-    if KART.SldRlBarAlpha then settingsMap[KART.SldRlBarAlpha] = "rlBarAlpha" end
+    local oneToOne = {
+        { KART.CbActivate, "showRaidleadBar" },
+        { KART.CbLock, "lockRaidleadBar" },
+        { KART.CbAutoHide, "autoHideRaidleadBar" },
+        { KART.CbAutoHideCombat, "autoHideRaidleadBarCombat" },
+        { KART.CbRcReasonDialog, "rcReasonDialog" },
+        { KART.PullSlider, "pullTimerDuration" },
+        { KART.CbBcModuleEnabled, "bcModuleEnabled" },
+        { KART.CbAutoModule, "autoModuleEnabled" },
+        { KART.CbShowBuffCheck, "showBuffCheck" },
+        { KART.SldBuffCheckAlpha, "buffCheckAlpha" },
+        { KART.SldCombatDelay, "bcCombatDelay" },
+        { KART.CbGrayOffline, "grayOffline" },
+        { KART.CbMinimap, "showMinimapIcon" },
+        { KART.CbAutoRaid, "autoConvertToRaid" },
+        { KART.CbAlEnabled, "autoLogEnabled" },
+        { KART.CbAlRaidLFR, "autoLogRaidLFR" },
+        { KART.CbAlRaidNormal, "autoLogRaidNormal" },
+        { KART.CbAlRaidHeroic, "autoLogRaidHeroic" },
+        { KART.CbAlRaidMythic, "autoLogRaidMythic" },
+        { KART.CbAlMythicPlus, "autoLogMythicPlus" },
+        { KART.SldAlMinKey, "autoLogMinKey" },
+        { KART.CbAlDungeons, "autoLogDungeons" },
+        { KART.CbAlDelves, "autoLogDelves" },
+        { KART.SldUiScale, "uiScale" },
+        { KART.SldMenuSize, "menuFontSize" },
+        { KART.SldContentSize, "contentFontSize" },
+        { KART.SldBgAlpha, "bgAlpha" },
+        { KART.SldFrameStrata, "frameStrata" },
+        { KART.SldRlBarStrata, "rlBarFrameStrata" },
+        { KART.CbRlBarYieldMap, "rlBarYieldToMap" },
+        { KART.CbHideBlizzardRaidManager, "hideBlizzardRaidManager" },
+        { KART.SldRlBarScale, "rlBarScale" },
+        { KART.SldRlBarButtonSize, "rlBarButtonSize" },
+        { KART.SldRlBarAlpha, "rlBarAlpha" },
+    }
+    for i = 1, #oneToOne do
+        local widget = oneToOne[i][1]
+        if widget then settingsMap[widget] = oneToOne[i][2] end
+    end
     KART.ApplySettingsMap(settingsMap)
     if KART.RefreshGuildRankChips then KART.RefreshGuildRankChips() end
 

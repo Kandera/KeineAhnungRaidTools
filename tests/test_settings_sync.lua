@@ -1,6 +1,6 @@
 -- Every settings widget must be re-applied from KART_Settings after a reload.
 --
--- A widget created with `store = SettingsStore, key = "..."` writes its value on click, but nothing
+-- A widget created with `store = KART.SettingsStore, key = "..."` writes its value on click, but nothing
 -- pushes the saved value BACK into it: the widget is built at file-load time, before KART_Settings
 -- exists, and starts unchecked/at zero. The file that builds the widget owns a settingsMap entry
 -- (`settingsMap[<widget>] = "<key>"`). Core.lua fans out through CallModuleHook("SyncWidgets");
@@ -34,7 +34,7 @@ for line in toc:gmatch("[^\r\n]+") do
     if path and not path:match("^Libs") then
         local text = slurp((path:gsub("\\", "/")))
         if text then
-            for key in text:gmatch('store%s*=%s*SettingsStore,%s*key%s*=%s*"([%w_]+)"') do
+            for key in text:gmatch('store%s*=%s*KART%.SettingsStore,%s*key%s*=%s*"([%w_]+)"') do
                 if not declared[key] then
                     declared[key] = path
                     declaredCount = declaredCount + 1
@@ -65,8 +65,11 @@ T.eq(core:find("settingsMap[", 1, true), nil, "Core.lua does not keep the widget
 
 for key, path in pairs(declared) do
     local text = assert(slurp((path:gsub("\\", "/"))), path .. " is readable")
-    -- Apply lines are `if <widget> then settingsMap[<widget>] = "<key>" end`.
+    -- An edit box stays `if <widget> then settingsMap[<widget>] = "<key>" end`.
+    -- A 1:1 checkbox or slider is `{ Widget, "<key>" }` inside SyncMainFrameWidgets.
     -- `key = "<key>"` on the constructor and `[chip] = "<key>"` on the sidebar map must not count.
-    T.truthy(text:find('] = "' .. key .. '" end', 1, true),
+    local quoted = '"' .. key .. '"'
+    T.truthy(text:find('] = ' .. quoted .. ' end', 1, true)
+        or text:find(', ' .. quoted .. ' }', 1, true),
         path .. " re-applies " .. key)
 end

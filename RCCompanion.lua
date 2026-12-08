@@ -6,8 +6,6 @@ local KAUtil = LibStub("KAUtil-1.0")
 local KASC = LibStub("KASC-1.0")
 local Identity = KASC.Identity
 
-local function SettingsStore() return KART_Settings end
-
 local mlMissingWarned = {}
 local awardRegistered = false
 local votingFrameHooked = false
@@ -535,14 +533,14 @@ function RC.BuildSettingsCard()
 
     RC.CbShowNickNames = KART.UI:CreateSettingsCheckbox(card, {
         name = "KART_RCShowNickNames", label = L.RC_SET_SHOW_NICKNAMES or "Show NSRT nicknames in RC voting frame",
-        store = SettingsStore, key = "rcShowNickNames", y = -45,
+        store = KART.SettingsStore, key = "rcShowNickNames", y = -45,
         tooltip = L.RC_DESC_SHOW_NICKNAMES,
     })
 
     RC.CbShowOwedReminder = KART.UI:CreateSettingsCheckbox(card, {
         name = "KART_RCShowOwedReminder",
         label = L.RC_SET_OWED_REMINDER or "Show a trade reminder when I win an item",
-        store = SettingsStore, key = "rcShowOwedReminder", y = -70,
+        store = KART.SettingsStore, key = "rcShowOwedReminder", y = -70,
         tooltip = L.RC_DESC_OWED_REMINDER,
         onChanged = function()
             if RC.RefreshOwedDisplay then RC.RefreshOwedDisplay() end

@@ -336,14 +336,13 @@ function NT.BuildPanel(parent)
     if NT._panelBuilt then return end
     NT._panelBuilt = true
     local L = KART.L
-    local function SettingsStore() return KART_Settings end
 
     local enableCard = KART.UI:CreateCard(parent)
     enableCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 20, -12)
     enableCard:SetSize(500, 88)
     KART.CbNtModuleEnabled = KART.UI:CreateSettingsCheckbox(enableCard, {
         name = "KART_NtModuleEnabled", label = L.SET_NT_MODULE_ENABLED,
-        store = SettingsStore, key = "ntModuleEnabled", y = -20,
+        store = KART.SettingsStore, key = "ntModuleEnabled", y = -20,
         tooltip = L.DESC_NT_MODULE_ENABLED,
         onChanged = function()
             if KART.RefreshModuleChips then KART.RefreshModuleChips() end
@@ -357,7 +356,7 @@ function NT.BuildPanel(parent)
 
     KART.CbWuModule = KART.UI:CreateSettingsCheckbox(enableCard, {
         name = "KART_WuModuleEnabled", label = L.SET_WU_MODULE_ENABLED,
-        store = SettingsStore, key = "wuModuleEnabled", y = -52,
+        store = KART.SettingsStore, key = "wuModuleEnabled", y = -52,
         tooltip = L.DESC_WU_MODULE_ENABLED,
         onChanged = function()
             if KART.RefreshModuleChips then KART.RefreshModuleChips() end
