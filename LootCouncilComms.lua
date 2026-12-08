@@ -241,7 +241,13 @@ local function SendRaw(kind, body, author, dest, channel, target)
     return true
 end
 
+-- The switch is fixed before a distribution (Council-Bau point 7). Turning it
+-- off during a restriction drops whatever is still waiting.
 local function FlushHeld()
+    if not CouncilOn() then
+        held = {}
+        return
+    end
     if KASC.CommsRestricted() or #held == 0 then return end
     local pending = held
     held = {}
@@ -478,6 +484,8 @@ function LC.Broadcast(ev)
         }
         return ok, why
     end
+    -- A lockdown can end without either release hook. Older events leave first.
+    FlushHeld()
     SendRaw(ev.kind, ev, UnitGUID("player"), nil, nil, nil)
     return ok, why
 end

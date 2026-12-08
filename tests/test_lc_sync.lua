@@ -885,3 +885,39 @@ end)
 T.eq(alric.KART.LC.State("endrel").logNo, 2, "ENCOUNTER_END sends the held event")
 T.eq(merrit.KART.LC.State("endrel").logNo, 2, "the writer kept log number 2")
 _G.C_InstanceEncounter = nil
+
+-- A chat lockdown ends by the live check going false. No hook runs. The next
+-- broadcast has to send the waiting event before itself.
+reset()
+sheet(MERRIT)
+RaidSim.ClearLog(sim)
+T.eq(broadcast(merrit, opened("lock", MERRIT, 1)), true, "the lockdown session opens")
+_G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+T.eq(broadcast(merrit, {
+    kind = "CL_GIVEN", logNo = 2, generation = 1, sessionId = "lock",
+    dropKey = KEY, winnerGUID = CORVIN, holderGUID = BRAMOR, reason = REASON,
+    item = ITEM_TEXT, awardedBy = MERRIT,
+}), true, "the award waits out the lockdown")
+_G.C_ChatInfo.InChatMessagingLockdown = nil
+RaidSim.ClearLog(sim)
+T.eq(broadcast(merrit, {
+    kind = "CL_HELD", logNo = 3, generation = 1, sessionId = "lock",
+    dropKey = KEY, playerGUID = BRAMOR,
+}), true, "the next event flushes the waiting award first")
+local wire = {}
+for _, entry in ipairs(sim.log) do
+    if entry.channel ~= "WHISPER" and entry.prefix == "KARTCL" then
+        local kind, n = entry.msg:match("^%W?([%u_]+):(%d+)")
+        if kind then wire[#wire + 1] = kind .. ":" .. n end
+    end
+end
+T.eq(wire[1], "CL_GIVEN:2", "log number 2 leaves before log number 3")
+local heldAt
+for i = 1, #wire do
+    if wire[i] == "CL_HELD:3" then heldAt = i end
+end
+T.truthy(heldAt ~= nil and heldAt > 1, "log number 3 leaves after log number 2")
+T.eq(#ofKind("CL_GAP"), 0, "the ordered flush asks nothing")
+for _, client in ipairs(sim.clients) do
+    T.eq(client.KART.LC.State("lock").logNo, 3, client.name .. " follows 2 then 3")
+end
