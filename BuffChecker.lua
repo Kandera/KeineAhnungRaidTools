@@ -374,45 +374,49 @@ local function ReadAuraBySpellID(unit, spellID)
     return nil
 end
 
-local function ApplyHelpfulAura(aura, buffDataCount, timeNow) -- luacheck: ignore 561
+-- Spell id, then the name fallbacks. An oil is not one of them: see the comment below.
+local function AuraMatchesBuff(aura, buff)
+    local match = false
+    if buff.spells and type(aura.spellId) == "number" then
+        for _, sid in ipairs(buff.spells) do
+            if aura.spellId == sid then match = true end
+        end
+    end
+    if buff.nameMatch then
+        -- nameMatch may be a single string or a DE+EN list (spell-name fallback for
+        -- when spellId detection misses) — match any of them.
+        if type(buff.nameMatch) == "table" then
+            for _, nm in ipairs(buff.nameMatch) do
+                if aura.name:find(nm, 1, true) then match = true break end
+            end
+        elseif aura.name:find(buff.nameMatch, 1, true) then
+            match = true
+        end
+    end
+    if buff.isFood and not match and (aura.name:find("gesättigt", 1, true) or aura.name:find("Well Fed", 1, true)) then match = true end
+    if buff.isFlask and (aura.name:find("Fläschchen", 1, true) or aura.name:find("Phial", 1, true) or aura.name:find("Flask", 1, true)) then match = true end
+    if buff.alsoElixir and (aura.name:find("Elixir", 1, true) or aura.name:find("Elixier", 1, true)) then match = true end
+    if buff.isRune and (aura.name:find("Augment", 1, true) or aura.name:find("Verstärkungsrune", 1, true)) then match = true end
+    -- buff.isOil is deliberately absent from this loop. An oil is a temporary WEAPON
+    -- enchant and never shows up as an aura at all, so the only thing this pass could
+    -- ever do for it was match by name — and "oil"/"öl" as a bare substring also hits
+    -- "Coil", "Turmoil", "Wölfe", "Höllen…". That fallback wrote "wrong", and
+    -- MergeBuffState only lets "best" override "wrong", so one such aura pinned the
+    -- column red with no way back: a shaman with a legitimate imbue rates 3 (-> true,
+    -- blocked) and a raider without KART rates "unknown" (also blocked). Both
+    -- authoritative paths already exist in the weapon-enchant pass below
+    -- (GetWeaponEnchantInfo for us, KART.OilCache for everyone else), so this only
+    -- ever produced false alarms. Do not re-add a name fallback here.
+    return match
+end
+
+local function ApplyHelpfulAura(aura, buffDataCount, timeNow)
     local comparable = pcall(IsAuraSafe, aura)
     if not (comparable and aura.name) then return end
 
     for k = 1, buffDataCount do
         local buff = KART.BuffData[k]
-        local match = false
-        if buff.spells and type(aura.spellId) == "number" then
-            for _, sid in ipairs(buff.spells) do
-                if aura.spellId == sid then match = true end
-            end
-        end
-        if buff.nameMatch then
-            -- nameMatch may be a single string or a DE+EN list (spell-name fallback for
-            -- when spellId detection misses) — match any of them.
-            if type(buff.nameMatch) == "table" then
-                for _, nm in ipairs(buff.nameMatch) do
-                    if aura.name:find(nm, 1, true) then match = true break end
-                end
-            elseif aura.name:find(buff.nameMatch, 1, true) then
-                match = true
-            end
-        end
-        if buff.isFood and not match and (aura.name:find("gesättigt", 1, true) or aura.name:find("Well Fed", 1, true)) then match = true end
-        if buff.isFlask and (aura.name:find("Fläschchen", 1, true) or aura.name:find("Phial", 1, true) or aura.name:find("Flask", 1, true)) then match = true end
-        if buff.alsoElixir and (aura.name:find("Elixir", 1, true) or aura.name:find("Elixier", 1, true)) then match = true end
-        if buff.isRune and (aura.name:find("Augment", 1, true) or aura.name:find("Verstärkungsrune", 1, true)) then match = true end
-        -- buff.isOil is deliberately absent from this loop. An oil is a temporary WEAPON
-        -- enchant and never shows up as an aura at all, so the only thing this pass could
-        -- ever do for it was match by name — and "oil"/"öl" as a bare substring also hits
-        -- "Coil", "Turmoil", "Wölfe", "Höllen…". That fallback wrote "wrong", and
-        -- MergeBuffState only lets "best" override "wrong", so one such aura pinned the
-        -- column red with no way back: a shaman with a legitimate imbue rates 3 (-> true,
-        -- blocked) and a raider without KART rates "unknown" (also blocked). Both
-        -- authoritative paths already exist in the weapon-enchant pass below
-        -- (GetWeaponEnchantInfo for us, KART.OilCache for everyone else), so this only
-        -- ever produced false alarms. Do not re-add a name fallback here.
-
-        if match then
+        if AuraMatchesBuff(aura, buff) then
             -- Everything this loop can still match is a plain present/absent aura, so the
             -- only distinction left is whether it's about to run out. (There used to be a
             -- "best"/"wrong" state here too — that was the oil, which is rated by
@@ -444,7 +448,7 @@ local function ScanHelpfulAurasBySpellID(unit, buffDataCount, timeNow)
 end
 
 -- Aura, oil and gear into BuffStatesCache for one unit. Caller wipes the cache first.
-local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow) -- luacheck: ignore 561
+local function FillAuraStates(unit, buffDataCount, timeNow)
     local indexScanFailed = IndexAuraScanBlocked()
     if not indexScanFailed then
         for j = 1, 100 do
@@ -460,80 +464,80 @@ local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow) -- 
     if indexScanFailed then
         ScanHelpfulAurasBySpellID(unit, buffDataCount, timeNow)
     end
+end
 
-    for k = 1, buffDataCount do
-        local buff = KART.BuffData[k]
-        if buff.isOil then
-            local rank, isExpiring, rated, hasData = nil, false, false, true
+local function ApplyOilState(unit, shortName, buff)
+    local rank, isExpiring, rated, hasData = nil, false, false, true
 
-            local function inList(list, id)
-                if not list then return false end
-                for _, v in ipairs(list) do
-                    if v == id then return true end
-                end
-                return false
-            end
-
-            local function rate(enchantID, expTime)
-                rated = true
-                local r = 1
-                if buff.presenceOnly then
-                    r = KART.ForeverWeaponRank(enchantID)
-                    if r == 3 and expTime and expTime > 0 and expTime < 300000 then
-                        isExpiring = true
-                    end
-                elseif enchantID and enchantID > 0 then
-                    if inList(buff.bestSpells, enchantID) then r = 4
-                    elseif inList(buff.offRankSpells, enchantID) then r = 2
-                    else r = 3 end
-                    if r == 4 and expTime and expTime > 0 and expTime < 300000 then
-                        isExpiring = true
-                    end
-                end
-                if not rank or r < rank then rank = r end
-            end
-
-            if UnitIsUnit(unit, "player") then
-                local hasMH, mhExp, _, mhID, hasOH, ohExp, _, ohID = GetWeaponEnchantInfo()
-                if KAGS.SlotNeedsOil(16) then rate(hasMH and mhID or 0, mhExp) end
-                if KAGS.SlotNeedsOil(17) then rate(hasOH and ohID or 0, ohExp) end
-            else
-                local o = KART.OilCache and shortName and KART.OilCache[shortName]
-                hasData = o ~= nil
-                if o then
-                    if o.mh ~= "n" then rate(o.mh, 300000) end
-                    if o.oh ~= "n" then rate(o.oh, 300000) end
-                end
-            end
-
-            local stateToSet
-            if not hasData then
-                stateToSet = "unknown"
-            elseif not rated then
-                stateToSet = true
-            elseif rank == 4 then
-                stateToSet = isExpiring and "expiring" or "best"
-            elseif rank == 3 then
-                stateToSet = (buff.presenceOnly and isExpiring) and "expiring" or true
-            elseif rank == 2 then
-                stateToSet = "wrong"
-            end
-            if stateToSet then MergeBuffState(buff.id, stateToSet) end
+    local function inList(list, id)
+        if not list then return false end
+        for _, v in ipairs(list) do
+            if v == id then return true end
         end
-        if buff.isHealthstone then
-            if UnitIsUnit(unit, "player") then
-                if KART.CountOwnHealthstones() > 0 then MergeBuffState(buff.id, true) end
-            else
-                local cached = shortName and KART.HSCache and KART.HSCache[shortName]
-                if cached == nil then
-                    MergeBuffState(buff.id, "unknown")
-                elseif cached then
-                    MergeBuffState(buff.id, true)
-                end
+        return false
+    end
+
+    local function rate(enchantID, expTime)
+        rated = true
+        local r = 1
+        if buff.presenceOnly then
+            r = KART.ForeverWeaponRank(enchantID)
+            if r == 3 and expTime and expTime > 0 and expTime < 300000 then
+                isExpiring = true
             end
+        elseif enchantID and enchantID > 0 then
+            if inList(buff.bestSpells, enchantID) then r = 4
+            elseif inList(buff.offRankSpells, enchantID) then r = 2
+            else r = 3 end
+            if r == 4 and expTime and expTime > 0 and expTime < 300000 then
+                isExpiring = true
+            end
+        end
+        if not rank or r < rank then rank = r end
+    end
+
+    if UnitIsUnit(unit, "player") then
+        local hasMH, mhExp, _, mhID, hasOH, ohExp, _, ohID = GetWeaponEnchantInfo()
+        if KAGS.SlotNeedsOil(16) then rate(hasMH and mhID or 0, mhExp) end
+        if KAGS.SlotNeedsOil(17) then rate(hasOH and ohID or 0, ohExp) end
+    else
+        local o = KART.OilCache and shortName and KART.OilCache[shortName]
+        hasData = o ~= nil
+        if o then
+            if o.mh ~= "n" then rate(o.mh, 300000) end
+            if o.oh ~= "n" then rate(o.oh, 300000) end
         end
     end
 
+    local stateToSet
+    if not hasData then
+        stateToSet = "unknown"
+    elseif not rated then
+        stateToSet = true
+    elseif rank == 4 then
+        stateToSet = isExpiring and "expiring" or "best"
+    elseif rank == 3 then
+        stateToSet = (buff.presenceOnly and isExpiring) and "expiring" or true
+    elseif rank == 2 then
+        stateToSet = "wrong"
+    end
+    if stateToSet then MergeBuffState(buff.id, stateToSet) end
+end
+
+local function ApplyHealthstoneState(unit, shortName, buff)
+    if UnitIsUnit(unit, "player") then
+        if KART.CountOwnHealthstones() > 0 then MergeBuffState(buff.id, true) end
+    else
+        local cached = shortName and KART.HSCache and KART.HSCache[shortName]
+        if cached == nil then
+            MergeBuffState(buff.id, "unknown")
+        elseif cached then
+            MergeBuffState(buff.id, true)
+        end
+    end
+end
+
+local function ApplyGearAndAddon(unit, shortName, buffDataCount)
     local playerMissingEnchants, playerMissingGems
     for k = 1, buffDataCount do
         local buff = KART.BuffData[k]
@@ -564,9 +568,98 @@ local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow) -- 
     end
 end
 
+local function FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow)
+    FillAuraStates(unit, buffDataCount, timeNow)
+    for k = 1, buffDataCount do
+        local buff = KART.BuffData[k]
+        if buff.isOil then ApplyOilState(unit, shortName, buff) end
+        if buff.isHealthstone then ApplyHealthstoneState(unit, shortName, buff) end
+    end
+    ApplyGearAndAddon(unit, shortName, buffDataCount)
+end
+
+local function NoteMissingBuffs(nameStr, shortName)
+    for _, buff in ipairs(KART.BuffData) do
+        local has = KART.BuffStatesCache[buff.id]
+        if buff.isRepair then has = (shortName and KART.DurabilityCache[shortName]) or 100 end
+        local isMissing = not buff.isGearCheck and not buff.isRepair and not buff.isAddonCheck
+            and (not has or has == "wrong")
+        if isMissing and (buff.report or buff.whisper) and buff.page ~= "advanced" then
+            if not buff.class or KART.ClassCache[buff.class] then
+                table.insert(KART.MissingBuffs[buff.id], nameStr)
+            end
+        end
+    end
+end
+
+local function PlayerItemStats(unit, shortName)
+    local ilvl, ilvlKnown
+    if UnitIsUnit(unit, "player") then
+        ilvl = select(2, GetAverageItemLevel())
+        ilvlKnown = true
+    else
+        ilvl = shortName and KART.ILvlCache and KART.ILvlCache[shortName]
+        ilvlKnown = ilvl ~= nil
+    end
+    local consPots, consFlasks, consKnown
+    if UnitIsUnit(unit, "player") then
+        consPots, consFlasks = OwnFleetingCounts()
+        consKnown = true
+    else
+        local cached = shortName and KART.ConsCache and KART.ConsCache[shortName]
+        if cached then
+            consPots, consFlasks, consKnown = cached.pots, cached.flasks, true
+        end
+    end
+    return ilvl, ilvlKnown, consPots, consFlasks, consKnown
+end
+
+local function RecordPlayer(unit, buffDataCount, timeNow, players)
+    local nameStr = UnitName(unit) or UNKNOWN ---@diagnostic disable-line: undefined-global
+    local shortName = nameStr:match("([^%-]+)")
+    local _, class = UnitClass(unit)
+
+    wipe(KART.BuffStatesCache)
+    FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow)
+    if class then
+        for _, buff in ipairs(KART.BuffData) do
+            if buff.skip and buff.skip[class] then
+                KART.BuffStatesCache[buff.id] = "na"
+            end
+        end
+    end
+
+    NoteMissingBuffs(nameStr, shortName)
+
+    local states = {}
+    for id, st in pairs(KART.BuffStatesCache) do states[id] = st end
+
+    local rcStatus = GetReadyCheckStatus(unit)
+        or (KART.ReadyCheckStatus and shortName and KART.ReadyCheckStatus[shortName])
+    local reason = shortName and KART.ReadyCheckReasons and KART.ReadyCheckReasons[shortName]
+    local ilvl, ilvlKnown, consPots, consFlasks, consKnown = PlayerItemStats(unit, shortName)
+
+    players[#players + 1] = {
+        unit = unit,
+        name = nameStr,
+        shortName = shortName,
+        class = class,
+        connected = UnitIsConnected(unit),
+        rcStatus = rcStatus,
+        reason = reason,
+        ilvl = ilvl,
+        ilvlKnown = ilvlKnown,
+        consPots = consPots,
+        consFlasks = consFlasks,
+        consKnown = consKnown,
+        repair = (shortName and KART.DurabilityCache[shortName]) or 100,
+        states = states,
+    }
+end
+
 -- Roster snapshot: per-player buff states and MissingBuffs. No frames. Paint and the
 -- tonight strip both read this so flask/food cannot disagree. Preview rows do not scan.
-function KART.ScanBuffRoster() -- luacheck: ignore 561
+function KART.ScanBuffRoster()
     KART.MissingBuffs = KART.MissingBuffs or {}
     KART.ClassCache = KART.ClassCache or {}
     wipe(KART.ClassCache)
@@ -590,73 +683,7 @@ function KART.ScanBuffRoster() -- luacheck: ignore 561
     KART.BuffStatesCache = KART.BuffStatesCache or {}
 
     for unit in KAUtil.EachGroupUnit() do
-        local nameStr = UnitName(unit) or UNKNOWN ---@diagnostic disable-line: undefined-global
-        local shortName = nameStr:match("([^%-]+)")
-        local _, class = UnitClass(unit)
-
-        wipe(KART.BuffStatesCache)
-        FillPlayerBuffStates(unit, shortName, buffDataCount, timeNow)
-        if class then
-            for _, buff in ipairs(KART.BuffData) do
-                if buff.skip and buff.skip[class] then
-                    KART.BuffStatesCache[buff.id] = "na"
-                end
-            end
-        end
-
-        for _, buff in ipairs(KART.BuffData) do
-            local has = KART.BuffStatesCache[buff.id]
-            if buff.isRepair then has = (shortName and KART.DurabilityCache[shortName]) or 100 end
-            local isMissing = not buff.isGearCheck and not buff.isRepair and not buff.isAddonCheck
-                and (not has or has == "wrong")
-            if isMissing and (buff.report or buff.whisper) and buff.page ~= "advanced" then
-                if not buff.class or KART.ClassCache[buff.class] then
-                    table.insert(KART.MissingBuffs[buff.id], nameStr)
-                end
-            end
-        end
-
-        local states = {}
-        for id, st in pairs(KART.BuffStatesCache) do states[id] = st end
-
-        local rcStatus = GetReadyCheckStatus(unit)
-            or (KART.ReadyCheckStatus and shortName and KART.ReadyCheckStatus[shortName])
-        local reason = shortName and KART.ReadyCheckReasons and KART.ReadyCheckReasons[shortName]
-        local ilvl, ilvlKnown
-        if UnitIsUnit(unit, "player") then
-            ilvl = select(2, GetAverageItemLevel())
-            ilvlKnown = true
-        else
-            ilvl = shortName and KART.ILvlCache and KART.ILvlCache[shortName]
-            ilvlKnown = ilvl ~= nil
-        end
-        local consPots, consFlasks, consKnown
-        if UnitIsUnit(unit, "player") then
-            consPots, consFlasks = OwnFleetingCounts()
-            consKnown = true
-        else
-            local cached = shortName and KART.ConsCache and KART.ConsCache[shortName]
-            if cached then
-                consPots, consFlasks, consKnown = cached.pots, cached.flasks, true
-            end
-        end
-
-        players[#players + 1] = {
-            unit = unit,
-            name = nameStr,
-            shortName = shortName,
-            class = class,
-            connected = UnitIsConnected(unit),
-            rcStatus = rcStatus,
-            reason = reason,
-            ilvl = ilvl,
-            ilvlKnown = ilvlKnown,
-            consPots = consPots,
-            consFlasks = consFlasks,
-            consKnown = consKnown,
-            repair = (shortName and KART.DurabilityCache[shortName]) or 100,
-            states = states,
-        }
+        RecordPlayer(unit, buffDataCount, timeNow, players)
     end
 
     local snap = { players = players }

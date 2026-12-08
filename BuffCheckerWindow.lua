@@ -466,64 +466,76 @@ function KART.UpdateBuffCheckThrottled()
     end)
 end
 
-local function setInd(row, idx, has, buffData, classes, extra) -- luacheck: ignore 561
+local function SetRepairIndicator(ind, has)
+    local textObj = ind.text or ind
+    textObj:SetText(math.floor(has) .. "%")
+    if has < 20 then textObj:SetTextColor(unpack(KART.DANGER))
+    elseif has < 50 then textObj:SetTextColor(unpack(KART.WARNING))
+    else textObj:SetTextColor(unpack(KART.SUCCESS)) end
+    ind.tooltipTitle = nil
+    ind.missingSlots = nil
+end
+
+local function SetGearIndicator(ind, has, buffData)
+    local textObj = ind.text or ind
+    if has == "unknown" or not has then
+        textObj:SetText("?") -- intentional: status glyph kept un-localized by design (review 2026-07-24)
+        textObj:SetTextColor(0.5, 0.5, 0.5)
+        ind.missingSlots = nil
+    elseif has == "0" then
+        textObj:SetText("OK") -- intentional: status glyph kept un-localized by design (review 2026-07-24)
+        textObj:SetTextColor(unpack(KART.SUCCESS))
+        ind.missingSlots = nil
+    else
+        local count = select(2, has:gsub(",", "")) + 1
+        textObj:SetText("-" .. count)
+        textObj:SetTextColor(unpack(KART.DANGER))
+        ind.missingSlots = has
+        ind.tooltipTitle = buffData.reportLabel or buffData.label
+    end
+end
+
+local function SetAddonIndicator(ind, has, buffData, extra)
+    local textObj = ind.text or ind
+    ind.missingSlots = nil
+    ind.tooltipTitle = buffData.label
+    -- ASCII like Ench/Gems "OK": Friz Quadrata has no check/cross, so ✓/✗ render as empty boxes.
+    if has == "ok" then
+        textObj:SetText("OK")
+        textObj:SetTextColor(unpack(KART.SUCCESS))
+        ind.addonTip = extra
+    elseif has == "old" then
+        textObj:SetText("OLD")
+        textObj:SetTextColor(unpack(KART.DANGER))
+        ind.addonTip = extra
+    elseif has == "missing" then
+        textObj:SetText("-")
+        textObj:SetTextColor(0.5, 0.5, 0.5)
+        ind.addonTip = (L and L.BC_ADDON_NOT_INSTALLED) or "not installed"
+    else
+        textObj:SetText("?")
+        textObj:SetTextColor(0.5, 0.5, 0.5)
+        ind.addonTip = (L and L.BC_ADDON_NO_HELLO) or "no KART handshake yet"
+    end
+end
+
+local function setInd(row, idx, has, buffData, classes, extra)
     local ind = row.indicators[idx]
     if not ind then return end
     local classNeeded = buffData.class
-    
+
     if buffData.isRepair then
-        local textObj = ind.text or ind
-        textObj:SetText(math.floor(has) .. "%")
-        if has < 20 then textObj:SetTextColor(unpack(KART.DANGER))
-        elseif has < 50 then textObj:SetTextColor(unpack(KART.WARNING))
-        else textObj:SetTextColor(unpack(KART.SUCCESS)) end
-        ind.tooltipTitle = nil
-        ind.missingSlots = nil
+        SetRepairIndicator(ind, has)
         return
     end
-    
+
     if buffData.isGearCheck then
-        local textObj = ind.text or ind
-        if has == "unknown" or not has then
-            textObj:SetText("?") -- intentional: status glyph kept un-localized by design (review 2026-07-24)
-            textObj:SetTextColor(0.5, 0.5, 0.5)
-            ind.missingSlots = nil
-        elseif has == "0" then
-            textObj:SetText("OK") -- intentional: status glyph kept un-localized by design (review 2026-07-24)
-            textObj:SetTextColor(unpack(KART.SUCCESS))
-            ind.missingSlots = nil
-        else
-            local count = select(2, has:gsub(",", "")) + 1
-            textObj:SetText("-" .. count)
-            textObj:SetTextColor(unpack(KART.DANGER))
-            ind.missingSlots = has
-            ind.tooltipTitle = buffData.reportLabel or buffData.label
-        end
+        SetGearIndicator(ind, has, buffData)
         return
     end
 
     if buffData.isAddonCheck then
-        local textObj = ind.text or ind
-        ind.missingSlots = nil
-        ind.tooltipTitle = buffData.label
-        -- ASCII like Ench/Gems "OK": Friz Quadrata has no check/cross, so ✓/✗ render as empty boxes.
-        if has == "ok" then
-            textObj:SetText("OK")
-            textObj:SetTextColor(unpack(KART.SUCCESS))
-            ind.addonTip = extra
-        elseif has == "old" then
-            textObj:SetText("OLD")
-            textObj:SetTextColor(unpack(KART.DANGER))
-            ind.addonTip = extra
-        elseif has == "missing" then
-            textObj:SetText("-")
-            textObj:SetTextColor(0.5, 0.5, 0.5)
-            ind.addonTip = (L and L.BC_ADDON_NOT_INSTALLED) or "not installed"
-        else
-            textObj:SetText("?")
-            textObj:SetTextColor(0.5, 0.5, 0.5)
-            ind.addonTip = (L and L.BC_ADDON_NO_HELLO) or "no KART handshake yet"
-        end
+        SetAddonIndicator(ind, has, buffData, extra)
         return
     end
 
@@ -706,7 +718,213 @@ local function SetTruncatedName(fontString, text, maxWidth)
     fontString:SetText(best ~= "" and best or "...")
 end
 
-function KART.UpdateBuffCheck(isPreview) -- luacheck: ignore 561
+local function ShowBuffCheckHeaders()
+    if KART.BuffCheckMode == "advanced" then
+        for i, h in ipairs(KART.BuffCheckFrame.headerStrings) do
+            if KART.BuffData[i].page == "advanced" then h:Show() else h:Hide() end
+        end
+        KART.BuffCheckFrame.hIlvl:Show()
+        if KART.BuffCheckFrame.hCons and not KART.IS_FOREVER then KART.BuffCheckFrame.hCons:Show() end
+        if KART.BuffCheckFrame.bagBtn and not KART.IS_FOREVER then KART.BuffCheckFrame.bagBtn:Show() end
+    else
+        for i, h in ipairs(KART.BuffCheckFrame.headerStrings) do
+            if KART.BuffData[i].page == "advanced" then h:Hide() else h:Show() end
+        end
+        KART.BuffCheckFrame.hIlvl:Hide()
+        if KART.BuffCheckFrame.hCons then KART.BuffCheckFrame.hCons:Hide() end
+        if KART.BuffCheckFrame.bagBtn then KART.BuffCheckFrame.bagBtn:Hide() end
+    end
+end
+
+local function PaintPreviewIndicator(ind, data, i, j)
+    if KART.BuffCheckMode == "advanced" then
+        if data.page == "advanced" then ind:Show() else ind:Hide() end
+    else
+        if data.page == "advanced" then ind:Hide() else ind:Show() end
+    end
+
+    if data.isGearCheck then
+        local textObj = ind.text or ind
+        if i == 2 then textObj:SetText("-1"); textObj:SetTextColor(unpack(KART.DANGER)); ind.missingSlots = "5"; ind.tooltipTitle = data.reportLabel or data.label
+        else textObj:SetText("OK"); textObj:SetTextColor(unpack(KART.SUCCESS)); ind.missingSlots = nil end
+    elseif data.isAddonCheck then
+        local textObj = ind.text or ind
+        if i == 1 then
+            textObj:SetText("OK"); textObj:SetTextColor(unpack(KART.SUCCESS))
+        elseif i == 2 then
+            textObj:SetText("OLD"); textObj:SetTextColor(unpack(KART.DANGER))
+        elseif i == 3 then
+            textObj:SetText("-"); textObj:SetTextColor(0.5, 0.5, 0.5)
+        else
+            textObj:SetText("?"); textObj:SetTextColor(0.5, 0.5, 0.5)
+        end
+    elseif not data.isRepair then
+        ind:SetDesaturated(false)
+        if i == 1 and j == 7 then -- Beispiel für auslaufendes Food
+            ind:SetAlpha(1.0)
+            ind:SetVertexColor(1, 0.8, 0) -- Gelb
+        elseif (i + j) % 3 == 0 then
+            ind:SetAlpha(0.6)
+            ind:SetVertexColor(unpack(KART.DANGER)) -- Fehlend (Rot)
+        elseif data.isOil and i == 2 then
+            ind:SetAlpha(1.0)
+            ind:SetVertexColor(0.8, 0.3, 0.9) -- Lila für Preview
+        elseif data.isOil then
+            ind:SetAlpha(1.0)
+            ind:SetVertexColor(unpack(KART.SUCCESS)) -- best rank, matches setInd's "best" branch
+        else
+            ind:SetAlpha(1.0)
+            ind:SetVertexColor(1, 1, 1) -- Vorhanden
+        end
+    else
+        local textObj = ind.text or ind
+        textObj:SetText("85%")
+        textObj:SetTextColor(unpack(KART.SUCCESS))
+    end
+end
+
+local function PaintPreviewRow(row, i, rcPreview, rcReasonsPreview)
+    if row.stripeBg then
+        if i % 2 == 0 then
+            local lr, lg, lb = KART.UI:GetRowStripeColor()
+            row.stripeBg:SetColorTexture(lr, lg, lb, 0.5)
+            row.stripeBg:Show()
+        else
+            row.stripeBg:Hide()
+        end
+    end
+
+    row.name:SetText(L.BC_EXAMPLE_PLAYER .. i)
+    row.name:SetTextColor(0.5, 0.5, 1)
+
+    local rc = rcPreview[i]
+    -- Only "notready" shows a reason icon in the live path (see the row update below), so the
+    -- preview must match — "waiting" never carries a reason.
+    local reason = (rc == "notready") and rcReasonsPreview[i] or nil
+    if reason then
+        row.reasonIcon.reasonText = reason
+        row.reasonIcon:Show()
+        row.reasonHitbox:Show()
+    else
+        row.reasonIcon:Hide()
+        row.reasonHitbox:Hide()
+    end
+
+    KART.SetReadyCheckIcon(row.rcIcon, rc)
+
+    if KART.BuffCheckMode == "advanced" then
+        row.ilvlText:SetText(string.format("%.1f", 620 + i))
+        row.ilvlText:SetTextColor(0.2, 1, 0.2)
+        row.ilvlText:Show()
+        PaintConsText(row.consText, true, 12 + i, 1)
+        if row.consText then row.consText:Show() end
+    else
+        row.ilvlText:Hide()
+        if row.consText then row.consText:Hide() end
+    end
+
+    for j, data in ipairs(KART.BuffData) do
+        PaintPreviewIndicator(row.indicators[j], data, i, j)
+    end
+    row:Show()
+end
+
+local function PaintPreviewRows()
+    -- Intentional: these preview sample reasons stay hardcoded German by design — sample data
+    -- for the settings preview only, never shown in the live ready-check (review 2026-07-24).
+    -- Indexed 1..5 explicitly by the loop below (the embedded nil means # / ipairs would stop
+    -- early — don't convert these to ipairs). Only "notready" rows carry a reason, matching the
+    -- live path, so both sample reasons sit on the one "notready" row: the long one demonstrates
+    -- the tooltip wrapping that the reason icon exists for.
+    local rcPreview = {"ready", "notready", "waiting", nil, "ready"}
+    local rcReasonsPreview = {nil, "Muss kurz zur Tür, der Postbote hat geklingelt", nil, nil, nil}
+    for i = 1, 5 do
+        PaintPreviewRow(KART.BuffCheckFrame.rows[i], i, rcPreview, rcReasonsPreview)
+    end
+end
+
+local function PaintLiveRow(row, player, i)
+    if row.stripeBg then
+        if i % 2 == 0 then
+            local lr, lg, lb = KART.UI:GetRowStripeColor()
+            row.stripeBg:SetColorTexture(lr, lg, lb, 0.5)
+            row.stripeBg:Show()
+        else
+            row.stripeBg:Hide()
+        end
+    end
+
+    if KART_Settings.grayOffline then
+        row:SetAlpha(player.connected and 1.0 or 0.4)
+    else
+        row:SetAlpha(1.0)
+    end
+
+    KART.SetReadyCheckIcon(row.rcIcon, player.rcStatus)
+    SetTruncatedName(row.name, player.name, row.name:GetWidth())
+    local c = RAID_CLASS_COLORS[player.class] or { r = 1, g = 1, b = 1 }
+    row.name:SetTextColor(c.r, c.g, c.b)
+
+    if player.reason then
+        row.reasonIcon.reasonText = player.reason
+        row.reasonIcon:Show()
+        row.reasonHitbox:Show()
+    else
+        row.reasonIcon:Hide()
+        row.reasonHitbox:Hide()
+    end
+
+    if player.ilvlKnown then
+        row.ilvlText:SetText(string.format("%.1f", player.ilvl))
+        row.ilvlText:SetTextColor(1, 1, 1)
+    else
+        row.ilvlText:SetText("?")
+        row.ilvlText:SetTextColor(0.5, 0.5, 0.5)
+    end
+    if KART.BuffCheckMode == "advanced" then
+        row.ilvlText:Show()
+        PaintConsText(row.consText, player.consKnown, player.consPots, player.consFlasks)
+        if row.consText then row.consText:Show() end
+    else
+        row.ilvlText:Hide()
+        if row.consText then row.consText:Hide() end
+    end
+
+    for j, buff in ipairs(KART.BuffData) do
+        local has = player.states[buff.id]
+        if buff.isRepair then has = player.repair end
+        local extra
+        if buff.isAddonCheck then
+            if UnitIsUnit(player.unit, "player") then
+                extra = KART.NeighborVersion(buff.isAddonCheck)
+            else
+                extra = player.shortName and KART.PlayerAddonVersions
+                    and KART.PlayerAddonVersions[player.shortName]
+                    and KART.PlayerAddonVersions[player.shortName][buff.isAddonCheck]
+            end
+        end
+        setInd(row, j, has, buff, KART.ClassCache, extra)
+        if KART.BuffCheckMode == "advanced" then
+            if buff.page == "advanced" then row.indicators[j]:Show() else row.indicators[j]:Hide() end
+        else
+            if buff.page == "advanced" then row.indicators[j]:Hide() else row.indicators[j]:Show() end
+        end
+    end
+    row:Show()
+end
+
+local function PaintLiveRows(snap)
+    local rows = KART.BuffCheckFrame.rows
+    for i, player in ipairs(snap.players) do
+        local row = rows[i]
+        if not row then break end
+        PaintLiveRow(row, player, i)
+    end
+    KART.BuffCheckFrame.scrollContent:SetHeight(math.min(#snap.players, 40) * 26)
+    RefreshOkBanner(false)
+end
+
+function KART.UpdateBuffCheck(isPreview)
     if not KART.BuffCheckFrame then return end
     -- Remember which mode the window is currently rendering. The throttled refresh (fired by roster
     -- events, incoming sync data and KART.UpdateStyles) has no argument of its own, so without this
@@ -718,7 +936,7 @@ function KART.UpdateBuffCheck(isPreview) -- luacheck: ignore 561
     KART.MissingBuffs = KART.MissingBuffs or {}
     KART.ClassCache = KART.ClassCache or {}
     wipe(KART.ClassCache)
-    
+
     for _, buff in ipairs(KART.BuffData) do
         if buff.report or buff.whisper then
             KART.MissingBuffs[buff.id] = KART.MissingBuffs[buff.id] or {}
@@ -729,204 +947,17 @@ function KART.UpdateBuffCheck(isPreview) -- luacheck: ignore 561
     -- Alle Zeilen verstecken
     for _, row in ipairs(KART.BuffCheckFrame.rows) do row:Hide() end
 
-    if KART.BuffCheckMode == "advanced" then
-        for i, h in ipairs(KART.BuffCheckFrame.headerStrings) do 
-            if KART.BuffData[i].page == "advanced" then h:Show() else h:Hide() end
-        end
-        KART.BuffCheckFrame.hIlvl:Show()
-        if KART.BuffCheckFrame.hCons and not KART.IS_FOREVER then KART.BuffCheckFrame.hCons:Show() end
-        if KART.BuffCheckFrame.bagBtn and not KART.IS_FOREVER then KART.BuffCheckFrame.bagBtn:Show() end
-    else
-        for i, h in ipairs(KART.BuffCheckFrame.headerStrings) do 
-            if KART.BuffData[i].page == "advanced" then h:Hide() else h:Show() end
-        end
-        KART.BuffCheckFrame.hIlvl:Hide()
-        if KART.BuffCheckFrame.hCons then KART.BuffCheckFrame.hCons:Hide() end
-        if KART.BuffCheckFrame.bagBtn then KART.BuffCheckFrame.bagBtn:Hide() end
-    end
+    ShowBuffCheckHeaders()
 
     if isPreview then
-        -- Intentional: these preview sample reasons stay hardcoded German by design — sample data
-        -- for the settings preview only, never shown in the live ready-check (review 2026-07-24).
-        -- Indexed 1..5 explicitly by the loop below (the embedded nil means # / ipairs would stop
-        -- early — don't convert these to ipairs). Only "notready" rows carry a reason, matching the
-        -- live path, so both sample reasons sit on the one "notready" row: the long one demonstrates
-        -- the tooltip wrapping that the reason icon exists for.
-        local rcPreview = {"ready", "notready", "waiting", nil, "ready"}
-        local rcReasonsPreview = {nil, "Muss kurz zur Tür, der Postbote hat geklingelt", nil, nil, nil}
-        for i = 1, 5 do
-            local row = KART.BuffCheckFrame.rows[i]
-            if row.stripeBg then
-                if i % 2 == 0 then
-                    local lr, lg, lb = KART.UI:GetRowStripeColor()
-                    row.stripeBg:SetColorTexture(lr, lg, lb, 0.5)
-                    row.stripeBg:Show()
-                else
-                    row.stripeBg:Hide()
-                end
-            end
-
-            row.name:SetText(L.BC_EXAMPLE_PLAYER .. i)
-            row.name:SetTextColor(0.5, 0.5, 1)
-
-            local rc = rcPreview[i]
-            -- Only "notready" shows a reason icon in the live path (see the row update below), so the
-            -- preview must match — "waiting" never carries a reason.
-            local reason = (rc == "notready") and rcReasonsPreview[i] or nil
-            if reason then
-                row.reasonIcon.reasonText = reason
-                row.reasonIcon:Show()
-                row.reasonHitbox:Show()
-            else
-                row.reasonIcon:Hide()
-                row.reasonHitbox:Hide()
-            end
-            
-            KART.SetReadyCheckIcon(row.rcIcon, rc)
-            
-            if KART.BuffCheckMode == "advanced" then
-                row.ilvlText:SetText(string.format("%.1f", 620 + i))
-                row.ilvlText:SetTextColor(0.2, 1, 0.2)
-                row.ilvlText:Show()
-                PaintConsText(row.consText, true, 12 + i, 1)
-                if row.consText then row.consText:Show() end
-            else
-                row.ilvlText:Hide()
-                if row.consText then row.consText:Hide() end
-            end
-            
-            for j, data in ipairs(KART.BuffData) do
-                local ind = row.indicators[j]
-                
-                if KART.BuffCheckMode == "advanced" then
-                    if data.page == "advanced" then ind:Show() else ind:Hide() end
-                else
-                    if data.page == "advanced" then ind:Hide() else ind:Show() end
-                end
-                
-                if data.isGearCheck then
-                    local textObj = ind.text or ind
-                    if i == 2 then textObj:SetText("-1"); textObj:SetTextColor(unpack(KART.DANGER)); ind.missingSlots = "5"; ind.tooltipTitle = data.reportLabel or data.label
-                    else textObj:SetText("OK"); textObj:SetTextColor(unpack(KART.SUCCESS)); ind.missingSlots = nil end
-                elseif data.isAddonCheck then
-                    local textObj = ind.text or ind
-                    if i == 1 then
-                        textObj:SetText("OK"); textObj:SetTextColor(unpack(KART.SUCCESS))
-                    elseif i == 2 then
-                        textObj:SetText("OLD"); textObj:SetTextColor(unpack(KART.DANGER))
-                    elseif i == 3 then
-                        textObj:SetText("-"); textObj:SetTextColor(0.5, 0.5, 0.5)
-                    else
-                        textObj:SetText("?"); textObj:SetTextColor(0.5, 0.5, 0.5)
-                    end
-                elseif not data.isRepair then
-                    ind:SetDesaturated(false)
-                    if i == 1 and j == 7 then -- Beispiel für auslaufendes Food
-                        ind:SetAlpha(1.0)
-                        ind:SetVertexColor(1, 0.8, 0) -- Gelb
-                    elseif (i + j) % 3 == 0 then
-                        ind:SetAlpha(0.6)
-                        ind:SetVertexColor(unpack(KART.DANGER)) -- Fehlend (Rot)
-                    elseif data.isOil and i == 2 then
-                        ind:SetAlpha(1.0)
-                        ind:SetVertexColor(0.8, 0.3, 0.9) -- Lila für Preview
-                    elseif data.isOil then
-                        ind:SetAlpha(1.0)
-                        ind:SetVertexColor(unpack(KART.SUCCESS)) -- best rank, matches setInd's "best" branch
-                    else
-                        ind:SetAlpha(1.0)
-                        ind:SetVertexColor(1, 1, 1) -- Vorhanden
-                    end
-                else
-                    local textObj = ind.text or ind
-                    textObj:SetText("85%")
-                    textObj:SetTextColor(unpack(KART.SUCCESS))
-                end
-            end
-            row:Show()
-        end
+        PaintPreviewRows()
         KART.BuffCheckFrame.scrollContent:SetHeight(5 * 26)
         RefreshOkBanner(true)
         return
     end
 
     local snap = KART.ScanBuffRoster()
-    local rows = KART.BuffCheckFrame.rows
-
-    for i, player in ipairs(snap.players) do
-        local row = rows[i]
-        if not row then break end
-        if row.stripeBg then
-            if i % 2 == 0 then
-                local lr, lg, lb = KART.UI:GetRowStripeColor()
-                row.stripeBg:SetColorTexture(lr, lg, lb, 0.5)
-                row.stripeBg:Show()
-            else
-                row.stripeBg:Hide()
-            end
-        end
-
-        if KART_Settings.grayOffline then
-            row:SetAlpha(player.connected and 1.0 or 0.4)
-        else
-            row:SetAlpha(1.0)
-        end
-
-        KART.SetReadyCheckIcon(row.rcIcon, player.rcStatus)
-        SetTruncatedName(row.name, player.name, row.name:GetWidth())
-        local c = RAID_CLASS_COLORS[player.class] or { r = 1, g = 1, b = 1 }
-        row.name:SetTextColor(c.r, c.g, c.b)
-
-        if player.reason then
-            row.reasonIcon.reasonText = player.reason
-            row.reasonIcon:Show()
-            row.reasonHitbox:Show()
-        else
-            row.reasonIcon:Hide()
-            row.reasonHitbox:Hide()
-        end
-
-        if player.ilvlKnown then
-            row.ilvlText:SetText(string.format("%.1f", player.ilvl))
-            row.ilvlText:SetTextColor(1, 1, 1)
-        else
-            row.ilvlText:SetText("?")
-            row.ilvlText:SetTextColor(0.5, 0.5, 0.5)
-        end
-        if KART.BuffCheckMode == "advanced" then
-            row.ilvlText:Show()
-            PaintConsText(row.consText, player.consKnown, player.consPots, player.consFlasks)
-            if row.consText then row.consText:Show() end
-        else
-            row.ilvlText:Hide()
-            if row.consText then row.consText:Hide() end
-        end
-
-        for j, buff in ipairs(KART.BuffData) do
-            local has = player.states[buff.id]
-            if buff.isRepair then has = player.repair end
-            local extra
-            if buff.isAddonCheck then
-                if UnitIsUnit(player.unit, "player") then
-                    extra = KART.NeighborVersion(buff.isAddonCheck)
-                else
-                    extra = player.shortName and KART.PlayerAddonVersions
-                        and KART.PlayerAddonVersions[player.shortName]
-                        and KART.PlayerAddonVersions[player.shortName][buff.isAddonCheck]
-                end
-            end
-            setInd(row, j, has, buff, KART.ClassCache, extra)
-            if KART.BuffCheckMode == "advanced" then
-                if buff.page == "advanced" then row.indicators[j]:Show() else row.indicators[j]:Hide() end
-            else
-                if buff.page == "advanced" then row.indicators[j]:Hide() else row.indicators[j]:Show() end
-            end
-        end
-        row:Show()
-    end
-    KART.BuffCheckFrame.scrollContent:SetHeight(math.min(#snap.players, 40) * 26)
-    
-    RefreshOkBanner(false)
+    PaintLiveRows(snap)
     if KART.RefreshStatusStripThrottled then KART.RefreshStatusStripThrottled() end
 end
 
