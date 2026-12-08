@@ -490,7 +490,7 @@ methodStub = function(first) return first end
 -- KAGS creates one real GameTooltip-templated frame at load time, named "KART_GearScanTooltip",
 -- and reads its lines back out of _G["KART_GearScanTooltipTextLeft"<i>]:GetText(). Give that one
 -- frame real ClearLines/SetInventoryItem/NumLines behavior, driven by a settable table of lines
--- per slot, so KAGS.CountMissingGear's socket check (and Utils.lua's enchant-name lookup) can
+-- per slot, so KAGS.CountMissingGear's socket check (and Diagnostics.lua's enchant-name lookup) can
 -- actually be exercised. Deliberately narrow: SetInventoryItem's unit argument is ignored (every
 -- caller passes "player"), and a test asking for more lines than TOOLTIP_MAX_LINES fails loudly
 -- rather than silently truncating.

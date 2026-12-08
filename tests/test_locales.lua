@@ -75,7 +75,8 @@ end
 -- reference that was never taken.
 
 local SOURCES = {
-    "Core.lua", "MainFrame.lua", "Utils.lua", "Profiles.lua", "AutoLog.lua",
+    "Core.lua", "MainFrame.lua", "Utils.lua", "Chrome.lua", "Diagnostics.lua", "PeerVersions.lua",
+    "Profiles.lua", "AutoLog.lua",
     "BuffChecker.lua", "GroupLogic.lua", "Invite.lua", "Notes.lua", "RaidleadBar.lua",
     "CoTank.lua", "CoTankSettings.lua",
     "RCCompanion.lua",

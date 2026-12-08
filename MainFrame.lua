@@ -1577,7 +1577,7 @@ function KART.JumpToSearchResult(entry)
     KART.HideSearchPopout()
 end
 
--- In-game changelog panel: short summary from KART.ActiveChangelog() (Utils.lua): the retail list, or
+-- In-game changelog panel: short summary from KART.ActiveChangelog() (Chrome.lua): the retail list, or
 -- KART Forever's own on that client. Full history is CHANGELOG.md.
 function KART.ShowChangelogPopup()
     local bodyW = 528

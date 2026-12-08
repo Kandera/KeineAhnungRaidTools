@@ -1,11 +1,16 @@
--- Sidebar chrome helpers in Utils.lua: session Edit Mode and link copy.
+-- Sidebar chrome: Edit Mode, link copy, and the changelog live in Chrome.lua.
+-- Strata labels and KART.UI stay in Utils.lua, which Chrome loads after.
 local env = setmetatable({}, { __index = _G })
 local KART = { L = { LINK_COPY_TITLE = "Copy this link (Ctrl+C)", BTN_CLOSE = "Close" } }
 env.KART = KART
 
-local chunk = assert(loadstring(assert(io.open("Utils.lua", "r")):read("*a"), "@Utils.lua"))
-setfenv(chunk, env)
-chunk("KeineAhnungRaidTools", KART)
+local function load(path)
+    local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
+    setfenv(chunk, env)
+    chunk("KeineAhnungRaidTools", KART)
+end
+load("Utils.lua")
+load("Chrome.lua")
 
 do
     T.truthy(not KART.IsEditModeActive(), "edit mode starts off each session")
