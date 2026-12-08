@@ -38,6 +38,7 @@ CoTankTaunt.lua
 CoTankSettings.lua
 GroupLogic.lua
 RaidleadBar.lua
+RaidleadBarTools.lua
 Profiles.lua
 ForeverBuffs.lua
 BuffChecker.lua
