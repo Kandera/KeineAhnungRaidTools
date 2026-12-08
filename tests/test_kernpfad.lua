@@ -1,0 +1,116 @@
+-- Core.lua never loads in the other tests. This one loads the toc files once, the way the
+-- client does, and fires every eventHandlers event. ADDON_LOADED for this addon has to
+-- walk OnOwnAddonLoaded through to UpdateStyles. No second client, and no award on the wire.
+
+local ADDON = "KeineAhnungRaidTools"
+
+local function Slurp(path)
+    local f = assert(io.open(path, "r"))
+    local text = f:read("*a")
+    f:close()
+    return text
+end
+
+local files = {}
+for line in Slurp("KeineAhnungRaidTools.toc"):gmatch("[^\r\n]+") do
+    -- A load tag may follow the path. The same matcher as test_locales, minus Libs,
+    -- which run.lua already loaded.
+    local path = line:match("^([%w_/\\%.%-]+%.lua)")
+    if path and not path:match("^Libs") then
+        files[#files + 1] = (path:gsub("\\", "/"))
+    end
+end
+
+-- A fresh LibStub, not the one the rest of the suite already filled. Loading KASC a
+-- second time into that one fails on the duplicate OIL handler. ChatThrottleLib stays
+-- the global one: its own guard refuses a second copy, and AceComm finds it on _G.
+local LibStub = { libs = {}, minors = {}, minor = 2 }
+function LibStub:NewLibrary(major, minor)
+    minor = assert(tonumber(tostring(minor):match("%d+")))
+    local oldminor = self.minors[major]
+    if oldminor and oldminor >= minor then return nil end
+    self.minors[major], self.libs[major] = minor, self.libs[major] or {}
+    return self.libs[major]
+end
+function LibStub:GetLibrary(major, silent)
+    if not self.libs[major] and not silent then
+        error(("Cannot find a library instance of %q."):format(tostring(major)), 2)
+    end
+    return self.libs[major]
+end
+setmetatable(LibStub, { __call = LibStub.GetLibrary })
+
+-- LibDataBroker is not in this tree. Core.lua asks for it while the file is loading.
+-- LibDBIcon is the optional lookup. AddonCompartmentFrame and GetLocale are the other
+-- two pieces this harness does not ship and this load needs.
+local ldb = LibStub:NewLibrary("LibDataBroker-1.1", 1)
+function ldb:NewDataObject(name, obj)
+    self.objects = self.objects or {}
+    self.objects[name] = obj
+    return obj
+end
+
+local env = setmetatable({
+    KART = {},
+    KART_Settings = {},
+    KART_Profiles = {},
+    KART_PlayerCache = {},
+    KART_RCOwed = {},
+    LibStub = LibStub,
+    GetLocale = function() return "enUS" end,
+    AddonCompartmentFrame = { RegisterAddon = function() end },
+}, { __index = _G })
+
+local ownerBefore = KARTTEST.frameOwner
+local rosterBefore = KARTTEST.SnapshotRoster()
+KARTTEST.frameOwner = "kernpfad"
+KARTTEST.SetParty({})
+
+local LIBS = {
+    "Libs/CallbackHandler-1.0/CallbackHandler-1.0.lua",
+    "Libs/AceComm-3.0/AceComm-3.0.lua",
+    "Libs/KAUtil-1.0/KAUtil-1.0.lua",
+    "Libs/KAGS-1.0/KAGS-1.0.lua",
+    "Libs/KASC-1.0/KASC-1.0.lua",
+    "Libs/KAUI-1.0/KAUI-1.0.lua",
+}
+
+local loadOk, loadErr = pcall(function()
+    for _, path in ipairs(LIBS) do
+        local chunk = assert(loadstring(Slurp(path), "@" .. path))
+        setfenv(chunk, env)
+        chunk(ADDON, env.KART)
+    end
+    for _, path in ipairs(files) do
+        local chunk = assert(loadstring(Slurp(path), "@" .. path))
+        setfenv(chunk, env)
+        chunk(ADDON, env.KART)
+    end
+end)
+T.eq(loadOk, true, "the toc files, including Core.lua, load: " .. tostring(loadErr))
+
+local block = Slurp("Core.lua"):match("local eventHandlers = {(.-)}")
+local events = {}
+for name in (block or ""):gmatch("([%u_]+)%s*=") do
+    events[#events + 1] = name
+end
+local sawAddon = false
+for _, event in ipairs(events) do
+    if event == "ADDON_LOADED" then sawAddon = true end
+end
+T.eq(sawAddon, true, "ADDON_LOADED is one of the dispatched events")
+
+if loadOk then
+    for _, event in ipairs(events) do
+        local arg = (event == "ADDON_LOADED") and ADDON or nil
+        local ok, err = pcall(KARTTEST.FireEvent, event, arg)
+        T.eq(ok, true, event .. " fires once without a Lua error: " .. tostring(err))
+    end
+    T.eq(env.KART_Settings.language, "Auto",
+        "ADDON_LOADED for KART applies the language on the way through the load")
+    local scale = env.KART.MainFrame and env.KART.MainFrame:GetScale()
+    T.eq(scale, 1.1, "ADDON_LOADED runs through to UpdateStyles")
+end
+
+KARTTEST.frameOwner = ownerBefore
+KARTTEST.RestoreRoster(rosterBefore)
