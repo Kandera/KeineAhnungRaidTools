@@ -100,9 +100,9 @@ function LCSession.Lots(state)
     local log = state and state.log or {}
     for i = 1, #log do
         local ev = log[i]
-        if ev.kind == "CL_LOTS" and type(ev.lots) == "table" then
+        if not ev.skipped and ev.kind == "CL_LOTS" and type(ev.lots) == "table" then
             lots = ev.lots
-        elseif ev.kind == "CL_OPENED" and type(ev.lots) == "table" then
+        elseif not ev.skipped and ev.kind == "CL_OPENED" and type(ev.lots) == "table" then
             lots = ev.lots
         end
     end
@@ -115,7 +115,7 @@ function LCSession.Award(state, dropKey)
     local log = state.log or {}
     for i = 1, #log do
         local ev = log[i]
-        if ev.dropKey == dropKey then
+        if not ev.skipped and ev.dropKey == dropKey then
             if ev.kind == "CL_GIVEN" then
                 award = {
                     winnerGUID = ev.winnerGUID,
@@ -143,7 +143,7 @@ function LCSession.Held(state, dropKey)
     local log = state.log or {}
     for i = 1, #log do
         local ev = log[i]
-        if ev.kind == "CL_HELD" and ev.dropKey == dropKey then
+        if not ev.skipped and ev.kind == "CL_HELD" and ev.dropKey == dropKey then
             held = { playerGUID = ev.playerGUID, deadline = ev.deadline }
         end
     end
@@ -185,11 +185,17 @@ local function OpenIsValid(state, ev)
     return true
 end
 
+-- Absent is allowed. A present reason is a non-empty string, for both events.
+local function ReasonOk(reason)
+    if reason == nil then return true end
+    return Guid(reason) ~= nil
+end
+
 -- A correction names a new winner, a new reason, or both. Anything else is rejected.
 local function CorrectionOk(ev)
     if not Guid(ev.dropKey) then return false end
     if ev.winnerGUID ~= nil and not Guid(ev.winnerGUID) then return false end
-    if ev.reason ~= nil and not Guid(ev.reason) then return false end
+    if not ReasonOk(ev.reason) then return false end
     if not Guid(ev.winnerGUID) and not Guid(ev.reason) then return false end
     return true
 end
@@ -208,6 +214,7 @@ local function AcceptOrdered(state, ev)
     end
     if kind == "CL_GIVEN" then
         return Guid(ev.dropKey) ~= nil and Guid(ev.winnerGUID) ~= nil and Guid(ev.holderGUID) ~= nil
+            and ReasonOk(ev.reason)
     end
     if kind == "CL_TAKEN_BACK" then return Guid(ev.dropKey) ~= nil end
     if kind == "CL_CORRECTED" then return CorrectionOk(ev) end
@@ -250,6 +257,17 @@ local function FillOpen(state, ev)
     end
 end
 
+local function Remember(state, ev, skipped)
+    local copy = CopyPlain(ev, 1)
+    if skipped then
+        copy.skipped = true
+    else
+        copy.skipped = nil
+    end
+    state.log[#state.log + 1] = copy
+    state.logNo = ev.logNo
+end
+
 local function CommitOrdered(state, ev)
     if ev.kind == "CL_OPENED" then
         FillOpen(state, ev)
@@ -259,8 +277,7 @@ local function CommitOrdered(state, ev)
     elseif ev.kind == "CL_ENDED" then
         state.closed = true
     end
-    state.log[#state.log + 1] = CopyPlain(ev, 1)
-    state.logNo = ev.logNo
+    Remember(state, ev, false)
 end
 
 function LCSession.TakeOrdered(state, ev)
@@ -273,7 +290,12 @@ function LCSession.TakeOrdered(state, ev)
     if seq == "gap" then return false, "gap" end
     if not ORDERED[ev.kind] then return false, "bad" end
     if not GenerationFits(state, ev) then return false, "generation" end
-    if not AcceptOrdered(state, ev) then return false, "bad" end
+    -- Sequence and generation are fine. Bad content must not leave a hole:
+    -- the number is used, the payload is not, and a later number can follow.
+    if not AcceptOrdered(state, ev) then
+        Remember(state, ev, true)
+        return false, "skipped"
+    end
     CommitOrdered(state, ev)
     return true
 end
@@ -303,7 +325,7 @@ local function TakeAnswer(state, ev, council)
     end
     local byDrop = state.answers[dropKey]
     local row = byDrop and byDrop[playerGUID]
-    -- Each sender has their own number. The row stays one per player.
+    -- Reviewed: the last arrived answer wins across senders; their numbers are not comparable.
     local seen = row and row.senderNos
     if seen and seen[senderGUID] and seen[senderGUID] >= senderNo then return false, "old" end
     if not seen then seen = {} end

@@ -270,8 +270,22 @@ end
 rejected(nil, "nil")
 rejected({ logNo = 1 }, "missing kind")
 rejected({ kind = "CL_OPENED" }, "missing log number")
-rejected({ kind = "CL_OPENED", logNo = 1, sessionId = "sess-1" }, "open without drops")
 rejected({ kind = "CL_ANSWER", logNo = 1, generation = 1 }, "a free event is not ordered")
+
+local bareOpen = { kind = "CL_OPENED", logNo = 1, sessionId = "sess-1" }
+local bareState = LCSession.Blank()
+local bareOk, bareWhy = LCSession.TakeOrdered(bareState, bareOpen)
+T.eq(bareOk, false, "an open without drops is not applied")
+T.eq(bareWhy, "skipped", "an open without drops uses its log number")
+T.eq(bareState.logNo, 1, "an open without drops consumes log number 1")
+T.eq(#bareState.log, 1, "an open without drops is kept for the gap reply")
+T.eq(bareState.log[1].skipped, true, "the stored open is marked skipped")
+T.is_nil(bareState.sessionId, "an open without drops does not start the session")
+T.is_nil(bareState.writer, "an open without drops does not name a writer")
+local bareAgain, bareAgainWhy = LCSession.TakeOrdered(bareState, bareOpen)
+T.eq(bareAgain, true, "redelivery of the skipped open is a no-op")
+T.eq(bareAgainWhy, "dup", "redelivery of the skipped open is a duplicate")
+T.eq(#bareState.log, 1, "redelivery of the skipped open appends nothing")
 
 local second = openState()
 local sameOpen, sameOpenWhy = LCSession.TakeOrdered(second, opened(2))
@@ -485,47 +499,100 @@ T.eq(free.ballots[KEY1][COUNCIL].senderNo, 1, "the rejected candidate leaves the
 
 local fixed = openState()
 apply(fixed, givenEvent(2, KEY1, WINNER, HOLDER, "bis", 1))
-apply(fixed, heldEvent(3, KEY1, HOLDER, KILL + 50))
-local falseWinner, falseWhy = LCSession.TakeOrdered(fixed, {
-    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, winnerGUID = false,
-})
-T.eq(falseWinner, false, "a correction to false is not applied")
-T.eq(falseWhy, "bad", "a false winner is malformed")
-T.eq(fixed.logNo, 3, "the false winner leaves the log number")
-T.eq(#fixed.log, 3, "the false winner appends nothing")
+local badCorr = {
+    kind = "CL_CORRECTED", logNo = 3, generation = 1, dropKey = KEY1, winnerGUID = false,
+}
+local badCorrOk, badCorrWhy = LCSession.TakeOrdered(fixed, badCorr)
+T.eq(badCorrOk, false, "an invalid correction is not applied")
+T.eq(badCorrWhy, "skipped", "invalid content uses its log number")
+T.eq(fixed.logNo, 3, "the skipped correction consumes log number 3")
+T.eq(#fixed.log, 3, "the skipped correction is kept for the gap reply")
+T.eq(fixed.log[3].skipped, true, "the stored copy is marked skipped")
+T.eq(fixed.log[3].kind, "CL_CORRECTED", "the stored copy keeps its kind")
 T.eq(LCSession.Award(fixed, KEY1).winnerGUID, WINNER, "the award winner stays the winner")
 T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "the award reason stays")
-T.eq(LCTrade.Rows(fixed, HOLDER).trade[1].winnerGUID, WINNER, "the trade row still names the winner")
-T.eq(#LCTrade.Rows(fixed, HOLDER).trade, 1, "the false winner does not add a trade row")
-T.eq(#LCTrade.Rows(fixed, WINNER).owed, 1, "the winner is still owed")
-
-local blankWinner, blankWhy = LCSession.TakeOrdered(fixed, {
-    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, winnerGUID = "",
-})
-T.eq(blankWinner, false, "a correction to an empty winner is not applied")
-T.eq(blankWhy, "bad", "an empty winner is malformed")
-T.eq(LCSession.Award(fixed, KEY1).winnerGUID, WINNER, "the empty winner leaves the award")
-
-local falseReason, falseReasonWhy = LCSession.TakeOrdered(fixed, {
-    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, reason = false,
-})
-T.eq(falseReason, false, "a correction to a false reason is not applied")
-T.eq(falseReasonWhy, "bad", "a false reason is malformed")
-T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "the false reason leaves the award")
-local emptyReason, emptyReasonWhy = LCSession.TakeOrdered(fixed, {
-    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, reason = "",
-})
-T.eq(emptyReason, false, "a correction to an empty reason is not applied")
-T.eq(emptyReasonWhy, "bad", "an empty reason is malformed")
-T.eq(LCSession.Award(fixed, KEY1).winnerGUID, WINNER, "the empty reason leaves the winner")
-T.eq(fixed.logNo, 3, "rejected corrections leave the log number")
-
+T.eq(LCSession.Award(fixed, KEY1).holderGUID, HOLDER, "the award holder stays")
+local againOk, againWhy = LCSession.TakeOrdered(fixed, badCorr)
+T.eq(againOk, true, "redelivery of the skipped number is a no-op")
+T.eq(againWhy, "dup", "redelivery of the skipped number is a duplicate")
+T.eq(#fixed.log, 3, "redelivery does not append")
+T.eq(fixed.logNo, 3, "redelivery leaves log number 3")
 apply(fixed, {
     kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, winnerGUID = RAIDER,
 })
-T.eq(LCSession.Award(fixed, KEY1).winnerGUID, RAIDER, "a real guid replaces the winner")
-T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "that correction keeps the reason")
-T.eq(LCSession.Award(fixed, KEY1).holderGUID, HOLDER, "that correction keeps the holder")
+T.eq(fixed.logNo, 4, "log number 4 follows the skipped one")
+T.eq(#fixed.log, 4, "log number 4 is appended")
+T.is_nil(fixed.log[4].skipped, "the applied correction is not marked skipped")
+T.eq(LCSession.Award(fixed, KEY1).winnerGUID, RAIDER, "log number 4 replaces the winner")
+T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "log number 4 keeps the reason")
+T.eq(LCSession.Award(fixed, KEY1).holderGUID, HOLDER, "log number 4 keeps the holder")
+
+local peer = LCSession.Blank()
+local replay = LCSession.After(fixed, 0)
+T.eq(#replay, 4, "the gap reply is the four ordered events")
+T.eq(replay[3].skipped, true, "the gap reply still carries the skipped correction")
+local peerOpen, peerOpenWhy = LCSession.TakeOrdered(peer, replay[1])
+T.eq(peerOpen, true, "the peer applies the open")
+T.is_nil(peerOpenWhy, "the open is a first delivery for the peer")
+local peerGive, peerGiveWhy = LCSession.TakeOrdered(peer, replay[2])
+T.eq(peerGive, true, "the peer applies the given")
+T.is_nil(peerGiveWhy, "the given is a first delivery for the peer")
+local peerSkip, peerSkipWhy = LCSession.TakeOrdered(peer, replay[3])
+T.eq(peerSkip, false, "the peer does not apply the invalid correction")
+T.eq(peerSkipWhy, "skipped", "the peer skips the same log number")
+T.eq(peer.logNo, 3, "the peer has consumed log number 3")
+T.eq(LCSession.Award(peer, KEY1).winnerGUID, WINNER, "the peer still has the first winner")
+local peerFix, peerFixWhy = LCSession.TakeOrdered(peer, replay[4])
+T.eq(peerFix, true, "the peer applies log number 4")
+T.is_nil(peerFixWhy, "log number 4 is a first delivery for the peer")
+T.eq(peer.logNo, 4, "the peer reaches log number 4")
+T.eq(LCSession.Award(peer, KEY1).winnerGUID, RAIDER, "the peer applies the corrected winner")
+T.eq(LCSession.Award(peer, KEY1).reason, "bis", "the peer keeps the reason")
+T.eq(LCSession.Award(peer, KEY1).holderGUID, HOLDER, "the peer keeps the holder")
+
+local function skippedCorrection(fields, label)
+    local s = openState()
+    apply(s, givenEvent(2, KEY1, WINNER, HOLDER, "bis", 1))
+    local ev = {
+        kind = "CL_CORRECTED", logNo = 3, generation = 1, dropKey = KEY1,
+    }
+    for k, v in pairs(fields) do ev[k] = v end
+    local ok, why = LCSession.TakeOrdered(s, ev)
+    T.eq(ok, false, label .. " is not applied")
+    T.eq(why, "skipped", label .. " uses its log number")
+    T.eq(s.logNo, 3, label .. " consumes log number 3")
+    T.eq(s.log[3].skipped, true, label .. " is marked skipped")
+    T.eq(LCSession.Award(s, KEY1).winnerGUID, WINNER, label .. " leaves the winner")
+    T.eq(LCSession.Award(s, KEY1).reason, "bis", label .. " leaves the reason")
+    T.eq(LCSession.Award(s, KEY1).holderGUID, HOLDER, label .. " leaves the holder")
+end
+skippedCorrection({ winnerGUID = "" }, "an empty winner")
+skippedCorrection({ reason = false }, "a false reason")
+skippedCorrection({ reason = "" }, "an empty reason")
+
+local function skippedGiven(reason, label)
+    local s = openState()
+    local ev = givenEvent(2, KEY1, WINNER, HOLDER, reason, 1)
+    local ok, why = LCSession.TakeOrdered(s, ev)
+    T.eq(ok, false, label .. " is not applied")
+    T.eq(why, "skipped", label .. " uses its log number")
+    T.eq(s.logNo, 2, label .. " consumes log number 2")
+    T.eq(s.log[2].skipped, true, label .. " is marked skipped")
+    T.is_nil(LCSession.Award(s, KEY1), label .. " writes no award")
+    apply(s, givenEvent(3, KEY1, WINNER, HOLDER, "bis", 1))
+    T.eq(s.logNo, 3, label .. " lets log number 3 apply")
+    T.eq(LCSession.Award(s, KEY1).winnerGUID, WINNER, label .. " is followed by the winner")
+    T.eq(LCSession.Award(s, KEY1).reason, "bis", label .. " is followed by a real reason")
+    T.eq(LCSession.Award(s, KEY1).holderGUID, HOLDER, label .. " is followed by the holder")
+end
+skippedGiven(false, "a given with a false reason")
+skippedGiven("", "a given with an empty reason")
+
+local omitted = openState()
+apply(omitted, givenEvent(2, KEY1, WINNER, HOLDER, nil, 1))
+T.eq(LCSession.Award(omitted, KEY1).winnerGUID, WINNER, "a given may omit the reason")
+T.is_nil(LCSession.Award(omitted, KEY1).reason, "an omitted reason stays empty")
+T.eq(LCSession.Award(omitted, KEY1).holderGUID, HOLDER, "an omitted reason still names the holder")
 
 local ended = openState()
 apply(ended, lotsEvent(2, { [KEY1] = { [WINNER] = 1 } }))

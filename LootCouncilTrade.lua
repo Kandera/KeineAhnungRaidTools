@@ -17,7 +17,7 @@ local function DropOrder(state)
     local log = state.log or {}
     for i = 1, #log do
         local ev = log[i]
-        if ev.kind == "CL_OPENED" and type(ev.drops) == "table" then
+        if not ev.skipped and ev.kind == "CL_OPENED" and type(ev.drops) == "table" then
             order = {}
             seen = {}
             for d = 1, #ev.drops do
