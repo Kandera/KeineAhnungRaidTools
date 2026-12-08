@@ -98,7 +98,6 @@ end
 -- Standardeinstellungen
 KART.Defaults = {
     inviteKeywords = "inv;+;invite",
-    inviteViaGuildChat = false,
     inviteChannels = { WHISPER = true, BN = true, GUILD = false, OFFICER = false },
     inviteGuildRanks = {},
     promoteNames = "",
@@ -196,16 +195,11 @@ KART.Defaults = {
                     stacks = true, stacksSize = 0,
                     hideLongDuration = true },
         taunt = {
-            announce = false,
             channels = {
                 WHISPER = true, GROUP = false, RAID_WARNING = false,
                 SAY = false, YELL = false,
             },
-            message = "Taunt: %t",
             ask = "%n, please taunt!",
-            onlyInGroup = true,
-            onlyInDungeon = true,
-            onlyInRaid = true,
             button = false,
             buttonOnlyInGroup = true,
             buttonOnlyInRaid = false,

@@ -120,18 +120,6 @@ function CT.FormatTauntMessage(template, vars)
     return out
 end
 
-function CT.TauntWantsDungeon(t)
-    if not t then return true end
-    if t.onlyInDungeon ~= nil then return t.onlyInDungeon ~= false end
-    return t.onlyInInstance ~= false
-end
-
-function CT.TauntWantsRaid(t)
-    if not t then return true end
-    if t.onlyInRaid ~= nil then return t.onlyInRaid ~= false end
-    return t.onlyInInstance ~= false
-end
-
 local function WhisperDest(unit)
     if not unit then return nil end
     local name, realm = UnitName(unit)

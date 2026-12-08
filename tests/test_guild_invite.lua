@@ -25,8 +25,6 @@ local KART = {
         BTN_ACCEPT = "Accept",
         BTN_CANCEL = "Cancel",
         WU_REMOVE_CONFIRM_TEXT = "Remove %d?",
-        WU_RESET_CONFIRM_TEXT = "Reset?",
-        WU_STATUS_EMPTY = "empty",
     },
 }
 env.KART = KART

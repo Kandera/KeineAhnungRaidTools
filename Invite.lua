@@ -109,38 +109,6 @@ function WU.ReplaceImportedText(text)
     return count, "ok"
 end
 
--- Commits a successful paste into KART_Settings.wuImportText. The edit box is a staging
--- area and must not overwrite this on every keystroke: a second paste would otherwise
--- erase the first export from SavedVariables, and a /reload would rebuild only the last
--- one. Sequential imports (Normal then Heroic, or a split roster) append here so login
--- and profile switch can reconstruct the stacked list.
-local function CommitImportedText(text)
-    local prev = WU.committedImportText
-    if not prev or prev == "" then
-        WU.committedImportText = text
-    elseif prev ~= text then
-        WU.committedImportText = prev .. "\n" .. text
-    end
-    if KART_Settings then KART_Settings.wuImportText = WU.committedImportText end
-end
-
--- Import-button body, without the panel. ParseImport is additive; this function must not
--- wipe WU.bosses. Returns count, status where status is "ok", "same", "empty", or "error".
-function WU.ImportPastedText(text)
-    if not text or KAUtil.TrimString(text) == "" then return 0, "empty" end
-    if text == WU.lastImportedText then
-        return #WU.bosses, "same"
-    end
-    local count = WU.ParseImport(text)
-    if count > 0 then
-        CommitImportedText(text)
-        if WU.RefreshBossList then WU.RefreshBossList() end
-        if KART.RefreshStatusStrip then KART.RefreshStatusStrip() end
-        return count, "ok"
-    end
-    return 0, "error"
-end
-
 -- Makes the in-memory boss list match KART_Settings.wuImportText exactly. Called from
 -- KART.SyncSettingsToUI, which runs both at login and on every profile switch — so it must REPLACE
 -- the list, not extend it: WU.ParseImport is deliberately additive (several exports can be stacked
@@ -150,8 +118,8 @@ end
 --
 -- Deliberately NOT gated on wuModuleEnabled: the module toggle disables the invite/remove ACTIONS
 -- (each of those checks it directly) and has no callback of its own, so gating here would empty the
--- list on disable and never rebuild it on re-enable — the list would only come back via a manual
--- Import or a reload.
+-- list on disable and never rebuild it on re-enable — the list would only come back on the
+-- next paste or reload.
 function WU.SyncBossesToSavedText()
     local text = (KART_Settings and KART_Settings.wuImportText) or ""
     WU.committedImportText = text
@@ -159,17 +127,8 @@ function WU.SyncBossesToSavedText()
 
     WU.bosses = {}
     WU.lastImportedText = nil
-    local count = text ~= "" and WU.ParseImport(text) or 0
+    if text ~= "" then WU.ParseImport(text) end
     if WU.RefreshBossList then WU.RefreshBossList() end
-    if WU.statusLabel then
-        if count > 0 then
-            WU.statusLabel:SetText(string.format(KART.L.WU_STATUS_LOADED, count))
-            WU.statusLabel:SetTextColor(0.2, 0.8, 0.2)
-        else
-            WU.statusLabel:SetText(KART.L.WU_STATUS_EMPTY)
-            WU.statusLabel:SetTextColor(0.5, 0.5, 0.5)
-        end
-    end
 end
 
 function WU.ResetBosses()
