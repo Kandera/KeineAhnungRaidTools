@@ -439,7 +439,7 @@ function KART.UpdateStyles()
     KART.MainFrame:SetAlpha(math.max(20, KART_Settings.bgAlpha or 85) / 100)
     -- Deferred while the scale slider is being dragged: rescaling the window mid-drag moves the
     -- slider under the cursor, which feeds back into new values and makes the thumb jump. The
-    -- slider's OnMouseUp hook (MainFrame.lua) re-runs UpdateStyles to apply the final value.
+    -- slider's OnMouseUp hook (SettingsUI.lua) re-runs UpdateStyles to apply the final value.
     if not (KART.SldUiScale and KART.SldUiScale.isDragging) then
         local scale = (KART_Settings.uiScale or 100) / 100
         KART.MainFrame:SetScale(scale)

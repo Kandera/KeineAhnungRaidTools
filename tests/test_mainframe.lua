@@ -1,8 +1,9 @@
 -- The main window: switching tabs, the settings search, and the reset that wipes everything.
 --
--- MainFrame.lua is fifty kilobytes of frame construction and the harness had never loaded a byte of
--- it. Most of that is layout and genuinely not worth asserting about -- but three things in it are
--- decisions rather than decoration, and one of them destroys every setting the player has.
+-- The harness loads MainFrame.lua (frame, sidebar, scroll, search) and SettingsUI.lua (the
+-- settings cards). Most of that is layout and genuinely not worth asserting about -- but three
+-- things in it are decisions rather than decoration, and one of them destroys every setting
+-- the player has.
 
 local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
@@ -17,7 +18,7 @@ local KART = me.KART
 -- what those two controls do IS the call into them.
 RaidSim.As(me, function()
     me.KART.CreateTabTitle = me.KART.CreateTabTitle or function() end
-    for _, path in ipairs({ "MainFrame.lua", "BreakTimer.lua", "Notes.lua", "CoTank.lua", "CoTankSettings.lua", "Profiles.lua", "RaidleadBar.lua" }) do
+    for _, path in ipairs({ "MainFrame.lua", "SettingsUI.lua", "BreakTimer.lua", "Notes.lua", "CoTank.lua", "CoTankSettings.lua", "Profiles.lua", "RaidleadBar.lua" }) do
         local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
         setfenv(chunk, me.env)
         chunk("KeineAhnungRaidTools", KART)
@@ -302,7 +303,7 @@ do
         "and sits on the Notes panel")
 end
 
--- Invite channel chips are built at MainFrame file load, before Core.lua's ADDON_LOADED
+-- Invite channel chips are built at SettingsUI file load, before Core.lua's ADDON_LOADED
 -- creates KART_Settings. Refresh must no-op then, the same way KAUI ResolveStore defers.
 do
     local saved = me.env.KART_Settings

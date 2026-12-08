@@ -254,7 +254,7 @@ KART.Defaults = {
 }
 
 -- Ordered list of WoW frame strata a KART window may sit on, kept here (rather than only inside
--- KAUI-1.0's own copy) purely so the settings-tab strata slider (MainFrame.lua) has a name list
+-- KAUI-1.0's own copy) purely so the settings-tab strata slider (SettingsUI.lua) has a name list
 -- and count to build its range and value display from. The raidlead bar has its own
 -- `rlBarFrameStrata` slider and is not in these registries. The strata registries and the apply/
 -- register logic itself live in KAUI-1.0 now; see KART.UI:RegisterStrataFrame et al.
@@ -278,7 +278,7 @@ KART.DANGER  = {0.85, 0.30, 0.30}
 -- Keybind action list: shared between ApplyKeybinds and the settings-tab bind UI so both
 -- stay in sync with a single source of truth for which 4 actions are bindable. Lives in
 -- Utils.lua (rather than RaidleadBar.lua where ApplyKeybinds is defined) because it loads
--- before MainFrame.lua, which reads it at file-load time to build the keybind settings card.
+-- before SettingsUI.lua, which reads it at file-load time to build the keybind settings card.
 KART.KeybindActions = {
     { key = "readyCheck", button = "KART_RL_ReadyCheckBtn" },
     { key = "clearWorldMarkers", button = "KART_RL_ClearWorldMarkersBtn" },
