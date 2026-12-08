@@ -1,6 +1,5 @@
 local addonName, KART = ...
 local KAUtil = LibStub("KAUtil-1.0")
-local KAUI = LibStub("KAUI-1.0")
 local L = KART.L
 local LSM = LibStub("LibSharedMedia-3.0", true)
 
@@ -415,57 +414,22 @@ chanLabel:SetText(L.SET_INVITE_CHANNELS)
 KART.UI:RegisterLabel(chanLabel)
 
 local function CreateInviteChannelChip(parent, label, key, xOff)
-    local btn = KART.UI:CreateModernButton(parent, label)
+    local btn = KART.UI:CreateToggleChip(parent, label)
     btn:SetSize(108, 22)
     btn:SetPoint("TOPLEFT", chanLabel, "BOTTOMLEFT", xOff, -8)
     btn.tooltipText = L["DESC_INVITE_CHANNEL_" .. key]
-    local function paint(on)
-        local r, g, b = KART.UI:AccentColor()
-        if on then
-            btn:SetBackdropColor(r, g, b, 0.55)
-            btn:SetBackdropBorderColor(r, g, b, 1)
-            btn.text:SetTextColor(1, 1, 1)
-        else
-            btn:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
-            btn:SetBackdropBorderColor(0.22, 0.22, 0.22, 1)
-            btn.text:SetTextColor(0.55, 0.55, 0.55)
-        end
-    end
-    local function refresh()
+    function btn:Refresh()
         local ch = InviteChannels()
         if not ch then return end
-        btn.chipOn = ch[key] == true
-        paint(btn.chipOn)
+        self:PaintChip(ch[key] == true)
     end
     btn:SetScript("OnClick", function()
         local ch = InviteChannels()
         if not ch then return end
         ch[key] = not ch[key]
-        refresh()
+        btn:Refresh()
     end)
-    -- CreateModernButton's OnLeave always paints the resting gray, which would make an ON chip
-    -- look off the moment the mouse leaves. Hover/leave keep the on/off fill and only lift it.
-    btn:SetScript("OnEnter", function(self)
-        local r, g, b = KART.UI:AccentColor()
-        if self.chipOn then
-            local lr, lg, lb = KAUI.Lighten(r, g, b, 0.12)
-            self:SetBackdropColor(lr, lg, lb, 0.75)
-        else
-            self:SetBackdropColor(0.18, 0.18, 0.18, 1)
-        end
-        if self.tooltipText then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.text:GetText() or "", 1, 1, 1)
-            GameTooltip:AddLine(self.tooltipText, nil, nil, nil, true)
-            GameTooltip:Show()
-        end
-    end)
-    btn:SetScript("OnLeave", function(self)
-        GameTooltip:Hide()
-        refresh()
-    end)
-    btn.Refresh = refresh
-    refresh()
+    btn:Refresh()
     return btn
 end
 
@@ -516,52 +480,19 @@ local function InviteGuildRankSet()
 end
 
 local function CreateGuildRankChip(parent)
-    local btn = KART.UI:CreateModernButton(parent, "")
+    local btn = KART.UI:CreateToggleChip(parent, "")
     btn:SetSize(108, 22)
-    local function paint(on)
-        local r, g, b = KART.UI:AccentColor()
-        if on then
-            btn:SetBackdropColor(r, g, b, 0.55)
-            btn:SetBackdropBorderColor(r, g, b, 1)
-            btn.text:SetTextColor(1, 1, 1)
-        else
-            btn:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
-            btn:SetBackdropBorderColor(0.22, 0.22, 0.22, 1)
-            btn.text:SetTextColor(0.55, 0.55, 0.55)
-        end
-    end
-    local function refresh()
+    function btn:Refresh()
         local ranks = InviteGuildRankSet()
-        if not ranks or btn.rankIndex == nil then return end
-        btn.chipOn = ranks[btn.rankIndex] == true
-        paint(btn.chipOn)
+        if not ranks or self.rankIndex == nil then return end
+        self:PaintChip(ranks[self.rankIndex] == true)
     end
     btn:SetScript("OnClick", function()
         local ranks = InviteGuildRankSet()
         if not ranks or btn.rankIndex == nil then return end
         ranks[btn.rankIndex] = not ranks[btn.rankIndex]
-        refresh()
+        btn:Refresh()
     end)
-    btn:SetScript("OnEnter", function(self)
-        local r, g, b = KART.UI:AccentColor()
-        if self.chipOn then
-            local lr, lg, lb = KAUI.Lighten(r, g, b, 0.12)
-            self:SetBackdropColor(lr, lg, lb, 0.75)
-        else
-            self:SetBackdropColor(0.18, 0.18, 0.18, 1)
-        end
-        if self.tooltipText then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetText(self.text:GetText() or "", 1, 1, 1)
-            GameTooltip:AddLine(self.tooltipText, nil, nil, nil, true)
-            GameTooltip:Show()
-        end
-    end)
-    btn:SetScript("OnLeave", function(self)
-        GameTooltip:Hide()
-        refresh()
-    end)
-    btn.Refresh = refresh
     return btn
 end
 

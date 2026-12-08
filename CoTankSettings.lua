@@ -1,7 +1,6 @@
 -- Co-Tank settings tab and Look/Text/Auras flyout. Same module as CoTank.lua (KART.CT).
 -- CoTankUI.lua and CoTankTaunt.lua load before this file. AuraEngineNoteText is defined in CoTankUI.lua.
 local addonName, KART = ...
-local KAUI = LibStub("KAUI-1.0")
 local LSM = LibStub("LibSharedMedia-3.0", true)
 KART.CT = KART.CT or {}
 local CT = KART.CT
@@ -784,19 +783,6 @@ local ctPreviewStateHost = CreateFrame("Frame", nil, ctFadeCard)
 ctPreviewStateHost:SetPoint("TOPLEFT", ctPreviewAsLabel, "BOTTOMLEFT", 0, -8)
 ctPreviewStateHost:SetSize(460, 48)
 
-local function PaintCtPreviewStateChip(btn, on)
-    local r, g, b = KART.UI:AccentColor()
-    if on then
-        btn:SetBackdropColor(r, g, b, 0.55)
-        btn:SetBackdropBorderColor(r, g, b, 1)
-        btn.text:SetTextColor(1, 1, 1)
-    else
-        btn:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
-        btn:SetBackdropBorderColor(0.22, 0.22, 0.22, 1)
-        btn.text:SetTextColor(0.55, 0.55, 0.55)
-    end
-end
-
 local function CtPreviewStateIs(key)
     local state = KART.CT and KART.CT.previewState or "ok"
     if state ~= "oor" and state ~= "dead" and state ~= "offline" then
@@ -808,19 +794,16 @@ end
 local function RefreshCtPreviewStateChips()
     if not KART.CtPreviewStateChips then return end
     for _, chip in ipairs(KART.CtPreviewStateChips) do
-        local on = CtPreviewStateIs(chip.stateKey)
-        chip.chipOn = on
-        PaintCtPreviewStateChip(chip, on)
+        chip:PaintChip(CtPreviewStateIs(chip.stateKey))
     end
 end
 
 local function CreateCtPreviewStateChip(label, key)
-    local btn = KART.UI:CreateModernButton(ctPreviewStateHost, label)
+    local btn = KART.UI:CreateToggleChip(ctPreviewStateHost, label)
     btn:SetHeight(22)
     btn.stateKey = key
-    local function refresh()
-        btn.chipOn = CtPreviewStateIs(key)
-        PaintCtPreviewStateChip(btn, btn.chipOn)
+    function btn:Refresh()
+        self:PaintChip(CtPreviewStateIs(key))
     end
     btn:SetScript("OnClick", function()
         if KART.CT and KART.CT.SetPreviewState then
@@ -828,18 +811,7 @@ local function CreateCtPreviewStateChip(label, key)
         end
         RefreshCtPreviewStateChips()
     end)
-    btn:SetScript("OnEnter", function(self)
-        local r, g, b = KART.UI:AccentColor()
-        if self.chipOn then
-            local lr, lg, lb = KAUI.Lighten(r, g, b, 0.12)
-            self:SetBackdropColor(lr, lg, lb, 0.75)
-        else
-            self:SetBackdropColor(0.18, 0.18, 0.18, 1)
-        end
-    end)
-    btn:SetScript("OnLeave", function() refresh() end)
-    btn.Refresh = refresh
-    refresh()
+    btn:Refresh()
     return btn
 end
 
@@ -1385,49 +1357,22 @@ local swapSoundHost = CreateFrame("Frame", nil, ctSwapCard)
 swapSoundHost:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -256)
 swapSoundHost:SetSize(460, 22)
 
-local function PaintSwapSoundChip(btn, on)
-    local r, g, b = KART.UI:AccentColor()
-    if on then
-        btn:SetBackdropColor(r, g, b, 0.55)
-        btn:SetBackdropBorderColor(r, g, b, 1)
-        btn.text:SetTextColor(1, 1, 1)
-    else
-        btn:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
-        btn:SetBackdropBorderColor(0.22, 0.22, 0.22, 1)
-        btn.text:SetTextColor(0.55, 0.55, 0.55)
-    end
-end
-
 local function CreateSwapSoundChip(label, key)
-    local btn = KART.UI:CreateModernButton(ctSwapCard, label)
+    local btn = KART.UI:CreateToggleChip(ctSwapCard, label)
     btn:SetHeight(22)
-    local function refresh()
+    function btn:Refresh()
         if not KART_Settings then
-            btn.chipOn = key == "off"
-            PaintSwapSoundChip(btn, btn.chipOn)
+            self:PaintChip(key == "off")
             return
         end
-        local on = (CtSwapLine().sound or "off") == key
-        btn.chipOn = on
-        PaintSwapSoundChip(btn, on)
+        self:PaintChip((CtSwapLine().sound or "off") == key)
     end
     btn:SetScript("OnClick", function()
         if not KART_Settings then return end
         CtSwapLine().sound = key
         if KART.RefreshSwapSoundChips then KART.RefreshSwapSoundChips() end
     end)
-    btn:SetScript("OnEnter", function(self)
-        local r, g, b = KART.UI:AccentColor()
-        if self.chipOn then
-            local lr, lg, lb = KAUI.Lighten(r, g, b, 0.12)
-            self:SetBackdropColor(lr, lg, lb, 0.75)
-        else
-            self:SetBackdropColor(0.18, 0.18, 0.18, 1)
-        end
-    end)
-    btn:SetScript("OnLeave", function() refresh() end)
-    btn.Refresh = refresh
-    refresh()
+    btn:Refresh()
     return btn
 end
 
