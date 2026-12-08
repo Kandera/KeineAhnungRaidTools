@@ -10,11 +10,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Lua toolchain
+      # LuaJIT, including its .so, is cached by the action. LuaRocks and the
+      # luacheck rock are cached in the next step, so a hit does not apt-get
+      # and does not build either one again. How many seconds that saves is
+      # unmeasured until this file runs on the remote.
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "luajit-2.1"
+
+      - name: Cache LuaRocks and luacheck
+        id: rocks
+        uses: actions/cache@v4
+        with:
+          path: .luarocks
+          key: luarocks-3.13.0-luacheck-1.2.0-luajit-2.1-${{ runner.os }}
+
+      - uses: leafo/gh-actions-luarocks@v6
+        if: steps.rocks.outputs.cache-hit != 'true'
+        with:
+          luaRocksVersion: "3.13.0"
+
+      - name: Install luacheck
+        if: steps.rocks.outputs.cache-hit != 'true'
+        run: luarocks install luacheck 1.2.0
+
+      - name: LuaRocks on PATH
         run: |
-          sudo apt-get update
-          sudo apt-get install -y luajit lua5.1 luarocks
-          sudo luarocks install luacheck
+          echo "$GITHUB_WORKSPACE/.luarocks/bin" >> "$GITHUB_PATH"
+          echo "LUA_PATH=;;$(.luarocks/bin/luarocks path --lr-path)" >> "$GITHUB_ENV"
+          echo "LUA_CPATH=;;$(.luarocks/bin/luarocks path --lr-cpath)" >> "$GITHUB_ENV"
 
       - name: Moved-symbol gate
         run: bash tests/check-moved.sh
