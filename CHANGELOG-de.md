@@ -6,9 +6,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [5.0.0] - Unveröffentlicht
 ### Geändert
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard (die Regler gibt es seit Juli nicht mehr).** Alte gespeicherte Werte gelten nicht mehr.
+- **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
+
+### Behoben
+- **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
 
 ## [4.7.0] - 2026-12-02
 ### Behoben
@@ -978,7 +982,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - Bulk-Invite System für Raid-Zusammenstellungen.
 - Auto-Promote System für Assistenten-Rollen.
 
-[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.7.0...HEAD
+[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v5.0.0...HEAD
+[5.0.0]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.7.0...v5.0.0
 [4.7.0]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.4...v4.7.0
 [4.6.4]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.3...v4.6.4
 [4.6.3]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.2...v4.6.3

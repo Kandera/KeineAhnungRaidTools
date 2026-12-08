@@ -6,9 +6,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [5.0.0] - Unreleased
 ### Changed
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
+- **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
+
+### Fixed
+- **Co-Tank: "Hide Long Duration" is translated.** German clients showed its label and tooltip in English.
 
 ## [4.7.0] - 2026-12-02
 ### Fixed
@@ -978,7 +982,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bulk invite system for raid compositions.
 - Auto-promote system for assistant roles.
 
-[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.7.0...HEAD
+[Unreleased]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v5.0.0...HEAD
+[5.0.0]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.7.0...v5.0.0
 [4.7.0]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.4...v4.7.0
 [4.6.4]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.3...v4.6.4
 [4.6.3]: https://github.com/Kandera/KeineAhnungRaidTools/compare/v4.6.2...v4.6.3

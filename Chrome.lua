@@ -193,9 +193,11 @@ end
 -- Short player-facing history for the sidebar changelog panel. Full history stays in CHANGELOG.md.
 KART.InGameChangelog = {
     {
-        version = "Unreleased",
+        version = "5.0.0",
         entries = {
             "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
+            "**Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
+            "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
         },
     },
     {
@@ -352,9 +354,11 @@ KART.InGameChangelog = {
 -- Forever player sees only what changed for Forever. Same line format, same popup.
 KART.InGameChangelogForever = {
     {
-        version = "Unreleased",
+        version = "5.0.0",
         entries = {
             "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
+            "**Notes and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
+            "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
         },
     },
     {
