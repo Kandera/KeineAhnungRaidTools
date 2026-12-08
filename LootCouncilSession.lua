@@ -18,6 +18,16 @@ local ORDERED = {
     CL_ENDED = true,
 }
 
+-- Content may be skipped. The two events that carry the sequence may not.
+local CONTENT = {
+    CL_LOTS = true,
+    CL_HELD = true,
+    CL_GIVEN = true,
+    CL_TAKEN_BACK = true,
+    CL_CORRECTED = true,
+    CL_ENDED = true,
+}
+
 -- ===== Plain values -----------------------------------------------------------------
 
 local function IsInteger(n)
@@ -280,21 +290,42 @@ local function CommitOrdered(state, ev)
     Remember(state, ev, false)
 end
 
-function LCSession.TakeOrdered(state, ev)
+-- An open session has one writer, and that writer also sends CL_WRITER.
+-- An empty or closed log has no writer yet: CL_OPENED is sent by the writer it names.
+local function SenderOk(state, ev, senderGUID)
+    local sender = Guid(senderGUID)
+    if not sender then return false end
+    if state.sessionId and not state.closed then return sender == state.writer end
+    return sender == Guid(ev.writer)
+end
+
+-- R1. TakeOrdered takes the sender. An open session accepts only state.writer,
+--     including CL_WRITER, the click that hands that writer on. An empty or
+--     closed log accepts only CL_OPENED sent by the writer the event names.
+--     A wrong sender returns "sender" and changes nothing.
+-- R2. CL_OPENED and CL_WRITER are never skipped. Bad content is "bad" and
+--     leaves the log number.
+-- R3. With no open session, every other kind is "bad" and leaves the log number.
+-- R4. "skipped" consumes a number only for CL_LOTS, CL_HELD, CL_GIVEN,
+--     CL_TAKEN_BACK, CL_CORRECTED and CL_ENDED, from that writer, while open.
+function LCSession.TakeOrdered(state, ev, senderGUID)
     if type(state) ~= "table" or not OrderedShape(ev) then return false, "bad" end
     local seq = Sequence(state, ev)
     if seq == "dup" then return true, "dup" end
     if seq == "bad" then return false, "bad" end
-    -- Closed keeps the number it has. A repeat of an old number is already a duplicate.
-    if state.closed then return false, "bad" end
+    if (not state.sessionId or state.closed) and ev.kind ~= "CL_OPENED" then
+        return false, "bad"
+    end
     if seq == "gap" then return false, "gap" end
     if not ORDERED[ev.kind] then return false, "bad" end
+    if not SenderOk(state, ev, senderGUID) then return false, "sender" end
     if not GenerationFits(state, ev) then return false, "generation" end
-    -- Sequence and generation are fine. Bad content must not leave a hole:
-    -- the number is used, the payload is not, and a later number can follow.
     if not AcceptOrdered(state, ev) then
-        Remember(state, ev, true)
-        return false, "skipped"
+        if state.sessionId and not state.closed and CONTENT[ev.kind] then
+            Remember(state, ev, true)
+            return false, "skipped"
+        end
+        return false, "bad"
     end
     CommitOrdered(state, ev)
     return true
