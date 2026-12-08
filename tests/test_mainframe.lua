@@ -12,13 +12,13 @@ local sim = F.NewRaid()
 local me = sim.byName.Bramor
 local KART = me.KART
 
--- Profiles.lua and RaidleadBar.lua alongside it, neither of which raidsim carries: the profile menu
--- calls straight into KART.LoadProfile, and recording a keybind ends by calling KART.ApplyKeybinds,
--- which is what puts the binding on the bar. Both are the real files rather than stand-ins, because
--- what those two controls do IS the call into them.
+-- Profiles.lua and the raidlead bar alongside it, none of which raidsim carries: the profile menu
+-- calls straight into KART.LoadProfile, and recording a keybind ends by calling KART.ApplyKeybinds
+-- (RaidleadBarTools.lua, loaded right after the bar), which is what puts the binding on the bar.
+-- The real files rather than stand-ins, because what those controls do IS the call into them.
 RaidSim.As(me, function()
     me.KART.CreateTabTitle = me.KART.CreateTabTitle or function() end
-    for _, path in ipairs({ "MainFrame.lua", "SettingsUI.lua", "BreakTimer.lua", "Notes.lua", "NotesSync.lua", "NotesUI.lua", "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua", "CoTankSettings.lua", "Profiles.lua", "RaidleadBar.lua" }) do
+    for _, path in ipairs({ "MainFrame.lua", "SettingsUI.lua", "BreakTimer.lua", "Notes.lua", "NotesSync.lua", "NotesUI.lua", "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua", "CoTankSettings.lua", "Profiles.lua", "RaidleadBar.lua", "RaidleadBarTools.lua" }) do
         local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
         setfenv(chunk, me.env)
         chunk("KeineAhnungRaidTools", KART)

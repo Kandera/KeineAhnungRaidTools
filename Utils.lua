@@ -295,7 +295,7 @@ KART.DANGER  = {0.85, 0.30, 0.30}
 
 -- Keybind action list: shared between ApplyKeybinds and the settings-tab bind UI so both
 -- stay in sync with a single source of truth for which 4 actions are bindable. Lives in
--- Utils.lua (rather than RaidleadBar.lua where ApplyKeybinds is defined) because it loads
+-- Utils.lua (rather than RaidleadBarTools.lua where ApplyKeybinds is defined) because it loads
 -- before SettingsUI.lua, which reads it at file-load time to build the keybind settings card.
 KART.KeybindActions = {
     { key = "readyCheck", button = "KART_RL_ReadyCheckBtn" },

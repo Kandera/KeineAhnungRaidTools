@@ -14,9 +14,11 @@ local KART = me.KART
 
 RaidSim.As(me, function()
     KART.CreateTabTitle = KART.CreateTabTitle or function() end
-    local chunk = assert(loadstring(assert(io.open("RaidleadBar.lua", "r")):read("*a"), "@RaidleadBar.lua"))
-    setfenv(chunk, me.env)
-    chunk("KeineAhnungRaidTools", KART)
+    for _, path in ipairs({ "RaidleadBar.lua", "RaidleadBarTools.lua" }) do
+        local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
+        setfenv(chunk, me.env)
+        chunk("KeineAhnungRaidTools", KART)
+    end
 end)
 T.truthy(KART.RaidleadBar, "the raidlead bar builds")
 KART.editModeActive = false
@@ -225,6 +227,23 @@ do
     T.truthy(wmLoop and wmLoop:find("/wm [btn:1]", 1, true)
              and wmLoop:find("/cwm [btn:2]", 1, true),
         "left-click places that world marker and right-click clears it")
+end
+
+-- The combat guard stays inside ApplyKeybinds. The function's first `end` is the hidden-bar
+-- return, which sits above the guard, so the match runs through to the tools panel instead.
+do
+    local tools = assert(io.open("RaidleadBarTools.lua", "r")):read("*a")
+    local fn = tools:match("function KART%.ApplyKeybinds%(%)(.-)\nlocal function RestrictPingsLabel")
+    T.truthy(fn, "ApplyKeybinds lives in RaidleadBarTools.lua, ahead of the tools panel")
+    local clearAt = fn and fn:find("if not InCombatLockdown() then ClearOverrideBindings(rlBar) end", 1, true)
+    local guardAt = fn and fn:find("KART.keybindsPending = true", 1, true)
+    T.truthy(clearAt and guardAt and clearAt < guardAt,
+        "the hidden-bar clear stays before the combat guard, which still flags keybindsPending")
+    T.truthy(fn and fn:find("if InCombatLockdown() then", 1, true),
+        "the combat guard is still the in-combat branch of ApplyKeybinds")
+    local bar = assert(io.open("RaidleadBar.lua", "r")):read("*a")
+    T.truthy(not bar:find("function KART.ApplyKeybinds", 1, true),
+        "RaidleadBar.lua does not also define ApplyKeybinds")
 end
 
 do
