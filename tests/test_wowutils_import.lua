@@ -14,11 +14,13 @@ local KART = {
     L = {},
 }
 env.KART = KART
-do
-    local chunk = assert(loadstring(assert(io.open("Invite.lua", "r"):read("*a")), "@Invite.lua"))
+local function load(path)
+    local chunk = assert(loadstring(assert(io.open(path, "r"):read("*a")), "@" .. path))
     setfenv(chunk, env)
     chunk("KeineAhnungRaidTools", KART)
 end
+load("Invite.lua")
+load("InviteActions.lua")
 
 local WU = KART.WU
 
