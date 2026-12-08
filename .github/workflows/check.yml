@@ -18,6 +18,19 @@ jobs:
         with:
           luaVersion: "luajit-2.1"
 
+      # LuaJIT's install creates bin/luajit (Makefile INSTALL_TSYMNAME). The
+      # action only adds a `lua` symlink next to it (main.js,
+      # finish_luajit_install, binary "luajit" for this version) and puts
+      # .lua/bin on PATH. If a later action ships `lua` alone, this makes
+      # `luajit` anyway, which is what the test step runs.
+      - name: Ensure luajit is on PATH
+        run: |
+          bin="$GITHUB_WORKSPACE/.lua/bin"
+          if [ ! -e "$bin/luajit" ]; then
+            ln -s lua "$bin/luajit"
+          fi
+          command -v luajit
+
       - name: Cache LuaRocks and luacheck
         id: rocks
         uses: actions/cache@v4

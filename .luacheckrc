@@ -6,8 +6,10 @@ max_line_length = false
 -- 25 is the ceiling for a new function. The 21 functions already over it carry
 -- `-- luacheck: ignore 561` on their own line. Do not exempt a whole file.
 max_cyclomatic_complexity = 25
--- vendored verbatim, not ours to lint
-exclude_files = { "Libs/LibStub/", "Libs/CallbackHandler-1.0/", "Libs/AceComm-3.0/", "archive/" }
+-- vendored verbatim, not ours to lint. .lua/ and .luarocks/ are the check
+-- workflow's toolchain, installed into the workspace; linting them lints LuaJIT
+-- and luacheck themselves.
+exclude_files = { "Libs/LibStub/", "Libs/CallbackHandler-1.0/", "Libs/AceComm-3.0/", "archive/", ".lua/", ".luarocks/" }
 
 -- WoW hands every event/callback a fixed signature; addon code routinely ignores arguments
 -- it doesn't need (e.g. `event` in an OnEvent handler). That is normal WoW addon style, not
