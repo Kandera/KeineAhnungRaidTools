@@ -419,8 +419,9 @@ function KART.SyncBuffCheckForEditMode()
 end
 
 -- Master switch for the whole Buff-Checker window/UI (saves CPU for raiders who don't need it).
--- Does NOT affect the KART Sync responder in Core.lua (REQ_OIL/REQ_ILVL/REQ_GEAR) — that keeps
--- answering regardless, so the raid leader still gets accurate data about this player.
+-- Does NOT affect the answers this client sends. REQ_OIL, REQ_ILVL, REQ_ENCH and REQ_GEAR are
+-- answered in KASC; REQ_HS and REQ_CONS are answered in BuffCheckerComms. Those keep answering
+-- regardless, so the raid leader still gets accurate data about this player.
 -- Incoming OIL, ILVL, ENCH, GEAR, HS and CONS replies are registered in BuffCheckerComms.lua
 -- at file load. This switch does not register or drop them.
 local lastHsRequest = -5
@@ -968,7 +969,7 @@ if KART.RegisterModule then
     local function RefreshBuffCheckStyle()
         if not KART.BuffCheckFrame or not KART_Settings then return end
         local fontPath = KART.UI:GetFontPath(KART_Settings.fontName)
-        local titleSize = KART_Settings.titleFontSize or 12 -- matches Defaults.titleFontSize
+        local titleSize = 12
         local contentSize = KART_Settings.contentFontSize or 12
         -- Artwork background: only the ground texture fades with buffCheckAlpha so rows,
         -- buttons and text stay fully readable at low opacities.

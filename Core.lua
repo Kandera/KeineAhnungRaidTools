@@ -478,7 +478,9 @@ function KART.UpdateStyles()
         contentSize = KART_Settings.contentFontSize,
         strata      = KART_Settings.frameStrata,
         accent      = { r, g, b },
-        background  = { KART_Settings.bgR/100, KART_Settings.bgG/100, KART_Settings.bgB/100 },
+        -- Former Defaults were 10 and divided by 100. The sliders are gone, so old saved values
+        -- no longer apply.
+        background  = { 0.1, 0.1, 0.1 },
     })
 
     -- The main window is a baked PNG artwork: no backdrop/gradient to tint.

@@ -55,10 +55,9 @@ end
 -- used in an `if` raises an error -- so on a client where that happens, the handler doing the asking
 -- dies rather than answering wrong.
 --
--- Which handlers: LC.IsSenderLootOwner authorises every incoming Loot Council message, LC.GetLootOwnerKey
--- decides who holds the loot when no lootmaster is configured, and TryAcceptConfig decides whether the
--- raid's settings are taken. An error in those is not a cosmetic loss; it is the loot flow stopping
--- mid-distribution with a Lua error where a decision should have been.
+-- Which handlers: loot-history permission (LootHistoryRC), auto-promote (GroupLogic), and the
+-- addon-update nag (PeerVersions). An error in those is not a cosmetic loss; it is that path
+-- stopping with a Lua error where a decision should have been.
 --
 -- Whether a group member's identity is ever secret to their OWN group is not known and cannot be
 -- measured solo, which is why this is written before the answer rather than after: the cost of being
@@ -241,7 +240,6 @@ KART.Defaults = {
     minimap = {},
     showMinimapIcon = true,
     autoConvertToRaid = false,
-    titleFontSize = 12,
     menuFontSize = 11,
     contentFontSize = 12,
     bgAlpha = 85,
@@ -249,7 +247,6 @@ KART.Defaults = {
     lcHistoryScale = 100, -- loot history window scale in percent
     fontName = "Friz Quadrata",
     accentR = 0, accentG = 60, accentB = 100,
-    bgR = 10, bgG = 10, bgB = 10,
     language = "Auto",
     rcCouncilMembers = "",
     rcCouncilMigrated = false,

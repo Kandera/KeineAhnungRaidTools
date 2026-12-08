@@ -3,9 +3,9 @@
 -- data requests any KA client must be able to answer.
 --
 -- The governing rule is an asymmetry: KASC owns the ANSWERING side, consumers own the
--- RECEIVING side. A client running only the Loot Council side still has to answer REQ_GEAR or
--- the asking client's Buff Checker goes blind for that player -- but filling a cache and
--- refreshing a panel only matters to whoever renders it.
+-- RECEIVING side. A client that never opens the buff checker still has to answer REQ_GEAR
+-- (that answer is registered here) or the asking client's buff checker goes blind for that
+-- player -- but filling a cache and refreshing a panel only matters to whoever renders it.
 --
 -- No user-visible strings live here. Version comparison, update warnings and chat output are
 -- consumer concerns, surfaced through OnPeer.
@@ -214,8 +214,9 @@ local SEND_RETRY_DELAYS = { 0.5, 1.5, 4 }
 -- announcements, awards, votes and the session flag are; heartbeats and requests are not.
 -- opts.prio: ChatThrottleLib's priority -- "ALERT", "NORMAL" (the default) or "BULK". The three get
 -- an equal share of the available bandwidth, so this decides who waits for whom when the pipe is
--- full. WHICH message deserves which is the consumer's knowledge and deliberately stays out of here;
--- see LC.SendLC for the table that holds it.
+-- full. WHICH message deserves which is the consumer's knowledge and deliberately stays out of here.
+-- Callers pass opts.prio per send: award whispers use ALERT, history batches use BULK, note
+-- publishes use NORMAL.
 --
 -- No return value any more. The transport answers asynchronously: a message can be queued now and
 -- sent a moment later, so there is nothing truthful to hand back at the call site. What the send did
@@ -281,7 +282,7 @@ function KASC:Send(msg, channel, target, opts)
         end
         KASC.diag.sendRetried = KASC.diag.sendRetried + 1
         -- A copy, so the attempt number cannot leak back into the caller's own table -- consumers
-        -- build these per send (see LC.SendLC) but a held message keeps its options across the
+        -- build these per send but a held message keeps its options across the
         -- restriction queue, and that table would otherwise carry a stale count into its release.
         local nextOpts = {}
         for k, v in pairs(opts) do nextOpts[k] = v end
@@ -365,7 +366,7 @@ function Identity.GetNickname(unit)
 end
 
 -- Finds the current unit token matching name — compared against both the character name and the
--- NSRT nickname, exactly like LC.IsCouncil/LC.IsMe already do today.
+-- NSRT nickname, the same fold the promote list and the council nickname list use.
 --
 -- Reviewed 2026-07-25, accepted as-is: matching is short-name based (UnitName's first return is
 -- realm-free) and both this scan and the cache fallback in ResolvePlayer return the FIRST match
@@ -401,9 +402,8 @@ local function FindUnitForName(name)
     return nil
 end
 
--- Finds the current unit token whose UnitGUID matches key. Replaces LC.FindUnitForShortName
--- (short-name based, collision-prone) now that every caller holds a resolved key instead of a
--- short name.
+-- Finds the current unit token whose UnitGUID matches key. Callers hold a resolved key, so this
+-- does not scan by short name. A short-name scan collides when two characters share one.
 function Identity.FindUnitForKey(key)
     if not key then return nil end
     for unit in KAUtil.EachGroupUnit() do
@@ -506,9 +506,8 @@ end
 
 -- A resolved key looks like a WoW GUID ("Player-1234-XXXXXXXX"); pending config text (see
 -- ResolvePlayer) is just plain lowercased text and never matches this shape. Used by the
--- pending-resolution retry (LootCouncil.lua's LC.RetryPendingResolutions) to tell the two apart
--- without a separate boolean tracked
--- alongside every stored key.
+-- council-list resolve and the note-sender check to tell the two apart without a separate
+-- boolean tracked alongside every stored key.
 function Identity.IsResolvedKey(key)
     return type(key) == "string" and key:match("^Player%-") ~= nil
 end
@@ -536,8 +535,9 @@ local function Dispatch(msg, channel, sender)
     -- reflects the message and nothing below this line can tell it apart from a peer's.
     --
     -- Every consumer is written the other way round: whatever the sender needs to do to its own
-    -- state, it does itself, right where it sends (LC.ApplyOwnConfig, OnStartLootRoll opening its
-    -- own windows, AssignWinner recording its own result). Letting the echo through runs all of
+    -- state, it does itself, right where it sends (a note publish reads the sheet it already wrote
+    -- and sends NT_STATE; an award whisper leaves only when this client is not the master looter).
+    -- Letting the echo through runs all of
     -- that a second time -- harmless where it is repeatable, and not harmless where it is not: the
     -- echo of a raid leader's own LC_CONFIG marked their config as RECEIVED, which took the config
     -- ownership away from them on the empty-lootmaster-field setup, and their handover

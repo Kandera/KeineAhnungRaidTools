@@ -61,8 +61,9 @@ end
 -- "player" was never visited. Everything built on it then failed in ways that looked unrelated:
 -- Identity could not resolve the player's own name or nickname, so a lootmaster who had entered
 -- themselves stayed unresolvable and every loot-owner control was greyed out (B7); the council panel
--- rendered no rows at all in solo test mode; and InviteActions.lua carries a hand-written workaround for
--- the same gap. Solo is a group of one -- WoW's 0 is the anomaly, not the caller's expectation.
+-- rendered no rows at all in solo test mode. InviteActions.lua still seeds the player before the
+-- loop, so the normalized realm is recorded, which this iterator does not write. Solo is a group
+-- of one -- WoW's 0 is the anomaly, not the caller's expectation.
 function KAUtil.EachGroupUnit()
     local isRaid = IsInRaid()
     local numMem = GetNumGroupMembers()

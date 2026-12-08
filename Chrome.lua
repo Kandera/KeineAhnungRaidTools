@@ -193,6 +193,12 @@ end
 -- Short player-facing history for the sidebar changelog panel. Full history stays in CHANGELOG.md.
 KART.InGameChangelog = {
     {
+        version = "Unreleased",
+        entries = {
+            "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
+        },
+    },
+    {
         version = "4.7.0",
         entries = {
             "**KART also runs on WoW Forever**, as KART Forever, from the same release. Loot council and loot history stay on retail.",
@@ -346,6 +352,12 @@ KART.InGameChangelog = {
 -- Forever player sees only what changed for Forever. Same line format, same popup.
 KART.InGameChangelogForever = {
     {
+        version = "Unreleased",
+        entries = {
+            "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
+        },
+    },
+    {
         version = "4.7.0",
         entries = {
             "**KART Forever is here.** Loot council and loot history stay on retail.",
@@ -480,7 +492,7 @@ function KART.BuildSearchIndex()
     for _, fs in ipairs(KART.UI:GetLabels()) do
         local text = fs:GetText()
         -- Skip hidden labels: a FontString keeps its text after :Hide(), so a conditionally-shown one
-        -- (e.g. the council pending-resolution label) would stay searchable and its result row would
+        -- (e.g. the co-tank fatigue checkbox, hidden on WoW Forever) would stay searchable and its result row would
         -- scroll to and highlight an invisible, zero-content strip of the panel.
         if text and text ~= "" and fs:IsShown() then
             local ancestor = fs:GetParent()
