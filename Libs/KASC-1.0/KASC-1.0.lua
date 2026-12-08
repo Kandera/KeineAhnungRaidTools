@@ -99,8 +99,29 @@ local RESTRICT_CHALLENGE_MODE = 2 -- Enum.AddOnRestrictionType.ChallengeMode
 
 local activeRestrictions = {}
 
+-- The restriction event is not the only clock. A reload during the pull can miss
+-- it, and SeedRestrictions only asks once. These two calls are the live answer:
+-- C_InstanceEncounter.IsEncounterInProgress, and C_ChatInfo.InChatMessagingLockdown.
+-- Both are pcall'd. A missing or throwing API leaves the gate as it was.
+local function LiveRestricted()
+    local encounter = C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress
+    if type(encounter) == "function" then
+        local ok, inProgress = pcall(encounter)
+        if ok and inProgress then return true end
+    end
+    local lockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if type(lockdown) == "function" then
+        local ok, locked = pcall(lockdown)
+        if ok and locked then return true end
+    end
+    return false
+end
+
 local function CommsRestricted()
-    return activeRestrictions[RESTRICT_ENCOUNTER] or activeRestrictions[RESTRICT_CHALLENGE_MODE] or false
+    return activeRestrictions[RESTRICT_ENCOUNTER]
+        or activeRestrictions[RESTRICT_CHALLENGE_MODE]
+        or LiveRestricted()
+        or false
 end
 KASC.CommsRestricted = CommsRestricted
 
@@ -126,7 +147,8 @@ KASC.CommsRestricted = CommsRestricted
 -- fires on every zone and instance transition, not only at load, so "nothing has been queued yet" --
 -- which is what stood here -- is not true in general. What is true is that the queue can only hold
 -- something while the gate is shut, and this function never opens it, so there is never anything to
--- flush AT this call. The release still arrives as ADDON_RESTRICTION_STATE_CHANGED and still flushes.
+-- flush AT this call. ADDON_RESTRICTION_STATE_CHANGED still flushes when it opens the gate.
+-- A live encounter that outlives that event flushes from ENCOUNTER_END (OnEncounterEnd).
 local function SeedRestrictions()
     local ask = C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState
     if not ask then return end
@@ -159,6 +181,14 @@ function KASC:OnRestrictionChanged(restrictionType, state)
     -- encounter is not what this is protecting.
     local active = (state == 2) or (state == 1) -- Active / Activating
     activeRestrictions[restrictionType] = active or nil
+    if not CommsRestricted() then FlushGuaranteed() end
+end
+
+-- The restriction event can clear while the pull is still up: Encounter goes to 0, and
+-- IsEncounterInProgress() is still true, so the flush above correctly waits. Nothing else
+-- asked again, and the held sends sat until the next restriction event. ENCOUNTER_END is
+-- that ask. It still waits if chat lockdown or the other flag is holding the gate shut.
+function KASC:OnEncounterEnd()
     if not CommsRestricted() then FlushGuaranteed() end
 end
 
@@ -549,12 +579,18 @@ local frame = CreateFrame("Frame")
 -- fails to load and takes the addon with it".
 pcall(frame.RegisterEvent, frame, "ADDON_RESTRICTION_STATE_CHANGED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+-- ENCOUNTER_END is the release for a hold that outlived the restriction event. It is not
+-- pcall'd: Notes.lua already registers it plain, and a client without it cannot run that
+-- file either. Payload is encounterID, encounterName, difficultyID, groupSize, success.
+frame:RegisterEvent("ENCOUNTER_END")
 frame:SetScript("OnEvent", function(_, event, a, b)
     -- ADDON_RESTRICTION_STATE_CHANGED: type, state.
     if event == "ADDON_RESTRICTION_STATE_CHANGED" then
         KASC:OnRestrictionChanged(a, b)
     elseif event == "PLAYER_ENTERING_WORLD" then
         SeedRestrictions()
+    elseif event == "ENCOUNTER_END" then
+        KASC:OnEncounterEnd()
     end
 end)
 
