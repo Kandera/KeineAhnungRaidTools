@@ -78,3 +78,4 @@ end
 stopsOnForever("RCCompanion.lua", "RC")
 stopsOnForever("RCOwed.lua", "RC")
 stopsOnForever("LootHistory.lua", "LH")
+stopsOnForever("LootHistoryRC.lua", "LH")

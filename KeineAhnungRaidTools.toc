@@ -43,3 +43,4 @@ RCCompanion.lua [AllowLoadGameType standard]
 BreakTimer.lua
 RCOwed.lua [AllowLoadGameType standard]
 LootHistory.lua [AllowLoadGameType standard]
+LootHistoryRC.lua [AllowLoadGameType standard]

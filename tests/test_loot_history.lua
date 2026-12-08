@@ -8,6 +8,8 @@ KART.UnitAssists = function(unit) return UnitIsGroupAssistant(unit) end
 
 local chunk = assert(loadstring(assert(io.open("LootHistory.lua", "r")):read("*a"), "@LootHistory.lua"))
 chunk("KeineAhnungRaidTools", KART)
+local rcChunk = assert(loadstring(assert(io.open("LootHistoryRC.lua", "r")):read("*a"), "@LootHistoryRC.lua"))
+rcChunk("KeineAhnungRaidTools", KART)
 local LH = KART.LH
 
 local rosterBefore = KARTTEST.SnapshotRoster()
@@ -470,6 +472,42 @@ KARTTEST.tradePartnerUnit = nil
 local companion = assert(io.open("RCCompanion.lua", "r")):read("*a")
 T.truthy(not companion:find("LH_ADD", 1, true), "the companion award wrap does not send history")
 T.truthy(not companion:find("OnAwardSuccess", 1, true), "the companion award wrap does not record history")
+
+-- Off means off. The view stays; RC capture and LH_* sync do not write.
+local previousRC = KART.RC
+KART.RC = { IsActive = function() return false end }
+ResetLog()
+KARTTEST.SetRaid({
+    { name = "Lead", guid = "Player-1-AAAA", leader = true },
+    { name = "Aide", guid = "Player-1-BBBB", assist = true },
+})
+KARTTEST.activeUnit = "raid1"
+local sentBefore = #KARTTEST.sent
+LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Mainspec")
+KARTTEST.AdvanceTime(0)
+T.eq(#KART_LootHistory, 0, "an inactive companion does not capture an award")
+LH.OnHistorySend({ lootWon = "item:2", boss = "Boss" }, "Bob", nil)
+T.eq(#KART_LootHistory, 0, "an inactive companion does not capture a history event")
+local ml = {
+    running = true,
+    TrackAndLogLoot = function() end,
+}
+LH.HookTrackAndLog(ml)
+ml:TrackAndLogLoot("Ann", "item:3", "Mainspec", "Boss", nil, 1)
+T.eq(#KART_LootHistory, 0, "an inactive companion does not capture TrackAndLog")
+LH.AcceptAdd(LH.EncodeRow({
+    id = "quiet", epoch = 1, time = 1787097600 + 20, dateStr = "2026/09/22",
+    item = "item:quiet", winner = "Ann", reason = "Mainspec",
+}), Ctx("Aide"))
+T.eq(#KART_LootHistory, 0, "an inactive companion does not apply LH_ADD")
+LH.OnGroupUpdate()
+T.eq(#KARTTEST.sent, sentBefore, "an inactive companion does not send LH_*")
+KART.RC = previousRC
+ResetLog()
+RCLootCouncilML.running = true
+LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Mainspec")
+KARTTEST.AdvanceTime(0)
+T.eq(#KART_LootHistory, 1, "clearing the switch lets RC capture write again")
 
 KARTTEST.RestoreRoster(rosterBefore)
 KARTTEST.activeUnit = activeBefore
