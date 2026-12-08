@@ -830,3 +830,14 @@ KART.UI:RegisterLocaleRefresher(function()
     searchBtn.text:SetText(L.BTN_SEARCH)
     searchBtn.tooltipText = L.DESC_SEARCH
 end)
+
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+if KART.RegisterModule then
+    KART.RegisterModule("mainframe", {
+        OnStyleUpdate = function()
+            if KART.UpdateScrollRange then KART.UpdateScrollRange() end
+            if KART.RefreshModuleChips then KART.RefreshModuleChips() end
+            if KART.RefreshVersionText then KART.RefreshVersionText() end
+        end,
+    })
+end

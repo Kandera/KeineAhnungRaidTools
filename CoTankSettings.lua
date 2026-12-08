@@ -1673,3 +1673,41 @@ function CT.SyncRootWidgets()
     if KART.CbCtModuleEnabled then settingsMap[KART.CbCtModuleEnabled] = "ctModuleEnabled" end
     KART.ApplySettingsMap(settingsMap)
 end
+
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+if KART.RegisterModule then
+    KART.RegisterModule("cotank", {
+        SyncWidgets = CT.SyncWidgets,
+        OnRosterUpdate = CT.Refresh,
+        OnEnteringWorld = CT.Refresh,
+        OnRegenEnabled = CT.OnRegenEnabled,
+        OnStyleUpdate = function()
+            -- The flyout is parented to UIParent, not the main window, so it does not inherit
+            -- that scale. Deferred while the scale slider is dragged; OnMouseUp re-runs UpdateStyles.
+            if not (KART.SldUiScale and KART.SldUiScale.isDragging) then
+                if KART.CtFlyout then
+                    KART.CtFlyout:SetScale((KART_Settings.uiScale or 100) / 100)
+                end
+            end
+            -- Take-it width is measured in the live font; ApplyStyle restyles the label but does not
+            -- re-fit the button.
+            if KART.CT and KART.CT.RefreshAskButton then KART.CT.RefreshAskButton() end
+            if KART.TauntFilterChips then
+                for _, chip in ipairs(KART.TauntFilterChips) do chip:Refresh() end
+                if KART.LayoutTauntFilterChips then KART.LayoutTauntFilterChips() end
+            end
+            if KART.TauntChannelChips then
+                for _, chip in ipairs(KART.TauntChannelChips) do chip:Refresh() end
+                if KART.LayoutTauntChannelChips then KART.LayoutTauntChannelChips() end
+            end
+            if KART.CtPreviewStateChips then
+                for _, chip in ipairs(KART.CtPreviewStateChips) do chip:Refresh() end
+                if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end
+            end
+            if KART.SwapSoundChips then
+                for _, chip in ipairs(KART.SwapSoundChips) do chip:Refresh() end
+                if KART.LayoutSwapSoundChips then KART.LayoutSwapSoundChips() end
+            end
+        end,
+    })
+end

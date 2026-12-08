@@ -619,3 +619,10 @@ end
 if KART.NotesPanel then
     NT.BuildPanel(KART.NotesPanel)
 end
+
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+if KART.RegisterModule then
+    KART.RegisterModule("notes", {
+        SyncWidgets = NT.SyncWidgets,
+    })
+end

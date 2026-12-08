@@ -55,6 +55,17 @@ local ldb = LibStub("LibDataBroker-1.1"):NewDataObject("KeineAhnungRaidTools", {
     end,
 })
 
+-- Modules register with KART.RegisterModule (Utils.lua, so a file that loads before
+-- this one can register at file load). Each hook runs in that order.
+local function CallModuleHook(hook)
+    local list = KART._modules
+    if not list then return end
+    for i = 1, #list do
+        local fn = list[i].hooks[hook]
+        if fn then fn() end
+    end
+end
+
 -- Re-applies every current KART_Settings value to its UI widget and refreshes every
 -- settings-dependent module cache. Called once from ADDON_LOADED, and again after a profile
 -- switch (KART.LoadProfile, Profiles.lua) — must stay free of one-time initialization
@@ -62,14 +73,9 @@ local ldb = LibStub("LibDataBroker-1.1"):NewDataObject("KeineAhnungRaidTools", {
 function KART.SyncSettingsToUI()
     KART.UpdateCache()
 
-    -- Each file that builds a settings widget paints it. Invite chips wait until UpdateStyles
+    -- Each module paints its own widgets. Invite chips wait until UpdateStyles
     -- below: they read AccentColor, which is still the library default until then.
-    if KART.SyncMainFrameWidgets then KART.SyncMainFrameWidgets() end
-    if KART.RC and KART.RC.SyncWidgets then KART.RC.SyncWidgets() end
-    if KART.WU and KART.WU.SyncWidgets then KART.WU.SyncWidgets() end
-    if KART.CT and KART.CT.SyncWidgets then KART.CT.SyncWidgets() end
-    if KART.NT and KART.NT.SyncWidgets then KART.NT.SyncWidgets() end
-    if KART.BT and KART.BT.SyncWidgets then KART.BT.SyncWidgets() end
+    CallModuleHook("SyncWidgets")
     -- Refresh styles AFTER the widgets have their values, so toggle-switch visuals (which only
     -- update via UpdateStyles/RefreshVisual) reflect the just-loaded state — matters after a profile
     -- switch, which has no separate UpdateStyles of its own the way ADDON_LOADED does.
@@ -256,8 +262,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
         -- convert once the invitees fill the party, then clear it (also on leaving the group).
         if IsInRaid() or not IsInGroup() then KART.pendingBulkRaidConvert = false end
         KART.HandleAutoPromoteThrottled()
-        if KART.RC then KART.RC.OnRosterUpdate() end
-        if KART.CT then KART.CT.Refresh() end
+        CallModuleHook("OnRosterUpdate")
         
     elseif event == "PLAYER_ROLES_ASSIGNED" then
         if KART.CT then KART.CT.Refresh() end
@@ -359,8 +364,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
         if KART.RefreshEditModeChrome then KART.RefreshEditModeChrome() end
         KART.UpdateRaidleadBarVisibility()
         if KART.HandleAutoPromote then KART.HandleAutoPromote() end
-        if KART.RC and KART.RC.OnOwedOutOfCombat then KART.RC.OnOwedOutOfCombat() end
-        if KART.CT then KART.CT.OnRegenEnabled() end
+        CallModuleHook("OnRegenEnabled")
     elseif event == "PLAYER_ENTERING_WORLD" then
         -- arg1 = isInitialLogin, arg2 = isReloadingUi. Only announce our version to the guild on an
         -- actual login/reload — this event also fires on every loading screen (zone/instance change),
@@ -372,10 +376,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
                 end
             end)
         end
-        if KART.AutoLog then KART.AutoLog.Evaluate() end
-        if KART.RegisterLibDurability then KART.RegisterLibDurability() end
-        if KART.RC then KART.RC.HookVotingFrame() end
-        if KART.CT then KART.CT.Refresh() end
+        CallModuleHook("OnEnteringWorld")
     elseif event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
         -- Guild-rank invite chips and the council-era B124 lesson: the roster is not loaded until
         -- something asks. canRequest (arg1 on GUILD_ROSTER_UPDATE) means Blizzard wants a refresh.
@@ -421,8 +422,6 @@ function KART.UpdateStyles()
 
     local fontPath = KART.UI:GetFontPath(KART_Settings.fontName)
     local r, g, b = KART_Settings.accentR/100, KART_Settings.accentG/100, KART_Settings.accentB/100
-    local titleSize = KART_Settings.titleFontSize or 12 -- matches Defaults.titleFontSize
-    local contentSize = KART_Settings.contentFontSize or 12 -- still needed below for the BuffChecker rows, which aren't part of KART.UI's generic registries
 
     KART.UI:ApplyStyle({
         font        = fontPath,
@@ -443,12 +442,7 @@ function KART.UpdateStyles()
     if not (KART.SldUiScale and KART.SldUiScale.isDragging) then
         local scale = (KART_Settings.uiScale or 100) / 100
         KART.MainFrame:SetScale(scale)
-        -- The flyout is parented to UIParent, not the main window, so it does not inherit that
-        -- scale. Without this it stays native-size next to a scaled window.
-        if KART.CtFlyout then KART.CtFlyout:SetScale(scale) end
     end
-
-    if KART.ColorPreview then KART.ColorPreview:SetColorTexture(r, g, b, 1) end
 
     -- Minimap Icon Farbe anpassen
     local dbIcon = LibStub("LibDBIcon-1.0", true)
@@ -459,72 +453,10 @@ function KART.UpdateStyles()
         end
     end
 
-    if KART.BuffCheckFrame then
-        -- Artwork background: only the ground texture fades with buffCheckAlpha so rows,
-        -- buttons and text stay fully readable at low opacities.
-        if KART.BuffCheckFrame.bg then
-            KART.BuffCheckFrame.bg:SetAlpha((KART_Settings.buffCheckAlpha or 90) / 100)
-        end
-        if KART.BuffCheckFrame.title then
-            KART.BuffCheckFrame.title:SetFont(fontPath, titleSize, "OUTLINE")
-            KART.BuffCheckFrame.title:SetTextColor(1, 1, 1)
-        end
-        -- Headers im BuffChecker
-        if KART.BuffCheckFrame.hName then KART.BuffCheckFrame.hName:SetFont(fontPath, 10, "") end
-        if KART.BuffCheckFrame.hRdy then KART.BuffCheckFrame.hRdy:SetFont(fontPath, 10, "") end
-        if KART.BuffCheckFrame.hIlvl then KART.BuffCheckFrame.hIlvl:SetFont(fontPath, 10, "") end
-        if KART.BuffCheckFrame.headerStrings then
-            for _, h in pairs(KART.BuffCheckFrame.headerStrings) do
-                h:SetFont(fontPath, 10, "")
-            end
-        end
-        -- Spielerzeilen im BuffChecker
-        if KART.BuffCheckFrame.rows then
-            for _, row in ipairs(KART.BuffCheckFrame.rows) do
-                if row.name then row.name:SetFont(fontPath, contentSize, "") end
-                if row.ilvlText then row.ilvlText:SetFont(fontPath, contentSize, "") end
-                for _, ind in pairs(row.indicators) do
-                    if ind.SetFont then ind:SetFont(fontPath, contentSize, "") end
-                    if ind.text and ind.text.SetFont then ind.text:SetFont(fontPath, contentSize, "") end
-                end
-            end
-        end
-    end
-
-    if KART.UpdateScrollRange then KART.UpdateScrollRange() end
-
-    -- Buff-Check names are truncated to fit their column by MEASURING them in the current font
-    -- (see SetTruncatedName), so a font or size change invalidates every rendered name. Nothing
-    -- else re-runs that until the next roster/aura event, so an open window would show overflowing
-    -- names running into the next column until then.
-    if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() and KART.UpdateBuffCheckThrottled then
-        KART.UpdateBuffCheckThrottled()
-    end
-
-    -- Take-it width is measured in the live font; ApplyStyle restyles the label but does not
-    -- re-fit the button.
-    if KART.CT and KART.CT.RefreshAskButton then KART.CT.RefreshAskButton() end
-    if KART.RefreshModuleChips then KART.RefreshModuleChips() end
-    if KART.InviteChannelChips then
-        for _, chip in ipairs(KART.InviteChannelChips) do chip:Refresh() end
-    end
-    if KART.TauntFilterChips then
-        for _, chip in ipairs(KART.TauntFilterChips) do chip:Refresh() end
-        if KART.LayoutTauntFilterChips then KART.LayoutTauntFilterChips() end
-    end
-    if KART.TauntChannelChips then
-        for _, chip in ipairs(KART.TauntChannelChips) do chip:Refresh() end
-        if KART.LayoutTauntChannelChips then KART.LayoutTauntChannelChips() end
-    end
-    if KART.CtPreviewStateChips then
-        for _, chip in ipairs(KART.CtPreviewStateChips) do chip:Refresh() end
-        if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end
-    end
-    if KART.SwapSoundChips then
-        for _, chip in ipairs(KART.SwapSoundChips) do chip:Refresh() end
-        if KART.LayoutSwapSoundChips then KART.LayoutSwapSoundChips() end
-    end
-    if KART.RefreshVersionText then KART.RefreshVersionText() end
+    -- Modules refresh their own frames and chips. ApplyStyle and the main-window
+    -- scale have already run. RefreshPixelBorders stays last, so a module may
+    -- still change a scale here.
+    CallModuleHook("OnStyleUpdate")
 
     -- Border widths are derived from each frame's effective scale (B23), and the size sliders
     -- have been applied by now. Last in this function so nothing after it changes a scale again.

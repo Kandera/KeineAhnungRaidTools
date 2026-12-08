@@ -3,7 +3,8 @@
 -- A widget created with `store = SettingsStore, key = "..."` writes its value on click, but nothing
 -- pushes the saved value BACK into it: the widget is built at file-load time, before KART_Settings
 -- exists, and starts unchecked/at zero. The file that builds the widget owns a settingsMap entry
--- (`settingsMap[<widget>] = "<key>"`). Core.lua only fans out to those SyncWidgets helpers.
+-- (`settingsMap[<widget>] = "<key>"`). Core.lua fans out through CallModuleHook("SyncWidgets");
+-- each owner registers that hook.
 --
 -- Forget one entry and the failure is quiet and misleading rather than loud: the setting itself
 -- persists and keeps taking effect, while its checkbox renders "off" after every /reload, so the
@@ -47,12 +48,20 @@ end
 -- nothing. 3.2.0 shipped 40; the number only ever grows.
 T.truthy(declaredCount >= 25, "found the settings widgets (" .. declaredCount .. " >= 25)")
 
-T.truthy(core:find("KART.SyncMainFrameWidgets()", 1, true), "Core fans out to MainFrame widgets")
-T.truthy(core:find("KART.RC.SyncWidgets()", 1, true), "Core fans out to RC widgets")
-T.truthy(core:find("KART.WU.SyncWidgets()", 1, true), "Core fans out to WoWUtils widgets")
-T.truthy(core:find("KART.CT.SyncWidgets()", 1, true), "Core fans out to Co-Tank widgets")
-T.truthy(core:find("KART.NT.SyncWidgets()", 1, true), "Core fans out to Notes widgets")
-T.truthy(core:find("KART.BT.SyncWidgets()", 1, true), "Core fans out to Break Timer widgets")
+T.truthy(core:find('CallModuleHook("SyncWidgets")', 1, true),
+    "Core fans out SyncWidgets through the module register")
+
+local function Registered(path, needle, label)
+    local text = assert(slurp(path), path .. " is readable")
+    T.truthy(text:find("KART.RegisterModule", 1, true) and text:find(needle, 1, true), label)
+end
+
+Registered("SettingsUI.lua", "SyncWidgets = KART.SyncMainFrameWidgets", "settings registers MainFrame widgets")
+Registered("RCCompanion.lua", "SyncWidgets = RC.SyncWidgets", "RC registers its widgets")
+Registered("InviteActions.lua", "SyncWidgets = WU.SyncWidgets", "WoWUtils registers its widgets")
+Registered("CoTankSettings.lua", "SyncWidgets = CT.SyncWidgets", "Co-Tank registers its widgets")
+Registered("NotesUI.lua", "SyncWidgets = NT.SyncWidgets", "Notes registers its widgets")
+Registered("BreakTimer.lua", "SyncWidgets = BT.SyncWidgets", "Break Timer registers its widgets")
 T.eq(core:find("settingsMap[", 1, true), nil, "Core.lua does not keep the widget map")
 
 for key, path in pairs(declared) do

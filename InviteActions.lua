@@ -412,3 +412,11 @@ function WU.SyncWidgets()
     KART.ApplySettingsMap(settingsMap)
 end
 
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+-- SyncBossesToSavedText stays a direct call from Core, after UpdateStyles.
+if KART.RegisterModule then
+    KART.RegisterModule("wowutils", {
+        SyncWidgets = WU.SyncWidgets,
+    })
+end
+

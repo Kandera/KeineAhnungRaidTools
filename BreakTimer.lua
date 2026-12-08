@@ -507,3 +507,11 @@ end
 BT.HookBossMods()
 BT.TryRegisterSlash()
 
+-- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
+-- HookBossMods stays a direct call from the late ADDON_LOADED branch, and the call above.
+if KART.RegisterModule then
+    KART.RegisterModule("breaktimer", {
+        SyncWidgets = BT.SyncWidgets,
+    })
+end
+

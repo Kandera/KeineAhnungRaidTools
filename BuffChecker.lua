@@ -236,9 +236,9 @@ end)
 
 -- Integration von LibDurability (wird durch BigWigs/MRT bereitgestellt). LibDurability is
 -- LibStub-only (no global) and may be provided by an addon that loads AFTER KART (e.g. MRT — "M"
--- sorts after "K"), so the lookup can be nil at parse time. Idempotent + retried from Core's
--- PLAYER_ENTERING_WORLD once every addon has loaded, otherwise the repair column stays 100% for
--- everyone else forever.
+-- sorts after "K"), so the lookup can be nil at parse time. Idempotent + retried from the buff
+-- module's OnEnteringWorld hook once every addon has loaded, otherwise the repair column stays
+-- 100% for everyone else forever.
 function KART.RegisterLibDurability()
     if KART._durabilityRegistered then return end
     local LibDurability = LibStub and LibStub("LibDurability", true)
