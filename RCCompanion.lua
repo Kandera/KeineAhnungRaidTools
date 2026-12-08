@@ -200,14 +200,7 @@ end
 -- We do not edit RC. After its tooltip runs, if KART has rows we redraw that
 -- same tooltip from KART. The arrow button collapses that tooltip; we follow it.
 -- A failure here leaves RC's tooltip as it was.
-function RC.ShowKartAwards(vf, row, data) -- luacheck: ignore 561
-    if not RC.IsActive() then return end
-    if not (KART.LH and vf and vf.frame and vf.frame.moreInfo) then return end
-    local tip = vf.frame.moreInfo
-    if VotingMoreInfoOpen(RC.GetAddon()) == false then
-        if tip.Hide then tip:Hide() end
-        return
-    end
+local function AwardTipName(vf, row, data)
     local name
     if data and row and data[row] then name = data[row].name end
     if not name and vf.frame.st and vf.frame.st.GetSelection and vf.frame.st.GetRow then
@@ -215,39 +208,64 @@ function RC.ShowKartAwards(vf, row, data) -- luacheck: ignore 561
         local srow = sel and vf.frame.st:GetRow(sel)
         name = srow and srow.name
     end
-    if not name then return end
+    return name
+end
+
+local function AwardTipSources(vf, name)
     local link = vf.frame.itemText and vf.frame.itemText.GetText and vf.frame.itemText:GetText()
     local recent = KART.LH.RecentFor and KART.LH.RecentFor(name, 5) or {}
     local winners = (link and KART.LH.WinnersOf and KART.LH.WinnersOf(link)) or {}
-    if #recent == 0 and not next(winners) then return end
-    if tip.ClearLines then tip:ClearLines() end
-    if tip.SetOwner and vf.frame.content then tip:SetOwner(vf.frame.content, "ANCHOR_RIGHT") end
+    return link, recent, winners
+end
+
+local function AwardTipHeader(name)
     local addon = RC.GetAddon()
     local header = name
     if addon and addon.GetClassIconAndColoredName then
         local coloredOk, colored = pcall(addon.GetClassIconAndColoredName, addon, name, 16)
         if coloredOk and type(colored) == "string" then header = colored end
     end
-    tip:AddLine(header)
+    return header
+end
+
+local function AddRecentAwardLines(tip, recent, L)
+    tip:AddLine(L and L.LH_VOTE_LATEST or "Latest items won")
+    for _, e in ipairs(recent) do
+        local c = e.color or {}
+        tip:AddDoubleLine(e.item or "", (e.dateStr or "") .. "  " .. (e.reason or ""),
+            1, 1, 1, c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1)
+    end
+end
+
+local function AddWinnerAwardLines(tip, winners, link, L)
+    tip:AddLine(" ")
+    tip:AddLine((L and L.LH_VOTE_WINNERS or "Already awarded") .. "  " .. (link or ""))
+    for wname, entries in pairs(winners) do
+        for _, entry in ipairs(entries) do
+            local c = entry.color or {}
+            tip:AddDoubleLine(wname, entry.response or "", 1, 1, 1, c[1] or 1, c[2] or 1, c[3] or 1)
+        end
+    end
+end
+
+function RC.ShowKartAwards(vf, row, data)
+    if not RC.IsActive() then return end
+    if not (KART.LH and vf and vf.frame and vf.frame.moreInfo) then return end
+    local tip = vf.frame.moreInfo
+    if VotingMoreInfoOpen(RC.GetAddon()) == false then
+        if tip.Hide then tip:Hide() end
+        return
+    end
+    local name = AwardTipName(vf, row, data)
+    if not name then return end
+    local link, recent, winners = AwardTipSources(vf, name)
+    if #recent == 0 and not next(winners) then return end
+    if tip.ClearLines then tip:ClearLines() end
+    if tip.SetOwner and vf.frame.content then tip:SetOwner(vf.frame.content, "ANCHOR_RIGHT") end
+    tip:AddLine(AwardTipHeader(name))
     local L = KART.L
-    if #recent > 0 then
-        tip:AddLine(L and L.LH_VOTE_LATEST or "Latest items won")
-        for _, e in ipairs(recent) do
-            local c = e.color or {}
-            tip:AddDoubleLine(e.item or "", (e.dateStr or "") .. "  " .. (e.reason or ""),
-                1, 1, 1, c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1)
-        end
-    end
-    if next(winners) then
-        tip:AddLine(" ")
-        tip:AddLine((L and L.LH_VOTE_WINNERS or "Already awarded") .. "  " .. (link or ""))
-        for wname, entries in pairs(winners) do
-            for _, entry in ipairs(entries) do
-                local c = entry.color or {}
-                tip:AddDoubleLine(wname, entry.response or "", 1, 1, 1, c[1] or 1, c[2] or 1, c[3] or 1)
-            end
-        end
-    end
+    if #recent > 0 then AddRecentAwardLines(tip, recent, L) end
+    if next(winners) then AddWinnerAwardLines(tip, winners, link, L) end
     if tip.Show then tip:Show() end
 end
 
