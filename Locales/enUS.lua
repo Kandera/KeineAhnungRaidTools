@@ -569,6 +569,15 @@ KART.L_enUS = {
     TOOLTIP_RIGHTCLICK     = "Right-Click:",
     BC_SLOT_FALLBACK       = "Slot %d",
     BC_SLOT_WRONG_ENCHANT  = "(wrong enchant)",
+
+    -- Council pass. Own wording. The personal switch stays Max's decision.
+    LC_PASS_SKIPPED = "Leaving the roll up: %s",
+    LC_PASS_OFF = "the personal pass is switched off",
+    LC_PASS_NOT_GUILD = "this group is outside the guild",
+    LC_PASS_HOLDER_OFFLINE = "the item holder is not connected",
+    LC_PASS_NOT_INSTANCE = "you are not in the holder's instance",
+    LC_PASS_HOLDER_UNKNOWN = "the item holder cannot be read",
+    LC_UNCLEAR_DROPS = "Unclear drops were counted for this kill: %s",
 }
 -- English is the master language.
 

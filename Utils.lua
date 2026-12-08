@@ -120,6 +120,7 @@ KART.Defaults = {
     pullTimerDuration = 10,
     rcReasonDialog = true,
     kartCouncilActive = false, -- false keeps the RC companion as the loot path
+    lcAutoPass = true, -- personal; on until the settings control in Stufe 6
     breakShowImages = false, -- starter flag on BRK; default off so public installs do not show guild memes
     keybinds = {}, -- filled per-action at runtime (see KART.ApplyKeybinds); nil fields in a table literal are a no-op anyway
     bcModuleEnabled = false,

@@ -569,4 +569,13 @@ KART.L_deDE = {
     TOOLTIP_RIGHTCLICK     = "Rechtsklick:",
     BC_SLOT_FALLBACK       = "Slot %d",
     BC_SLOT_WRONG_ENCHANT  = "(falscher Enchant)",
+
+    -- Council-Pass. Eigener Wortlaut.
+    LC_PASS_SKIPPED = "Der Wurf bleibt liegen: %s",
+    LC_PASS_OFF = "der persönliche Pass ist aus",
+    LC_PASS_NOT_GUILD = "diese Gruppe ist nicht die Gilde",
+    LC_PASS_HOLDER_OFFLINE = "der Itemhalter ist nicht verbunden",
+    LC_PASS_NOT_INSTANCE = "du bist nicht in der Instanz des Halters",
+    LC_PASS_HOLDER_UNKNOWN = "der Itemhalter ist nicht lesbar",
+    LC_UNCLEAR_DROPS = "Unklare Drops wurden für diesen Kill mitgezählt: %s",
 }

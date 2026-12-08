@@ -224,6 +224,27 @@ function _G.IsInInstance()
     local t = (KARTTEST.instance and KARTTEST.instance.instanceType) or "none"
     return t ~= "none" and t ~= nil, t
 end
+function _G.IsInGuildGroup()
+    return KARTTEST.inGuildGroup == true
+end
+-- x, y, z, mapID. The fourth return is the instance test. A guid in
+-- KARTTEST.position overrides the default map.
+function _G.UnitPosition(unit)
+    local m = resolve(unit)
+    local map = 2912
+    local pos = KARTTEST.position
+    if type(pos) == "table" and m and pos[m.guid] ~= nil then map = pos[m.guid] end
+    return 0, 0, 0, map
+end
+function _G.UnitTokenFromGUID(guid)
+    if type(guid) ~= "string" or guid == "" then return nil end
+    if UnitGUID("player") == guid then return "player" end
+    for i = 1, 40 do
+        local token = "raid" .. i
+        if UnitGUID(token) == guid then return token end
+    end
+    return nil
+end
 function _G.UnitHealth(unit)
     local m = resolve(unit)
     return (m and m.health) or 0
@@ -815,6 +836,15 @@ function _G.CompactRaidFrameManager_UpdateShown()
     _G.CompactRaidFrameManager:SetShown(IsInGroup())
 end
 _G.Enum.AddOnRestrictionState = { Inactive = 0, Activating = 1, Active = 2 }
+_G.Enum.ItemClass = {
+    Weapon = 2, Armor = 4, Recipe = 9, Miscellaneous = 15, Housing = 20,
+}
+_G.Enum.ItemBind = { None = 0, OnAcquire = 1, OnEquip = 2, OnUse = 3 }
+_G.Enum.ItemArmorSubclass = { Generic = 0, Cloth = 1, Leather = 2, Mail = 3, Plate = 4, Cosmetic = 5 }
+_G.LOOT_ROLL_TYPE_PASS = 0
+_G.LOOT_ROLL_TYPE_NEED = 1
+_G.LOOT_ROLL_TYPE_GREED = 2
+_G.LOOT_ROLL_TYPE_DISENCHANT = 3
 KARTTEST.restrictions = {}
 _G.C_RestrictedActions = {
     GetAddOnRestrictionState = function(t) return KARTTEST.restrictions[t] or 0 end,
@@ -1228,6 +1258,20 @@ _G.C_Item = {
         if not it or it.detailedIlvl == false then return nil end
         return it.detailedIlvl or it.ilvl
     end,
+    -- specID 0 is the class-wide question. A function or a per-item table
+    -- answers it. Anything unset is not usable, so a test has to opt in.
+    DoesItemContainSpec = function(itemInfo, classID, specID)
+        local id = itemIDOf(itemInfo)
+        local spec = KARTTEST.containSpec
+        if type(spec) == "function" then return spec(id, classID, specID) end
+        if type(spec) == "table" then
+            local row = spec[id]
+            if type(row) == "function" then return row(classID, specID) end
+            if type(row) == "table" then return row[classID] and true or false end
+            return row and true or false
+        end
+        return false
+    end,
 }
 
 -- Item:CreateFromItemID():ContinueOnItemLoad(cb) -- the event-driven escape the addon uses when
@@ -1261,6 +1305,51 @@ _G.Item = {
 local rawCreateID, rawCreateLink = _G.Item.CreateFromItemID, _G.Item.CreateFromItemLink
 _G.Item.CreateFromItemID = function(a, b) if a == _G.Item then return rawCreateID(a, b) end return rawCreateID(nil, a) end
 _G.Item.CreateFromItemLink = function(a, b) if a == _G.Item then return rawCreateLink(a, b) end return rawCreateLink(nil, a) end
+
+-- Group loot. GetLootRollItemInfo's positions are the wiki returns.
+-- canNeed and canGreed default to true unless the fixture says false.
+KARTTEST.rolls = KARTTEST.rolls or {}
+KARTTEST.lootRolls = KARTTEST.lootRolls or {}
+function _G.GetLootRollItemInfo(rollID)
+    local r = (KARTTEST.rolls and KARTTEST.rolls[rollID]) or {}
+    local canNeed = r.canNeed
+    if canNeed == nil then canNeed = true end
+    local canGreed = r.canGreed
+    if canGreed == nil then canGreed = true end
+    local canTransmog = r.canTransmog
+    if canTransmog == nil then canTransmog = false end
+    return r.texture or "tex", r.name or "Item", r.count or 1, r.quality or 4,
+        r.bindOnPickUp and true or false,
+        canNeed and true or false,
+        canGreed and true or false,
+        r.canDisenchant and true or false,
+        0, 0, 0, 0, canTransmog and true or false
+end
+function _G.GetLootRollItemLink(rollID)
+    local r = KARTTEST.rolls and KARTTEST.rolls[rollID]
+    return r and r.link or nil
+end
+function _G.RollOnLoot(rollID, rollType)
+    KARTTEST.lootRolls[#KARTTEST.lootRolls + 1] = {
+        rollID = rollID, rollType = rollType, by = KARTTEST.activeUnit,
+    }
+end
+-- ConfirmLootRoll(rollID, roll). Wiki.lua:3567. Not marked protected.
+KARTTEST.confirmedRolls = KARTTEST.confirmedRolls or {}
+function _G.ConfirmLootRoll(rollID, roll)
+    KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls + 1] = {
+        rollID = rollID, roll = roll, by = KARTTEST.activeUnit,
+    }
+end
+
+-- Encounter loot history. Missing key is nil, same as an API that has no row yet.
+KARTTEST.encounterDrops = KARTTEST.encounterDrops or {}
+_G.C_LootHistory = _G.C_LootHistory or {}
+function _G.C_LootHistory.GetSortedDropsForEncounter(encounterID)
+    local all = KARTTEST.encounterDrops
+    if type(all) ~= "table" then return nil end
+    return all[encounterID]
+end
 
 function KARTTEST.CacheItem(id)
     local it = KARTTEST.items[id]

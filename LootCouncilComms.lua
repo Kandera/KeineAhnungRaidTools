@@ -27,6 +27,9 @@ local PROTO = 1
 local ASK_PAUSE = 5
 local RETRY_AFTER = { 0.5, 1.5, 4 }
 
+-- Last write wins. Not ordered, not retried, and not held across a restriction.
+local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
+
 local sheet = { distributor = nil }
 local sessions = {}
 local currentId = nil
@@ -218,12 +221,14 @@ end
 
 -- A retry that comes due during a restriction joins the same wait list, in
 -- front of anything created after it. A gap question is never put there.
+-- A free event is not put there either, and it does not clear the ask lock.
 Dispatch = function(item)
     if not CouncilOn() then return end
     if item.kind == "CL_GAP" then
         ReleaseAsk(item.body)
         return
     end
+    if FREE[item.kind] then return end
     if KASC.CommsRestricted() then
         Hold(item)
         return
@@ -242,7 +247,8 @@ end
 -- with a true boolean is the one success. The enum return is not read.
 -- The reset ticket is taken here, before the callback. A reset inside that callback
 -- cannot arm a retry. A gap question is not retried: false only clears its ask lock.
--- The five-second ask from the next hole is what tries again.
+-- A free event is not retried and is not held. The five-second ask from the next
+-- hole is what tries a gap again.
 SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
     if not CouncilOn() then return false end
     if kind == "CL_GAP" and KASC.CommsRestricted() then
@@ -272,6 +278,7 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
                 ReleaseAsk(item.body)
                 return
             end
+            if FREE[item.kind] then return end
             ScheduleRetry(item)
             return
         end
@@ -420,6 +427,15 @@ local function Ask(state, gapLogNo)
     openGaps[state.sessionId] = nil
 end
 
+local function NoteSession(ev, ok, reason)
+    if not ok or reason == "dup" then return end
+    if type(ev) ~= "table" then return end
+    if ev.kind ~= "CL_OPENED" and ev.kind ~= "CL_LOTS" then return end
+    local rel = KART.LCRelevance
+    local state = LC.State()
+    if rel and rel.Consider and state then rel.Consider(state) end
+end
+
 local function ApplyOrdered(ev, author)
     if type(ev) ~= "table" or type(ev.kind) ~= "string" then return false, "bad" end
     if ev.kind == "CL_OPENED" and not SheetAllows(ev) then return false, "sheet" end
@@ -469,6 +485,18 @@ local function OnGap(env, fromName, transport)
     end
 end
 
+-- A free event lands on the open session. The transport author is the sender.
+-- Drop keys carry the kill, so a late answer cannot enter the next session.
+local function ApplyLoose(ev, author)
+    if type(ev) ~= "table" or not FREE[ev.kind] then return false, "bad" end
+    local state = currentId and sessions[currentId]
+    if not state or state.closed or not state.sessionId then return false, "bad" end
+    local copy = CopyEvent(ev)
+    copy.senderGUID = author
+    if not Guid(copy.playerGUID) then copy.playerGUID = author end
+    return LCSession.TakeLoose(state, copy, nil)
+end
+
 local function OnComm(_, text, distribution, sender)
     if not KAUtil.IsFullNameInGroup(sender) then return end
     if not CouncilOn() or type(text) ~= "string" then return end
@@ -487,7 +515,12 @@ local function OnComm(_, text, distribution, sender)
     if type(env.body) ~= "table" or env.body.kind ~= env.kind then return end
     local author = AuthorFor(env.body, env, distribution, transport)
     if not author then return end
-    ApplyOrdered(env.body, author)
+    if FREE[env.kind] then
+        ApplyLoose(env.body, author)
+        return
+    end
+    local applied, reason = ApplyOrdered(env.body, author)
+    NoteSession(env.body, applied, reason)
 end
 
 -- Registered at load. The handler returns before decode while the flag is off,
@@ -499,6 +532,10 @@ AceComm:RegisterComm(BULK, function() end)
 
 function LC.SetSheet(spec)
     sheet.distributor = spec and spec.distributor or nil
+end
+
+function LC.Writer()
+    return SheetWriter()
 end
 
 function LC.Reset()
@@ -546,12 +583,33 @@ function LC.Broadcast(ev)
             author = UnitGUID("player"),
             seq = AllocSeq(),
         })
+        NoteSession(ev, ok, why)
         return ok, why
     end
     -- A lockdown can end without either release hook. Older events leave first.
+    -- The open is on the wire before this client writes its own pass, so a peer
+    -- already has the session when the answer arrives.
     FlushHeld()
     SendRaw(ev.kind, ev, UnitGUID("player"), nil, nil, nil)
+    NoteSession(ev, ok, why)
     return ok, why
+end
+
+-- The player's own answer, ballot, or gear. Applied here first, then sent.
+-- A restriction keeps the local row and does not queue the message.
+function LC.SendFree(ev)
+    if not CouncilOn() then return false, "off" end
+    if type(ev) ~= "table" or not FREE[ev.kind] then return false, "bad" end
+    local state = currentId and sessions[currentId]
+    if not state or state.closed or not state.sessionId then return false, "bad" end
+    local me = UnitGUID("player")
+    if not Guid(ev.senderGUID) then ev.senderGUID = me end
+    if not Guid(ev.playerGUID) then ev.playerGUID = me end
+    local ok, why = LCSession.TakeLoose(state, ev, nil)
+    if not ok then return false, why end
+    if KASC.CommsRestricted() then return true, why end
+    SendRaw(ev.kind, ev, me, nil, nil, nil)
+    return true
 end
 
 -- A login and a load do not ask the writer and do not send the sheet.

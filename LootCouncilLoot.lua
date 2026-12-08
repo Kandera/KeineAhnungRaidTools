@@ -1,0 +1,480 @@
+local addonName, KART = ...
+if KART.IS_FOREVER then return end
+
+KART.LCLoot = KART.LCLoot or {}
+local LCLoot = KART.LCLoot
+local LC = KART.LC
+local LCSession = KART.LCSession
+local Rel = KART.LCRelevance
+local KAUtil = LibStub("KAUtil-1.0")
+
+-- The kill's drop list, the queue, and the Blizzard roll.
+-- ENCOUNTER_END on a kill reads C_LootHistory. The distributor numbers council
+-- drops and queues the kill. Nothing here opens a session by itself.
+-- START_LOOT_ROLL never opens one and never writes a council answer.
+-- The item holder rolls Need, or Greed, or Transmog when both are refused,
+-- and only inside a guild instance. The holder never Passes.
+-- Everyone else passes only when every safety check holds. One line names
+-- the reason, once per kill.
+-- No visible frame. The listener is registered at load and returns while the
+-- council switch is off, before any roll, council event, or timer.
+
+local TTL = 3 * 3600
+local READS = 8
+local RESCAN = { 3, 8, 20 }
+-- GroupLootFrame stores rollTime on the timer and reads GetLootRollTimeLeft against
+-- that same range (GroupLootFrame.lua.annotated.lua:114 and :248). The review treats
+-- the unit as milliseconds. The wait is that value in seconds, plus two, at most 300.
+-- Whether the live event is actually milliseconds stays unmeasured.
+local WINDOW_CAP = 300
+-- Transmog has no LOOT_ROLL_TYPE_* name in Constants.lua.annotated.lua:140-143.
+-- The button passes its id to RollOnLoot (GroupLootFrame.xml:7). The transmog
+-- button's id is 4 (GroupLootFrame.xml:413). Disenchant stays 3 and is not used.
+local ROLL_TRANSMOG = 4
+
+local queue = {}
+local openKill
+local epoch = 0
+local warned = false
+local pending = {}
+local rolledByMe = {}
+local reading
+
+local function CouncilOn()
+    return KART_Settings and KART_Settings.kartCouncilActive == true
+end
+
+local function AmWriter()
+    return LC.Writer and LC.Writer() == UnitGUID("player")
+end
+
+local function ItemID(link)
+    if type(link) ~= "string" then return nil end
+    return tonumber(link:match("item:(%d+)"))
+end
+
+local function WinnerGUID(row)
+    local winner = row and row.winner
+    if type(winner) ~= "table" then return nil end
+    if type(winner.playerGUID) ~= "string" or winner.playerGUID == "" then return nil end
+    return winner.playerGUID
+end
+
+local function ReadDrops(encounterID)
+    if not C_LootHistory or not C_LootHistory.GetSortedDropsForEncounter then return nil end
+    local ok, drops = pcall(C_LootHistory.GetSortedDropsForEncounter, encounterID)
+    if not ok or type(drops) ~= "table" then return nil end
+    return drops
+end
+
+-- Rows this kill will number. promote is the last read: an unknown bind is
+-- then council loot, and an item that is still unloaded is too, because there
+-- is no further read. Earlier reads return nil so the kill waits.
+-- A row that is known to be outside the council is left out and does not wait.
+local function Classify(raw, promote)
+    local rows, unclear = {}, {}
+    for i = 1, #raw do
+        local row = raw[i]
+        local fate = Rel.RowFate(row and row.itemHyperlink)
+        if fate == "council" then
+            rows[#rows + 1] = row
+        elseif fate == "unbound" or fate == "unread" then
+            if not promote then return nil end
+            rows[#rows + 1] = row
+            local id = ItemID(row and row.itemHyperlink)
+            unclear[#unclear + 1] = tostring(id or "?")
+        end
+    end
+    return rows, unclear
+end
+
+-- One row at a time. An unread row is skipped. It does not hide the others.
+local function KnownRows(raw)
+    local rows = {}
+    for i = 1, #raw do
+        local row = raw[i]
+        local fate = Rel.RowFate(row and row.itemHyperlink)
+        if fate == "council" or fate == "unbound" then
+            rows[#rows + 1] = row
+        end
+    end
+    return rows
+end
+
+local function Numbered(rows, encounterID, killedAt)
+    local seen, drops = {}, {}
+    for i = 1, #rows do
+        local itemID = ItemID(rows[i].itemHyperlink)
+        if itemID then
+            seen[itemID] = (seen[itemID] or 0) + 1
+            local key = LCSession.DropKey(itemID, seen[itemID], encounterID, killedAt)
+            if key then
+                local listID = rows[i].lootListID
+                drops[#drops + 1] = {
+                    key = key,
+                    itemID = itemID,
+                    copy = seen[itemID],
+                    playerGUID = WinnerGUID(rows[i]),
+                    lootListID = type(listID) == "number" and listID or nil,
+                }
+            end
+        end
+    end
+    return drops
+end
+
+local function FindKill(encounterID, killedAt)
+    if openKill and openKill.encounterID == encounterID and openKill.killedAt == killedAt then
+        return openKill
+    end
+    for i = 1, #queue do
+        local kill = queue[i]
+        if kill.encounterID == encounterID and kill.killedAt == killedAt then return kill end
+    end
+    return nil
+end
+
+local function After(delay, fn)
+    local token = epoch
+    C_Timer.After(delay, function()
+        if token ~= epoch or not CouncilOn() then return end
+        fn()
+    end)
+end
+
+local function EmitHeld(drop)
+    if not drop or not drop.playerGUID then return end
+    local state = LC.State()
+    if not state or state.closed or not state.sessionId then return end
+    if not state.drops or not state.drops[drop.key] then return end
+    if LCSession.Held(state, drop.key) then return end
+    LC.Broadcast({
+        kind = "CL_HELD",
+        logNo = (state.logNo or 0) + 1,
+        generation = state.generation,
+        sessionId = state.sessionId,
+        dropKey = drop.key,
+        playerGUID = drop.playerGUID,
+    })
+end
+
+local function MatchDrop(have, drops)
+    if type(have.lootListID) == "number" then
+        for i = 1, #drops do
+            if drops[i].lootListID == have.lootListID then return drops[i] end
+        end
+        return nil
+    end
+    for i = 1, #drops do
+        if drops[i].key == have.key then return drops[i] end
+    end
+    return nil
+end
+
+-- A later read fills a missing winner. It does not add drops and does not
+-- replace a GUID that is already recorded. lootListID wins when the drop
+-- was numbered from one. itemID plus copy is only the fallback.
+local function FillWinners(kill, drops)
+    for i = 1, #kill.drops do
+        local have = kill.drops[i]
+        local fresh = MatchDrop(have, drops)
+        if fresh and fresh.playerGUID and not have.playerGUID then
+            have.playerGUID = fresh.playerGUID
+            if kill == openKill then EmitHeld(have) end
+        end
+    end
+end
+
+local function Rescan(encounterID, killedAt)
+    if not AmWriter() then return end
+    local kill = FindKill(encounterID, killedAt)
+    if not kill then return end
+    local raw = ReadDrops(encounterID)
+    if not raw or #raw == 0 then return end
+    FillWinners(kill, Numbered(KnownRows(raw), encounterID, killedAt))
+end
+
+local function RaidGUIDs()
+    local out = {}
+    for unit in KAUtil.EachGroupUnit() do
+        local guid = UnitGUID(unit)
+        if type(guid) == "string" and guid ~= "" then out[#out + 1] = guid end
+    end
+    return out
+end
+
+local function Stage(encounterID, killedAt, rows)
+    local existing = FindKill(encounterID, killedAt)
+    local drops = Numbered(rows, encounterID, killedAt)
+    if existing then
+        FillWinners(existing, drops)
+        return
+    end
+    if #drops == 0 then return end
+    queue[#queue + 1] = {
+        encounterID = encounterID,
+        killedAt = killedAt,
+        drops = drops,
+        raid = RaidGUIDs(),
+    }
+    for i = 1, #RESCAN do
+        local delay = RESCAN[i]
+        After(delay, function() Rescan(encounterID, killedAt) end)
+    end
+end
+
+local function NoteUnclear(ids)
+    local label = KART.L and KART.L.LC_UNCLEAR_DROPS
+    if type(label) ~= "string" or #ids == 0 then return end
+    print("|cff00ff00KART:|r " .. string.format(label, table.concat(ids, ", ")))
+end
+
+local function TryRead(encounterID, killedAt, attempt)
+    if not CouncilOn() or not AmWriter() then return end
+    local raw = ReadDrops(encounterID)
+    if raw and #raw > 0 then
+        local last = attempt + 1 >= READS
+        local rows, unclear = Classify(raw, last)
+        -- A known list is staged once, even when every row is outside the council.
+        -- nil means a row is not loaded yet, so the same kill is read again.
+        if rows then
+            if unclear and #unclear > 0 then NoteUnclear(unclear) end
+            Stage(encounterID, killedAt, rows)
+            return
+        end
+    end
+    local nextAttempt = attempt + 1
+    if nextAttempt >= READS then return end
+    After(math.min(1 + nextAttempt, 4), function()
+        TryRead(encounterID, killedAt, nextAttempt)
+    end)
+end
+
+local function OnEncounterEnd(encounterID, _, _, _, success)
+    warned = false
+    if success ~= 1 or type(encounterID) ~= "number" then return end
+    if not AmWriter() then return end
+    local killedAt = GetServerTime()
+    reading = { encounterID = encounterID, killedAt = killedAt }
+    TryRead(encounterID, killedAt, 0)
+end
+
+local function HolderGUID()
+    for unit in KAUtil.EachGroupUnit() do
+        if UnitIsGroupLeader(unit) then return UnitGUID(unit) end
+    end
+    return nil
+end
+
+-- A secret or a missing token is not passed on to the unit calls.
+local function HolderToken(holderGUID)
+    if type(holderGUID) ~= "string" or holderGUID == "" then return nil end
+    local token = UnitTokenFromGUID(holderGUID)
+    if token == nil or KAUtil.IsSecret(token) then return nil end
+    return token
+end
+
+local function SameInstance(token)
+    if not IsInInstance() then return false end
+    local _, _, _, mine = UnitPosition("player")
+    local _, _, _, theirs = UnitPosition(token)
+    if type(mine) ~= "number" or type(theirs) ~= "number" then return false end
+    return mine == theirs
+end
+
+local function PassReason(holderGUID)
+    local L = KART.L or {}
+    if not KART_Settings or KART_Settings.lcAutoPass ~= true then return L.LC_PASS_OFF end
+    if not IsInGuildGroup() then return L.LC_PASS_NOT_GUILD end
+    local token = HolderToken(holderGUID)
+    if not token then return L.LC_PASS_HOLDER_UNKNOWN end
+    if not UnitIsConnected(token) then return L.LC_PASS_HOLDER_OFFLINE end
+    if not SameInstance(token) then return L.LC_PASS_NOT_INSTANCE end
+    return nil
+end
+
+local function NoteSkip(reason)
+    if warned or type(reason) ~= "string" or reason == "" then return end
+    warned = true
+    local label = KART.L and KART.L.LC_PASS_SKIPPED
+    if type(label) ~= "string" then return end
+    print("|cff00ff00KART:|r " .. string.format(label, reason))
+end
+
+local function ArmLoad(rollID, link)
+    if pending[rollID] then return end
+    pending[rollID] = true
+    local token = epoch
+    Item:CreateFromItemLink(link):ContinueOnItemLoad(function()
+        -- Still pending while Decide runs, so a link that is loaded and still
+        -- unreadable cannot arm the same roll again on this stack.
+        if token ~= epoch or not CouncilOn() then
+            pending[rollID] = nil
+            return
+        end
+        LCLoot.Decide(rollID)
+        pending[rollID] = nil
+    end)
+end
+
+-- The holder never passes a council item. Everyone else passes only when the
+-- item is council loot and every safety check holds. nil waits for the item
+-- and writes nothing. false leaves the window alone.
+function LCLoot.Decide(rollID)
+    if not CouncilOn() then return end
+    local link = GetLootRollItemLink(rollID)
+    local could = Rel.CouncilLink(link)
+    if could == nil then
+        local itemID = ItemID(link)
+        if itemID then ArmLoad(rollID, link) end
+        return
+    end
+    if could ~= true then return end
+    if UnitIsGroupLeader("player") then
+        if not IsInGuildGroup() or not IsInInstance() then return end
+        local _, _, _, _, _, canNeed, canGreed, _, _, _, _, _, canTransmog =
+            GetLootRollItemInfo(rollID)
+        local rollType
+        if canNeed then
+            rollType = LOOT_ROLL_TYPE_NEED
+        elseif canGreed then
+            rollType = LOOT_ROLL_TYPE_GREED
+        elseif canTransmog then
+            rollType = ROLL_TRANSMOG
+        end
+        if not rollType then return end
+        if rollType == LOOT_ROLL_TYPE_NEED or rollType == LOOT_ROLL_TYPE_GREED then
+            rolledByMe[rollID] = { roll = rollType, link = link }
+        end
+        RollOnLoot(rollID, rollType)
+        return
+    end
+    local reason = PassReason(HolderGUID())
+    if not reason then
+        RollOnLoot(rollID, LOOT_ROLL_TYPE_PASS)
+    else
+        NoteSkip(reason)
+    end
+end
+
+local function OnRoll(rollID, rollTime)
+    if AmWriter() and reading and not reading.window
+        and type(rollTime) == "number" and rollTime > 0 then
+        reading.window = true
+        local enc, at = reading.encounterID, reading.killedAt
+        local delay = rollTime / 1000 + 2
+        if delay > WINDOW_CAP then delay = WINDOW_CAP end
+        After(delay, function() Rescan(enc, at) end)
+    end
+    LCLoot.Decide(rollID)
+end
+
+-- Only a Need or Greed this client rolled on this same link. The entry goes
+-- away once that confirm is done. CANCEL_LOOT_ROLL drops it too: Blizzard
+-- reuses the roll id. The popup itself is unmeasured.
+local function OnConfirm(rollID, rollType)
+    local mine = rolledByMe[rollID]
+    if type(mine) ~= "table" then return end
+    if mine.roll ~= LOOT_ROLL_TYPE_NEED and mine.roll ~= LOOT_ROLL_TYPE_GREED then return end
+    if rollType ~= mine.roll then return end
+    if type(mine.link) ~= "string" or GetLootRollItemLink(rollID) ~= mine.link then return end
+    rolledByMe[rollID] = nil
+    ConfirmLootRoll(rollID, rollType)
+end
+
+local function OnCancel(rollID)
+    rolledByMe[rollID] = nil
+end
+
+local function OnEvent(_, event, ...)
+    if not CouncilOn() then return end
+    if event == "ENCOUNTER_END" then
+        OnEncounterEnd(...)
+    elseif event == "START_LOOT_ROLL" then
+        OnRoll(...)
+    elseif event == "CONFIRM_LOOT_ROLL" then
+        OnConfirm(...)
+    elseif event == "CANCEL_LOOT_ROLL" then
+        OnCancel(...)
+    end
+end
+
+local frame = CreateFrame("Frame")
+frame:SetScript("OnEvent", OnEvent)
+frame:RegisterEvent("ENCOUNTER_END")
+frame:RegisterEvent("START_LOOT_ROLL")
+frame:RegisterEvent("CONFIRM_LOOT_ROLL")
+frame:RegisterEvent("CANCEL_LOOT_ROLL")
+
+local function Prune()
+    local now = GetServerTime()
+    local alive = {}
+    for i = 1, #queue do
+        local kill = queue[i]
+        if now < kill.killedAt + TTL then alive[#alive + 1] = kill end
+    end
+    queue = alive
+end
+
+local function SessionOpen()
+    local state = LC.State()
+    return (state and state.sessionId and not state.closed) and true or false
+end
+
+function LCLoot.Queue()
+    Prune()
+    local out = {}
+    for i = 1, #queue do
+        local kill = queue[i]
+        local keys = {}
+        for j = 1, #kill.drops do keys[j] = kill.drops[j].key end
+        out[i] = { encounterID = kill.encounterID, killedAt = kill.killedAt, drops = keys }
+    end
+    return out
+end
+
+-- Takes the oldest living kill. Refuses while a session is open. A failed
+-- open puts that kill back. CL_ENDED does not start the next one.
+-- The raid list is the one stored when the kill was read.
+function LCLoot.Start()
+    if not CouncilOn() or not AmWriter() then return false end
+    Prune()
+    if SessionOpen() then return false end
+    local kill = table.remove(queue, 1)
+    if not kill then return false end
+    openKill = kill
+    local drops = {}
+    for i = 1, #kill.drops do
+        drops[i] = { itemID = kill.drops[i].itemID, copy = kill.drops[i].copy }
+    end
+    local me = UnitGUID("player")
+    local ok = LC.Broadcast({
+        kind = "CL_OPENED",
+        logNo = 1,
+        generation = 1,
+        sessionId = "e" .. kill.encounterID .. "t" .. kill.killedAt,
+        encounter = kill.encounterID,
+        killedAt = kill.killedAt,
+        drops = drops,
+        raid = kill.raid or {},
+        writer = me,
+    })
+    if not ok then
+        table.insert(queue, 1, kill)
+        openKill = nil
+        return false
+    end
+    for i = 1, #kill.drops do EmitHeld(kill.drops[i]) end
+    return true
+end
+
+function LCLoot.Reset()
+    epoch = epoch + 1
+    queue = {}
+    openKill = nil
+    warned = false
+    pending = {}
+    rolledByMe = {}
+    reading = nil
+    if Rel.Reset then Rel.Reset() end
+end
