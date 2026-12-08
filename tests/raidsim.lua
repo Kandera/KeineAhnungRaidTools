@@ -482,12 +482,17 @@ function RaidSim.Install(sim)
                 local heard = true
                 if deaf then
                     for token in pairs(deaf) do
-                        if text:sub(1, #token) == token then heard = false break end
+                        if RaidSim.Hears(text, token) == false then heard = false break end
                     end
                 end
                 if heard then DeliverTo(to, prefix, msg, channel, sender) end
             end
         end
+        -- The council failure is the fourth AceComm callback argument, not this return.
+        -- Returning false after the message has already been delivered makes ChatThrottleLib
+        -- report didSend false while sent == total. sim.sendResult stays the refusal enum
+        -- and is a different failure: the message never leaves.
+        if sim.failCallback then return false end
         return 0 -- Enum.SendAddonMessageResult.Success, the same answer the live client gives
     end
 
@@ -521,11 +526,96 @@ function RaidSim.Install(sim)
     end
 end
 
--- Every message sent so far whose text starts with `token`, oldest first.
+-- One logical addon message. AceComm's continuation chunks are folded back onto the
+-- first so a decoded council envelope is the whole payload, not one piece of Base64.
+function RaidSim.Messages(sim)
+    local out = {}
+    local log = sim.log
+    local i = 1
+    while i <= #log do
+        local e = log[i]
+        local lead = type(e.msg) == "string" and e.msg:sub(1, 1) or ""
+        if lead == "\001" then
+            local parts = { e.msg:sub(2) }
+            local j = i + 1
+            while j <= #log do
+                local n = log[j]
+                if n.from ~= e.from or n.prefix ~= e.prefix or n.channel ~= e.channel
+                    or n.target ~= e.target then
+                    break
+                end
+                local nextLead = type(n.msg) == "string" and n.msg:sub(1, 1) or ""
+                if nextLead ~= "\002" and nextLead ~= "\003" then break end
+                parts[#parts + 1] = n.msg:sub(2)
+                j = j + 1
+                if nextLead == "\003" then break end
+            end
+            out[#out + 1] = {
+                from = e.from, channel = e.channel, target = e.target, prefix = e.prefix,
+                msg = table.concat(parts),
+            }
+            i = j
+        elseif lead == "\002" or lead == "\003" then
+            i = i + 1
+        else
+            out[#out + 1] = e
+            i = i + 1
+        end
+    end
+    return out
+end
+
+-- The council kind lives in the decoded envelope. A split message is not readable from
+-- its first chunk, so the encoder's note covers that chunk. Anything else stays a raw prefix.
+local function councilKind(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    if C_EncodingUtil and Enum and Enum.Base64Variant and Enum.CompressionMethod then
+        local ok, kind, logNo = pcall(function()
+            local raw = C_EncodingUtil.DecodeBase64(text, Enum.Base64Variant.StandardUrlSafe)
+            if type(raw) ~= "string" then return nil end
+            local plain = C_EncodingUtil.DecompressString(raw, Enum.CompressionMethod.Deflate)
+            if type(plain) ~= "string" then return nil end
+            local value = C_EncodingUtil.DeserializeCBOR(plain)
+            if type(value) ~= "table" or type(value.kind) ~= "string" then return nil end
+            local n = type(value.body) == "table" and value.body.logNo or nil
+            return value.kind, n
+        end)
+        if ok and type(kind) == "string" then return kind, logNo end
+    end
+    local notes = KARTTEST.codecByText
+    local note = notes and notes[text]
+    if type(note) == "table" and type(note.kind) == "string" then
+        return note.kind, note.logNo
+    end
+    return nil
+end
+
+function RaidSim.Hears(text, token)
+    local kind, logNo = councilKind(text)
+    if kind then
+        if kind == token then return false end
+        local label = kind .. ":" .. tostring(logNo) .. ":"
+        if label:sub(1, #token) == token then return false end
+        return true
+    end
+    if type(text) == "string" and text:sub(1, #token) == token then return false end
+    return true
+end
+
+-- Messages whose decoded council kind is `token`, or whose raw text starts with it
+-- when the text is not a council envelope. A kind inside Base64 is not a match.
 function RaidSim.Sent(sim, token)
     local out = {}
-    for _, e in ipairs(sim.log) do
-        if e.msg:sub(1, #token) == token then out[#out + 1] = e end
+    for _, e in ipairs(RaidSim.Messages(sim)) do
+        local kind, logNo = councilKind(e.msg)
+        if kind then
+            local label = kind .. ":" .. tostring(logNo) .. ":"
+            if kind == token or label:sub(1, #token) == token then
+                out[#out + 1] = e
+            end
+        elseif type(e.msg) == "string" and e.msg:sub(1, #token) == token then
+            out[#out + 1] = e
+        end
     end
     return out
 end
@@ -537,8 +627,9 @@ function RaidSim.ClearLog(sim) sim.log = {} end
 -- client still sends normally.
 --
 -- The flag does not clear itself. Pass hear == false to nil that one token. A later test may write
--- the same table entry; there is no second method for it. The match is a prefix and stays in force
--- for as long as the flag stays, so the token has to identify that one message.
+-- the same table entry; there is no second method for it. A council envelope matches the decoded
+-- kind, not the Base64 text. Anything else matches a raw prefix. The token has to identify that
+-- one message, and the match stays in force for as long as the flag stays.
 function RaidSim.DeafTo(sim, name, token, hear)
     sim.deaf = sim.deaf or {}
     sim.deaf[name] = sim.deaf[name] or {}
