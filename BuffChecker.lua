@@ -54,7 +54,7 @@ KART.BuffData = {
     -- client, which reported 8052 while the player was using Thalassian Phoenix Oil:
     --   8052 Thalassian Phoenix Oil | 8054 Oil of Dawn | 8056 Smuggler's Enchanted Edge
     -- Temporary enchants carry their id on the spell itself, which is why these could be resolved at
-    -- all — the permanent armour enchants can NOT (see GOOD_ENCHANTS in Utils.lua).
+    -- all — the permanent armour enchants can NOT (see GOOD_ENCHANTS in Libs/KAGS-1.0/KAGS-1.0.lua).
     --
     -- The commit that replaced the original {8052} claimed "8052/8051 are stale, both are ring
     -- enchantIDs in Midnight". That was false, and it is what broke oil detection: 8052 is the oil,

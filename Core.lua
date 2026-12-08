@@ -526,9 +526,8 @@ function KART.UpdateStyles()
     end
     if KART.RefreshVersionText then KART.RefreshVersionText() end
 
-    -- Border widths are derived from each frame's effective scale (B23), and both size sliders
-    -- have been applied by now -- the addon-wide one above, the Loot Council one in
-    -- ApplyWindowChrome. Last in this function so nothing after it changes a scale again.
+    -- Border widths are derived from each frame's effective scale (B23), and the size sliders
+    -- have been applied by now. Last in this function so nothing after it changes a scale again.
     KART.UI:RefreshPixelBorders()
 end
 
@@ -640,9 +639,6 @@ end
 
 SLASH_KART1 = "/kart"
 SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des Hauptfensters
-    -- rawMsg keeps original case (needed for the "add" subcommand's item-link arguments — item
-    -- hyperlinks use case-sensitive |H/|h control codes that :lower() would corrupt); cmd is the
-    -- lowercased form every other subcommand below already matches against.
     local rawMsg = (msg or ""):match("^%s*(.-)%s*$")
     local cmd = rawMsg:lower()
     if cmd == "version" or cmd == "v" then
@@ -655,7 +651,7 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         KASC:RequestHello(channel)
     elseif cmd == "ench" or cmd == "ench raid" then
         -- Maintenance tool, not a player feature: prints the enchant ids the client actually reports
-        -- so GOOD_ENCHANTS (Utils.lua) and the oil's bestSpells (BuffChecker.lua) can be refilled
+        -- so GOOD_ENCHANTS (Libs/KAGS-1.0/KAGS-1.0.lua) and the oil's bestSpells (BuffChecker.lua) can be refilled
         -- from real data each tier instead of from memory. "raid" polls the whole group, since most
         -- slots accept several enchants and one character's dump can't show which.
         if cmd == "ench raid" then KART.StartEnchantScan() else KART.PrintEnchantDump() end
