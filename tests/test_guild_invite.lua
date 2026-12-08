@@ -1,9 +1,8 @@
 -- Guild-rank bulk invite: collect online members of selected ranks, then the same
 -- InviteNameList pipeline WoWUtils bulk invite uses.
 --
--- Invite.lua is loaded the way WoW loads it -- a chunk called with (addonName, KART) --
--- because CollectOnlineGuildNamesByRanks, InviteNameList and InviteGuildRanks share
--- GroupNameSet and the confirm popup registered at file load.
+-- Invite.lua and InviteActions.lua load the way WoW loads them. GroupNameSet
+-- and the confirm popups live in InviteActions.lua and are set up at file load.
 
 local env = setmetatable({}, { __index = _G })
 env.KART_Settings = { autoModuleEnabled = true, inviteGuildRanks = {}, wuModuleEnabled = true }
@@ -47,11 +46,13 @@ env.GuildControlGetRankName = function(i)
     return ({ "Guild Master", "Officer", "Raider", "Trial" })[i]
 end
 
-do
-    local chunk = assert(loadstring(assert(io.open("Invite.lua", "r"):read("*a")), "@Invite.lua"))
+local function load(path)
+    local chunk = assert(loadstring(assert(io.open(path, "r"):read("*a")), "@" .. path))
     setfenv(chunk, env)
     chunk("KeineAhnungRaidTools", KART)
 end
+load("Invite.lua")
+load("InviteActions.lua")
 KART.L = env.KART.L or KART.L
 local WU = KART.WU
 

@@ -247,12 +247,12 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...)
         -- The autoConvertToRaid setting itself does NOT trigger here: converting the instant a
         -- party reaches 5 members catches groups that never wanted a 6th. The setting instead
         -- converts when a 6th player requests an invite (GroupLogic.lua), or via a bulk WoWUtils
-        -- invite (Invite.lua). The roster event below only serves the latter's deferred one-shot
+        -- invite (InviteActions.lua). The roster event below only serves the latter's deferred one-shot
         -- flag, converting once the invitees actually fill the party.
         if KART.pendingBulkRaidConvert and not InCombatLockdown() and UnitIsGroupLeader("player") and GetNumGroupMembers() >= 5 and not IsInRaid() then
             C_PartyInfo.ConvertToRaid()
         end
-        -- One-shot flag set by a bulk WoWUtils invite (Invite.lua) that started while solo/small:
+        -- One-shot flag set by a bulk WoWUtils invite (InviteActions.lua) that started while solo/small:
         -- convert once the invitees fill the party, then clear it (also on leaving the group).
         if IsInRaid() or not IsInGroup() then KART.pendingBulkRaidConvert = false end
         KART.HandleAutoPromoteThrottled()

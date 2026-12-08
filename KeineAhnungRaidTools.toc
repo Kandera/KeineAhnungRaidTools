@@ -39,6 +39,7 @@ Profiles.lua
 ForeverBuffs.lua
 BuffChecker.lua
 Invite.lua
+InviteActions.lua
 Notes.lua
 AutoLog.lua
 Core.lua
