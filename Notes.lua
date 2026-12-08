@@ -60,10 +60,6 @@ function NT.NextAfter(order, skipped, killedEncID)
     return nil
 end
 
-function NT.ApplyKill(order, skipped, killedEncID)
-    return NT.NextAfter(order, skipped, killedEncID)
-end
-
 function NT.AurasSecret()
     local fn = C_Secrets and C_Secrets.ShouldAurasBeSecret
     if not fn then return false end

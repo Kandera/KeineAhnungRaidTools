@@ -189,7 +189,6 @@ end
 
 function LH.OnHistorySend(history, winner, session)
     if not RCActive() then return end
-    LH._historyNoted = true
     history = history or {}
     local item = history.lootWon or ""
     local same = stash and stash.session == session and session ~= nil

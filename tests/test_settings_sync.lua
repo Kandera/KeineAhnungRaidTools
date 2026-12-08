@@ -58,7 +58,6 @@ end
 
 Registered("SettingsUI.lua", "SyncWidgets = KART.SyncMainFrameWidgets", "settings registers MainFrame widgets")
 Registered("RCCompanion.lua", "SyncWidgets = RC.SyncWidgets", "RC registers its widgets")
-Registered("InviteActions.lua", "SyncWidgets = WU.SyncWidgets", "WoWUtils registers its widgets")
 Registered("CoTankSettings.lua", "SyncWidgets = CT.SyncWidgets", "Co-Tank registers its widgets")
 Registered("NotesUI.lua", "SyncWidgets = NT.SyncWidgets", "Notes registers its widgets")
 Registered("BreakTimer.lua", "SyncWidgets = BT.SyncWidgets", "Break Timer registers its widgets")

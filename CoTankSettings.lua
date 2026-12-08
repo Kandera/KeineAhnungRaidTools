@@ -1692,14 +1692,6 @@ if KART.RegisterModule then
             -- Take-it width is measured in the live font; ApplyStyle restyles the label but does not
             -- re-fit the button.
             if KART.CT and KART.CT.RefreshAskButton then KART.CT.RefreshAskButton() end
-            if KART.TauntFilterChips then
-                for _, chip in ipairs(KART.TauntFilterChips) do chip:Refresh() end
-                if KART.LayoutTauntFilterChips then KART.LayoutTauntFilterChips() end
-            end
-            if KART.TauntChannelChips then
-                for _, chip in ipairs(KART.TauntChannelChips) do chip:Refresh() end
-                if KART.LayoutTauntChannelChips then KART.LayoutTauntChannelChips() end
-            end
             if KART.CtPreviewStateChips then
                 for _, chip in ipairs(KART.CtPreviewStateChips) do chip:Refresh() end
                 if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end

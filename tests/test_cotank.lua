@@ -1402,10 +1402,12 @@ do
     T.eq(old.ct.debuffs.size, 28, "MergeDefaults fills the larger debuff size on old profiles without a strip blob")
     local world = { ct = { schemaVersion = 3, taunt = { onlyInInstance = false } } }
     KAUtil.MergeDefaults(world, utilsEnv.KART.Defaults)
-    T.eq(world.ct.taunt.onlyInDungeon, true, "MergeDefaults fills dungeon on before migrate")
+    T.eq(world.ct.taunt.onlyInInstance, false, "MergeDefaults keeps a saved onlyInInstance")
+    T.is_nil(world.ct.taunt.onlyInDungeon, "dungeon announce is not a default")
     KART.CT.MigrateProfile(world.ct)
-    T.eq(world.ct.taunt.onlyInDungeon, false, "v3 world-announce still wins after MergeDefaults")
-    T.eq(world.ct.taunt.onlyInRaid, false, "and raid stays off")
+    T.eq(world.ct.schemaVersion, 4, "v3 profile still lands on schema 4")
+    T.eq(world.ct.taunt.onlyInInstance, false, "migrate does not rewrite onlyInInstance")
+    T.is_nil(world.ct.taunt.onlyInDungeon, "migrate does not invent a dungeon flag")
     T.eq(old.ct.taunt.alert.enabled, false, "alert defaults off")
     T.eq(old.ct.taunt.alert.hideOwn, true, "alert hides own taunt by default")
 end
@@ -1445,15 +1447,12 @@ do
     local world = { schemaVersion = 3, taunt = { onlyInInstance = false } }
     KART.CT.MigrateProfile(world)
     T.eq(world.schemaVersion, 4, "v3 taunt schema moves to 4")
-    T.eq(world.taunt.onlyInDungeon, false, "world-announce splits to dungeon off")
-    T.eq(world.taunt.onlyInRaid, false, "and raid off")
-    local inst = { schemaVersion = 3, taunt = { onlyInInstance = true } }
-    KART.CT.MigrateProfile(inst)
-    T.eq(inst.taunt.onlyInDungeon, true, "instance-announce splits to dungeon on")
-    T.eq(inst.taunt.onlyInRaid, true, "and raid on")
+    T.eq(world.taunt.onlyInInstance, false, "migrate leaves the saved instance flag")
+    T.is_nil(world.taunt.onlyInDungeon, "migrate does not split dungeon")
+    T.is_nil(world.taunt.onlyInRaid, "migrate does not split raid")
     local split = { schemaVersion = 4, taunt = { onlyInDungeon = true, onlyInRaid = false } }
     KART.CT.MigrateProfile(split)
-    T.eq(split.taunt.onlyInRaid, false, "a v4 dungeon/raid split is left alone")
+    T.eq(split.taunt.onlyInRaid, false, "a v4 profile is left alone")
 end
 
 local function TargetEdgeShown(row)

@@ -442,7 +442,6 @@ local function CreateInviteChannelChip(parent, label, key, xOff)
         local ch = InviteChannels()
         if not ch then return end
         ch[key] = not ch[key]
-        if key == "GUILD" then KART_Settings.inviteViaGuildChat = ch[key] end
         refresh()
     end)
     -- CreateModernButton's OnLeave always paints the resting gray, which would make an ON chip

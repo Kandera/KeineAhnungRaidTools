@@ -14,8 +14,8 @@ local WU = KART.WU
 local function GroupNameSet()
     local alreadyIn = {}
     do
-        -- Seed with ourselves unconditionally: EachGroupUnit yields nothing while solo, so a bulk
-        -- invite started alone would otherwise try to invite the player themselves.
+        -- Seed ourselves before the loop. EachGroupUnit already yields "player" while solo.
+        -- The seed also records the normalized realm, which that loop does not.
         local myName, myRealm = UnitName("player")
         if myName then
             alreadyIn[KAUtil.CaseFold(myName)] = true
@@ -338,11 +338,10 @@ function WU.RemoveForBoss(idx)
     end
 
     local dlg = StaticPopupDialogs["KART_WU_REMOVE_CONFIRM"]
-    -- The template, not a pre-formatted string: the count rides in as a show argument below, which is
-    -- how KART_WU_RESET_CONFIRM and KART_LC_REASSIGN_CONFIRM both do it. Formatting here AND passing
-    -- the argument worked only because the finished text no longer contained a placeholder for it to
-    -- land in -- a second one added to the locale string later would have found a filled-in text and
-    -- an argument list that no longer matched it.
+    -- The template, not a pre-formatted string: the count rides in as a show argument below.
+    -- Formatting here AND passing the argument worked only because the finished text no longer
+    -- contained a placeholder for it to land in -- a second one added to the locale string later
+    -- would have found a filled-in text and an argument list that no longer matched it.
     dlg.text = KART.L.WU_REMOVE_CONFIRM_TEXT
     dlg.button1, dlg.button2 = KART.L.BTN_ACCEPT, KART.L.BTN_CANCEL
     -- The targets are resolved NOW and carried into the dialog, not re-derived on accept: the roster
@@ -384,19 +383,6 @@ KART.UI:RegisterStaticPopup("KART_WU_REMOVE_CONFIRM", {
     end,
 })
 
-KART.UI:RegisterStaticPopup("KART_WU_RESET_CONFIRM", {
-    text = "Really reset the boss list?", -- overwritten with KART.L.WU_RESET_CONFIRM_TEXT before every StaticPopup_Show call below
-    button1 = YES,
-    button2 = NO,
-    OnAccept = function()
-        WU.ResetBosses()
-        if WU.statusLabel then
-            WU.statusLabel:SetText(KART.L.WU_STATUS_EMPTY)
-            WU.statusLabel:SetTextColor(0.5, 0.5, 0.5)
-        end
-    end,
-})
-
 -- Notes owns the boss-list chrome (count, Invite, Remove). Invite and remove
 -- stay here so the tonight strip and bulk invite keep one owner. The parser
 -- is Invite.lua.
@@ -404,19 +390,5 @@ function WU.RefreshBossList()
     if KART.NT and type(KART.NT.RefreshBossList) == "function" then
         KART.NT.RefreshBossList()
     end
-end
-
-function WU.SyncWidgets()
-    local settingsMap = {}
-    if KART.CbWuModule then settingsMap[KART.CbWuModule] = "wuModuleEnabled" end
-    KART.ApplySettingsMap(settingsMap)
-end
-
--- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
--- SyncBossesToSavedText stays a direct call from Core, after UpdateStyles.
-if KART.RegisterModule then
-    KART.RegisterModule("wowutils", {
-        SyncWidgets = WU.SyncWidgets,
-    })
 end
 

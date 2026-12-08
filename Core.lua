@@ -139,13 +139,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, ...) -- luacheck: igno
         -- let the live settings mutate KART.Defaults itself, which then made "Reset Defaults" a
         -- no-op for those keys within the same session — and merges sub-keys added by a later
         -- addon version into a settings blob saved before they existed.
-        local hadInviteChannels = KART_Settings.inviteChannels ~= nil
         KAUtil.MergeDefaults(KART_Settings, KART.Defaults)
         if KART.CT and KART.CT.MigrateProfile then
             KART.CT.MigrateProfile(KART_Settings.ct)
-        end
-        if not hadInviteChannels then
-            KART_Settings.inviteChannels.GUILD = KART_Settings.inviteViaGuildChat or false
         end
 
         if KART.RC then KART.RC.Enable() end

@@ -402,9 +402,7 @@ local STRIP_DEFAULTS = {
 
 -- v1 shipped 22px / 1px gap. Factory profiles still on those numbers move to 28 / 4
 -- at schema 2, then the factory 4px gap becomes 6px at schema 3. A custom size or
--- gap is left alone. Schema 4 splits taunt.onlyInInstance into dungeon and raid
--- toggles; MergeDefaults may already have filled both as true, so v<4 always copies
--- the saved combined flag rather than trusting the new keys.
+-- gap is left alone. Schema 4 only stamps the version so old profiles still land on 4.
 function CT.MigrateProfile(ct)
     if type(ct) ~= "table" then return end
     local v = tonumber(ct.schemaVersion) or 1
@@ -424,12 +422,6 @@ function CT.MigrateProfile(ct)
         v = 3
     end
     if v < 4 then
-        local t = ct.taunt
-        if type(t) == "table" then
-            local instanceOn = t.onlyInInstance ~= false
-            t.onlyInDungeon = instanceOn
-            t.onlyInRaid = instanceOn
-        end
         ct.schemaVersion = 4
     end
 end
