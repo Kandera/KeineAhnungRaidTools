@@ -127,8 +127,10 @@ function LCSession.Award(state, dropKey)
             elseif ev.kind == "CL_TAKEN_BACK" then
                 award = nil
             elseif ev.kind == "CL_CORRECTED" and award then
-                if ev.winnerGUID ~= nil then award.winnerGUID = ev.winnerGUID end
-                if ev.reason ~= nil then award.reason = ev.reason end
+                local winner = Guid(ev.winnerGUID)
+                if winner then award.winnerGUID = winner end
+                local reason = Guid(ev.reason)
+                if reason then award.reason = reason end
             end
         end
     end
@@ -151,14 +153,17 @@ end
 -- ===== Ordered events ---------------------------------------------------------------
 
 local function OrderedShape(ev)
-    return type(ev) == "table" and type(ev.kind) == "string" and IsInteger(ev.logNo)
+    return type(ev) == "table" and type(ev.kind) == "string"
+        and IsInteger(ev.logNo) and ev.logNo >= 1
 end
 
 -- Same session opened again is a duplicate before the gap check, and does not reset.
--- A different session is not folded in here: the next kill waits outside this reducer.
+-- A different session is rejected before the log number, so logNo 1 is not a duplicate.
+-- The next kill waits outside this reducer.
 local function Sequence(state, ev)
-    if ev.kind == "CL_OPENED" and state.sessionId and state.sessionId == ev.sessionId then
-        return "dup"
+    if ev.kind == "CL_OPENED" and state.sessionId then
+        if state.sessionId == ev.sessionId then return "dup" end
+        return "bad"
     end
     if ev.logNo <= state.logNo then return "dup" end
     if ev.logNo > state.logNo + 1 then return "gap" end
@@ -180,6 +185,15 @@ local function OpenIsValid(state, ev)
     return true
 end
 
+-- A correction names a new winner, a new reason, or both. Anything else is rejected.
+local function CorrectionOk(ev)
+    if not Guid(ev.dropKey) then return false end
+    if ev.winnerGUID ~= nil and not Guid(ev.winnerGUID) then return false end
+    if ev.reason ~= nil and not Guid(ev.reason) then return false end
+    if not Guid(ev.winnerGUID) and not Guid(ev.reason) then return false end
+    return true
+end
+
 local function AcceptOrdered(state, ev)
     local kind = ev.kind
     if not ORDERED[kind] then return false end
@@ -195,9 +209,8 @@ local function AcceptOrdered(state, ev)
     if kind == "CL_GIVEN" then
         return Guid(ev.dropKey) ~= nil and Guid(ev.winnerGUID) ~= nil and Guid(ev.holderGUID) ~= nil
     end
-    if kind == "CL_TAKEN_BACK" or kind == "CL_CORRECTED" then
-        return Guid(ev.dropKey) ~= nil
-    end
+    if kind == "CL_TAKEN_BACK" then return Guid(ev.dropKey) ~= nil end
+    if kind == "CL_CORRECTED" then return CorrectionOk(ev) end
     return false
 end
 
@@ -254,6 +267,9 @@ function LCSession.TakeOrdered(state, ev)
     if type(state) ~= "table" or not OrderedShape(ev) then return false, "bad" end
     local seq = Sequence(state, ev)
     if seq == "dup" then return true, "dup" end
+    if seq == "bad" then return false, "bad" end
+    -- Closed keeps the number it has. A repeat of an old number is already a duplicate.
+    if state.closed then return false, "bad" end
     if seq == "gap" then return false, "gap" end
     if not ORDERED[ev.kind] then return false, "bad" end
     if not GenerationFits(state, ev) then return false, "generation" end
@@ -281,12 +297,17 @@ local function TakeAnswer(state, ev, council)
     if not dropKey or not state.drops[dropKey] or not playerGUID or not senderGUID or not senderNo then
         return false, "bad"
     end
+    if not state.raid or not state.raid[playerGUID] then return false, "bad" end
     if senderGUID ~= playerGUID and not InCouncil(council, senderGUID) then
         return false, "foreign"
     end
     local byDrop = state.answers[dropKey]
     local row = byDrop and byDrop[playerGUID]
-    if row and row.senderNo >= senderNo then return false, "old" end
+    -- Each sender has their own number. The row stays one per player.
+    local seen = row and row.senderNos
+    if seen and seen[senderGUID] and seen[senderGUID] >= senderNo then return false, "old" end
+    if not seen then seen = {} end
+    seen[senderGUID] = senderNo
     if not byDrop then
         byDrop = {}
         state.answers[dropKey] = byDrop
@@ -296,6 +317,7 @@ local function TakeAnswer(state, ev, council)
         note = ev.note,
         senderNo = senderNo,
         senderGUID = senderGUID,
+        senderNos = seen,
     }
     return true
 end
@@ -307,7 +329,9 @@ local function TakeBallot(state, ev, council)
     if not dropKey or not state.drops[dropKey] or not senderGUID or not senderNo then
         return false, "bad"
     end
-    if not Guid(ev.candidate) then return false, "bad" end
+    local candidate = Guid(ev.candidate)
+    if not candidate then return false, "bad" end
+    if not state.raid or not state.raid[candidate] then return false, "bad" end
     -- The row is the sender's own ballot. The candidate may be someone else.
     if ev.playerGUID ~= nil and ev.playerGUID ~= senderGUID then return false, "self" end
     if not InCouncil(council, senderGUID) then return false, "foreign" end
@@ -318,7 +342,7 @@ local function TakeBallot(state, ev, council)
         byDrop = {}
         state.ballots[dropKey] = byDrop
     end
-    byDrop[senderGUID] = { candidate = ev.candidate, senderNo = senderNo }
+    byDrop[senderGUID] = { candidate = candidate, senderNo = senderNo }
     return true
 end
 

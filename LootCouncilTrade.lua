@@ -13,11 +13,13 @@ local LCSession = KART.LCSession
 
 local function DropOrder(state)
     local order = {}
+    local seen
     local log = state.log or {}
     for i = 1, #log do
         local ev = log[i]
         if ev.kind == "CL_OPENED" and type(ev.drops) == "table" then
             order = {}
+            seen = {}
             for d = 1, #ev.drops do
                 local drop = ev.drops[d]
                 if type(drop) == "table" then
@@ -26,7 +28,10 @@ local function DropOrder(state)
                         key = LCSession.DropKey(drop.itemID, drop.copy, ev.encounter, ev.killedAt)
                     end
                     if type(key) ~= "string" then key = drop.dropKey end
-                    if type(key) == "string" and key ~= "" then order[#order + 1] = key end
+                    if type(key) == "string" and key ~= "" and not seen[key] then
+                        seen[key] = true
+                        order[#order + 1] = key
+                    end
                 end
             end
         end

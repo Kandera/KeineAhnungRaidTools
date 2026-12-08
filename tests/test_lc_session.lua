@@ -181,17 +181,17 @@ T.eq(state.logNo, 9, "a duplicate does not move the log number")
 T.eq(#state.log, 9, "a duplicate does not append")
 
 local aheadOk, aheadWhy = LCSession.TakeOrdered(state, heldEvent(11, KEY1, HOLDER, KILL, 2))
-T.eq(aheadOk, false, "a skipped log number is not applied")
-T.eq(aheadWhy, "gap", "a skipped log number is a gap")
-T.eq(state.logNo, 9, "a gap leaves the log number")
-T.eq(#state.log, 9, "a gap appends nothing")
+T.eq(aheadOk, false, "a skipped number after close is not applied")
+T.eq(aheadWhy, "bad", "a closed log does not take a new number")
+T.eq(state.logNo, 9, "the closed log keeps its number")
+T.eq(#state.log, 9, "the skipped number appends nothing")
 
 local oldGen = heldEvent(10, KEY2, HOLDER, nil, 1)
 local oldOk, oldWhy = LCSession.TakeOrdered(state, oldGen)
-T.eq(oldOk, false, "an old generation is not applied")
-T.eq(oldWhy, "generation", "an old generation is discarded")
-T.eq(state.logNo, 9, "a discarded generation leaves the log number")
-T.is_nil(LCSession.Held(state, KEY2), "a discarded generation writes no held record")
+T.eq(oldOk, false, "an old generation after close is not applied")
+T.eq(oldWhy, "bad", "a closed log does not take the next number either")
+T.eq(state.logNo, 9, "the closed log number stays")
+T.is_nil(LCSession.Held(state, KEY2), "the closed log writes no held record")
 
 local after = LCSession.After(state, 7)
 T.eq(#after, 2, "After returns only the later ordered events")
@@ -279,11 +279,19 @@ T.eq(sameOpen, true, "opening the same session again is ok")
 T.eq(sameOpenWhy, "dup", "opening the same session again changes nothing")
 T.eq(second.logNo, 1, "the repeated open does not take the next log number")
 T.eq(second.writer, WRITER, "the repeated open keeps the writer")
-local otherOpen, otherWhy = LCSession.TakeOrdered(second, opened(2, "sess-2"))
-T.eq(otherOpen, false, "a different session is not applied")
-T.eq(otherWhy, "bad", "a different session does not reset this log")
+local otherOpen, otherWhy = LCSession.TakeOrdered(second, opened(1, "sess-2"))
+T.eq(otherOpen, false, "a different session at log number 1 is not applied")
+T.eq(otherWhy, "bad", "a different session is not a duplicate of this log")
 T.eq(second.sessionId, "sess-1", "the session id stays")
 T.eq(second.logNo, 1, "the rejected session leaves the log number")
+T.eq(#second.log, 1, "the rejected session appends nothing")
+local zeroNo, zeroWhy = LCSession.TakeOrdered(second, opened(0))
+T.eq(zeroNo, false, "log number 0 is not applied")
+T.eq(zeroWhy, "bad", "log number 0 is malformed")
+T.eq(second.logNo, 1, "log number 0 leaves the log number")
+local negNo, negWhy = LCSession.TakeOrdered(LCSession.Blank(), opened(-1))
+T.eq(negNo, false, "a negative log number is not applied")
+T.eq(negWhy, "bad", "a negative log number is malformed")
 
 local noGen = LCSession.Blank()
 local bare = opened(1)
@@ -302,28 +310,85 @@ end
 
 loose({
     kind = "CL_ANSWER", dropKey = KEY1, playerGUID = RAIDER, senderGUID = RAIDER,
-    index = 3, note = "tmog", senderNo = 1,
+    index = 3, note = "tmog", senderNo = 15,
 }, "the raider's own answer")
 T.eq(free.answers[KEY1][RAIDER].index, 3, "the answer index is stored")
 T.eq(free.answers[KEY1][RAIDER].note, "tmog", "the answer note is stored")
-T.eq(free.answers[KEY1][RAIDER].senderNo, 1, "the answer sender number is stored")
+T.eq(free.answers[KEY1][RAIDER].senderNo, 15, "the answer keeps the raider's own number")
+T.eq(free.answers[KEY1][RAIDER].senderGUID, RAIDER, "the answer names the raider")
 
 local older, olderWhy = LCSession.TakeLoose(free, {
     kind = "CL_ANSWER", dropKey = KEY1, playerGUID = RAIDER, senderGUID = RAIDER,
-    index = 1, note = "late", senderNo = 1,
+    index = 1, note = "late", senderNo = 15,
 }, COUNCIL_LIST)
-T.eq(older, false, "the same sender number is not stored")
-T.eq(olderWhy, "old", "the same sender number is discarded")
+T.eq(older, false, "the raider's same number is not stored")
+T.eq(olderWhy, "old", "the raider's same number is discarded")
 T.eq(free.answers[KEY1][RAIDER].index, 3, "the older answer leaves the index")
 
 local behalf, behalfWhy = LCSession.TakeLoose(free, {
     kind = "CL_ANSWER", dropKey = KEY1, playerGUID = RAIDER, senderGUID = COUNCIL,
     index = 4, note = "council", senderNo = 2,
 }, COUNCIL_LIST)
-T.eq(behalf, true, "a council member answers for the raider")
-T.is_nil(behalfWhy, "that answer is a first higher number")
-T.eq(free.answers[KEY1][RAIDER].index, 4, "the higher sender number replaces the index")
-T.eq(free.answers[KEY1][RAIDER].senderGUID, COUNCIL, "the stored answer names the council sender")
+T.eq(behalf, true, "a council number 2 is stored against the raider's 15")
+T.is_nil(behalfWhy, "the council member's own number is new")
+T.eq(free.answers[KEY1][RAIDER].index, 4, "the last accepted answer replaces the index")
+T.eq(free.answers[KEY1][RAIDER].note, "council", "the last accepted answer replaces the note")
+T.eq(free.answers[KEY1][RAIDER].senderNo, 2, "the row keeps the council member's number")
+T.eq(free.answers[KEY1][RAIDER].senderGUID, COUNCIL, "the row names the council sender")
+
+local councilAgain, councilAgainWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY1, playerGUID = RAIDER, senderGUID = COUNCIL,
+    index = 9, note = "repeat", senderNo = 2,
+}, COUNCIL_LIST)
+T.eq(councilAgain, false, "the council member's same number is not stored")
+T.eq(councilAgainWhy, "old", "the council member's same number is discarded")
+T.eq(free.answers[KEY1][RAIDER].index, 4, "that repeat leaves the index")
+
+local raiderOld, raiderOldWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY1, playerGUID = RAIDER, senderGUID = RAIDER,
+    index = 1, note = "back", senderNo = 14,
+}, COUNCIL_LIST)
+T.eq(raiderOld, false, "the raider's older number is not stored after the council answer")
+T.eq(raiderOldWhy, "old", "the raider's 14 is behind their own 15")
+T.eq(free.answers[KEY1][RAIDER].index, 4, "the raider's older number leaves the council answer")
+T.eq(free.answers[KEY1][RAIDER].senderGUID, COUNCIL, "the sender stays the council member")
+
+local raiderNext, raiderNextWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY1, playerGUID = RAIDER, senderGUID = RAIDER,
+    index = 5, note = "upd", senderNo = 16,
+}, COUNCIL_LIST)
+T.eq(raiderNext, true, "the raider's next own number is stored")
+T.is_nil(raiderNextWhy, "16 is new for the raider")
+T.eq(free.answers[KEY1][RAIDER].index, 5, "the raider's newer number replaces the index")
+T.eq(free.answers[KEY1][RAIDER].senderNo, 16, "the row now keeps the raider's number")
+T.eq(free.answers[KEY1][RAIDER].senderGUID, RAIDER, "the row names the raider again")
+
+local early, earlyWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY2, playerGUID = WINNER, senderGUID = COUNCIL,
+    index = 1, note = "early", senderNo = 2,
+}, COUNCIL_LIST)
+T.eq(early, true, "the council answer is stored first")
+T.is_nil(earlyWhy, "the council number is the first for this player")
+T.eq(free.answers[KEY2][WINNER].index, 1, "the first answer index is the council one")
+T.eq(free.answers[KEY2][WINNER].senderGUID, COUNCIL, "the first sender is the council member")
+local ownLater, ownLaterWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY2, playerGUID = WINNER, senderGUID = WINNER,
+    index = 8, note = "own", senderNo = 15,
+}, COUNCIL_LIST)
+T.eq(ownLater, true, "the winner's own number 15 is stored after the council's 2")
+T.is_nil(ownLaterWhy, "15 is the winner's own number, not the council's")
+T.eq(free.answers[KEY2][WINNER].index, 8, "the last accepted answer is the winner's")
+T.eq(free.answers[KEY2][WINNER].note, "own", "the last accepted note is the winner's")
+T.eq(free.answers[KEY2][WINNER].senderNo, 15, "the row keeps the winner's number")
+T.eq(free.answers[KEY2][WINNER].senderGUID, WINNER, "the row names the winner")
+local councilBehind, councilBehindWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY2, playerGUID = WINNER, senderGUID = COUNCIL,
+    index = 3, note = "stale", senderNo = 2,
+}, COUNCIL_LIST)
+T.eq(councilBehind, false, "the council's already used number is not stored")
+T.eq(councilBehindWhy, "old", "the council's 2 is not new the second time")
+T.eq(free.answers[KEY2][WINNER].index, 8, "the stale council number leaves the winner's answer")
+T.eq(free.answers[KEY2][WINNER].senderGUID, WINNER, "the sender stays the winner")
 
 local stranger, strangerWhy = LCSession.TakeLoose(free, {
     kind = "CL_ANSWER", dropKey = KEY1, playerGUID = WINNER, senderGUID = OTHER,
@@ -392,6 +457,114 @@ local fromSet, fromSetWhy = LCSession.TakeLoose(free, {
 T.eq(fromSet, true, "a council set accepts the member's ballot")
 T.is_nil(fromSetWhy, "the set membership is a first delivery")
 T.eq(free.ballots[KEY2][COUNCIL].candidate, RAIDER, "the ballot from a set is stored")
+
+local absentAnswer, absentAnswerWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY1, playerGUID = OTHER, senderGUID = OTHER,
+    index = 1, note = "out", senderNo = 1,
+}, COUNCIL_LIST)
+T.eq(absentAnswer, false, "an answer for someone absent at the kill is not stored")
+T.eq(absentAnswerWhy, "bad", "someone absent at the kill has no answer row")
+T.is_nil(free.answers[KEY1][OTHER], "the absent player has no answer")
+local absentBehalf, absentBehalfWhy = LCSession.TakeLoose(free, {
+    kind = "CL_ANSWER", dropKey = KEY1, playerGUID = OTHER, senderGUID = COUNCIL,
+    index = 2, note = "for them", senderNo = 6,
+}, COUNCIL_LIST)
+T.eq(absentBehalf, false, "a council answer for someone absent at the kill is not stored")
+T.eq(absentBehalfWhy, "bad", "the council cannot open a row for someone absent at the kill")
+T.is_nil(free.answers[KEY1][OTHER], "that answer still writes no row")
+
+local absentVote, absentVoteWhy = LCSession.TakeLoose(free, {
+    kind = "CL_BALLOT", dropKey = KEY1, senderGUID = COUNCIL, candidate = OTHER, senderNo = 4,
+}, COUNCIL_LIST)
+T.eq(absentVote, false, "a ballot for someone absent at the kill is not stored")
+T.eq(absentVoteWhy, "bad", "the candidate was not in the raid at the kill")
+T.eq(free.ballots[KEY1][COUNCIL].candidate, WINNER, "the rejected candidate leaves the stored ballot")
+T.eq(free.ballots[KEY1][COUNCIL].senderNo, 1, "the rejected candidate leaves the sender number")
+
+-- ===== Correction, close, repeated drop key -----------------------------------------
+
+local fixed = openState()
+apply(fixed, givenEvent(2, KEY1, WINNER, HOLDER, "bis", 1))
+apply(fixed, heldEvent(3, KEY1, HOLDER, KILL + 50))
+local falseWinner, falseWhy = LCSession.TakeOrdered(fixed, {
+    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, winnerGUID = false,
+})
+T.eq(falseWinner, false, "a correction to false is not applied")
+T.eq(falseWhy, "bad", "a false winner is malformed")
+T.eq(fixed.logNo, 3, "the false winner leaves the log number")
+T.eq(#fixed.log, 3, "the false winner appends nothing")
+T.eq(LCSession.Award(fixed, KEY1).winnerGUID, WINNER, "the award winner stays the winner")
+T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "the award reason stays")
+T.eq(LCTrade.Rows(fixed, HOLDER).trade[1].winnerGUID, WINNER, "the trade row still names the winner")
+T.eq(#LCTrade.Rows(fixed, HOLDER).trade, 1, "the false winner does not add a trade row")
+T.eq(#LCTrade.Rows(fixed, WINNER).owed, 1, "the winner is still owed")
+
+local blankWinner, blankWhy = LCSession.TakeOrdered(fixed, {
+    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, winnerGUID = "",
+})
+T.eq(blankWinner, false, "a correction to an empty winner is not applied")
+T.eq(blankWhy, "bad", "an empty winner is malformed")
+T.eq(LCSession.Award(fixed, KEY1).winnerGUID, WINNER, "the empty winner leaves the award")
+
+local falseReason, falseReasonWhy = LCSession.TakeOrdered(fixed, {
+    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, reason = false,
+})
+T.eq(falseReason, false, "a correction to a false reason is not applied")
+T.eq(falseReasonWhy, "bad", "a false reason is malformed")
+T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "the false reason leaves the award")
+local emptyReason, emptyReasonWhy = LCSession.TakeOrdered(fixed, {
+    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, reason = "",
+})
+T.eq(emptyReason, false, "a correction to an empty reason is not applied")
+T.eq(emptyReasonWhy, "bad", "an empty reason is malformed")
+T.eq(LCSession.Award(fixed, KEY1).winnerGUID, WINNER, "the empty reason leaves the winner")
+T.eq(fixed.logNo, 3, "rejected corrections leave the log number")
+
+apply(fixed, {
+    kind = "CL_CORRECTED", logNo = 4, generation = 1, dropKey = KEY1, winnerGUID = RAIDER,
+})
+T.eq(LCSession.Award(fixed, KEY1).winnerGUID, RAIDER, "a real guid replaces the winner")
+T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "that correction keeps the reason")
+T.eq(LCSession.Award(fixed, KEY1).holderGUID, HOLDER, "that correction keeps the holder")
+
+local ended = openState()
+apply(ended, lotsEvent(2, { [KEY1] = { [WINNER] = 1 } }))
+apply(ended, heldEvent(3, KEY1, HOLDER, nil))
+apply(ended, givenEvent(4, KEY1, WINNER, HOLDER, "bis", 1))
+apply(ended, { kind = "CL_ENDED", logNo = 5, generation = 1 })
+local lateGive, lateWhy = LCSession.TakeOrdered(ended, givenEvent(6, KEY2, RAIDER, HOLDER, "os", 1))
+T.eq(lateGive, false, "an award after close is not applied")
+T.eq(lateWhy, "bad", "a closed log takes no new number")
+T.eq(ended.logNo, 5, "the closed log keeps log number 5")
+T.eq(#ended.log, 5, "the late award appends nothing")
+T.eq(ended.closed, true, "the session stays closed")
+T.is_nil(LCSession.Award(ended, KEY2), "the second drop stays unawarded")
+T.eq(LCSession.Award(ended, KEY1).winnerGUID, WINNER, "the first award stays")
+local replayGive, replayWhy = LCSession.TakeOrdered(ended, givenEvent(4, KEY1, OTHER, HOLDER, "nope", 9))
+T.eq(replayGive, true, "a repeat after close is still ok")
+T.eq(replayWhy, "dup", "a repeat after close is a duplicate")
+T.eq(LCSession.Award(ended, KEY1).winnerGUID, WINNER, "the repeat does not replace the winner")
+T.eq(ended.logNo, 5, "the repeat leaves the log number")
+
+local doubled = LCSession.Blank()
+local twice = opened(1)
+twice.drops = {
+    { itemID = ITEM, copy = 1 },
+    { itemID = ITEM, copy = 1 },
+}
+apply(doubled, twice)
+T.is_nil(doubled.drops[KEY2], "a repeated copy is not a second drop")
+T.eq(doubled.drops[KEY1].copy, 1, "the stored drop is copy 1")
+apply(doubled, givenEvent(2, KEY1, WINNER, HOLDER, "bis", 1))
+apply(doubled, heldEvent(3, KEY1, HOLDER, KILL + 50))
+local doubledHold = LCTrade.Rows(doubled, HOLDER)
+local doubledWin = LCTrade.Rows(doubled, WINNER)
+T.eq(#doubledHold.trade, 1, "one drop key is one trade row")
+T.eq(doubledHold.trade[1].dropKey, KEY1, "that trade row names the drop")
+T.eq(doubledHold.trade[1].winnerGUID, WINNER, "that trade row names the winner")
+T.eq(#doubledWin.owed, 1, "one drop key is one owed row")
+T.eq(doubledWin.owed[1].dropKey, KEY1, "that owed row names the drop")
+T.eq(doubledWin.owed[1].holderGUID, HOLDER, "that owed row names the holder")
 
 -- ===== Two roles --------------------------------------------------------------------
 
