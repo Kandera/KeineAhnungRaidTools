@@ -449,6 +449,23 @@ T.eq(doubles[2].rr, 0.1, "a winner color array uses the first channel, not .r")
 T.eq(doubles[2].rg, 0.2, "a winner color array uses the second channel")
 T.eq(doubles[2].rb, 0.3, "a winner color array uses the third channel")
 
+-- AwardTipHeader. The plain name above is the miss. These two are the pcall's both sides.
+RCLootCouncil.GetClassIconAndColoredName = function(_, name, size)
+    T.eq(name, "Ann", "class coloring receives the row name")
+    T.eq(size, 16, "class coloring asks for a 16px icon")
+    return "|cffff0000Ann|r"
+end
+lines, doubles = {}, {}
+RC.ShowKartAwards(fake, 1, { { name = "Ann" } })
+T.eq(lines[1], "|cffff0000Ann|r", "a returned colored name becomes the tooltip header")
+
+RCLootCouncil.GetClassIconAndColoredName = function() error("rc coloring failed") end
+lines, doubles = {}, {}
+local colorOk = pcall(RC.ShowKartAwards, fake, 1, { { name = "Ann" } })
+T.eq(colorOk, true, "a throwing class-color call stays inside AwardTipHeader's pcall")
+T.eq(lines[1], "Ann", "a thrown coloring falls back to the plain name")
+RCLootCouncil.GetClassIconAndColoredName = nil
+
 local asked
 KART.LH.RecentFor = function(name)
     asked = name

@@ -531,6 +531,17 @@ T.eq(KART_LootHistory[1].responseID, 8, "a reason table without sort stores the 
 T.eq(KART_LootHistory[1].isAwardReason, true, "a reason table marks the stash as an award reason")
 T.eq(KART_LootHistory[1].color.r, 0.2, "the first track's color stays when the second reason has none")
 
+-- ApplyTrackToStash's non-table branch. A reason table is the path above. A string is not
+-- a table, so the response id argument is what gets stored, and the stash reason stays.
+ResetLog()
+LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Free")
+LH.OnTrackWithoutHistory("Ann", "item:1", 7, "Boss", "not-a-reason", 1, "not-a-candidate")
+KARTTEST.AdvanceTime(0)
+T.eq(#KART_LootHistory, 1, "a non-table reason still flushes the stashed award")
+T.eq(KART_LootHistory[1].responseID, 7, "a non-table reason stores the response id argument")
+T.eq(KART_LootHistory[1].reason, "Free", "a non-table reason leaves the stashed reason text")
+T.eq(KART_LootHistory[1].isAwardReason, false, "a non-table reason does not mark an award reason")
+
 ResetLog()
 LH.OnTrackWithoutHistory("Bob", "item:bonus", 7, "BonusBoss",
     { text = "Bonus", sort = 410, color = { 1, 0, 0 } },
