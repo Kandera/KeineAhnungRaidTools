@@ -371,6 +371,24 @@ local function RefreshCtTextureBtn()
     KART.BtnCtHealthTexture.text:SetText(L.SET_CT_HEALTH_TEXTURE .. ": " .. CtTextureLabel())
 end
 
+-- Title plus a list of options. labelOf is nil when the option string is the label.
+-- The title is read on click, so a locale refresh still reaches the open menu.
+local function BindOptionMenu(btn, titleFn, opts, labelOf, storeFn, key, refreshFn, onChanged)
+    btn:SetScript("OnClick", function(self)
+        MenuUtil.CreateContextMenu(self, function(_, rootDescription)
+            rootDescription:CreateTitle(titleFn())
+            for _, opt in ipairs(opts) do
+                local label = labelOf and labelOf(opt) or opt
+                rootDescription:CreateButton(label, function()
+                    storeFn()[key] = opt
+                    refreshFn()
+                    onChanged()
+                end)
+            end
+        end)
+    end)
+end
+
 local ctLookCard = KART.UI:CreateCard(ctFlyLook)
 ctLookCard:SetPoint("TOPLEFT", ctFlyLook, "TOPLEFT", 12, -12)
 ctLookCard:SetSize(500, 540)
@@ -378,18 +396,8 @@ ctLookCard:SetSize(500, 540)
 KART.BtnCtHealthFill = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_FILL, L.DESC_CT_HEALTH_FILL)
 KART.BtnCtHealthFill:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 20, -20)
 KART.BtnCtHealthFill:SetSize(220, 22)
-KART.BtnCtHealthFill:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.SET_CT_HEALTH_FILL)
-        for _, opt in ipairs(CT_FILL_OPTS) do
-            rootDescription:CreateButton(CT_FILL_L[opt](), function()
-                CtStore().healthFill = opt
-                RefreshCtFillBtn()
-                CtLayoutChanged()
-            end)
-        end
-    end)
-end)
+BindOptionMenu(KART.BtnCtHealthFill, function() return L.SET_CT_HEALTH_FILL end, CT_FILL_OPTS,
+    function(opt) return CT_FILL_L[opt]() end, CtStore, "healthFill", RefreshCtFillBtn, CtLayoutChanged)
 
 KART.BtnCtHealthTexture = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_TEXTURE, L.DESC_CT_HEALTH_TEXTURE)
 KART.BtnCtHealthTexture:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -20)
@@ -475,18 +483,8 @@ end)
 KART.BtnCtHealthColor = KART.UI:CreateModernButton(ctLookCard, L.SET_CT_HEALTH_COLOR, L.DESC_CT_HEALTH_COLOR)
 KART.BtnCtHealthColor:SetPoint("TOPLEFT", ctLookCard, "TOPLEFT", 260, -174)
 KART.BtnCtHealthColor:SetSize(220, 22)
-KART.BtnCtHealthColor:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.SET_CT_HEALTH_COLOR)
-        for _, opt in ipairs({ "class", "custom", "health" }) do
-            rootDescription:CreateButton(CT_HEALTH_COLOR_L[opt](), function()
-                CtStore().healthColor = opt
-                RefreshCtHealthColorBtn()
-                CtRefresh()
-            end)
-        end
-    end)
-end)
+BindOptionMenu(KART.BtnCtHealthColor, function() return L.SET_CT_HEALTH_COLOR end, { "class", "custom", "health" },
+    function(opt) return CT_HEALTH_COLOR_L[opt]() end, CtStore, "healthColor", RefreshCtHealthColorBtn, CtRefresh)
 
 KART.SldCtBgAlpha = KART.UI:CreateSettingsSlider(ctLookCard, {
     name = "KART_CtBgAlphaSlider", label = L.SET_CT_BG_ALPHA,
@@ -631,18 +629,8 @@ local function CtBuildTextBlock(card, y0, title, storeFn, prefix)
         local labelFn = CT_OUTLINE_L[mode]
         outlineBtn.text:SetText(L.SET_CT_TEXT_OUTLINE .. ": " .. (labelFn and labelFn() or mode))
     end
-    outlineBtn:SetScript("OnClick", function(self)
-        MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-            rootDescription:CreateTitle(L.SET_CT_TEXT_OUTLINE)
-            for _, opt in ipairs(CT_OUTLINE_OPTS) do
-                rootDescription:CreateButton(CT_OUTLINE_L[opt](), function()
-                    storeFn().outline = opt
-                    refreshOutline()
-                    CtLayoutChanged()
-                end)
-            end
-        end)
-    end)
+    BindOptionMenu(outlineBtn, function() return L.SET_CT_TEXT_OUTLINE end, CT_OUTLINE_OPTS,
+        function(opt) return CT_OUTLINE_L[opt]() end, storeFn, "outline", refreshOutline, CtLayoutChanged)
 
     local anchorBtn = KART.UI:CreateModernButton(card, L.SET_CT_TEXT_ANCHOR)
     anchorBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 260, y0 - 112)
@@ -651,18 +639,8 @@ local function CtBuildTextBlock(card, y0, title, storeFn, prefix)
         local mode = storeFn().anchor or "LEFT"
         anchorBtn.text:SetText(L.SET_CT_TEXT_ANCHOR .. ": " .. mode)
     end
-    anchorBtn:SetScript("OnClick", function(self)
-        MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-            rootDescription:CreateTitle(L.SET_CT_TEXT_ANCHOR)
-            for _, opt in ipairs(CT_TEXT_ANCHOR_OPTS) do
-                rootDescription:CreateButton(opt, function()
-                    storeFn().anchor = opt
-                    refreshAnchor()
-                    CtLayoutChanged()
-                end)
-            end
-        end)
-    end)
+    BindOptionMenu(anchorBtn, function() return L.SET_CT_TEXT_ANCHOR end, CT_TEXT_ANCHOR_OPTS,
+        nil, storeFn, "anchor", refreshAnchor, CtLayoutChanged)
 
     local nudgeX = KART.UI:CreateSettingsSlider(card, {
         name = "KART_Ct" .. prefix .. "NudgeX", label = L.SET_CT_TEXT_NUDGE_X,
@@ -696,18 +674,9 @@ ctTextCard:SetSize(500, 490)
 KART.BtnCtHealthText = KART.UI:CreateModernButton(ctTextCard, L.SET_CT_HEALTH_TEXT, L.DESC_CT_HEALTH_TEXT)
 KART.BtnCtHealthText:SetPoint("TOPLEFT", ctTextCard, "TOPLEFT", 20, -20)
 KART.BtnCtHealthText:SetSize(220, 22)
-KART.BtnCtHealthText:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.SET_CT_HEALTH_TEXT)
-        for _, opt in ipairs({ "percent", "current", "both", "deficit" }) do
-            rootDescription:CreateButton(CT_HEALTH_TEXT_L[opt](), function()
-                CtStore().healthText = opt
-                RefreshCtHealthTextBtn()
-                CtRefresh()
-            end)
-        end
-    end)
-end)
+BindOptionMenu(KART.BtnCtHealthText, function() return L.SET_CT_HEALTH_TEXT end,
+    { "percent", "current", "both", "deficit" },
+    function(opt) return CT_HEALTH_TEXT_L[opt]() end, CtStore, "healthText", RefreshCtHealthTextBtn, CtRefresh)
 
 KART.SldCtNameMax = KART.UI:CreateSettingsSlider(ctTextCard, {
     name = "KART_CtNameMaxSlider", label = L.SET_CT_NAME_MAX,
@@ -841,73 +810,63 @@ function KART.LayoutCtPreviewStateChips()
 end
 KART.LayoutCtPreviewStateChips()
 
-local ctDebuffTitle = ctFlyAuras:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-ctDebuffTitle:SetPoint("TOPLEFT", ctFlyAuras, "TOPLEFT", 12, -12)
-ctDebuffTitle:SetText(L.LABEL_CT_DEBUFFS)
-KART.UI:RegisterHeading(ctDebuffTitle)
+local function CtBuildAuraHeader(anchorFrame, anchorPoint, ax, ay, titleText, storeFn, prefix, cardH, sizeMax, refreshAnchor, refreshGrowth)
+    local title = ctFlyAuras:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetPoint("TOPLEFT", anchorFrame, anchorPoint, ax, ay)
+    title:SetText(titleText)
+    KART.UI:RegisterHeading(title)
 
-local ctDebuffCard = KART.UI:CreateCard(ctFlyAuras)
-ctDebuffCard:SetPoint("TOPLEFT", ctDebuffTitle, "BOTTOMLEFT", 0, -10)
-ctDebuffCard:SetSize(500, 430)
+    local card = KART.UI:CreateCard(ctFlyAuras)
+    card:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
+    card:SetSize(500, cardH)
+
+    local show = KART.UI:CreateSettingsCheckbox(card, {
+        name = "KART_Ct" .. prefix .. "Show", label = L.SET_CT_AURA_SHOW,
+        store = storeFn, key = "show", y = -48,
+        onChanged = CtRefresh,
+    })
+    local maxSlider = KART.UI:CreateSettingsSlider(card, {
+        name = "KART_Ct" .. prefix .. "MaxSlider", label = L.SET_CT_AURA_MAX,
+        min = 1, max = 16, store = storeFn, key = "max", y = -48,
+        onChanged = CtLayoutChanged,
+    })
+    maxSlider:ClearAllPoints()
+    maxSlider:SetPoint("TOPLEFT", card, "TOPLEFT", 260, -64)
+
+    local size = KART.UI:CreateSettingsSlider(card, {
+        name = "KART_Ct" .. prefix .. "SizeSlider", label = L.SET_CT_AURA_SIZE,
+        min = 12, max = sizeMax, store = storeFn, key = "size", y = -88,
+        onChanged = CtLayoutChanged,
+    })
+    local spacing = KART.UI:CreateSettingsSlider(card, {
+        name = "KART_Ct" .. prefix .. "SpacingSlider", label = L.SET_CT_AURA_SPACING,
+        min = 0, max = 8, store = storeFn, key = "spacing", y = -88,
+        onChanged = CtLayoutChanged,
+    })
+    spacing:ClearAllPoints()
+    spacing:SetPoint("TOPLEFT", card, "TOPLEFT", 260, -104)
+
+    local anchorBtn = KART.UI:CreateModernButton(card, L.SET_CT_AURA_ANCHOR, L.DESC_CT_AURA_ANCHOR)
+    anchorBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -128)
+    anchorBtn:SetSize(220, 22)
+    BindOptionMenu(anchorBtn, function() return L.SET_CT_AURA_ANCHOR end, CT_ANCHOR_OPTS,
+        function(opt) return CT_ANCHOR_L[opt]() end, storeFn, "anchor", refreshAnchor, CtLayoutChanged)
+
+    local growthBtn = KART.UI:CreateModernButton(card, L.SET_CT_AURA_GROWTH, L.DESC_CT_AURA_GROWTH)
+    growthBtn:SetPoint("TOPLEFT", card, "TOPLEFT", 260, -128)
+    growthBtn:SetSize(220, 22)
+    BindOptionMenu(growthBtn, function() return L.SET_CT_AURA_GROWTH end, CT_GROWTH_OPTS,
+        function(opt) return CT_GROWTH_L[opt]() end, storeFn, "growth", refreshGrowth, CtLayoutChanged)
+
+    return title, card, show, maxSlider, size, spacing, anchorBtn, growthBtn
+end
+
+local ctDebuffTitle, ctDebuffCard
+ctDebuffTitle, ctDebuffCard, KART.CbCtDebuffShow, KART.SldCtDebuffMax, KART.SldCtDebuffSize,
+    KART.SldCtDebuffSpacing, KART.BtnCtDebuffAnchor, KART.BtnCtDebuffGrowth =
+    CtBuildAuraHeader(ctFlyAuras, "TOPLEFT", 12, -12, L.LABEL_CT_DEBUFFS, CtDebuffs, "Debuff", 430, 100,
+        RefreshCtDebuffAnchorBtn, RefreshCtDebuffGrowthBtn)
 KART.CtDebuffCard = ctDebuffCard
-
-KART.CbCtDebuffShow = KART.UI:CreateSettingsCheckbox(ctDebuffCard, {
-    name = "KART_CtDebuffShow", label = L.SET_CT_AURA_SHOW,
-    store = CtDebuffs, key = "show", y = -48,
-    onChanged = CtRefresh,
-})
-KART.SldCtDebuffMax = KART.UI:CreateSettingsSlider(ctDebuffCard, {
-    name = "KART_CtDebuffMaxSlider", label = L.SET_CT_AURA_MAX,
-    min = 1, max = 16, store = CtDebuffs, key = "max", y = -48,
-    onChanged = CtLayoutChanged,
-})
-KART.SldCtDebuffMax:ClearAllPoints()
-KART.SldCtDebuffMax:SetPoint("TOPLEFT", ctDebuffCard, "TOPLEFT", 260, -64)
-
-KART.SldCtDebuffSize = KART.UI:CreateSettingsSlider(ctDebuffCard, {
-    name = "KART_CtDebuffSizeSlider", label = L.SET_CT_AURA_SIZE,
-    min = 12, max = 100, store = CtDebuffs, key = "size", y = -88,
-    onChanged = CtLayoutChanged,
-})
-KART.SldCtDebuffSpacing = KART.UI:CreateSettingsSlider(ctDebuffCard, {
-    name = "KART_CtDebuffSpacingSlider", label = L.SET_CT_AURA_SPACING,
-    min = 0, max = 8, store = CtDebuffs, key = "spacing", y = -88,
-    onChanged = CtLayoutChanged,
-})
-KART.SldCtDebuffSpacing:ClearAllPoints()
-KART.SldCtDebuffSpacing:SetPoint("TOPLEFT", ctDebuffCard, "TOPLEFT", 260, -104)
-
-KART.BtnCtDebuffAnchor = KART.UI:CreateModernButton(ctDebuffCard, L.SET_CT_AURA_ANCHOR, L.DESC_CT_AURA_ANCHOR)
-KART.BtnCtDebuffAnchor:SetPoint("TOPLEFT", ctDebuffCard, "TOPLEFT", 20, -128)
-KART.BtnCtDebuffAnchor:SetSize(220, 22)
-KART.BtnCtDebuffAnchor:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.SET_CT_AURA_ANCHOR)
-        for _, opt in ipairs(CT_ANCHOR_OPTS) do
-            rootDescription:CreateButton(CT_ANCHOR_L[opt](), function()
-                CtDebuffs().anchor = opt
-                RefreshCtDebuffAnchorBtn()
-                CtLayoutChanged()
-            end)
-        end
-    end)
-end)
-
-KART.BtnCtDebuffGrowth = KART.UI:CreateModernButton(ctDebuffCard, L.SET_CT_AURA_GROWTH, L.DESC_CT_AURA_GROWTH)
-KART.BtnCtDebuffGrowth:SetPoint("TOPLEFT", ctDebuffCard, "TOPLEFT", 260, -128)
-KART.BtnCtDebuffGrowth:SetSize(220, 22)
-KART.BtnCtDebuffGrowth:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.SET_CT_AURA_GROWTH)
-        for _, opt in ipairs(CT_GROWTH_OPTS) do
-            rootDescription:CreateButton(CT_GROWTH_L[opt](), function()
-                CtDebuffs().growth = opt
-                RefreshCtDebuffGrowthBtn()
-                CtLayoutChanged()
-            end)
-        end
-    end)
-end)
 
 KART.CbCtHideLongDuration = KART.UI:CreateSettingsCheckbox(ctDebuffCard, {
     name = "KART_CtHideLongDuration", label = L.SET_CT_HIDE_LONG_DURATION,
@@ -928,73 +887,12 @@ KART.CbCtHideFatigue.text:SetJustifyH("LEFT")
 -- Vanilla has no Bloodlust, so there is nothing to hide.
 if KART.IS_FOREVER then KART.CbCtHideFatigue:Hide() end
 
-local ctBuffTitle = ctFlyAuras:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-ctBuffTitle:SetPoint("TOPLEFT", ctDebuffCard, "BOTTOMLEFT", 0, -18)
-ctBuffTitle:SetText(L.LABEL_CT_BUFFS)
-KART.UI:RegisterHeading(ctBuffTitle)
-
-local ctBuffCard = KART.UI:CreateCard(ctFlyAuras)
-ctBuffCard:SetPoint("TOPLEFT", ctBuffTitle, "BOTTOMLEFT", 0, -10)
-ctBuffCard:SetSize(500, 450)
+local ctBuffTitle, ctBuffCard
+ctBuffTitle, ctBuffCard, KART.CbCtBuffShow, KART.SldCtBuffMax, KART.SldCtBuffSize,
+    KART.SldCtBuffSpacing, KART.BtnCtBuffAnchor, KART.BtnCtBuffGrowth =
+    CtBuildAuraHeader(ctDebuffCard, "BOTTOMLEFT", 0, -18, L.LABEL_CT_BUFFS, CtBuffs, "Buff", 450, 40,
+        RefreshCtBuffAnchorBtn, RefreshCtBuffGrowthBtn)
 KART.CtBuffCard = ctBuffCard
-
-KART.CbCtBuffShow = KART.UI:CreateSettingsCheckbox(ctBuffCard, {
-    name = "KART_CtBuffShow", label = L.SET_CT_AURA_SHOW,
-    store = CtBuffs, key = "show", y = -48,
-    onChanged = CtRefresh,
-})
-KART.SldCtBuffMax = KART.UI:CreateSettingsSlider(ctBuffCard, {
-    name = "KART_CtBuffMaxSlider", label = L.SET_CT_AURA_MAX,
-    min = 1, max = 16, store = CtBuffs, key = "max", y = -48,
-    onChanged = CtLayoutChanged,
-})
-KART.SldCtBuffMax:ClearAllPoints()
-KART.SldCtBuffMax:SetPoint("TOPLEFT", ctBuffCard, "TOPLEFT", 260, -64)
-
-KART.SldCtBuffSize = KART.UI:CreateSettingsSlider(ctBuffCard, {
-    name = "KART_CtBuffSizeSlider", label = L.SET_CT_AURA_SIZE,
-    min = 12, max = 40, store = CtBuffs, key = "size", y = -88,
-    onChanged = CtLayoutChanged,
-})
-KART.SldCtBuffSpacing = KART.UI:CreateSettingsSlider(ctBuffCard, {
-    name = "KART_CtBuffSpacingSlider", label = L.SET_CT_AURA_SPACING,
-    min = 0, max = 8, store = CtBuffs, key = "spacing", y = -88,
-    onChanged = CtLayoutChanged,
-})
-KART.SldCtBuffSpacing:ClearAllPoints()
-KART.SldCtBuffSpacing:SetPoint("TOPLEFT", ctBuffCard, "TOPLEFT", 260, -104)
-
-KART.BtnCtBuffAnchor = KART.UI:CreateModernButton(ctBuffCard, L.SET_CT_AURA_ANCHOR, L.DESC_CT_AURA_ANCHOR)
-KART.BtnCtBuffAnchor:SetPoint("TOPLEFT", ctBuffCard, "TOPLEFT", 20, -128)
-KART.BtnCtBuffAnchor:SetSize(220, 22)
-KART.BtnCtBuffAnchor:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.SET_CT_AURA_ANCHOR)
-        for _, opt in ipairs(CT_ANCHOR_OPTS) do
-            rootDescription:CreateButton(CT_ANCHOR_L[opt](), function()
-                CtBuffs().anchor = opt
-                RefreshCtBuffAnchorBtn()
-                CtLayoutChanged()
-            end)
-        end
-    end)
-end)
-
-KART.BtnCtBuffGrowth = KART.UI:CreateModernButton(ctBuffCard, L.SET_CT_AURA_GROWTH, L.DESC_CT_AURA_GROWTH)
-KART.BtnCtBuffGrowth:SetPoint("TOPLEFT", ctBuffCard, "TOPLEFT", 260, -128)
-KART.BtnCtBuffGrowth:SetSize(220, 22)
-KART.BtnCtBuffGrowth:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.SET_CT_AURA_GROWTH)
-        for _, opt in ipairs(CT_GROWTH_OPTS) do
-            rootDescription:CreateButton(CT_GROWTH_L[opt](), function()
-                CtBuffs().growth = opt
-                RefreshCtBuffGrowthBtn()
-                CtLayoutChanged()
-            end)
-        end
-    end)
-end)
 
 local function CtAddStripExtras(card, storeFn, prefix, y0)
     local perRow = KART.UI:CreateSettingsSlider(card, {
@@ -1520,10 +1418,6 @@ KART.UI:RegisterLocaleRefresher(function() -- luacheck: ignore 561
     if ctAuraChromeNote then ctAuraChromeNote:SetText(L.SET_CT_AURA_DUMMY_CHROME) end
     ctDebuffTitle:SetText(L.LABEL_CT_DEBUFFS)
     ctBuffTitle:SetText(L.LABEL_CT_BUFFS)
-    KART.CbCtDebuffShow.text:SetText(L.SET_CT_AURA_SHOW)
-    KART.SldCtDebuffMax.title:SetText(L.SET_CT_AURA_MAX)
-    KART.SldCtDebuffSize.title:SetText(L.SET_CT_AURA_SIZE)
-    KART.SldCtDebuffSpacing.title:SetText(L.SET_CT_AURA_SPACING)
     if KART.CbCtHideLongDuration then
         KART.CbCtHideLongDuration.text:SetText(L.SET_CT_HIDE_LONG_DURATION)
         KART.CbCtHideLongDuration.tooltipText = L.DESC_CT_HIDE_LONG_DURATION
@@ -1532,18 +1426,20 @@ KART.UI:RegisterLocaleRefresher(function() -- luacheck: ignore 561
         KART.CbCtHideFatigue.text:SetText(L.SET_CT_HIDE_FATIGUE)
         KART.CbCtHideFatigue.tooltipText = L.DESC_CT_HIDE_FATIGUE
     end
-    KART.BtnCtDebuffAnchor.tooltipText = L.DESC_CT_AURA_ANCHOR
-    KART.BtnCtDebuffGrowth.tooltipText = L.DESC_CT_AURA_GROWTH
-    RefreshCtDebuffAnchorBtn()
-    RefreshCtDebuffGrowthBtn()
-    KART.CbCtBuffShow.text:SetText(L.SET_CT_AURA_SHOW)
-    KART.SldCtBuffMax.title:SetText(L.SET_CT_AURA_MAX)
-    KART.SldCtBuffSize.title:SetText(L.SET_CT_AURA_SIZE)
-    KART.SldCtBuffSpacing.title:SetText(L.SET_CT_AURA_SPACING)
-    KART.BtnCtBuffAnchor.tooltipText = L.DESC_CT_AURA_ANCHOR
-    KART.BtnCtBuffGrowth.tooltipText = L.DESC_CT_AURA_GROWTH
-    RefreshCtBuffAnchorBtn()
-    RefreshCtBuffGrowthBtn()
+    local function relabelAuraHead(show, maxS, sizeS, spaceS, anchorBtn, growthBtn, refreshAnchor, refreshGrowth)
+        show.text:SetText(L.SET_CT_AURA_SHOW)
+        maxS.title:SetText(L.SET_CT_AURA_MAX)
+        sizeS.title:SetText(L.SET_CT_AURA_SIZE)
+        spaceS.title:SetText(L.SET_CT_AURA_SPACING)
+        anchorBtn.tooltipText = L.DESC_CT_AURA_ANCHOR
+        growthBtn.tooltipText = L.DESC_CT_AURA_GROWTH
+        refreshAnchor()
+        refreshGrowth()
+    end
+    relabelAuraHead(KART.CbCtDebuffShow, KART.SldCtDebuffMax, KART.SldCtDebuffSize, KART.SldCtDebuffSpacing,
+        KART.BtnCtDebuffAnchor, KART.BtnCtDebuffGrowth, RefreshCtDebuffAnchorBtn, RefreshCtDebuffGrowthBtn)
+    relabelAuraHead(KART.CbCtBuffShow, KART.SldCtBuffMax, KART.SldCtBuffSize, KART.SldCtBuffSpacing,
+        KART.BtnCtBuffAnchor, KART.BtnCtBuffGrowth, RefreshCtBuffAnchorBtn, RefreshCtBuffGrowthBtn)
     if ctTauntTitle then ctTauntTitle:SetText(L.LABEL_CT_TAUNT_ALERT) end
     if ctAskTitle then ctAskTitle:SetText(L.LABEL_CT_TAUNT_ASK) end
     if ctAskMsgLabel then ctAskMsgLabel:SetText(L.SET_CT_TAUNT_ASK) end
