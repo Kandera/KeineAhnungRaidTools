@@ -290,6 +290,7 @@ local ok, err = xpcall(function()
             distributor = MERRIT,
             buttons = { "Need", "Greed" },
             transmog = 2,
+            own = true,
         }
         corvin.env.KART_Settings.kartCouncilActive = false
         corvin.env.KART_Settings.lcSheet = saved
@@ -310,6 +311,7 @@ local ok, err = xpcall(function()
         merrit.env.KART_Settings.kartCouncilActive = false
         merrit.env.KART_Settings.lcSheet = {
             council = false, distributor = MERRIT, buttons = { "Need", "Greed" }, transmog = 2,
+            own = true,
         }
         RaidSim.As(merrit, function() merrit.KART.LC.Load() end)
         T.eq(editor.ButtonBoxes[1]:GetText(), "Need", "Load repaints a card that is already open")
@@ -318,6 +320,7 @@ local ok, err = xpcall(function()
         sinja.env.KART_Settings.kartCouncilActive = true
         sinja.env.KART_Settings.lcSheet = {
             council = true, distributor = MERRIT, buttons = { "Need", "Greed" }, transmog = 2,
+            own = true,
         }
         RaidSim.As(sinja, function()
             sinja.KART.LC.SyncBound()
@@ -689,8 +692,8 @@ local ok, err = xpcall(function()
             "a reload in the raid keeps the off sheet she received")
         KARTTEST.solo[sinja.unit] = true
         RaidSim.As(sinja, function() sinja.KART.LC.Load() end)
-        T.is_nil(sinja.env.KART_Settings.lcSheet,
-            "a reload outside the raid drops a received sheet")
+        T.eq(sinja.env.KART_Settings.lcSheet.own, false,
+            "a reload outside the raid keeps a young received sheet")
         KARTTEST.solo[sinja.unit] = nil
         RaidSim.Promote(sim, "Bramor")
 
@@ -734,6 +737,106 @@ local ok, err = xpcall(function()
             bramor.KART.LC.ConsiderAutoSend()
         end)
         T.eq(sheets(), twice + 1, "two passes in a row send once")
+
+        -- ADDON_LOADED while the roster is not in yet. A young received sheet
+        -- stays, and a later lead change forwards it.
+        bramor.env.KART_Settings.rcCouncilMembers = "Merrit;Sinja"
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
+                "the lead sends a sheet the reload will keep")
+        end)
+        T.eq(merrit.env.KART_Settings.lcSheet.own, false, "Merrit received that sheet")
+        T.eq(type(merrit.env.KART_Settings.lcSheet.receivedAt), "number",
+            "a received sheet records the time")
+        T.is_nil(bramor.env.KART_Settings.lcSheet.receivedAt, "an own sheet records no time")
+        KARTTEST.solo[merrit.unit] = true
+        RaidSim.As(merrit, function() merrit.KART.LC.AdoptSaved() end)
+        T.eq(merrit.env.KART_Settings.lcSheet.own, false,
+            "ADDON_LOADED outside the raid keeps a young received sheet")
+        T.eq(#merrit.env.KART_Settings.lcSheet.councilList, 2,
+            "that load keeps the council")
+        KARTTEST.solo[merrit.unit] = nil
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        RaidSim.Promote(sim, "Merrit")
+        local keptBefore = sheets()
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PARTY_LEADER_CHANGED")
+        end)
+        T.eq(sheets(), keptBefore + 1, "a later lead change forwards the sheet kept at load")
+        T.deep_eq(heard("councilList"), { MERRIT, SINJA },
+            "the sheet kept at load is the one he forwards")
+
+        -- Thirteen hours is past the limit. Eleven is not. No stamp is expired.
+        RaidSim.Promote(sim, "Bramor")
+        merrit.env.KART_Settings.lcSheet.receivedAt = time() - 13 * 60 * 60
+        merrit.env.KART_Settings.rcCouncilMembers = ""
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        T.eq(#(merrit.env.KART_Settings.lcSheet.councilList or {}), 2,
+            "a 13 hour sheet stays while he is still in the raid")
+        RaidSim.Promote(sim, "Merrit")
+        local oldBefore = sheets()
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PARTY_LEADER_CHANGED")
+        end)
+        T.eq(sheets(), oldBefore + 1, "a 13 hour sheet sends council off")
+        T.eq(heard("council"), false, "the 13 hour sheet is not forwarded")
+        T.is_nil(heard("councilList"), "the old council is not sent")
+
+        RaidSim.Promote(sim, "Bramor")
+        bramor.env.KART_Settings.rcCouncilMembers = "Merrit;Sinja"
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
+                "the lead sends a sheet that is eleven hours old")
+        end)
+        merrit.env.KART_Settings.lcSheet.receivedAt = time() - 11 * 60 * 60
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        RaidSim.Promote(sim, "Merrit")
+        local youngBefore = sheets()
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PARTY_LEADER_CHANGED")
+        end)
+        T.eq(sheets(), youngBefore + 1, "an 11 hour sheet is forwarded")
+        T.deep_eq(heard("councilList"), { MERRIT, SINJA },
+            "an 11 hour sheet keeps the council")
+
+        RaidSim.Promote(sim, "Bramor")
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
+                "the lead sends a sheet with no recorded time")
+        end)
+        merrit.env.KART_Settings.lcSheet.receivedAt = nil
+        merrit.env.KART_Settings.rcCouncilMembers = ""
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        RaidSim.Promote(sim, "Merrit")
+        local bareBefore = sheets()
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PARTY_LEADER_CHANGED")
+        end)
+        T.eq(sheets(), bareBefore + 1, "a sheet with no received time sends council off")
+        T.eq(heard("council"), false, "a sheet with no received time is not forwarded")
+
+        sinja.env.KART_Settings.lcSheet = {
+            council = true, own = false, councilList = { MERRIT },
+        }
+        RaidSim.As(sinja, function() sinja.KART.LC.AdoptSaved() end)
+        T.is_nil(sinja.env.KART_Settings.lcSheet,
+            "a received sheet with no time is dropped on load")
+        sinja.env.KART_Settings.lcSheet = {
+            council = true, own = false, councilList = { MERRIT },
+        }
+        KARTTEST.solo[sinja.unit] = true
+        RaidSim.As(sinja, function() sinja.KART.RC.OnRosterUpdate() end)
+        T.is_nil(sinja.env.KART_Settings.lcSheet,
+            "a received sheet with no time is dropped outside the raid")
+        KARTTEST.solo[sinja.unit] = nil
+
+        bramor.env.KART_Settings.lcSheet = { council = true, own = true }
+        KARTTEST.solo[bramor.unit] = true
+        RaidSim.As(bramor, function() bramor.KART.LC.AdoptSaved() end)
+        T.eq(bramor.env.KART_Settings.lcSheet.own, true,
+            "an own sheet with no received time stays on load")
+        KARTTEST.solo[bramor.unit] = nil
+
         KARTTEST.solo = {}
         KARTTEST.inCombat = false
         KARTTEST.SetGroupIsRaid(true)

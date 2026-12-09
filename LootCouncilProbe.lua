@@ -7,10 +7,12 @@ local Probe = KART.LCProbe
 -- /kart probe. One reading of this client, written when the command runs.
 -- Nothing here sends, rolls, or reads KART_Probe at load. A login snapshot
 -- stays in this file until the command copies it. Schema 1 is replaced whole.
--- An unknown shape is not migrated.
+-- An unknown shape is not migrated. IsInRaid at ADDON_LOADED is the same
+-- kind of snapshot: recorded early, copied when the command runs.
 
 local SCHEMA = 1
 local loginSnap
+local loadSnap
 
 local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
@@ -359,9 +361,21 @@ function Probe.Run()
         card = Measure(CardWidth),
         letters = Measure(Letters),
         confirmLootRoll = "raid-only",
+        -- False is a reading. Absent means ADDON_LOADED has not run.
+        inRaidAtLoad = loadSnap and loadSnap.inRaid,
     }
     Store(row)
+    -- print is Core/Lua/basic.lua:189.
+    if type(KART.L.PROBE_SAVED) == "string" then print(KART.L.PROBE_SAVED) end
     return row
+end
+
+-- IsInRaid is Wiki.lua:7280. Called from ADDON_LOADED, before the roster exists.
+function Probe.NoteAddonLoaded()
+    local ok, value = Call(IsInRaid)
+    local inRaid = false
+    if ok and value == true then inRaid = true end
+    loadSnap = { inRaid = inRaid }
 end
 
 -- Event.lua:1124. The snapshot is not a SavedVariable write.

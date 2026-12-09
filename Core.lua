@@ -151,6 +151,9 @@ local function OnOwnAddonLoaded() -- luacheck: ignore 561
     -- The settings card is built in RC.Enable. The saved sheet has to be in
     -- memory first, including while the council is off. The live session still
     -- loads from PLAYER_ENTERING_WORLD, and only while the path is on.
+    -- IsInRaid is Wiki.lua:7280. Recorded here, at ADDON_LOADED, before the
+    -- roster exists. /kart probe copies it later.
+    if KART.LCProbe and KART.LCProbe.NoteAddonLoaded then KART.LCProbe.NoteAddonLoaded() end
     if KART.LC and KART.LC.AdoptSaved then KART.LC.AdoptSaved() end
 
     if KART.RC then KART.RC.Enable() end

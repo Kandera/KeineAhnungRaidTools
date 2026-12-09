@@ -311,6 +311,7 @@ KART.L_enUS = {
     HELP_COUNCIL_TEST = "open a solo test session, or one window: vote, panel, trade, history. stop ends it",
     HELP_COUNCIL_STATUS = "one line: switch, test, session, awards, writer, sheet",
     HELP_PROBE = "measure this client and save the reading",
+    PROBE_SAVED = "KART: Reading saved – /reload writes it.",
     LH_TITLE               = "Loot History",
     LH_SEARCH_LABEL        = "Search:",
     LH_SCALE               = "Scale",

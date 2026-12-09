@@ -213,10 +213,12 @@ local ok, err = xpcall(function()
     _G.GetLocale = function() return "deDE" end
     RaidSim.As(bramor, function()
         KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+        bramor.KART.LCProbe.NoteAddonLoaded()
     end)
     bramor.env.KART_Probe = { schemaVersion = 2, leftover = true }
     capture()
     slash("probe")
+    T.eq(lines[#lines], bramor.KART.L.PROBE_SAVED, "probe says the reading is saved")
     release()
     local probe = bramor.env.KART_Probe
     T.eq(type(probe), "table", "the probe writes a row")
@@ -237,6 +239,14 @@ local ok, err = xpcall(function()
     T.eq(#(KARTTEST.confirmedRolls or {}), confirmedBefore, "ConfirmLootRoll was not called")
     T.eq(type(probe.login), "table", "login was copied into the row")
     T.eq(type(probe.realm and probe.realm.name), "string", "the realm field is filled")
+    T.eq(probe.inRaidAtLoad, false, "ADDON_LOADED outside a raid records that")
+    KARTTEST.solo[bramor.unit] = nil
+    RaidSim.As(bramor, function() bramor.KART.LCProbe.NoteAddonLoaded() end)
+    capture()
+    slash("probe")
+    release()
+    T.eq(bramor.env.KART_Probe.inRaidAtLoad, true, "ADDON_LOADED inside a raid records that")
+    KARTTEST.solo[bramor.unit] = true
     _G.GetLocale = realLocale
 
     local secret = "You may trade this item with players that were also eligible to loot this item for the next SECRET"

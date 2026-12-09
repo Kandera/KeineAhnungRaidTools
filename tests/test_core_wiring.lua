@@ -143,6 +143,9 @@ do
         "own ADDON_LOADED keeps MergeDefaults, schema migrate, council bind, locale, sync, then styles")
     T.truthy(bound and adopt and enable and bound < adopt and adopt < enable,
         "the saved sheet is adopted before the settings card is built")
+    local noted = at("KART.LCProbe.NoteAddonLoaded()")
+    T.truthy(noted and adopt and noted < adopt,
+        "ADDON_LOADED records IsInRaid before the saved sheet is adopted")
     local other = Handler("OnOtherAddonLoaded")
     T.truthy(other and other:find('arg1 == "RCLootCouncil"', 1, true)
         and other:find("KART.RC.Enable()", 1, true),

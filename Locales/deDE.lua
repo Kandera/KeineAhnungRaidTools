@@ -311,6 +311,7 @@ KART.L_deDE = {
     HELP_COUNCIL_TEST = "Testsession allein öffnen, oder nur ein Fenster: vote, panel, trade, history. stop beendet sie",
     HELP_COUNCIL_STATUS = "eine Zeile: Schalter, Test, Session, Vergaben, Schreiber, Blatt",
     HELP_PROBE = "diesen Client messen und die Messung speichern",
+    PROBE_SAVED = "KART: Messung gespeichert – /reload schreibt sie.",
     LH_TITLE               = "Loot-Historie",
     LH_SEARCH_LABEL        = "Suche:",
     LH_SCALE               = "Skalierung",

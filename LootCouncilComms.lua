@@ -1247,6 +1247,11 @@ local function StoreSheet(spec)
         -- so a later lead forwards the council list instead of rebuilding it.
         own = spec.own == true,
     }
+    -- time is Core/Lua/os.lua:148. Only a received sheet ages. An own sheet
+    -- has no limit, so it records no time.
+    if spec.own ~= true then
+        saved.receivedAt = time()
+    end
     if buttons then
         saved.buttons = buttons
         if transmog then saved.transmog = transmog end
@@ -1463,6 +1468,32 @@ local function PlayerFighting()
     return UnitAffectingCombat("player") == true
 end
 
+-- A received sheet older than this is not this raid's sheet. Raid nights are
+-- shorter. The next raid day is always later. "Older than" is strict.
+local SHEET_MAX_AGE = 12 * 60 * 60
+
+-- time is Core/Lua/os.lua:148. A received sheet with no time is expired too:
+-- a row saved before this stamp existed, and nothing else.
+local function ReceivedExpired(saved)
+    if type(saved) ~= "table" or saved.own == true then return false end
+    local at = saved.receivedAt
+    if type(at) ~= "number" then return true end
+    return time() - at > SHEET_MAX_AGE
+end
+
+local function DropExpiredSheet()
+    if type(KART_Settings) ~= "table" then return false end
+    if not ReceivedExpired(KART_Settings.lcSheet) then return false end
+    KART_Settings.lcSheet = nil
+    sheet.council = false
+    sheet.distributor = nil
+    sheet.buttons = nil
+    sheet.transmog = nil
+    sheet.councilList = nil
+    RefreshSheetCard()
+    return true
+end
+
 -- Nil auto-send means on: the default is on, and an old profile has no key.
 -- No saved sheet still sends: council off, default buttons. That is the
 -- ground state, and it clears a raider who was left on from an older raid.
@@ -1514,6 +1545,9 @@ local function DispatchAuto()
         combatPending = true
         return
     end
+    -- An expired received sheet is not forwarded. With it gone, the lead
+    -- sends the off sheet, which is what a lead with no sheet does.
+    DropExpiredSheet()
     local spec = AutoSpec()
     if not spec then return end
     combatPending = false
@@ -1865,8 +1899,11 @@ end
 -- The card paints whatever is in memory. SavedVariables are adopted even while
 -- the path is off, and a live session is not loaded in that case.
 function LC.AdoptSaved()
-    -- Login and reload outside a raid. A reload in the raid keeps the sheet.
-    DropForeignSheet()
+    -- Login and reload do not drop a sheet just because the roster is not in
+    -- yet. A received sheet older than twelve hours, or one with no time, is
+    -- dropped here. Leaving the raid still drops a received sheet, on the
+    -- roster update.
+    DropExpiredSheet()
     ApplySavedSheet()
     RefreshSheetCard()
 end
