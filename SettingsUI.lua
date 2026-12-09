@@ -787,9 +787,20 @@ KART.UI:RegisterStaticPopup("KART_RESET_CONFIRM", {
         -- Full wipe, not a per-key overwrite: keys without a Defaults entry (window positions,
         -- sizes) must reset too. Tables are deep-copied so KART.Defaults itself is never shared
         -- into (and later mutated through) KART_Settings.
+        -- The council switch and its sheet are raid state, not settings. Keep the values this
+        -- character already had. Writing them back does not turn the council on.
+        local prevCouncil = KART_Settings.kartCouncilActive
+        local prevSheet = KART_Settings.lcSheet
+        if type(prevSheet) == "table" then prevSheet = KAUtil.DeepCopy(prevSheet) end
         wipe(KART_Settings)
         for k, v in pairs(KART.Defaults) do
             KART_Settings[k] = type(v) == "table" and KAUtil.DeepCopy(v) or v
+        end
+        KART_Settings.kartCouncilActive = prevCouncil and true or false
+        if type(prevSheet) == "table" then
+            KART_Settings.lcSheet = prevSheet
+        else
+            KART_Settings.lcSheet = nil
         end
         ReloadUI() -- Einfachste Methode um alle UI Werte zurückzusetzen
     end,

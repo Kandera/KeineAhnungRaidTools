@@ -104,11 +104,53 @@ for _, event in ipairs(events) do
 end
 T.eq(sawAddon, true, "ADDON_LOADED is one of the dispatched events")
 
+local function eventRows(event)
+    local n = 0
+    for i = 1, #KARTTEST.eventFrames do
+        local reg = KARTTEST.eventFrames[i]
+        if reg.owner == "kernpfad" and reg.event == event then n = n + 1 end
+    end
+    return n
+end
+
+local function commHandlers(prefix)
+    local ace = env.LibStub("AceComm-3.0")
+    local bucket = ace.callbacks and ace.callbacks.events and ace.callbacks.events[prefix]
+    local n = 0
+    if type(bucket) == "table" then
+        for _ in pairs(bucket) do n = n + 1 end
+    end
+    return n
+end
+
 if loadOk then
+    -- The file-load SyncBound ran while the saved switch was still absent.
+    local rollBefore = eventRows("START_LOOT_ROLL")
+    local pewBefore = eventRows("PLAYER_ENTERING_WORLD")
+    local logoutBefore = eventRows("PLAYER_LOGOUT")
+    T.eq(commHandlers("KARTCL"), 0, "file load registers no session prefix")
+    T.eq(commHandlers("KARTCLB"), 0, "file load registers no bulk prefix")
+    T.eq(rollBefore, 0, "file load registers no roll handler")
+
+    env.KART_Settings.kartCouncilActive = true
+    local loadedOk, loadedErr = pcall(KARTTEST.FireEvent, "ADDON_LOADED", ADDON)
+    T.eq(loadedOk, true, "ADDON_LOADED fires once without a Lua error: " .. tostring(loadedErr))
+    T.eq(commHandlers("KARTCL"), 1, "ADDON_LOADED registers the session prefix")
+    T.eq(commHandlers("KARTCLB"), 1, "ADDON_LOADED registers the bulk prefix")
+    T.eq(eventRows("START_LOOT_ROLL"), rollBefore + 1, "ADDON_LOADED registers the roll handler")
+    T.eq(eventRows("PLAYER_ENTERING_WORLD"), pewBefore + 1,
+        "ADDON_LOADED registers the login frame")
+    T.eq(eventRows("PLAYER_LOGOUT"), logoutBefore + 1, "ADDON_LOADED registers logout")
+
+    -- The rest of this file fires every Core event. Leave the council off for that.
+    env.KART_Settings.kartCouncilActive = false
+    if env.KART.LC and env.KART.LC.SyncBound then env.KART.LC.SyncBound() end
+
     for _, event in ipairs(events) do
-        local arg = (event == "ADDON_LOADED") and ADDON or nil
-        local ok, err = pcall(KARTTEST.FireEvent, event, arg)
-        T.eq(ok, true, event .. " fires once without a Lua error: " .. tostring(err))
+        if event ~= "ADDON_LOADED" then
+            local ok, err = pcall(KARTTEST.FireEvent, event)
+            T.eq(ok, true, event .. " fires once without a Lua error: " .. tostring(err))
+        end
     end
     T.eq(env.KART_Settings.language, "Auto",
         "ADDON_LOADED for KART applies the language on the way through the load")

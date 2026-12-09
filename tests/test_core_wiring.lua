@@ -130,11 +130,12 @@ do
     local own = Handler("OnOwnAddonLoaded")
     local function at(needle) return own and own:find(needle, 1, true) end
     local merge, mig = at("KAUtil.MergeDefaults"), at("KART.CT.MigrateProfile")
+    local bound = at("KART.LC.SyncBound()")
     local loc, sync = at("KART.UI:ApplyLocaleRefreshers()"), at("KART.SyncSettingsToUI()")
     local styles = at("KART.UpdateStyles()")
-    T.truthy(merge and mig and loc and sync and styles
-        and merge < mig and mig < loc and loc < sync and sync < styles,
-        "own ADDON_LOADED keeps MergeDefaults, schema migrate, locale, sync, then styles")
+    T.truthy(merge and mig and bound and loc and sync and styles
+        and merge < mig and mig < bound and bound < loc and loc < sync and sync < styles,
+        "own ADDON_LOADED keeps MergeDefaults, schema migrate, council bind, locale, sync, then styles")
     local other = Handler("OnOtherAddonLoaded")
     T.truthy(other and other:find('arg1 == "RCLootCouncil"', 1, true)
         and other:find("KART.RC.Enable()", 1, true),

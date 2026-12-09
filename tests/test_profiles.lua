@@ -95,6 +95,32 @@ do
         "a stored log claim is re-derived from what is actually running, not restored")
 end
 
+-- Raid state is not a preference ---------------------------------------------------------------------
+do
+    Settings({
+        lcVoteSeconds = 45,
+        kartCouncilActive = true,
+        lcSheet = { council = true, distributor = "Player-1-A" },
+    })
+    KART.SaveProfile("raidstate")
+    T.is_nil(env.KART_Profiles.raidstate.kartCouncilActive,
+        "a profile does not store the council switch")
+    T.is_nil(env.KART_Profiles.raidstate.lcSheet, "a profile does not store the sheet")
+    T.eq(env.KART_Settings.kartCouncilActive, true, "saving leaves the live switch")
+    T.eq(env.KART_Settings.lcSheet.distributor, "Player-1-A", "saving leaves the live sheet")
+
+    -- A profile saved before the strip can still contain both keys. Loading it must not apply them.
+    env.KART_Profiles.stale = {
+        lcVoteSeconds = 10,
+        kartCouncilActive = false,
+        lcSheet = { council = false, distributor = "Player-9-Z" },
+    }
+    KART.LoadProfile("stale")
+    T.eq(env.KART_Settings.lcVoteSeconds, 10, "a profile still loads its preferences")
+    T.eq(env.KART_Settings.kartCouncilActive, true, "loading a profile keeps the live council switch")
+    T.eq(env.KART_Settings.lcSheet.distributor, "Player-1-A", "loading a profile keeps the live sheet")
+end
+
 -- The language branch --------------------------------------------------------------------------------
 do
     Settings({ language = "deDE" })

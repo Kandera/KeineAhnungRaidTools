@@ -26,6 +26,9 @@ local KEY = bramor.KART.LCSession.DropKey(ITEM, 1, ENC, KILL)
 local function flag(on)
     for _, client in ipairs(sim.clients) do
         client.env.KART_Settings.kartCouncilActive = on and true or false
+        RaidSim.As(client, function()
+            client.KART.LC.SyncBound()
+        end)
     end
 end
 

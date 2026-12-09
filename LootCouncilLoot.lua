@@ -16,8 +16,8 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- and only inside a guild instance. The holder never Passes.
 -- Everyone else passes only when every safety check holds. One line names
 -- the reason, once per kill.
--- No visible frame. The listener is registered at load and returns while the
--- council switch is off, before any roll, council event, or timer.
+-- No visible frame. The listener registers only while the switch is on.
+-- While it is off there is no roll, no council event, and no timer.
 -- Waiting kills are saved with the session on logout. A reload arms one
 -- three-second read when a winner is still missing, and only for the distributor.
 
@@ -112,12 +112,15 @@ local function Numbered(rows, encounterID, killedAt)
             local key = LCSession.DropKey(itemID, seen[itemID], encounterID, killedAt)
             if key then
                 local listID = rows[i].lootListID
+                local link = rows[i].itemHyperlink
+                if type(link) ~= "string" or link == "" then link = nil end
                 drops[#drops + 1] = {
                     key = key,
                     itemID = itemID,
                     copy = seen[itemID],
                     playerGUID = WinnerGUID(rows[i]),
                     lootListID = type(listID) == "number" and listID or nil,
+                    link = link,
                 }
             end
         end
@@ -403,10 +406,18 @@ end
 
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", OnEvent)
-frame:RegisterEvent("ENCOUNTER_END")
-frame:RegisterEvent("START_LOOT_ROLL")
-frame:RegisterEvent("CONFIRM_LOOT_ROLL")
-frame:RegisterEvent("CANCEL_LOOT_ROLL")
+
+local LOOT_EVENTS = { "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL" }
+
+function LCLoot.Bind(on)
+    for i = 1, #LOOT_EVENTS do
+        if on then
+            frame:RegisterEvent(LOOT_EVENTS[i])
+        else
+            frame:UnregisterEvent(LOOT_EVENTS[i])
+        end
+    end
+end
 
 local function Prune()
     local now = GetServerTime()
@@ -435,6 +446,52 @@ function LCLoot.Queue()
     return out
 end
 
+-- One number per player who was in the raid at the kill. math.random(m, n)
+-- is Core/Lua/math.lua:244. A GUID that was not in that raid has no row.
+local function DrawLots(kill)
+    local lots = {}
+    local raid = kill.raid or {}
+    for i = 1, #kill.drops do
+        local key = kill.drops[i].key
+        if type(key) == "string" then
+            local row = {}
+            for g = 1, #raid do
+                local guid = raid[g]
+                if type(guid) == "string" and guid ~= "" then
+                    row[guid] = math.random(1, 100)
+                end
+            end
+            lots[key] = row
+        end
+    end
+    return lots
+end
+
+-- AceComm-3.0.lua:95. One addon chunk is 255 bytes. Larger opens leave the
+-- lots table for the following CL_LOTS.
+local CHUNK = 255
+
+local function Opened(kill, drops, lots)
+    return {
+        kind = "CL_OPENED",
+        logNo = 1,
+        generation = 1,
+        sessionId = "e" .. kill.encounterID .. "t" .. kill.killedAt,
+        encounter = kill.encounterID,
+        killedAt = kill.killedAt,
+        drops = drops,
+        raid = kill.raid or {},
+        writer = UnitGUID("player"),
+        sheetHash = LC.SheetHash and LC.SheetHash() or nil,
+        lots = lots,
+    }
+end
+
+local function OpenFits(body, author)
+    local ok, text = pcall(LC.Encode, "CL_OPENED", body, author, nil)
+    return ok and type(text) == "string" and #text <= CHUNK
+end
+
 -- Takes the oldest living kill. Refuses while a session is open. A failed
 -- open puts that kill back. CL_ENDED does not start the next one.
 -- The raid list is the one stored when the kill was read.
@@ -450,24 +507,29 @@ function LCLoot.Start()
         local src = kill.drops[i]
         local row = { itemID = src.itemID, copy = src.copy }
         if type(src.lootListID) == "number" then row.lootListID = src.lootListID end
+        if type(src.link) == "string" and src.link ~= "" then row.link = src.link end
         drops[i] = row
     end
     local me = UnitGUID("player")
-    local ok = LC.Broadcast({
-        kind = "CL_OPENED",
-        logNo = 1,
-        generation = 1,
-        sessionId = "e" .. kill.encounterID .. "t" .. kill.killedAt,
-        encounter = kill.encounterID,
-        killedAt = kill.killedAt,
-        drops = drops,
-        raid = kill.raid or {},
-        writer = me,
-    })
+    local lots = DrawLots(kill)
+    local body = Opened(kill, drops, lots)
+    local inline = OpenFits(body, me)
+    if not inline then body.lots = nil end
+    local ok = LC.Broadcast(body)
     if not ok then
         table.insert(queue, 1, kill)
         openKill = nil
         return false
+    end
+    if not inline then
+        local state = LC.State()
+        LC.Broadcast({
+            kind = "CL_LOTS",
+            logNo = (state and state.logNo or 0) + 1,
+            generation = state and state.generation or 1,
+            sessionId = state and state.sessionId or body.sessionId,
+            lots = lots,
+        })
     end
     for i = 1, #kill.drops do EmitHeld(kill.drops[i]) end
     return true
@@ -490,12 +552,15 @@ local function CopyDrops(src)
     for i = 1, #src do
         local drop = src[i]
         if type(drop) == "table" then
+            local link = drop.link
+            if type(link) ~= "string" or link == "" then link = nil end
             drops[#drops + 1] = {
                 key = drop.key,
                 itemID = drop.itemID,
                 copy = drop.copy,
                 playerGUID = drop.playerGUID,
                 lootListID = drop.lootListID,
+                link = link,
             }
         end
     end
@@ -605,3 +670,165 @@ function LCLoot.ArmReloadRead()
         if SessionUnread() then RereadOpen() end
     end)
 end
+
+-- Constants.lua.annotated.lua:153-172. The harness has no INVSLOT_* globals.
+-- Tier is head, shoulder, chest, legs, hands. Gear is those slots plus the
+-- equip slots of the drops. Finger, trinket and weapon read both slots.
+local TIER_SLOTS = { 1, 3, 5, 7, 10 }
+local EQUIP_SLOTS = {
+    INVTYPE_HEAD = { 1 },
+    INVTYPE_NECK = { 2 },
+    INVTYPE_SHOULDER = { 3 },
+    INVTYPE_CHEST = { 5 },
+    INVTYPE_ROBE = { 5 },
+    INVTYPE_WAIST = { 6 },
+    INVTYPE_LEGS = { 7 },
+    INVTYPE_FEET = { 8 },
+    INVTYPE_WRIST = { 9 },
+    INVTYPE_HAND = { 10 },
+    INVTYPE_FINGER = { 11, 12 },
+    INVTYPE_TRINKET = { 13, 14 },
+    INVTYPE_CLOAK = { 15 },
+    INVTYPE_WEAPON = { 16, 17 },
+    INVTYPE_WEAPONMAINHAND = { 16 },
+    INVTYPE_2HWEAPON = { 16 },
+    INVTYPE_WEAPONOFFHAND = { 17 },
+    INVTYPE_HOLDABLE = { 17 },
+    INVTYPE_SHIELD = { 17 },
+    -- Slot 18 left in 6.0. KART 3.x already read bows, guns, crossbows and wands from 16.
+    INVTYPE_RANGED = { 16 },
+    INVTYPE_RANGEDRIGHT = { 16 },
+}
+
+local function MarkSlots(seen, list)
+    if not list then return end
+    for i = 1, #list do seen[list[i]] = true end
+end
+
+local function GearSlots(state)
+    local seen = {}
+    MarkSlots(seen, TIER_SLOTS)
+    if not state or type(state.drops) ~= "table" then return seen end
+    if not C_Item or not C_Item.GetItemInfoInstant then return seen end
+    for _, drop in pairs(state.drops) do
+        if type(drop) == "table" and type(drop.itemID) == "number" then
+            -- ItemDocumentation.lua:251. The fourth return is itemEquipLoc.
+            local _, _, _, equipLoc = C_Item.GetItemInfoInstant(drop.itemID)
+            if type(equipLoc) == "string" then MarkSlots(seen, EQUIP_SLOTS[equipLoc]) end
+        end
+    end
+    return seen
+end
+
+local function WornLinks(seen)
+    local gear = {}
+    if not GetInventoryItemLink then return gear end
+    for slot in pairs(seen) do
+        -- Wiki.lua:5076.
+        local link = GetInventoryItemLink("player", slot)
+        if type(link) == "string" and link ~= "" then gear[slot] = link end
+    end
+    return gear
+end
+
+local function TierLinks(gear)
+    local tier = {}
+    for i = 1, #TIER_SLOTS do
+        local slot = TIER_SLOTS[i]
+        if gear[slot] then tier[slot] = gear[slot] end
+    end
+    return tier
+end
+
+-- SpecializationInfoDocumentation.lua:80 and :100. Absent API leaves spec empty.
+local function ReadSpec()
+    local api = C_SpecializationInfo
+    if not api or not api.GetSpecialization or not api.GetSpecializationInfo then return nil end
+    local index = api.GetSpecialization()
+    if type(index) ~= "number" then return nil end
+    local specID = api.GetSpecializationInfo(index)
+    if type(specID) ~= "number" or specID == 0 then return nil end
+    return specID
+end
+
+-- Once per open, from every client who applied it. Sim stays empty until a
+-- number is already on hand. No Droptimizer file and no extra channel.
+function LCLoot.SendGear()
+    if not CouncilOn() then return false end
+    local state = LC.State()
+    if not state or state.closed or not state.sessionId then return false end
+    local gear = WornLinks(GearSlots(state))
+    return LC.SendFree({
+        kind = "CL_GEAR",
+        senderNo = 1,
+        spec = ReadSpec(),
+        tier = TierLinks(gear),
+        gear = gear,
+    })
+end
+
+-- Enum.BagIndex Backpack = 0 through Bag_4 = 4 (Enum.lua:633-637). The harness
+-- has no BagIndex table, so the numbers are used directly.
+local function LinkItemID(link)
+    if type(link) ~= "string" then return nil end
+    return tonumber(link:match("item:(%d+)"))
+end
+
+-- A number is remaining seconds. false means the trade line was there and did not parse.
+local function TradePresent(bag, slot)
+    local trade = KART.LCTrade
+    if not trade or not trade.TradeReading then return false end
+    local clock = trade.TradeReading(bag, slot)
+    return type(clock) == "number" or clock == false
+end
+
+-- The copy whose item string is the one this drop carried wins. Colour and
+-- the displayed name are not part of that string (KAUtil.GetItemString,
+-- KAUtil-1.0.lua:175, BAUSTEINE "Compare two drops"). GetItemInfo's base link
+-- is not the drop: bonus ids differ. Otherwise a copy that still has a trade
+-- line. A bound older copy is neither.
+local function FindBag(itemID, want)
+    if not C_Container or not C_Container.GetContainerNumSlots then return nil end
+    local wantString = KAUtil.GetItemString(want)
+    local fallbackBag, fallbackSlot
+    for bag = 0, 4 do
+        local n = C_Container.GetContainerNumSlots(bag) -- ContainerDocumentation.lua:121
+        if type(n) == "number" then
+            for slot = 1, n do
+                local link = C_Container.GetContainerItemLink(bag, slot) -- :81
+                if LinkItemID(link) == itemID then
+                    if wantString and KAUtil.GetItemString(link) == wantString then
+                        return bag, slot
+                    end
+                    if not fallbackBag and TradePresent(bag, slot) then
+                        fallbackBag, fallbackSlot = bag, slot
+                    end
+                end
+            end
+        end
+    end
+    if fallbackBag then return fallbackBag, fallbackSlot end
+    return nil
+end
+
+-- The holder reports the copy in their own bags. Confirming a roll does not
+-- send this. History still writes the first hold when it already knows a winner.
+function LCLoot.ReportSelf(dropKey)
+    if not CouncilOn() or not LC.SendReport then return false end
+    local state = LC.State()
+    local drop = state and state.drops and state.drops[dropKey]
+    if type(drop) ~= "table" or type(drop.itemID) ~= "number" then return false end
+    local clock
+    local bag, slot = FindBag(drop.itemID, drop.link)
+    local trade = KART.LCTrade
+    if bag and trade and trade.TradeReading then
+        clock = trade.TradeReading(bag, slot)
+    end
+    return LC.SendReport({
+        dropKey = dropKey,
+        playerGUID = UnitGUID("player"),
+        reading = clock,
+    })
+end
+
+if LC.SyncBound then LC.SyncBound() end

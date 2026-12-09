@@ -42,7 +42,7 @@ files["tests/"] = {
                 "ChatThrottleLib",
                 -- Tests stub and mutate these; the addon treats them as read-only client/neighbour
                 -- globals, so they stay in read_globals for addon files.
-                "C_UnitAuras", "C_AddOns", "RCLootCouncil", "RCLootCouncilML",
+                "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "RCLootCouncil", "RCLootCouncilML",
                 "GetBuildInfo",
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
 }

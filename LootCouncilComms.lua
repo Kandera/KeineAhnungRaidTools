@@ -19,7 +19,10 @@ local AceComm = LibStub("AceComm-3.0")
 -- While comms are restricted, ordered broadcasts and a due retry wait in the order
 -- they were created and leave when KASC releases its hold. A gap question is not
 -- retried and is not queued. A send that does not leave clears the ask lock.
--- A hidden frame restores the saved session on login and on a UI reload,
+-- Prefixes KARTCL and KARTCLB, and the hidden login frame, register only while
+-- the switch is on. The sheet still arrives on KASC, which loads with the addon,
+-- so a client that is off stores the sheet and registers no council traffic.
+-- The hidden frame restores the saved session on login and on a UI reload,
 -- and writes it on PLAYER_LOGOUT. That restore does not ask, does not send
 -- LC_ACTIVE, and does not answer HELLO.
 
@@ -32,7 +35,9 @@ local RETRY_AFTER = { 0.5, 1.5, 4 }
 -- Last write wins. Not ordered, not retried, and not held across a restriction.
 local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
 
-local sheet = { distributor = nil }
+local sheet = { council = false, distributor = nil }
+local geared = {}
+local hooksOn = false
 local sessions = {}
 local currentId = nil
 local askedAt = {}
@@ -222,15 +227,11 @@ ScheduleRetry = function(item)
 end
 
 -- A retry that comes due during a restriction joins the same wait list, in
--- front of anything created after it. A gap question is never put there.
--- A free event is not put there either, and it does not clear the ask lock.
+-- front of anything created after it. A gap question never reaches this list.
+-- A free event and a self-report do not either, and they do not clear the ask lock.
 Dispatch = function(item)
     if not CouncilOn() then return end
-    if item.kind == "CL_GAP" then
-        ReleaseAsk(item.body)
-        return
-    end
-    if FREE[item.kind] then return end
+    if FREE[item.kind] or item.kind == "CL_REPORT" then return end
     if KASC.CommsRestricted() then
         Hold(item)
         return
@@ -280,7 +281,7 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
                 ReleaseAsk(item.body)
                 return
             end
-            if FREE[item.kind] then return end
+            if FREE[item.kind] or item.kind == "CL_REPORT" then return end
             ScheduleRetry(item)
             return
         end
@@ -295,7 +296,11 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
     end
     LC.diag.sent = LC.diag.sent + 1
     if isRetry then LC.diag.retried = LC.diag.retried + 1 end
-    AceComm:SendCommMessage(PREFIX, text, channel or Channel(), target, "NORMAL", onSent)
+    -- CL_GEAR shares the ordered prefix's throttle with CL_LOTS and CL_HELD unless it
+    -- rides the bulk token. Plan "Transport": KARTCLB, priority BULK.
+    local wire, prio = PREFIX, "NORMAL"
+    if kind == "CL_GEAR" then wire, prio = BULK, "BULK" end
+    AceComm:SendCommMessage(wire, text, channel or Channel(), target, prio, onSent)
     return true
 end
 
@@ -443,6 +448,14 @@ end
 local function NoteSession(ev, ok, reason)
     if not ok or reason == "dup" then return end
     if type(ev) ~= "table" then return end
+    if ev.kind == "CL_OPENED" then
+        local id = Guid(ev.sessionId)
+        if id and not geared[id] then
+            geared[id] = true
+            local loot = KART.LCLoot
+            if loot and loot.SendGear then loot.SendGear() end
+        end
+    end
     if ev.kind ~= "CL_OPENED" and ev.kind ~= "CL_LOTS" then return end
     local rel = KART.LCRelevance
     local state = LC.State()
@@ -510,6 +523,50 @@ local function ApplyLoose(ev, author)
     return LCSession.TakeLoose(state, copy, nil)
 end
 
+-- Parsed seconds become an absolute server time (math.floor, math.lua:134).
+-- A trade line whose clock will not parse is the kill plus four hours.
+-- No line leaves the field empty.
+local function ReportDeadline(state, reading)
+    if type(reading) == "number" then
+        return GetServerTime() + math.floor(reading)
+    end
+    if reading == false and type(state.killedAt) == "number" then
+        return state.killedAt + 14400
+    end
+    return nil
+end
+
+-- Only the writer of the open session records a self-report, and only when the
+-- transport sender is the character the report names. The sheet may name
+-- someone else after the session opened. A later report does not replace a
+-- GUID. A deadline fills in only while the held record still has none.
+local function OnReport(env, transport)
+    local body = env and env.body
+    if type(body) ~= "table" then return end
+    local who = Guid(body.playerGUID)
+    if not who or who ~= transport then return end
+    local dropKey = Guid(body.dropKey)
+    local state = currentId and sessions[currentId]
+    if not dropKey or not state or state.closed or not state.sessionId then return end
+    if state.writer ~= UnitGUID("player") then return end
+    if not state.drops or not state.drops[dropKey] then return end
+    local heldRow = LCSession.Held(state, dropKey)
+    local deadline = ReportDeadline(state, body.reading)
+    if heldRow then
+        if heldRow.playerGUID ~= who or heldRow.deadline ~= nil or deadline == nil then return end
+    end
+    local ev = {
+        kind = "CL_HELD",
+        logNo = (state.logNo or 0) + 1,
+        generation = state.generation,
+        sessionId = state.sessionId,
+        dropKey = dropKey,
+        playerGUID = who,
+    }
+    if deadline ~= nil then ev.deadline = deadline end
+    LC.Broadcast(ev)
+end
+
 local function OnComm(_, text, distribution, sender)
     if not KAUtil.IsFullNameInGroup(sender) then return end
     if not CouncilOn() or type(text) ~= "string" then return end
@@ -525,6 +582,10 @@ local function OnComm(_, text, distribution, sender)
         OnGap(env, sender, transport)
         return
     end
+    if env.kind == "CL_REPORT" then
+        OnReport(env, transport)
+        return
+    end
     if type(env.body) ~= "table" or env.body.kind ~= env.kind then return end
     local author = AuthorFor(env.body, env, distribution, transport)
     if not author then return end
@@ -536,16 +597,113 @@ local function OnComm(_, text, distribution, sender)
     NoteSession(env.body, applied, reason)
 end
 
--- Registered at load. The handler returns before decode while the flag is off,
--- which is the same as registering only when the switch exists.
-AceComm:RegisterComm(PREFIX, OnComm)
-AceComm:RegisterComm(BULK, function() end)
-
 -- ===== Public -------------------------------------------------------------------------
 
 function LC.SetSheet(spec)
     sheet.distributor = spec and spec.distributor or nil
 end
+
+local function SheetPayload(spec)
+    return (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
+end
+
+-- KASC will not queue a second guaranteed send that is still waiting and
+-- identical. On, off, on inside one lockdown is two copies of the same text,
+-- and the raid would be left on off. A rising number makes each copy distinct.
+-- SheetHash stays the payload without it. The number is not reset while this
+-- client is running: a reset must not make a later copy look like one that is
+-- still waiting. A reload starts the counter at 0 again. That is enough,
+-- because the KASC queue does not survive the reload either.
+local sheetNonce = 0
+
+local function PlayerToken(value)
+    if type(value) ~= "string" or not value:match("^Player%-") then return nil end
+    return value
+end
+
+-- The third field is that rising number. It is not stored. A payload without
+-- it is not a sheet this version sends.
+local function ParseSheet(payload)
+    if type(payload) ~= "string" then return nil end
+    local mark, guid = payload:match("^([01]):([^:]*):%d+$")
+    if not mark then return nil end
+    if guid ~= "" and not PlayerToken(guid) then return nil end
+    return {
+        council = mark == "1",
+        distributor = PlayerToken(guid),
+    }
+end
+
+-- The settings table is never created here. A missing table stays missing,
+-- which is the same rule as a client that has not logged the addon in.
+local function StoreSheet(spec)
+    if type(KART_Settings) ~= "table" then return false end
+    KART_Settings.lcSheet = {
+        council = spec.council and true or false,
+        distributor = spec.distributor,
+    }
+    sheet.council = spec.council and true or false
+    sheet.distributor = spec.distributor
+    return true
+end
+
+local function ApplySavedSheet()
+    local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
+    if type(saved) ~= "table" then return end
+    sheet.council = saved.council == true
+    sheet.distributor = Guid(saved.distributor)
+end
+
+-- The first sheet has to come from the group leader. After that, the leader or
+-- the distributor already stored may replace it. A memory-only SetSheet does
+-- not count. Anyone else is an old or an accidental publish, and is ignored.
+local function SheetFrom(guid)
+    if type(guid) ~= "string" or guid == "" then return false end
+    if guid == LeaderGUID() then return true end
+    local saved
+    if type(KART_Settings) == "table" and type(KART_Settings.lcSheet) == "table" then
+        saved = Guid(KART_Settings.lcSheet.distributor)
+    end
+    return saved ~= nil and guid == saved
+end
+
+-- KASC drops the sender's own echo, so the sheet is stored before the send.
+-- The same right is checked first: a sender who may not publish stores nothing
+-- and sends nothing. kartCouncilActive is not written. Stufe 6c sets that flag.
+function LC.PublishSheet(spec)
+    if type(spec) ~= "table" then return false end
+    if not SheetFrom(UnitGUID("player")) then return false end
+    local named = spec.distributor
+    if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
+    local parsed = {
+        council = spec.council == true,
+        distributor = PlayerToken(named),
+    }
+    if not StoreSheet(parsed) then return false end
+    sheetNonce = sheetNonce + 1
+    KASC:Send("KA_SHEET:" .. SheetPayload(parsed) .. ":" .. sheetNonce,
+        KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+    return true
+end
+
+function LC.SheetHash()
+    return SheetPayload(sheet)
+end
+
+local function SheetAccepted(sender)
+    return SheetFrom(TransportGUID(sender))
+end
+
+local function OnSheet(payload, ctx)
+    local spec = ParseSheet(payload)
+    if not spec then return end
+    if not SheetAccepted(ctx and ctx.sender) then return end
+    StoreSheet(spec)
+end
+
+-- Registered at load, including while the council is off. Otherwise a client
+-- in Aus would never hear the flip. This is not a council prefix.
+KASC:RegisterMessage("KA_SHEET", { payload = true, group = true }, OnSheet)
 
 function LC.Writer()
     return SheetWriter()
@@ -561,6 +719,7 @@ function LC.Reset()
     notedVersion = {}
     timerEpoch = timerEpoch + 1
     nextSeq = 0
+    geared = {}
     LC.diag.sent = 0
     LC.diag.retried = 0
     LC.diag.dropped = 0
@@ -625,6 +784,19 @@ function LC.SendFree(ev)
     return true
 end
 
+-- The holder's own reading. Not ordered, not stored, not retried, and not held.
+-- A report may name only the character who sends it. The writer turns it into
+-- CL_HELD. A second report does not replace a GUID that is already recorded.
+function LC.SendReport(ev)
+    if not CouncilOn() then return false end
+    if type(ev) ~= "table" then return false end
+    local me = UnitGUID("player")
+    if ev.playerGUID ~= me or not Guid(ev.dropKey) then return false end
+    ev.kind = "CL_REPORT"
+    if KASC.CommsRestricted() then return false end
+    return SendRaw("CL_REPORT", ev, me, nil, nil, nil)
+end
+
 -- Installs a saved row over the live log and drops anything that was in flight.
 -- No row leaves the live log where it is: a login without a table does not ask.
 -- A session older than four hours, and a waiting kill older than three, are
@@ -642,6 +814,7 @@ end
 
 function LC.Load()
     if not CouncilOn() then return end
+    ApplySavedSheet()
     local state, waiting = LCSession.Load()
     if state == nil and waiting == nil then return end
     if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
@@ -667,7 +840,46 @@ local function OnFrameEvent(_, event, isInitialLogin, isReloadingUi)
     if isInitialLogin or isReloadingUi then LC.Load() end
 end
 
+-- Created at load so the harness stamps this client's frame owner. Events
+-- register only while the switch is on. AceComm is embedded on `comm`:
+-- UnregisterComm(self) errors when self is the library (CallbackHandler-1.0.lua:144).
 local entering = CreateFrame("Frame")
 entering:SetScript("OnEvent", OnFrameEvent)
-entering:RegisterEvent("PLAYER_ENTERING_WORLD")
-entering:RegisterEvent("PLAYER_LOGOUT")
+
+local comm = {}
+AceComm:Embed(comm)
+
+local function DropLive()
+    sessions = {}
+    currentId = nil
+    held = {}
+    askedAt = {}
+    openGaps = {}
+    repliedAt = {}
+    geared = {}
+    timerEpoch = timerEpoch + 1
+end
+
+-- Idempotent. Turning off drops the live log and the waiting sends. It does
+-- not delete the saved row and it does not clear the loot queue. Turning on
+-- does not load. Stufe 6c is what writes kartCouncilActive and calls this.
+function LC.SyncBound()
+    local on = CouncilOn()
+    if on == hooksOn then return end
+    hooksOn = on
+    local loot = KART.LCLoot
+    if on then
+        comm:RegisterComm(PREFIX, OnComm)
+        comm:RegisterComm(BULK, OnComm)
+        entering:RegisterEvent("PLAYER_ENTERING_WORLD")
+        entering:RegisterEvent("PLAYER_LOGOUT")
+        if loot and loot.Bind then loot.Bind(true) end
+        return
+    end
+    comm:UnregisterComm(PREFIX)
+    comm:UnregisterComm(BULK)
+    entering:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    entering:UnregisterEvent("PLAYER_LOGOUT")
+    if loot and loot.Bind then loot.Bind(false) end
+    DropLive()
+end

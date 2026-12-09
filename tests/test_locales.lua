@@ -218,6 +218,7 @@ do
     local NIL_BY_DESIGN = {
         activeProfile = true,
         lcCouncilMembers = true, -- legacy WTF only; RC migration reads it once
+        lcSheet = true, -- absent until a sheet is published; ApplySavedSheet leaves memory alone
         -- Window geometry, written when a window is first moved. Every reader supplies its own
         -- default position (`KART_Settings.bcX or 200`), which is what makes "unset" meaningful.
         bcPoint = true, bcRelativePoint = true, bcX = true, bcY = true,

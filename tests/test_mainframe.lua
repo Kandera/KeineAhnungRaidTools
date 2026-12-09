@@ -423,6 +423,9 @@ do
     S.pullTimerDuration = 99
     S.inviteKeywords = "meins"
     S.minimap.hide = true
+    S.kartCouncilActive = true
+    local liveSheet = { council = true, distributor = "Player-1-A" }
+    S.lcSheet = liveSheet
     local minimapTable = S.minimap
     local before = KARTTEST.reloads
 
@@ -440,6 +443,14 @@ do
     T.eq(me.env.KART_Settings.inviteKeywords, KART.Defaults.inviteKeywords,
         "and so is a typed one")
     T.eq(KARTTEST.reloads, before + 1, "and the window is reloaded to redraw every widget")
+    T.eq(KART.Defaults.kartCouncilActive, false, "the default council switch stays off")
+    T.eq(me.env.KART_Settings.kartCouncilActive, true,
+        "reset keeps the council switch this character already had")
+    T.eq(me.env.KART_Settings.lcSheet and me.env.KART_Settings.lcSheet.council, true,
+        "reset keeps the sheet")
+    T.eq(me.env.KART_Settings.lcSheet and me.env.KART_Settings.lcSheet.distributor, "Player-1-A",
+        "reset keeps the distributor")
+    T.truthy(me.env.KART_Settings.lcSheet ~= liveSheet, "the kept sheet is a copy")
 
     -- Deep-copied, not shared: a shallow copy would hand KART.Defaults' own nested table to
     -- KART_Settings, and the next thing the player toggled would edit the defaults themselves --
