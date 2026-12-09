@@ -220,7 +220,8 @@ local function OpenIsValid(state, ev)
     return true
 end
 
--- Absent is allowed. A present reason is a non-empty string, for both events.
+-- CL_GIVEN only. Absent is allowed. A present reason is a non-empty string.
+-- A correction is CorrectionOk: "" clears, and only together with a winner.
 local function ReasonOk(reason)
     if reason == nil then return true end
     return Guid(reason) ~= nil
@@ -347,6 +348,9 @@ end
 -- R3. With no open session, every other kind is "bad" and leaves the log number.
 -- R4. "skipped" consumes a number only for CL_LOTS, CL_HELD, CL_GIVEN,
 --     CL_TAKEN_BACK, CL_CORRECTED and CL_ENDED, from that writer, while open.
+--     A CL_CORRECTED that names a winner and omits the reason, or sends "",
+--     is applied, and Award clears the previous reason. An empty reason
+--     with no winner is the skip.
 function LCSession.TakeOrdered(state, ev, senderGUID)
     if type(state) ~= "table" or not OrderedShape(ev) then return false, "bad" end
     local seq = Sequence(state, ev)

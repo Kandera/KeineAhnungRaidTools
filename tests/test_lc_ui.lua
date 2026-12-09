@@ -923,6 +923,9 @@ local ok, err = xpcall(function()
         local cleared = merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyB)
         T.eq(cleared.winnerGUID, BRAMOR, "the correction names Bramor")
         T.is_nil(cleared.reason, "a missing answer clears the old reason")
+        local clearedSent = RaidSim.Sent(sim, "CL_CORRECTED")
+        local clearedEnv = merrit.KART.LC.Decode(clearedSent[#clearedSent].msg)
+        T.is_nil(clearedEnv.body.reason, "a missing answer leaves the reason off the event")
         local clearedRow
         local clearedHistory = merrit.env.KART_LootHistory
         for i = 1, #clearedHistory do

@@ -530,6 +530,15 @@ T.is_nil(fixed.log[4].skipped, "the applied correction is not marked skipped")
 T.eq(LCSession.Award(fixed, KEY1).winnerGUID, RAIDER, "log number 4 replaces the winner")
 T.is_nil(LCSession.Award(fixed, KEY1).reason, "log number 4 clears an omitted reason")
 T.eq(LCSession.Award(fixed, KEY1).holderGUID, HOLDER, "log number 4 keeps the holder")
+local emptyReason = openState()
+apply(emptyReason, givenEvent(2, KEY1, WINNER, HOLDER, "bis", 1))
+apply(emptyReason, {
+    kind = "CL_CORRECTED", logNo = 3, generation = 1, dropKey = KEY1,
+    winnerGUID = RAIDER, reason = "",
+})
+T.eq(LCSession.Award(emptyReason, KEY1).winnerGUID, RAIDER,
+    "an empty reason still names the winner")
+T.is_nil(LCSession.Award(emptyReason, KEY1).reason, "an empty reason clears the previous one")
 
 local peer = LCSession.Blank()
 local replay = LCSession.After(fixed, 0)
