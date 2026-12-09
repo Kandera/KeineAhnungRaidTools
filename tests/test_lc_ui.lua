@@ -399,11 +399,33 @@ local ok, err = xpcall(function()
         row:Click()
         T.eq(alric.KART.LCPanel.Selected(), keyC, "the row keeps the drop")
         T.eq(alric.KART.LCPanel.SelectedWinner(), SINJA, "the row selects Sinja")
-        T.eq(row:IsHighlightLocked(), true, "the selected person is marked")
-        T.eq(alric.KART.LCPanel.DropButton(keyC):IsHighlightLocked(), true,
+        local function chipOn(widget)
+            local r, g, b, a = widget:GetBackdropColor()
+            return r == 1 and g == 1 and b == 1 and a == 0.55
+        end
+        local function chipOff(widget)
+            local r, g, b, a = widget:GetBackdropColor()
+            return r == 0.08 and g == 0.08 and b == 0.08 and a == 0.9
+        end
+        T.eq(chipOn(row), true, "the selected person is marked")
+        T.eq(chipOn(alric.KART.LCPanel.DropButton(keyC)), true,
             "the selected drop is marked")
-        T.eq(alric.KART.LCPanel.DropButton(keyA):IsHighlightLocked(), false,
+        T.eq(chipOff(alric.KART.LCPanel.DropButton(keyA)), true,
             "another drop is not marked")
+        local enter = row:GetScript("OnEnter")
+        if enter then enter(row) end
+        local _, _, _, hoverA = row:GetBackdropColor()
+        T.eq(hoverA == 0.55, false, "hover lightens the selected row")
+        local leave = row:GetScript("OnLeave")
+        if leave then leave(row) end
+        local leftHooks = row:GetScriptHooks("OnLeave")
+        if leftHooks then
+            for i = 1, #leftHooks do leftHooks[i](row) end
+        end
+        T.eq(chipOn(row), true, "leaving the row keeps the selection color")
+        local br, bg, bb, ba = row:GetBackdropBorderColor()
+        T.eq(br == 1 and bg == 1 and bb == 1 and ba == 1, true,
+            "the selected row keeps the accent border")
         T.eq(alric.KART.LCPanel.DropButton(keyA).label:GetText(), LINK, "the drop row shows the item link")
         T.eq(alric.KART.LCPanel.DropButton(keyC).label:GetText(), tostring(OTHER),
             "a drop without a link shows the item id")
@@ -417,9 +439,9 @@ local ok, err = xpcall(function()
         }
         alric.KART.LCPanel.DropButton(keyA):Click()
         T.eq(alric.KART.LCPanel.SelectedWinner(), nil, "changing the drop clears the candidate")
-        T.eq(alric.KART.LCPanel.DropButton(keyA):IsHighlightLocked(), true,
+        T.eq(chipOn(alric.KART.LCPanel.DropButton(keyA)), true,
             "the new drop is marked")
-        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):IsHighlightLocked(), false,
+        T.eq(chipOff(alric.KART.LCPanel.CandidateRow(SINJA)), true,
             "a new drop clears the person mark")
         local sinjaRow = alric.KART.LCPanel.CandidateRow(SINJA)
         T.eq(sinjaRow.label:GetText(), "", "the row label stays empty")

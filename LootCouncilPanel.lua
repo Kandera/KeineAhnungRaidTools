@@ -350,11 +350,18 @@ local function BindColumns(btn)
     end)
 end
 
+-- CreateToggleChip's OnLeave calls Refresh. Without it, leaving a selected
+-- row would keep the hover tint. The chip color is the selection.
+local function KeepChip(self)
+    self:PaintChip(self.chipOn)
+end
+
 local function TakeRow(i)
     local btn = rowPool[i]
     if btn then return btn end
-    btn = KART.UI:CreateModernButton(scrollChild, "")
+    btn = KART.UI:CreateToggleChip(scrollChild, "")
     btn.label = btn.text
+    btn.Refresh = KeepChip
     btn:SetSize(400, ROW_H)
     btn:SetScript("OnClick", function()
         Panel.Select(btn.dropKey, btn.guid)
@@ -382,8 +389,9 @@ end
 local function TakeDrop(i)
     local btn = dropPool[i]
     if btn then return btn end
-    btn = KART.UI:CreateModernButton(frame, "")
+    btn = KART.UI:CreateToggleChip(frame, "")
     btn.label = btn.text
+    btn.Refresh = KeepChip
     btn:SetSize(400, 18)
     btn:SetScript("OnClick", function()
         Panel.Select(btn.dropKey)
@@ -466,9 +474,10 @@ local function BodyLine(state)
     return Person(state and state.writer) .. " " .. tostring(AnswerCount(state))
 end
 
--- Frame:LockHighlight is Frame.lua:338. KAUI has no selected-row helper.
+-- CreateToggleChip paints the accent while on and the resting chip while off.
+-- LockHighlight has no texture on these buttons, so it stays invisible.
 local function Mark(btn, on)
-    if on then btn:LockHighlight() else btn:UnlockHighlight() end
+    if btn and btn.PaintChip then btn:PaintChip(on and true or false) end
 end
 
 local function PaintDrops(state)
