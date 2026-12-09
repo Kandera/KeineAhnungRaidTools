@@ -1691,7 +1691,7 @@ local ok, err = xpcall(function()
             T.eq(edgeRight <= rowW - 4, true, "the first button stays inside the row")
             local longNote = string.rep("n", 500)
             local dropKey
-            for key in pairs(st.drops) do dropKey = key end
+            for dropId in pairs(st.drops) do dropKey = dropId end
             st.answers[dropKey] = st.answers[dropKey] or {}
             st.answers[dropKey][UnitGUID("player")] = { index = 2, note = longNote }
             row.text:SetText("destroyed")
