@@ -618,6 +618,7 @@ KART.L_enUS = {
     LC_SHEET_NORIGHT = "|cffff0000KART:|r The sheet was not sent: you cannot change this sheet.",
     LC_DIST_UNKNOWN = "|cffff0000KART:|r Distributor \"%s\" was not found. The sheet was not sent.",
     LC_TEST_BUSY = "|cffff0000KART:|r A session is already open. The test was not started.",
+    LC_TEST_GROUP = "|cffff0000KART:|r You are in a group. The test was not started.",
     LC_TEST_STARTED = "|cff00ff00KART:|r Test session open (%d items).",
     LC_TEST_STOPPED = "|cff00ff00KART:|r Test session closed.",
     LC_STATUS_LINE = "KART: switch %s, test %s, session %s, %d of %d awarded, writer %s, sheet %s",

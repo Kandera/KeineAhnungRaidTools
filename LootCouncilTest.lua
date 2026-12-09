@@ -14,7 +14,10 @@ local ENC = 3470
 local DEFAULT_N = 4
 local MAX_N = 8
 local driving = false
+local opening = false
 local quiet = false
+local testId
+local parkedId
 local names = {}
 local preview
 local payloads = {}
@@ -38,9 +41,16 @@ local RAIDERS = {
 }
 
 function Test.Driving()
-    return driving
+    if not driving then return false end
+    -- The open applies before SendRaw, and state.test is set only after that
+    -- broadcast returns. opening keeps the open itself on the loopback.
+    -- A closed test is still this session until Abort, so the end stays here too.
+    if opening then return true end
+    local state = LC and LC.State and LC.State()
+    return type(state) == "table" and state.test == true
 end
 
+-- The save looks at this flag, including during opening, before state.test exists.
 function Test.Active()
     return driving
 end
@@ -190,8 +200,12 @@ local function FillPeople(state)
             senderGUID = guid,
             senderNo = 1,
             spec = 250,
-            tier = 2,
-            gear = { 268208, 268216 },
+            tier = { [5] = DROPS[2].link },
+            gear = {
+                [6] = DROPS[4].link,
+                [16] = DROPS[3].link,
+                [17] = DROPS[3].link,
+            },
         }, guid)
     end
 end
@@ -217,29 +231,71 @@ local function OpenBody(n)
     }
 end
 
+local function RememberParked()
+    parkedId = nil
+    local state = LC and LC.State and LC.State()
+    if type(state) ~= "table" or state.test then return end
+    if type(state.sessionId) == "string" and state.sessionId ~= "" then
+        parkedId = state.sessionId
+    end
+end
+
+local function GiveUp()
+    local junk, prev = testId, parkedId
+    driving = false
+    opening = false
+    testId = nil
+    parkedId = nil
+    names = {}
+    if junk and LC and LC.DropTest then LC.DropTest(junk, prev) end
+end
+
 local function Start(n)
     if Busy() then
         Say(KART.L.LC_TEST_BUSY)
+        return false
+    end
+    -- IsInGroup is Wiki.lua:7264. A group is a real raid, so the test does not start.
+    if IsInGroup() then
+        Say(KART.L.LC_TEST_GROUP)
         return false
     end
     if not LC or not LC.Broadcast or not LCSession or not LCSession.DropKey then return false end
     n = type(n) == "number" and math.floor(n) or DEFAULT_N
     if n < 1 then n = 1 end
     if n > MAX_N then n = MAX_N end
+    RememberParked()
+    local body = OpenBody(n)
+    testId = body.sessionId
     driving = true
+    opening = true
     payloads = {}
     MarkNames()
-    local ok = LC.Broadcast(OpenBody(n))
+    local ok = LC.Broadcast(body)
+    opening = false
     local state = LC.State()
-    if not ok or type(state) ~= "table" then
-        driving = false
-        names = {}
+    if not ok or type(state) ~= "table" or state.sessionId ~= testId then
+        GiveUp()
         return false
     end
     state.test = true
     FillPeople(state)
     Say(string.format(KART.L.LC_TEST_STARTED, n))
     return true
+end
+
+function Test.Abort()
+    if not driving and not testId then return end
+    local id, prev = testId, parkedId
+    driving = false
+    opening = false
+    quiet = false
+    testId = nil
+    parkedId = nil
+    names = {}
+    if id and LC and LC.DropTest then LC.DropTest(id, prev) end
+    HideWindows()
+    HideHistory()
 end
 
 function Test.Stop()
@@ -252,11 +308,7 @@ function Test.Stop()
             sessionId = state.sessionId,
         })
     end
-    driving = false
-    quiet = false
-    names = {}
-    HideWindows()
-    HideHistory()
+    Test.Abort()
     Say(KART.L.LC_TEST_STOPPED)
 end
 
@@ -412,3 +464,11 @@ function Test.Command(rest)
         return
     end
 end
+
+-- Event.lua:669. Joining a group ends the solo test before any council work.
+-- The frame is loaded with the file, including while the switch is off.
+local rosterWatch = CreateFrame("Frame")
+rosterWatch:SetScript("OnEvent", function()
+    if IsInGroup() then Test.Abort() end
+end)
+rosterWatch:RegisterEvent("GROUP_ROSTER_UPDATE")

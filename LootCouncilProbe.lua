@@ -28,9 +28,17 @@ local function Method(widget, name)
     return fn
 end
 
+-- issecretvalue is FrameScriptDocumentation.lua:104. Absent means not secret.
+-- pcall is Core/Lua/basic.lua:179. A secret throws on compare, length, and find.
+local function Secret(value)
+    if type(issecretvalue) ~= "function" then return false end
+    local ok, secret = pcall(issecretvalue, value)
+    return ok and secret == true
+end
+
 local function Text(fn, ...)
     local ok, value = Call(fn, ...)
-    if not ok or type(value) ~= "string" or value == "" then return nil end
+    if not ok or Secret(value) or type(value) ~= "string" or value == "" then return nil end
     return value
 end
 
@@ -38,8 +46,10 @@ end
 local function FullName()
     if type(UnitFullName) ~= "function" then return nil end
     local ok, name, realm = pcall(UnitFullName, "player")
-    if not ok or type(name) ~= "string" or name == "" then return nil end
-    if type(realm) == "string" and realm ~= "" then return name .. "-" .. realm end
+    if not ok or Secret(name) or type(name) ~= "string" or name == "" then return nil end
+    if not Secret(realm) and type(realm) == "string" and realm ~= "" then
+        return name .. "-" .. realm
+    end
     return name
 end
 
@@ -47,8 +57,10 @@ end
 local function Client()
     if type(GetBuildInfo) ~= "function" then return "unknown", nil end
     local ok, version, build = pcall(GetBuildInfo)
-    if not ok or type(version) ~= "string" or version == "" then return "unknown", nil end
-    if type(build) ~= "string" or build == "" then build = nil end
+    if not ok or Secret(version) or type(version) ~= "string" or version == "" then
+        return "unknown", nil
+    end
+    if Secret(build) or type(build) ~= "string" or build == "" then build = nil end
     return version, build
 end
 
@@ -56,31 +68,49 @@ end
 local function Locale()
     if type(GetLocale) ~= "function" then return nil end
     local ok, value = pcall(GetLocale)
-    if not ok or type(value) ~= "string" or value == "" then return nil end
+    if not ok or Secret(value) or type(value) ~= "string" or value == "" then return nil end
     return value
 end
 
 -- SerializeCBOR is EncodingUtilDocumentation.lua:53.
 -- DeserializeCBOR is EncodingUtilDocumentation.lua:31.
+-- CL_GEAR sends sparse slot tables: strings under slot numbers, tier as a table.
 local function CborOk()
     local enc = C_EncodingUtil
     if not enc or type(enc.SerializeCBOR) ~= "function" then return false end
     if type(enc.DeserializeCBOR) ~= "function" then return false end
-    local ok, packed = pcall(enc.SerializeCBOR, { gear = { 1, 2, 3 }, tier = { 2 } })
-    if not ok or type(packed) ~= "string" then return false end
+    local payload = { gear = { [1] = "a", [16] = "b" }, tier = { [5] = "c" } }
+    local ok, packed = pcall(enc.SerializeCBOR, payload)
+    if not ok or Secret(packed) or type(packed) ~= "string" then return false end
     local backOk, back = pcall(enc.DeserializeCBOR, packed)
     if not backOk or type(back) ~= "table" then return false end
     local gear, tier = back.gear, back.tier
     if type(gear) ~= "table" or type(tier) ~= "table" then return false end
-    return gear[1] == 1 and gear[2] == 2 and gear[3] == 3 and tier[1] == 2
+    return gear[1] == "a" and gear[16] == "b" and gear[2] == nil and tier[5] == "c"
+end
+
+-- One parent, two measured lines, one fontless line, one edit box. Created on
+-- the first reading and reused. CreateFrame is Wiki.lua:3593.
+local gauge
+local function Gauge()
+    if gauge then return gauge end
+    local parent = CreateFrame("Frame")
+    if not parent then return nil end
+    gauge = {
+        link = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"),
+        card = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"),
+        bare = parent:CreateFontString(nil, "OVERLAY"),
+        box = CreateFrame("EditBox"),
+    }
+    return gauge
 end
 
 -- Frame:CreateFontString is Frame.lua:59. SetText is FontString.lua:222.
 -- GetStringHeight is FontString.lua:111. No template and no SetFont.
 local function Fontless()
     local out = { setText = false }
-    local parent = CreateFrame("Frame")
-    local line = parent:CreateFontString(nil, "OVERLAY")
+    local lines = Gauge()
+    local line = lines and lines.bare
     if not line then return out end
     local setText = Method(line, "SetText")
     if setText then
@@ -96,9 +126,10 @@ local function Fontless()
 end
 
 -- GetStringWidth is FontString.lua:115. SetWidth is ScriptRegionResizing.lua:77.
+-- The template is GameFontHighlightSmall, the third argument of CreateFontString.
 local function LinkWidth()
-    local parent = CreateFrame("Frame")
-    local line = parent:CreateFontString(nil, "OVERLAY")
+    local lines = Gauge()
+    local line = lines and lines.link
     if not line then return nil end
     local setText = Method(line, "SetText")
     local width = Method(line, "GetStringWidth")
@@ -115,8 +146,8 @@ end
 -- GetUnboundedStringWidth is FontString.lua:134. SetWordWrap is FontString.lua:245.
 local function CardWidth()
     local out = {}
-    local parent = CreateFrame("Frame")
-    local line = parent:CreateFontString(nil, "OVERLAY")
+    local lines = Gauge()
+    local line = lines and lines.card
     if not line then return out end
     local setWidth = Method(line, "SetWidth")
     local setWrap = Method(line, "SetWordWrap")
@@ -140,6 +171,7 @@ end
 -- One lead byte per character. There is no utf8 library.
 -- string.byte is Core/Lua/string.lua:26.
 local function Chars(text)
+    if Secret(text) or type(text) ~= "string" then return nil end
     local n, i = 0, 1
     while i <= #text do
         local b = text:byte(i)
@@ -156,9 +188,25 @@ end
 
 -- SetMaxLetters is EditBox.lua:297. GetMaxLetters is EditBox.lua:110.
 -- Insert is EditBox.lua:181. GetText is EditBox.lua:142.
+-- SetAutoFocus is EditBox.lua:236. SetFontObject is EditBox.lua:266.
+-- Hide is Frame.lua:252. ClearFocus is EditBox.lua:37.
+local function PrepareBox(box)
+    local auto = Method(box, "SetAutoFocus")
+    if auto then pcall(auto, box, false) end
+    local font = Method(box, "SetFontObject")
+    if font then pcall(font, box, "GameFontHighlight") end
+    local hide = Method(box, "Hide")
+    if hide then pcall(hide, box) end
+    local clear = Method(box, "ClearFocus")
+    if clear then pcall(clear, box) end
+end
+
 local function Letters()
     local out = {}
-    local box = CreateFrame("EditBox")
+    local lines = Gauge()
+    local box = lines and lines.box
+    if not box then return out end
+    PrepareBox(box)
     local setMax = Method(box, "SetMaxLetters")
     local getMax = Method(box, "GetMaxLetters")
     if setMax and getMax then
@@ -175,22 +223,28 @@ local function Letters()
         if not ok then return out end
     end
     local ok, text = pcall(getText, box)
-    if not ok or type(text) ~= "string" or text == "" then return out end
+    if not ok or Secret(text) or type(text) ~= "string" or text == "" then return out end
     out.inserted = Chars(text)
     out.bytes = #text
     return out
 end
 
--- C_TooltipInfo.GetBagItem is TooltipInfoDocumentation.lua:51.
--- issecretvalue is FrameScriptDocumentation.lua:104.
--- BIND_TRADE_TIME_REMAINING is the trade line. A missing item stays absent.
-local function TradeLine()
-    local out = {}
-    local pattern = BIND_TRADE_TIME_REMAINING
-    if type(pattern) ~= "string" or not C_TooltipInfo or type(C_TooltipInfo.GetBagItem) ~= "function" then
-        return out
-    end
-    local needle = pattern:match("^(.-)%%") or pattern
+-- string.match is string.lua:136. A secret pattern is not a needle.
+local function Needle(pattern)
+    if Secret(pattern) or type(pattern) ~= "string" then return nil end
+    local ok, head = pcall(string.match, pattern, "^(.-)%%")
+    if ok and type(head) == "string" and head ~= "" then return head end
+    return pattern
+end
+
+-- string.find is string.lua:58. The plain find stays inside pcall.
+local function Found(left, needle)
+    if Secret(left) or type(left) ~= "string" or type(needle) ~= "string" then return false end
+    local ok, at = pcall(string.find, left, needle, 1, true)
+    return ok and at ~= nil
+end
+
+local function ScanBag(out, needle)
     for bag = 0, 4 do
         for slot = 1, 36 do
             local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
@@ -198,18 +252,31 @@ local function TradeLine()
             if type(lines) == "table" then
                 for i = 1, #lines do
                     local left = lines[i].leftText
-                    if type(left) == "string" and left:find(needle, 1, true) then
+                    if Secret(left) then
+                        out.secret = true
+                        return true
+                    end
+                    if Found(left, needle) then
                         out.line = left
-                        if type(issecretvalue) == "function" then
-                            local secretOk, secret = pcall(issecretvalue, left)
-                            if secretOk then out.secret = secret and true or false end
-                        end
-                        return out
+                        out.secret = false
+                        return true
                     end
                 end
             end
         end
     end
+    return false
+end
+
+-- C_TooltipInfo.GetBagItem is TooltipInfoDocumentation.lua:51.
+-- BIND_TRADE_TIME_REMAINING is the trade line. A missing item stays absent.
+local function TradeLine()
+    local out = {}
+    local needle = Needle(BIND_TRADE_TIME_REMAINING)
+    if not needle or not C_TooltipInfo or type(C_TooltipInfo.GetBagItem) ~= "function" then
+        return out
+    end
+    ScanBag(out, needle)
     return out
 end
 
@@ -217,7 +284,7 @@ end
 -- Unbelegt. The words are whatever this client has.
 local function Durations()
     local function word(value)
-        if type(value) ~= "string" or value == "" then return nil end
+        if Secret(value) or type(value) ~= "string" or value == "" then return nil end
         return value
     end
     return {
@@ -246,23 +313,31 @@ local function Store(row)
     KART_Probe = row
 end
 
+local function Measure(fn)
+    local ok, value = pcall(fn)
+    if ok then return value end
+    return nil
+end
+
 function Probe.Run()
-    local version, build = Client()
+    local version, build
+    local clientOk, a, b = pcall(Client)
+    if clientOk then version, build = a, b end
     local row = {
         schemaVersion = SCHEMA,
-        at = GetServerTime(),
-        locale = Locale(),
+        at = Measure(GetServerTime),
+        locale = Measure(Locale),
         client = version,
         build = build,
         login = loginSnap,
-        cbor = { ok = CborOk() },
-        realm = RealmNow(),
-        font = Fontless(),
-        linkWidth = LinkWidth(),
-        trade = TradeLine(),
-        durations = Durations(),
-        card = CardWidth(),
-        letters = Letters(),
+        cbor = { ok = Measure(CborOk) == true },
+        realm = Measure(RealmNow),
+        font = Measure(Fontless),
+        linkWidth = Measure(LinkWidth),
+        trade = Measure(TradeLine),
+        durations = Measure(Durations),
+        card = Measure(CardWidth),
+        letters = Measure(Letters),
         confirmLootRoll = "raid-only",
     }
     Store(row)

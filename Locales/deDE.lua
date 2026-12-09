@@ -618,6 +618,7 @@ KART.L_deDE = {
     LC_SHEET_NORIGHT = "|cffff0000KART:|r Das Blatt wurde nicht gesendet: Du darfst dieses Blatt nicht ändern.",
     LC_DIST_UNKNOWN = "|cffff0000KART:|r Verteiler „%s“ nicht gefunden – Blatt nicht gesendet.",
     LC_TEST_BUSY = "|cffff0000KART:|r Es ist schon eine Session offen. Der Test wurde nicht gestartet.",
+    LC_TEST_GROUP = "|cffff0000KART:|r Du bist in einer Gruppe. Der Test wurde nicht gestartet.",
     LC_TEST_STARTED = "|cff00ff00KART:|r Testsession offen (%d Items).",
     LC_TEST_STOPPED = "|cff00ff00KART:|r Testsession geschlossen.",
     LC_STATUS_LINE = "KART: Schalter %s, Test %s, Session %s, %d von %d vergeben, Schreiber %s, Blatt %s",

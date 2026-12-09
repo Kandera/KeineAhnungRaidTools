@@ -399,6 +399,10 @@ local function OnCancel(rollID)
 end
 
 local function OnEvent(_, event, ...)
+    if event == "ENCOUNTER_END" or event == "START_LOOT_ROLL" then
+        local test = KART.LCTest
+        if test and test.Abort then test.Abort() end
+    end
     if not CouncilOn() then return end
     if event == "ENCOUNTER_END" then
         OnEncounterEnd(...)

@@ -1,6 +1,8 @@
 -- luacheck: globals print
 -- One evening against the council. Twenty clients. The play loop is the clock.
--- Wipes stage nothing. The holder rolls the recorded type. Everyone else passes.
+-- Wipes stage nothing. KART takes the best offered type. Everyone else passes.
+-- The log does not carry the server's buttons. Plate and the class-locked cleaver
+-- are read from the answers: a matching class stays open, a mismatch passes.
 
 local RaidSim = dofile("tests/raidsim.lua")
 local evening = dofile("tests/fixtures/lc7a_evening.lua")
@@ -47,6 +49,18 @@ local function nkeys(t)
         for _ in pairs(t) do n = n + 1 end
     end
     return n
+end
+
+local function answerIndex(state, itemID, guid)
+    local drops = state and state.drops or {}
+    for key, drop in pairs(drops) do
+        if type(drop) == "table" and drop.itemID == itemID then
+            local row = state.answers and state.answers[key] and state.answers[key][guid]
+            if row and row.index == 1 then return 1 end
+            if row then return row.index end
+        end
+    end
+    return nil
 end
 
 local function hasItem(state, itemID)
@@ -186,6 +200,8 @@ local function sameDrops(label)
 end
 
 local prevGuild = KARTTEST.inGuildGroup
+local prevClassNames = LOCALIZED_CLASS_NAMES_MALE
+local prevAllowed
 
 local ok, err = xpcall(function()
     local bosses, kills, wipes, rollN = #evening, 0, 0, 0
@@ -207,6 +223,16 @@ local ok, err = xpcall(function()
     T.eq(types[1], 8, "eight need rolls")
     T.eq(types[2], 4, "four greed rolls")
     T.eq(types[4], 10, "ten transmog rolls")
+    prevAllowed = KARTTEST.items[268208] and KARTTEST.items[268208].classesAllowed
+    if KARTTEST.items[268208] then
+        KARTTEST.items[268208].classesAllowed = { "Death Knight", "Paladin" }
+    end
+    _G.LOCALIZED_CLASS_NAMES_MALE = {
+        WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter",
+        ROGUE = "Rogue", PRIEST = "Priest", DEATHKNIGHT = "Death Knight",
+        SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", MONK = "Monk",
+        DRUID = "Druid", DEMONHUNTER = "Demon Hunter", EVOKER = "Evoker",
+    }
 
     KARTTEST.realm = "TarrenMill"
     KARTTEST.now = 1000
@@ -290,7 +316,7 @@ local ok, err = xpcall(function()
         local row = KARTTEST.lootRolls[i]
         if not row or row.rollType ~= expect[i] then mismatches = mismatches + 1 end
     end
-    T.eq(mismatches, 0, "the holder matches the recorded type and everyone else passes")
+    T.eq(mismatches, 0, "KART takes the best offered type and everyone else passes")
     local leaderRolls = { [1] = 0, [2] = 0, [4] = 0 }
     for i = 1, #KARTTEST.lootRolls do
         local row = KARTTEST.lootRolls[i]
@@ -305,6 +331,20 @@ local ok, err = xpcall(function()
     T.eq(hasItem(kept, 268208), true, "the cleaver is in the opened session")
     T.eq(hasItem(kept, 268216), true, "the cincture is in the opened session")
     T.eq(hasItem(peer.KART.LC.State(firstId), 268208), true, "a peer has the cleaver")
+    local dk = leader.guid
+    local druid = sim.byName.Merrit.guid
+    local paladin = sim.byName.Corvin.guid
+    local mage = sim.byName.Alric.guid
+    local priest = sim.byName.Sinja.guid
+    T.is_nil(answerIndex(kept, 268216, dk), "a death knight leaves the plate cincture open")
+    T.is_nil(answerIndex(kept, 268216, paladin), "a paladin leaves the plate cincture open")
+    T.eq(answerIndex(kept, 268216, mage), 1, "a mage auto-passes the plate cincture")
+    T.eq(answerIndex(kept, 268216, priest), 1, "a priest auto-passes the plate cincture")
+    T.eq(answerIndex(kept, 268216, druid), 1, "a druid auto-passes the plate cincture")
+    T.is_nil(answerIndex(kept, 268208, dk), "a death knight leaves the cleaver open")
+    T.is_nil(answerIndex(kept, 268208, paladin), "a paladin leaves the cleaver open")
+    T.eq(answerIndex(kept, 268208, mage), 1, "a mage auto-passes the class-locked cleaver")
+    T.eq(answerIndex(kept, 268208, priest), 1, "a priest auto-passes the class-locked cleaver")
     T.eq(elapsed < 1.5, true, "the replay loop stays under 1.5 s")
 end, debug.traceback)
 
@@ -316,6 +356,10 @@ if sim then
     end
 end
 KARTTEST.inGuildGroup = prevGuild
+_G.LOCALIZED_CLASS_NAMES_MALE = prevClassNames
+if KARTTEST.items and KARTTEST.items[268208] then
+    KARTTEST.items[268208].classesAllowed = prevAllowed
+end
 KARTTEST.rolls = {}
 KARTTEST.lootRolls = {}
 KARTTEST.encounterDrops = {}

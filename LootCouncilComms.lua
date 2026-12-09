@@ -821,9 +821,13 @@ local function AnswerReason(state, dropKey, winner)
 end
 
 local function GivenFor(state, dropKey, winner, awardedBy)
-    local holder = LeaderGUID()
-    -- Ungrouped, the player is the holder. Only a driving test session uses that.
-    if not holder and TestDriving() then holder = UnitGUID("player") end
+    -- A test has no raid leader. The player holds every test item.
+    local holder
+    if TestDriving() then
+        holder = UnitGUID("player")
+    else
+        holder = LeaderGUID()
+    end
     if not holder then return nil end
     local ev = {
         kind = "CL_GIVEN",
@@ -951,6 +955,8 @@ function LC.AcceptWire(text, distribution, sender, transportGUID)
 end
 
 local function OnComm(_, text, distribution, sender)
+    local test = KART.LCTest
+    if test and test.Abort then test.Abort() end
     if not KAUtil.IsFullNameInGroup(sender) then return end
     LC.AcceptWire(text, distribution, sender, nil)
 end
@@ -1451,6 +1457,8 @@ local function SheetAccepted(sender)
 end
 
 local function OnSheet(payload, ctx)
+    local test = KART.LCTest
+    if test and test.Abort then test.Abort() end
     local spec = ParseSheet(payload)
     if not spec then return end
     if not SheetAccepted(ctx and ctx.sender) then return end
@@ -1492,6 +1500,29 @@ function LC.State(sessionId)
         return sessions[currentId]
     end
     return sessions[sessionId]
+end
+
+-- The test module cannot see these tables. Dropping the test session leaves
+-- every other session, and puts the previous one back only while it is still here.
+function LC.DropTest(testId, previousId)
+    if type(testId) ~= "string" or testId == "" then return end
+    sessions[testId] = nil
+    geared[testId] = nil
+    askedAt[testId] = nil
+    openGaps[testId] = nil
+    local kept = {}
+    for i = 1, #held do
+        local body = held[i] and held[i].body
+        local id = type(body) == "table" and body.sessionId
+        if id ~= testId then kept[#kept + 1] = held[i] end
+    end
+    held = kept
+    if currentId ~= testId then return end
+    if type(previousId) == "string" and sessions[previousId] then
+        currentId = previousId
+        return
+    end
+    currentId = nil
 end
 
 function LC.Broadcast(ev)

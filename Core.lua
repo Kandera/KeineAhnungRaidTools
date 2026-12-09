@@ -225,6 +225,8 @@ local function OnChatInvite(event, arg1, arg2, ...)
 end
 
 local function OnGroupRosterUpdate()
+    local test = KART.LCTest
+    if test and test.Abort then test.Abort() end
     -- Before anything reads a unit token: the tokens have just been renumbered, so what this
     -- client last knew about raid7 is about somebody else now (see KART.UnitLeads).
     KART.ForgetUnitStanding()
