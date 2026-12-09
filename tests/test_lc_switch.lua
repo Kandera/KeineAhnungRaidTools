@@ -619,8 +619,9 @@ local ok, err = xpcall(function()
         -- The raid already stores this distributor, the path is on, and the lead's
         -- roster is empty, so an echo would be a second sheet.
         RaidSim.As(bramor, function()
-            T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
-                "the lead names the distributor on the wire")
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, own = true,
+            }), true, "the lead names the distributor on the wire")
         end)
         forgetRoster()
         local echoBefore = sheets()
@@ -651,6 +652,88 @@ local ok, err = xpcall(function()
         T.deep_eq(heard("councilList"), { MERRIT, SINJA },
             "the new lead forwards the received council")
         RaidSim.Promote(sim, "Bramor")
+
+        -- The same raid keeps a received sheet across a reload. Leaving drops it.
+        RaidSim.As(merrit, function() merrit.KART.LC.Load() end)
+        T.eq(merrit.env.KART_Settings.lcSheet.own, false,
+            "a reload in the raid keeps the received sheet")
+        T.eq(#merrit.env.KART_Settings.lcSheet.councilList, 2,
+            "a reload in the raid keeps the council")
+        KARTTEST.solo[bramor.unit] = true
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.SaveLocalSheet({ council = true }), true,
+                "an own sheet can be saved outside the raid")
+            leader.OnRosterUpdate()
+        end)
+        T.eq(bramor.env.KART_Settings.lcSheet.own, true,
+            "leaving the raid keeps his own sheet")
+        T.eq(bramor.env.KART_Settings.lcSheet.council, true,
+            "leaving the raid keeps his own path")
+        KARTTEST.solo[bramor.unit] = nil
+        local dropBefore = sheets()
+        KARTTEST.solo[merrit.unit] = true
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        T.is_nil(merrit.env.KART_Settings.lcSheet,
+            "leaving the raid drops a received sheet")
+        T.eq(sheets(), dropBefore, "leaving the raid sends nothing")
+        RaidSim.Promote(sim, "Merrit")
+        KARTTEST.solo[merrit.unit] = nil
+        local fresh = sheets()
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        T.eq(sheets(), fresh + 1, "leading a new raid sends council off once")
+        everyFlag(false, "a new raid turns council off")
+        T.eq(heard("council"), false, "the new raid sends council off")
+        T.is_nil(heard("councilList"), "the old council list is not sent")
+        RaidSim.As(sinja, function() sinja.KART.LC.Load() end)
+        T.eq(sinja.env.KART_Settings.lcSheet.own, false,
+            "a reload in the raid keeps the off sheet she received")
+        KARTTEST.solo[sinja.unit] = true
+        RaidSim.As(sinja, function() sinja.KART.LC.Load() end)
+        T.is_nil(sinja.env.KART_Settings.lcSheet,
+            "a reload outside the raid drops a received sheet")
+        KARTTEST.solo[sinja.unit] = nil
+        RaidSim.Promote(sim, "Bramor")
+
+        -- An empty received list must not be filled from the new lead's names.
+        bramor.env.KART_Settings.rcCouncilMembers = ""
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
+                "the lead sends a sheet with no council list")
+        end)
+        T.is_nil(heard("councilList"), "peers store no council list")
+        T.eq(merrit.env.KART_Settings.lcSheet.own, false, "that sheet is not Merrit's")
+        merrit.env.KART_Settings.rcCouncilMembers = "Alric"
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        RaidSim.Promote(sim, "Merrit")
+        local emptyBefore = sheets()
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PARTY_LEADER_CHANGED")
+        end)
+        T.eq(sheets(), emptyBefore + 1, "a lead change forwards the empty council once")
+        T.is_nil(heard("councilList"),
+            "the new lead does not fill the council from his own names")
+        T.eq(merrit.env.KART_Settings.rcCouncilMembers, "Alric",
+            "his own council names stay on the card")
+
+        local covered = sheets()
+        T.eq(merrit.KART.LC.CoveredRosterCount() > 0, true,
+            "the lead has covered this raid")
+        RaidSim.Promote(sim, "Bramor")
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PARTY_LEADER_CHANGED")
+        end)
+        T.eq(sheets(), covered, "the old lead sends nothing when the lead changes")
+        T.eq(merrit.KART.LC.CoveredRosterCount(), 0,
+            "the old lead forgets the covered roster")
+
+        bramor.env.KART_Settings.lcSheet = { council = false, own = true }
+        forgetRoster()
+        local twice = sheets()
+        RaidSim.As(bramor, function()
+            bramor.KART.LC.ConsiderAutoSend()
+            bramor.KART.LC.ConsiderAutoSend()
+        end)
+        T.eq(sheets(), twice + 1, "two passes in a row send once")
         KARTTEST.solo = {}
         KARTTEST.inCombat = false
         KARTTEST.SetGroupIsRaid(true)

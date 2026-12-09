@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **A sheet received from someone else lasts only for that raid.** Leaving the raid drops it. A sheet you saved yourself stays. The next raid you lead sends council off unless you saved your own.
 - **A raid leader with no saved sheet sends council off.** Raiders left on from an older raid turn off. A sheet received from someone else is passed on as it arrived. A lead change sends without waiting for the next roster event.
 - **A secret boss name from RC is not stored.** A name the client will not let an addon read, or a boss field that is not text, is left out. RC's own table is not changed.
 - **An older saved distributor name is dropped when the sheet loads.** The settings card never sends one. The pen still moves from the panel.

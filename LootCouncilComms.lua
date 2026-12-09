@@ -1404,9 +1404,16 @@ function LC.PublishSheet(spec)
     if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
     local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
     if buttons == false then return false end
-    -- A received sheet is forwarded whole. An own sheet resolves the council
-    -- again, because members arrive after the list was first written.
-    local councilList = spec.keepCouncil and spec.councilList or SnapshotCouncil()
+    -- A received sheet is forwarded whole, including when its council list is
+    -- empty. `and/or` would treat that empty list as missing and snapshot the
+    -- new lead's own names instead. An own sheet resolves the council again,
+    -- because members arrive after the list was first written.
+    local councilList
+    if spec.keepCouncil then
+        councilList = spec.councilList
+    else
+        councilList = SnapshotCouncil()
+    end
     local parsed = {
         council = spec.council == true,
         distributor = PlayerToken(named),
@@ -1494,6 +1501,12 @@ function LC.NoteSheetBroadcast()
     combatPending = false
 end
 
+function LC.CoveredRosterCount()
+    local n = 0
+    for _ in pairs(sentRoster) do n = n + 1 end
+    return n
+end
+
 local sendingAuto = false
 local function DispatchAuto()
     if sendingAuto or not IsInRaid() or not AutoReady() then return end
@@ -1521,13 +1534,32 @@ local function ScheduleQuiet()
     end)
 end
 
+-- A received sheet belongs to the raid it arrived in. Leaving that raid drops
+-- it. An own sheet stays, including through a reload outside the raid.
+-- IsInRaid is Wiki.lua:7280.
+local function DropForeignSheet()
+    if IsInRaid() then return end
+    if type(KART_Settings) ~= "table" then return end
+    local saved = KART_Settings.lcSheet
+    if type(saved) ~= "table" or saved.own == true then return end
+    KART_Settings.lcSheet = nil
+    sheet.council = false
+    sheet.distributor = nil
+    sheet.buttons = nil
+    sheet.transmog = nil
+    sheet.councilList = nil
+    RefreshSheetCard()
+end
+
 -- Raid form and a new lead send at once. A new guid waits five quiet seconds.
--- Leaving the raid forgets the roster, so the next raid sends again.
+-- Leaving the raid forgets the roster and a received sheet, so the next raid
+-- sends again from whatever this client actually saved.
 function LC.ConsiderAutoSend()
     if not IsInRaid() then
         sentRoster = {}
         quietEpoch = quietEpoch + 1
         combatPending = false
+        DropForeignSheet()
         return
     end
     if not AutoReady() then
@@ -1833,6 +1865,8 @@ end
 -- The card paints whatever is in memory. SavedVariables are adopted even while
 -- the path is off, and a live session is not loaded in that case.
 function LC.AdoptSaved()
+    -- Login and reload outside a raid. A reload in the raid keeps the sheet.
+    DropForeignSheet()
     ApplySavedSheet()
     RefreshSheetCard()
 end
