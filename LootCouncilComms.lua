@@ -671,12 +671,145 @@ end
 
 -- ===== Public -------------------------------------------------------------------------
 
+-- Pass is answer 1 and is not one of these texts, so the index does not move
+-- when the list grows. The mark is an index into this list, or none. A missing
+-- list is the built-in five, with the last one marked. The same words on every
+-- client: a translated default would hash differently per locale.
+local MAX_BUTTONS = 6
+local MAX_LABEL = 24
+local DEFAULT_BUTTONS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
+local DEFAULT_MARK = 5
+
+local function CopyList(list)
+    local out = {}
+    for i = 1, #list do out[i] = list[i] end
+    return out
+end
+
+local function DefaultCopy()
+    return CopyList(DEFAULT_BUTTONS), DEFAULT_MARK
+end
+
+local function SameDefault(list, mark)
+    if mark ~= DEFAULT_MARK or #list ~= #DEFAULT_BUTTONS then return false end
+    for i = 1, #DEFAULT_BUTTONS do
+        if list[i] ~= DEFAULT_BUTTONS[i] then return false end
+    end
+    return true
+end
+
+local function HasControl(text)
+    for i = 1, #text do
+        if text:byte(i) < 32 then return true end
+    end
+    return false
+end
+
+-- Colon and comma are the field separators. Percent introduces an escape.
+-- A pipe stays as one character; the window doubles it when it paints.
+local function EncodeList(list)
+    local parts = {}
+    for i = 1, #list do
+        parts[i] = (list[i]:gsub("%%", "%%25"):gsub(":", "%%3A"):gsub(",", "%%2C"))
+    end
+    return table.concat(parts, ",")
+end
+
+local function Unescape(piece)
+    if piece == "" then return nil end
+    local out = {}
+    local i = 1
+    while i <= #piece do
+        local c = piece:sub(i, i)
+        local b = c:byte()
+        if not b or b < 32 then return nil end
+        if c == "%" then
+            local key = piece:sub(i + 1, i + 2)
+            local ch = (key == "25" and "%") or (key == "3A" and ":") or (key == "2C" and ",")
+            if not ch then return nil end
+            out[#out + 1] = ch
+            i = i + 3
+        elseif c == ":" or c == "," then
+            return nil
+        else
+            out[#out + 1] = c
+            i = i + 1
+        end
+    end
+    local text = table.concat(out)
+    if #text < 1 or #text > MAX_LABEL or HasControl(text) then return nil end
+    return text
+end
+
+local function DecodeList(blob)
+    if type(blob) ~= "string" or blob == "" then return nil end
+    local list, start = {}, 1
+    while start <= #blob do
+        local comma = blob:find(",", start, true)
+        local piece
+        if comma then
+            piece = blob:sub(start, comma - 1)
+            start = comma + 1
+        else
+            piece = blob:sub(start)
+            start = #blob + 1
+        end
+        local text = Unescape(piece)
+        if not text then return nil end
+        list[#list + 1] = text
+        if #list > MAX_BUTTONS then return nil end
+    end
+    if #list < 1 then return nil end
+    return list
+end
+
+-- Empty mark is "none". Anything else must name one of the texts.
+local function ParseMark(field, n)
+    if field == "" then return nil, true end
+    if type(field) ~= "string" or not field:match("^%d+$") then return nil, false end
+    local mark = tonumber(field)
+    if not mark or mark < 1 or mark > n or mark ~= math.floor(mark) then
+        return nil, false
+    end
+    return mark, true
+end
+
+-- nil: the built-in list. false: refuse the whole publish. A table: use it.
+local function CleanButtons(list, mark)
+    if list == nil then return nil end
+    if type(list) ~= "table" then return false end
+    local n = #list
+    if n < 1 or n > MAX_BUTTONS then return false end
+    local out = {}
+    for i = 1, n do
+        if type(list[i]) ~= "string" then return false end
+        local text = KAUtil.TrimString(list[i])
+        if text == "" then return false end
+        if #text > MAX_LABEL then text = KAUtil.TrimString(text:sub(1, MAX_LABEL)) end
+        if text == "" or #text > MAX_LABEL or HasControl(text) then return false end
+        out[i] = text
+    end
+    local transmog
+    if mark ~= nil then
+        if type(mark) ~= "number" or mark ~= math.floor(mark) or mark < 1 or mark > n then
+            return false
+        end
+        transmog = mark
+    end
+    if SameDefault(out, transmog) then return nil end
+    return out, transmog
+end
+
 function LC.SetSheet(spec)
     sheet.distributor = spec and spec.distributor or nil
 end
 
 local function SheetPayload(spec)
-    return (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
+    local head = (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
+    if type(spec.buttons) ~= "table" then return head end
+    local mark = spec.transmog
+    local markField = type(mark) == "number" and tostring(math.floor(mark)) or ""
+    return head .. ":" .. EncodeList(spec.buttons) .. ":" .. markField
 end
 
 -- KASC will not queue a second guaranteed send that is still waiting and
@@ -693,16 +826,38 @@ local function PlayerToken(value)
     return value
 end
 
--- The third field is that rising number. It is not stored. A payload without
--- it is not a sheet this version sends.
+-- The last field is that rising number. It is not stored. A payload without
+-- it is not a sheet this version sends. A button tail that does not decode
+-- rejects the council bit and the distributor as well.
 local function ParseSheet(payload)
     if type(payload) ~= "string" then return nil end
     local mark, guid = payload:match("^([01]):([^:]*):%d+$")
+    if mark then
+        if guid ~= "" and not PlayerToken(guid) then return nil end
+        return {
+            council = mark == "1",
+            distributor = PlayerToken(guid),
+        }
+    end
+    local blob, markField
+    mark, guid, blob, markField = payload:match("^([01]):([^:]*):([^:]*):([^:]*):%d+$")
     if not mark then return nil end
     if guid ~= "" and not PlayerToken(guid) then return nil end
+    local list = DecodeList(blob)
+    if not list then return nil end
+    local transmog, ok = ParseMark(markField, #list)
+    if not ok then return nil end
+    if SameDefault(list, transmog) then
+        return {
+            council = mark == "1",
+            distributor = PlayerToken(guid),
+        }
+    end
     return {
         council = mark == "1",
         distributor = PlayerToken(guid),
+        buttons = list,
+        transmog = transmog,
     }
 end
 
@@ -710,12 +865,21 @@ end
 -- which is the same rule as a client that has not logged the addon in.
 local function StoreSheet(spec)
     if type(KART_Settings) ~= "table" then return false end
-    KART_Settings.lcSheet = {
+    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    if buttons == false then return false end
+    local saved = {
         council = spec.council and true or false,
         distributor = spec.distributor,
     }
-    sheet.council = spec.council and true or false
+    if buttons then
+        saved.buttons = buttons
+        if transmog then saved.transmog = transmog end
+    end
+    KART_Settings.lcSheet = saved
+    sheet.council = saved.council
     sheet.distributor = spec.distributor
+    sheet.buttons = buttons
+    sheet.transmog = transmog
     return true
 end
 
@@ -724,6 +888,14 @@ local function ApplySavedSheet()
     if type(saved) ~= "table" then return end
     sheet.council = saved.council == true
     sheet.distributor = Guid(saved.distributor)
+    local buttons, transmog = CleanButtons(saved.buttons, saved.transmog)
+    if buttons == false or buttons == nil then
+        sheet.buttons = nil
+        sheet.transmog = nil
+    else
+        sheet.buttons = buttons
+        sheet.transmog = transmog
+    end
 end
 
 -- The first sheet has to come from the group leader. After that, the leader or
@@ -747,9 +919,13 @@ function LC.PublishSheet(spec)
     if not SheetFrom(UnitGUID("player")) then return false end
     local named = spec.distributor
     if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
+    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    if buttons == false then return false end
     local parsed = {
         council = spec.council == true,
         distributor = PlayerToken(named),
+        buttons = buttons,
+        transmog = transmog,
     }
     if not StoreSheet(parsed) then return false end
     sheetNonce = sheetNonce + 1
@@ -760,6 +936,32 @@ end
 
 function LC.SheetHash()
     return SheetPayload(sheet)
+end
+
+-- Fixed. Configured texts start at 2. LC4's auto-pass and the vote window
+-- both call this, so a later change cannot leave one of them behind.
+function LC.PassIndex()
+    return 1
+end
+
+-- The live sheet. A missing list is the built-in one, not an empty window.
+function LC.SheetButtons()
+    if type(sheet.buttons) ~= "table" then return DefaultCopy() end
+    return CopyList(sheet.buttons), sheet.transmog
+end
+
+-- The open event stores this hash and nothing else about the buttons. A short
+-- hash, or none, is the built-in list. A tail that does not decode is too.
+function LC.ButtonsFromHash(hash)
+    if type(hash) ~= "string" then return DefaultCopy() end
+    local head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*)$")
+    if not head or not guid then return DefaultCopy() end
+    if not blob then return DefaultCopy() end
+    local list = DecodeList(blob)
+    if not list then return DefaultCopy() end
+    local mark, ok = ParseMark(markField, #list)
+    if not ok then return DefaultCopy() end
+    return list, mark
 end
 
 local function SheetAccepted(sender)

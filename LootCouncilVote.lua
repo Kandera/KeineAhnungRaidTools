@@ -1,7 +1,8 @@
 -- Vote window. It reads LCSession.state and sends CL_ANSWER. It does not
 -- keep its own vote table. Two copies of one item are one card and two events.
--- The pass index stays 1 until the sheet carries a button list (LC4). The
--- transmog index stays empty until that list exists. No response countdown.
+-- An open session paints the buttons frozen in its sheet hash. Pass is always
+-- answer 1. The transmog mark is one of the other buttons, or none.
+-- No response countdown.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -25,20 +26,40 @@ local function Plain(value)
     return (value:gsub("|", "||"))
 end
 
--- LC4: index 1 is the pass until the published sheet names its buttons.
 function Vote.PassIndex()
+    if LC and LC.PassIndex then return LC.PassIndex() end
     return 1
-end
-
--- The sheet is still { council, distributor }. There is no transmog button
--- to read, so this stays empty rather than picking a number.
-function Vote.TransmogIndex()
-    return nil
 end
 
 local function State()
     if LC and LC.State then return LC.State() end
     return nil
+end
+
+-- The open session wins over the sheet that arrived later. No session: the
+-- live sheet, which is the built-in list when none was published.
+local function SessionButtons()
+    local state = State()
+    if state and not state.closed and LC and LC.ButtonsFromHash then
+        return LC.ButtonsFromHash(state.sheetHash)
+    end
+    if LC and LC.SheetButtons then return LC.SheetButtons() end
+    return { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }, 5
+end
+
+function Vote.TransmogIndex()
+    local _, mark = SessionButtons()
+    if type(mark) ~= "number" then return nil end
+    return mark + 1
+end
+
+function Vote.Labels()
+    local list = SessionButtons()
+    local out = {}
+    for i = 1, #list do
+        out[i] = Plain(list[i])
+    end
+    return out
 end
 
 local function DropList(state)
@@ -123,6 +144,40 @@ local function SendCard(card, index)
     Vote.Refresh()
 end
 
+local function TakeAnswer(row, i)
+    row.answers = row.answers or {}
+    local btn = row.answers[i]
+    if btn then return btn end
+    btn = CreateFrame("Button", nil, row)
+    btn:SetSize(64, 18)
+    btn.label = btn:CreateFontString()
+    btn.label:SetPoint("CENTER")
+    btn:SetScript("OnClick", function()
+        SendCard(row.card, btn.index)
+    end)
+    row.answers[i] = btn
+    return btn
+end
+
+local function PaintAnswers(row, labels)
+    local anchor = row.btn
+    for i = #labels, 1, -1 do
+        local btn = TakeAnswer(row, i)
+        btn.index = i + 1
+        btn.label:SetText(labels[i])
+        btn:ClearAllPoints()
+        btn:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
+        btn:Show()
+        anchor = btn
+    end
+    local answers = row.answers
+    if answers then
+        for i = #labels + 1, #answers do
+            answers[i]:Hide()
+        end
+    end
+end
+
 local function TakeRow(i)
     local row = cardPool[i]
     if row then return row end
@@ -146,6 +201,7 @@ function Vote.Refresh()
     if not frame then return end
     local state = State()
     local shown = Vote.Cards(state)
+    local labels = Vote.Labels()
     local me = UnitGUID("player")
     for i = 1, #shown do
         local row = TakeRow(i)
@@ -163,6 +219,7 @@ function Vote.Refresh()
         end
         row.text:SetText(table.concat(bits, " "))
         row.btn.label:SetText(Text("LC_BTN_PASS"))
+        PaintAnswers(row, labels)
         row:Show()
     end
     for i = #shown + 1, #cardPool do
@@ -271,6 +328,15 @@ end
 function Vote.CardButton(i)
     local row = cardPool[i]
     return row and row.btn or nil
+end
+
+-- Answer 1 is the pass button. The configured texts follow it.
+function Vote.AnswerButton(card, answerIndex)
+    local row = cardPool[card]
+    if not row or type(answerIndex) ~= "number" then return nil end
+    if answerIndex == Vote.PassIndex() then return row.btn end
+    local answers = row.answers
+    return answers and answers[answerIndex - 1] or nil
 end
 
 function Vote.CardText(i)

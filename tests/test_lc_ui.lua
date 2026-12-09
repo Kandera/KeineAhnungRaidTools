@@ -208,7 +208,12 @@ local ok, err = xpcall(function()
     RaidSim.As(alric, function()
         alric.KART.LCVote.Show()
         T.eq(alric.KART.LCVote.PassIndex(), 1, "pass stays index 1")
-        T.is_nil(alric.KART.LCVote.TransmogIndex(), "transmog has no sheet button yet")
+        T.eq(alric.KART.LCVote.TransmogIndex(), 6, "the default list marks Transmog")
+        local labels = alric.KART.LCVote.Labels()
+        T.eq(#labels, 5, "a missing list shows the five default buttons")
+        T.eq(labels[1], "BIS", "the first default button is BIS")
+        T.eq(labels[4], "Other", "the fourth default button is Other")
+        T.eq(labels[5], "Transmog", "the last default button is Transmog")
         local cards = alric.KART.LCVote.Cards(alric.KART.LC.State())
         T.eq(#cards, 2, "two items are two cards")
         T.eq(#cards[1].keys, 2, "two copies are one card")
@@ -403,6 +408,170 @@ local ok, err = xpcall(function()
     T.eq(no, 2, "the click uses the next sender number")
     T.eq(prefix, "KARTCLB", "gear stays on the bulk prefix")
     T.eq(merrit.KART.LC.State().loadouts[MERRIT].senderNo, 2, "the local row advances")
+
+    local function buttons()
+        local BTN = 249304
+        local BTN_ENC = 3206
+        local BTN_AT = 7000
+        local custom = { "Main", "a|b", "x:y,z" }
+        local bkey = key(BTN, 1, BTN_ENC, BTN_AT)
+        local sent, held, oversized, published, hash, labels
+
+        refill()
+        sent = #RaidSim.Sent(sim, "KA_SHEET")
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = { "A", "" },
+            }), false, "an empty label is refused")
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT,
+                buttons = { "A", "B", "C", "D", "E", "F", "G" },
+            }), false, "seven labels are refused")
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = { "Only" }, transmog = 2,
+            }), false, "a mark past the list is refused")
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = {},
+            }), false, "an empty list is refused")
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT,
+                buttons = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" },
+                transmog = 5,
+            }), true, "the built-in list publishes")
+        end)
+        T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sent + 1, "only the accepted sheet is sent")
+        T.is_nil(alric.env.KART_Settings.lcSheet.buttons, "the default list is not stored")
+        T.eq(alric.KART.LC.SheetHash(), "1:" .. MERRIT, "the default hash has no button tail")
+        T.eq(alric.KART.LC.PassIndex(), 1, "pass is index 1 on the peer")
+
+        RaidSim.As(bramor, function()
+            published = bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT,
+                buttons = { string.rep("N", 30) },
+            })
+        end)
+        T.eq(published, true, "a long label publishes")
+        T.eq(alric.env.KART_Settings.lcSheet.buttons[1], string.rep("N", 24),
+            "the peer stores the label cut to 24")
+        T.is_nil(alric.env.KART_Settings.lcSheet.transmog, "that list has no transmog mark")
+
+        RaidSim.As(bramor, function()
+            published = bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = custom, transmog = 2,
+            })
+        end)
+        T.eq(published, true, "the custom list publishes")
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom, "the peer stores the custom list")
+        T.eq(alric.env.KART_Settings.lcSheet.transmog, 2, "the peer stores the mark")
+        hash = alric.KART.LC.SheetHash()
+        T.truthy(hash:find("a|b", 1, true), "the hash keeps one pipe")
+        T.truthy(hash:find("x%3Ay%2Cz", 1, true), "colon and comma are escaped on the wire")
+
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:0:" .. MERRIT .. ":%ZZ:9:77",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.eq(alric.env.KART_Settings.lcSheet.council, true, "a bad list does not flip the sheet")
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom, "a bad list drops the whole sheet")
+
+        refill()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_OPENED",
+                logNo = 1,
+                generation = 1,
+                sessionId = "ui-btn",
+                encounter = BTN_ENC,
+                killedAt = BTN_AT,
+                drops = { { itemID = BTN, copy = 1 } },
+                raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+                writer = MERRIT,
+                sheetHash = hash,
+            }), true, "the button session opens on that hash")
+        end)
+        RaidSim.As(alric, function()
+            alric.KART.LCVote.Show()
+            alric.KART.LCVote.Note():SetText("")
+            labels = alric.KART.LCVote.Labels()
+            T.eq(labels[1], "Main", "the window shows the session list")
+            T.eq(labels[2], "a||b", "the window doubles the pipe")
+            T.eq(labels[3], "x:y,z", "the window shows colon and comma")
+            T.eq(alric.KART.LCVote.AnswerButton(1, 3).label:GetText(), "a||b",
+                "the painted button doubles the pipe")
+            T.eq(alric.KART.LCVote.TransmogIndex(), 3, "the mark is answer 3")
+            T.eq(alric.KART.LCVote.PassIndex(), 1, "pass stays index 1 on the custom list")
+            T.eq(alric.KART.LCVote.AnswerButton(1, 1).label:GetText(), "Pass",
+                "the pass button stays Pass")
+            alric.KART.LCVote.AnswerButton(1, 2):Click()
+        end)
+        state = alric.KART.LC.State()
+        T.eq(state.answers[bkey][ALRIC].index, 2, "the first button is answer 2")
+        T.eq(state.answers[bkey][ALRIC].senderNo, 1, "that click is sender 1")
+        RaidSim.As(alric, function()
+            alric.KART.LCVote.CardButton(1):Click()
+        end)
+        state = alric.KART.LC.State()
+        T.eq(state.answers[bkey][ALRIC].index, 1, "the pass button sends the fixed index")
+        T.eq(state.sheetHash, hash, "the session keeps the hash it opened with")
+
+        RaidSim.As(bramor, function()
+            published = bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = { "Later" },
+            })
+        end)
+        T.eq(published, true, "a later list publishes")
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, { "Later" },
+            "the peer stores the later list")
+        T.eq(alric.KART.LC.State().sheetHash, hash, "the open session keeps its hash")
+        RaidSim.As(alric, function()
+            alric.KART.LCVote.Show()
+            labels = alric.KART.LCVote.Labels()
+        end)
+        T.eq(labels[1], "Main", "the window keeps the session buttons")
+        T.eq(labels[2], "a||b", "the window keeps the escaped pipe")
+        T.eq(#labels, 3, "the later list does not resize the window")
+        T.eq(alric.KART.LCVote.TransmogIndex(), 3, "the window keeps the session mark")
+
+        local longs = {}
+        for i = 1, 6 do longs[i] = string.rep("%", 24) end
+        sent = #RaidSim.Sent(sim, "KA_SHEET")
+        oversized = sim.oversized and #sim.oversized or 0
+        held = bramor.KASC.diag.sendHeldBack
+        _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = longs, transmog = 1,
+            }), true, "the long list is accepted")
+            T.eq(bramor.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = longs, transmog = 1,
+            }), true, "the same long list is accepted again")
+        end)
+        T.eq(bramor.KASC.diag.sendHeldBack, held + 2, "the nonce keeps both guaranteed copies")
+        T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sent, "lockdown does not send the long sheet")
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, { "Later" },
+            "the peer still has the list from before the hold")
+        _G.C_ChatInfo.InChatMessagingLockdown = nil
+        refill()
+        RaidSim.As(bramor, function()
+            bramor.KASC:OnEncounterEnd()
+        end)
+        T.eq(sim.oversized and #sim.oversized or 0, oversized, "the long sheet is split under 255")
+        local sheets = RaidSim.Sent(sim, "KA_SHEET")
+        T.eq(#sheets, sent + 2, "both copies leave after the hold")
+        T.eq(#sheets[#sheets].msg > 255, true, "the sheet payload is longer than one chunk")
+        T.truthy(sheets[#sheets].msg:match(":%d+$"), "the nonce is still the last field")
+        T.truthy(sheets[#sheets - 1].msg:match(":%d+$"), "the first copy ends with its nonce")
+        T.eq(sheets[#sheets].msg == sheets[#sheets - 1].msg, false, "the two nonces differ")
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, longs, "the peer stores the long list")
+        T.eq(alric.env.KART_Settings.lcSheet.transmog, 1, "the peer stores the long list's mark")
+        T.eq(#alric.env.KART_Settings.lcSheet.buttons[1], 24, "each long label is 24 bytes")
+        RaidSim.As(alric, function()
+            alric.KART.LCVote.Show()
+            labels = alric.KART.LCVote.Labels()
+        end)
+        T.eq(labels[1], "Main", "the held sheet does not repaint the open session")
+    end
+    buttons()
 
     flag(false)
     RaidSim.As(bramor, function()
