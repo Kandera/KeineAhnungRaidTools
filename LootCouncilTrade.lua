@@ -165,9 +165,9 @@ function LCTrade.TradeReading(bag, slot)
     return nil
 end
 
--- The window draws LCTrade.Rows. It does not time the rows down and it does
--- not watch TRADE_*. A missing clock stays empty. Nothing here writes 7200.
-local tradeFrame, tradeTitle
+-- The window draws LCTrade.Rows. While it is visible it ticks once a second.
+-- It does not watch TRADE_*. A missing clock stays empty. Nothing here writes 7200.
+local tradeFrame, tradeTitle, tradeTicker
 local tradeLines = {}
 
 local function TradeText(key)
@@ -190,7 +190,7 @@ function LCTrade.FormatLeft(left)
 end
 
 -- math.floor is Core/Lua/math.lua:134. GetServerTime is
--- SystemTimeDocumentation.lua:14. The line prints the seconds still left.
+-- SystemTimeDocumentation.lua:14. The line prints h:mm or m:ss.
 -- A missing clock stays empty. Nothing here writes 7200.
 local function Remaining(deadline)
     if type(deadline) ~= "number" then return nil end
@@ -223,7 +223,10 @@ local function LineFor(state, kind, row)
     end
     local left = Remaining(row.deadline)
     local clock = ""
-    if type(left) == "number" then clock = " " .. tostring(left) end
+    if type(left) == "number" then
+        local shown = LCTrade.FormatLeft(left)
+        if type(shown) == "string" and shown ~= "" then clock = " " .. shown end
+    end
     return TradeText("LC_TRADE_REMIND") .. clock .. " " .. item
 end
 
@@ -282,6 +285,7 @@ end
 
 function LCTrade.Layout(token)
     LCTrade.token = token
+    LCTrade.paints = (LCTrade.paints or 0) + 1
     if not tradeFrame then return end
     local y = 8
     local base = TradeHeight(tradeTitle, 12)
@@ -306,7 +310,28 @@ function LCTrade.IsShown()
     return tradeFrame and tradeFrame:IsShown() or false
 end
 
+local function StopClock()
+    if not tradeTicker then return end
+    tradeTicker:Cancel()
+    tradeTicker = nil
+end
+
+local function StartClock()
+    StopClock()
+    if not tradeFrame or not tradeFrame:IsShown() then return end
+    -- C_Timer.NewTicker is UITimerDocumentation.lua:15. One second, and only
+    -- while this window is on screen. Hide cancels it.
+    tradeTicker = C_Timer.NewTicker(1, function()
+        if not tradeFrame or not tradeFrame:IsShown() then
+            StopClock()
+            return
+        end
+        LCTrade.Refresh()
+    end)
+end
+
 function LCTrade.Hide()
+    StopClock()
     if tradeFrame then tradeFrame:Hide() end
 end
 
@@ -322,10 +347,12 @@ function LCTrade.Show()
             KART.UI:RegisterHeading(tradeTitle, "LC_TRADE_TITLE")
         end
         tradeFrame.title = tradeTitle
+        tradeFrame:SetScript("OnHide", function() StopClock() end)
         tradeFrame:Hide()
     end
     LCTrade.Refresh()
     tradeFrame:Show()
+    StartClock()
     if KART.LCWindows and KART.LCWindows.Layout then
         KART.LCWindows.Layout()
     else

@@ -511,17 +511,51 @@ local ok, err = xpcall(function()
     lines = tradeLines(bramor)
     T.eq(#lines, 3, "the holder sees three reminders")
     T.eq(lines[1], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. tostring(math.floor(clock - GetServerTime())) .. " " .. LINK,
-        "the reminder shows the remaining seconds and the item link")
+        .. clockText(clock - GetServerTime()) .. " " .. LINK,
+        "the reminder shows the remaining time and the item link")
     T.eq(lines[2], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. tostring(math.floor((AT + 14400) - GetServerTime())) .. " " .. tostring(TWIN),
-        "an unparsed line shows the remaining four hours and the item id")
+        .. bramor.KART.L.LC_TRADE_EXPIRED .. " " .. tostring(TWIN),
+        "a deadline already past says so")
     T.eq(lines[3], bramor.KART.L.LC_TRADE_REMIND .. " " .. tostring(OTHER),
         "a missing clock stays empty and the line shows the item id")
     T.eq(lines[1]:find(keyA, 1, true), nil, "the reminder hides the drop key")
     T.eq(lines[1]:find("7200", 1, true), nil, "the parsed reminder is not two hours")
     T.eq(lines[2]:find("7200", 1, true), nil, "four hours is not written as two")
     T.eq(lines[3]:find("7200", 1, true), nil, "the empty clock is not two hours")
+    refill()
+    RaidSim.As(merrit, function()
+        local st = merrit.KART.LC.State()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_HELD",
+            logNo = st.logNo + 1,
+            generation = st.generation,
+            sessionId = st.sessionId,
+            dropKey = keyB,
+            playerGUID = BRAMOR,
+            deadline = GetServerTime() + 14400,
+        }), true, "a later hold can carry four hours from now")
+    end)
+    lines = tradeLines(bramor)
+    T.eq(lines[2], bramor.KART.L.LC_TRADE_REMIND .. " "
+        .. clockText(merrit.KART.LCSession.Held(merrit.KART.LC.State(), keyB).deadline
+            - GetServerTime())
+        .. " " .. tostring(TWIN),
+        "four hours renders as h:mm")
+    RaidSim.As(bramor, function()
+        local first = bramor.KART.LCTrade.LineText(1)
+        local paints = bramor.KART.LCTrade.paints or 0
+        KARTTEST.AdvanceTime(1)
+        local left = clock - GetServerTime()
+        T.eq(bramor.KART.LCTrade.LineText(1),
+            bramor.KART.L.LC_TRADE_REMIND .. " " .. clockText(left) .. " " .. LINK,
+            "the tick shows the new remaining time")
+        T.eq(bramor.KART.LCTrade.LineText(1) == first, false, "the clock moved")
+        T.eq((bramor.KART.LCTrade.paints or 0) > paints, true, "an open trade window ticks")
+        bramor.KART.LCTrade.Hide()
+        paints = bramor.KART.LCTrade.paints or 0
+        KARTTEST.AdvanceTime(2)
+        T.eq(bramor.KART.LCTrade.paints or 0, paints, "a hidden trade window does not tick")
+    end)
     lines = tradeLines(sinja)
     T.eq(#lines, 3, "the winner sees three debts")
     T.eq(lines[1], sinja.KART.L.LC_TRADE_OWED .. " Bramor " .. LINK,
@@ -532,6 +566,21 @@ local ok, err = xpcall(function()
     T.eq(lines[1]:find(keyA, 1, true), nil, "the debt hides the drop key")
     lines = tradeLines(merrit)
     T.eq(#lines, 0, "the distributor sees no trade and no debt")
+    RaidSim.As(sinja, function() sinja.KART.LCTrade.Hide() end)
+    RaidSim.As(merrit, function() merrit.KART.LCTrade.Hide() end)
+    refill()
+    RaidSim.As(merrit, function()
+        local st = merrit.KART.LC.State()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_HELD",
+            logNo = st.logNo + 1,
+            generation = st.generation,
+            sessionId = st.sessionId,
+            dropKey = keyB,
+            playerGUID = BRAMOR,
+            deadline = AT + 14400,
+        }), true, "the holder row keeps a deadline that is already past")
+    end)
     RaidSim.As(bramor, function()
         bramor.KART.LCPanel.Show()
         bramor.KART.LCPanel.Select(keyA)
