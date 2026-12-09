@@ -406,12 +406,36 @@ function LC.PersonName(guid)
     return guid
 end
 
--- The export wants Name-Realm, the same shape RC rows already store.
--- UnitName omits the realm for a same-realm unit. That gap is filled with
--- the canonical own realm, the same spelling the rest of KART stores.
--- A realm UnitName already returned is left as it arrived.
+-- The export wants Name-Realm in the spelling RC and WoWUtils store.
+-- CanonRealm is the comparison form and is not written here.
+-- UnitName omits the realm for a same-realm unit. An empty string from
+-- GetNormalizedRealmName is missing: `or` would keep it.
+-- The fallback strips spaces only. A realm UnitName already returned stays,
+-- and UnitFullName may replace that foreign realm without folding it.
 -- GetNormalizedRealmName is PlayerScriptDocumentation.lua:242.
 -- GetRealmName is ConnectionDocumentation.lua:31.
+-- UnitName is UnitDocumentation.lua:864. UnitFullName is UnitDocumentation.lua:453.
+-- string.gsub is Core/Lua/string.lua:104.
+local function OwnRealm()
+    local norm = GetNormalizedRealmName and GetNormalizedRealmName() or nil
+    if not KAUtil.IsSecret(norm) and type(norm) == "string" and norm ~= "" then
+        return norm
+    end
+    local raw = GetRealmName and GetRealmName() or nil
+    if KAUtil.IsSecret(raw) or type(raw) ~= "string" or raw == "" then return nil end
+    return (raw:gsub("%s", ""))
+end
+
+local function ForeignRealm(unit, realm)
+    if UnitFullName then
+        local _, server = UnitFullName(unit)
+        if not KAUtil.IsSecret(server) and type(server) == "string" and server ~= "" then
+            return server
+        end
+    end
+    return realm
+end
+
 function LC.ExportName(guid)
     if type(guid) ~= "string" or guid == "" then return "" end
     local unit = Identity.FindUnitForKey(guid)
@@ -419,7 +443,9 @@ function LC.ExportName(guid)
     local name, realm = UnitName(unit)
     if KAUtil.IsSecret(name) or type(name) ~= "string" or name == "" then return guid end
     if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then
-        realm = KAUtil.CanonRealm(GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName())
+        realm = OwnRealm()
+    else
+        realm = ForeignRealm(unit, realm)
     end
     if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then return name end
     return name .. "-" .. realm
