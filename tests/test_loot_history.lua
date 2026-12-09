@@ -587,6 +587,19 @@ ResetLog()
 LH.OnTrackWithoutHistory("Ann", "item:tracksecret", 1, secretBoss, nil, nil)
 T.eq(#KART_LootHistory, 1, "a secret boss on a track without history still stores the row")
 T.is_nil(KART_LootHistory[1].boss, "a secret boss on a track without history is stored as nil")
+
+-- M4: RCMLAwardSuccess stashes a session with no boss. A secret boss on that track
+-- must stay nil when the stash is flushed, and must not become the stored name.
+ResetLog()
+RCLootCouncilML.running = true
+registered.RCMLAwardSuccess(nil, 9, "Ann", "normal", "item:m4", "Mainspec")
+T.eq(#KART_LootHistory, 0, "RCMLAwardSuccess leaves the award in the stash")
+LH.OnTrackWithoutHistory("Ann", "item:m4", 1, secretBoss, nil, 9)
+LH.Flush()
+T.eq(#KART_LootHistory, 1, "flushing the stashed award stores one row")
+T.is_nil(KART_LootHistory[1].boss, "a secret boss on a stash that had none stays nil")
+KARTTEST.AdvanceTime(0)
+T.eq(#KART_LootHistory, 1, "the award timer does not write a second row")
 KARTTEST.secretValues[secretBoss] = nil
 
 ResetLog()
