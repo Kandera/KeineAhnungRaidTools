@@ -1273,7 +1273,7 @@ local ok, err = xpcall(function()
         end)
         T.eq(labels[1], "Main", "the held sheet does not repaint the open session")
 
-        local wrapLink = "|cff0070dd|Hitem:9|h[A]|h|r"
+        local wrapLink = "|cff0070dd|Hitem:" .. string.rep("9", 80) .. "|h[A]|h|r"
         RaidSim.As(merrit, function()
             local sheetHash = merrit.KART.LC.SheetHash()
             T.eq(merrit.KART.LC.Broadcast({
@@ -1294,25 +1294,49 @@ local ok, err = xpcall(function()
             local window = alric.KART.LCVote.Window()
             local pass = alric.KART.LCVote.AnswerButton(1, 1)
             local row = pass:GetParent()
-            local linkW = #wrapLink * 6
+            local measured = row.text:GetStringWidth()
+            local point, _, _, _, textY = row.text:GetPoint(1)
+            T.eq(point, "TOPLEFT", "the card text hangs from the top left")
+            T.eq(textY, -2, "the card text sits on the top line")
+            T.eq(measured < #row.text:GetText() * 6, true,
+                "the measure skips colour and hyperlink codes")
             local function fits(btn, label)
                 T.truthy(btn and btn:IsShown(), label .. " is shown")
                 local _, _, _, x, y = btn:GetPoint(1)
                 x, y = x or 0, y or 0
                 local right = x + btn:GetWidth()
-                T.eq(right <= row:GetWidth(), true, label .. " stays inside the row")
+                T.eq(right <= row:GetWidth() - 4, true, label .. " keeps the right margin")
                 T.eq(right + 8 <= window:GetWidth(), true, label .. " stays inside the window")
                 if y == 0 then
-                    T.eq(x >= linkW, true, label .. " does not cover the link")
+                    T.eq(x >= measured, true, label .. " starts after the card text")
                 else
-                    T.eq(y < 0, true, label .. " wraps below the link")
+                    T.eq(y < 0, true, label .. " wraps below the card text")
                 end
             end
+            local _, _, _, _, passY = pass:GetPoint(1)
+            T.eq(passY, 0, "a short visible link keeps pass on the first line")
             fits(pass, "pass")
             for i = 1, 6 do
                 fits(alric.KART.LCVote.AnswerButton(1, i + 1), "answer " .. i)
             end
             T.eq(row:GetHeight() > 18, true, "the long labels take more than one line")
+            local edge = "|cff0070dd|Hitem:1|h" .. string.rep("X", 54) .. "|h|r"
+            local st = alric.KART.LC.State()
+            for _, drop in pairs(st.drops) do
+                if type(drop) == "table" then drop.link = edge end
+            end
+            alric.KART.LCVote.Refresh()
+            pass = alric.KART.LCVote.AnswerButton(1, 1)
+            row = pass:GetParent()
+            local rowW = row:GetWidth()
+            local wide = row.text:GetStringWidth()
+            local w1 = pass:GetWidth()
+            T.eq(wide >= rowW - w1 - 12 and wide <= rowW - 48, true,
+                "the boundary text sits in the gap before the first button")
+            local _, _, _, edgeX, edgeY = pass:GetPoint(1)
+            local edgeRight = (edgeX or 0) + pass:GetWidth()
+            T.eq(edgeY < 0, true, "the first button wraps when it would pass the margin")
+            T.eq(edgeRight <= rowW - 4, true, "the wrapped first button keeps the margin")
         end)
     end
     buttons()

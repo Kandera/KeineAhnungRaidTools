@@ -716,7 +716,18 @@ function _G.CreateFrame(_, name, parent, _)
     function f:GetText() return text end
     -- Layout code sizes badges and columns from measured text, so this has to be a number. Roughly
     -- font-size-agnostic: enough that "wider text is wider" holds, which is all any caller asks.
-    function f:GetStringWidth() return #text * 6 end
+    -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible
+    -- text is what sits between the |h markers. GetStringWidth is FontString.lua:115.
+    local function visibleChars(value)
+        local shown = value or ""
+        shown = shown:gsub("|H.-|h(.-)|h", "%1")
+        shown = shown:gsub("|c%x%x%x%x%x%x%x%x", "")
+        shown = shown:gsub("|r", "")
+        shown = shown:gsub("|T.-|t", "")
+        shown = shown:gsub("||", "|")
+        return #shown
+    end
+    function f:GetStringWidth() return visibleChars(text) * 6 end
     function f:GetStringHeight() return 12 end
 
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the

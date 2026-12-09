@@ -245,7 +245,10 @@ local function TakeRow(i)
     row = CreateFrame("Button", nil, frame)
     row:SetSize(360, 18)
     row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.text:SetPoint("LEFT", 4, 0)
+    -- The text hangs from the top. A wrapped button line starts 18 below
+    -- and must not sit under a vertically centered line.
+    -- SetPoint is ScriptRegionResizing.lua:63.
+    row.text:SetPoint("TOPLEFT", 4, -2)
     KART.UI:RegisterLabel(row.text)
     row.btn = Button(row, Text("LC_BTN_PASS"), function()
         SendCard(row.card, Vote.PassIndex())
@@ -300,10 +303,9 @@ function Vote.Refresh()
             if note ~= "" then bits[k] = bits[k] .. " " .. Plain(note) end
         end
         local head = CardHead(state, card)
-        row.text:SetText(head)
-        row.linkWidth = row.text:GetStringWidth() or 0
         if head ~= "" then head = head .. " " end
         row.text:SetText(head .. table.concat(bits, " "))
+        row.linkWidth = row.text:GetStringWidth() or 0
         row.btn.label:SetText(Text("LC_BTN_PASS"))
         PaintAnswers(row, labels)
         row:Show()
@@ -366,26 +368,27 @@ local function ShownButtons(row)
     return list
 end
 
--- The first line starts to the right of the item link. A button that would
--- pass the row wraps to the next line, at the left edge, for as many lines
--- as the labels need. GetStringWidth is FontString.lua:115.
+-- The first line starts to the right of the whole card text, not only the
+-- link. A button that would pass the row wraps, including the first one.
+-- GetStringWidth is FontString.lua:115.
 local function PlaceButtons(row)
     local rowW = row:GetWidth()
     if rowW < 40 then rowW = 360 end
     local buttons = ShownButtons(row)
-    local x0 = 4 + (row.linkWidth or 0) + 4
+    local textW = row.text and row.text.GetStringWidth and row.text:GetStringWidth() or 0
+    if type(textW) ~= "number" then textW = 0 end
+    local x0 = 4 + textW + 4
     local line, x = 0, x0
     if x0 > rowW - 40 then
         line, x = 1, 4
     end
-    local origin = x
     for i = 1, #buttons do
         local btn = buttons[i]
         local w = ButtonWidth(btn)
         if w > rowW - 8 then w = rowW - 8 end
-        if x ~= origin and x + w > rowW - 4 then
+        if x > 4 and x + w > rowW - 4 then
             line = line + 1
-            x, origin = 4, 4
+            x = 4
         end
         btn:ClearAllPoints()
         btn:SetSize(w, 18)
