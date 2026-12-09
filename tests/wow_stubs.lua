@@ -727,6 +727,12 @@ function _G.CreateFrame(_, name, parent, _)
     local justifyH = "CENTER"
     function f:SetJustifyH(value) justifyH = value end
     function f:GetJustifyH() return justifyH end
+    -- FontString:SetWordWrap is FontString.lua:245. The catch-all would
+    -- return the frame, so a clipped column could not be told from one
+    -- that still wraps.
+    local wordWrap = true
+    function f:SetWordWrap(on) wordWrap = on and true or false end
+    function f:GetWordWrap() return wordWrap end
     -- Layout code sizes badges and columns from measured text, so this has to be a number. Roughly
     -- font-size-agnostic: enough that "wider text is wider" holds, which is all any caller asks.
     -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible

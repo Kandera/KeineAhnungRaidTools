@@ -29,8 +29,19 @@ local dropPool = {}
 local dropByKey = {}
 local pick
 
-local ROW_H = 18
 local VIEW_ROWS = 8
+
+-- The row follows the font that UpdateStyles applied. A column is the
+-- measure once one exists; the body label is the same size before that.
+local function RowHeight()
+    local sample = body
+    local first = rowPool[1]
+    local col = first and first.cols and first.cols.name
+    if col then sample = col end
+    local h = sample and sample.GetStringHeight and sample:GetStringHeight()
+    if type(h) ~= "number" or h < 1 then return 18 end
+    return h
+end
 
 local function Text(key)
     local pack = KART.L
@@ -261,11 +272,21 @@ local function HoldText(state, dropKey, guid)
     return shown
 end
 
--- Eight visible characters fit the note column. The tooltip keeps the rest.
+-- Eight visible characters until the cut moves to the column width.
 -- FontString:SetJustifyH is FontString.lua:182.
+-- Widths sum to 394 on the 400-wide row. Gear holds two short links.
 local NOTE_CAP = 8
-local COL_X = { name = 4, answer = 76, vote = 148, lot = 196, gear = 228, note = 300, hold = 352 }
+local COL_W = { name = 70, answer = 64, vote = 52, lot = 28, gear = 80, note = 60, hold = 40 }
 local COL_ORDER = { "name", "answer", "vote", "lot", "gear", "note", "hold" }
+local COL_X = {}
+do
+    local x = 4
+    for i = 1, #COL_ORDER do
+        local key = COL_ORDER[i]
+        COL_X[key] = x
+        x = x + COL_W[key]
+    end
+end
 
 local function CutNote(text)
     if #text <= NOTE_CAP then return text end
@@ -316,8 +337,8 @@ end
 local function PlaceIn(widget, y)
     widget:ClearAllPoints()
     widget:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
-    widget:SetHeight(ROW_H)
-    return y + ROW_H
+    widget:SetHeight(RowHeight())
+    return y + RowHeight()
 end
 
 local function HideRest(pool, shown)
@@ -331,10 +352,15 @@ local function BindColumns(btn)
     for i = 1, #COL_ORDER do
         local key = COL_ORDER[i]
         -- A bare FontString errors on GetStringHeight. SetPoint is
-        -- ScriptRegionResizing.lua:63. GameTooltip:SetText is GameTooltip.lua:190.
+        -- ScriptRegionResizing.lua:63. SetWidth is ScriptRegionResizing.lua:77.
+        -- FontString:SetWordWrap is FontString.lua:245.
+        -- GameTooltip:SetText is GameTooltip.lua:190.
         local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(false)
+        fs:SetWidth(COL_W[key])
         fs:SetPoint("TOPLEFT", btn, "TOPLEFT", COL_X[key], -2)
+        if KART.UI and KART.UI.RegisterLabel then KART.UI:RegisterLabel(fs) end
         cols[key] = fs
     end
     btn.cols = cols
@@ -362,7 +388,7 @@ local function TakeRow(i)
     btn = KART.UI:CreateToggleChip(scrollChild, "")
     btn.label = btn.text
     btn.Refresh = KeepChip
-    btn:SetSize(400, ROW_H)
+    btn:SetSize(400, RowHeight())
     btn:SetScript("OnClick", function()
         Panel.Select(btn.dropKey, btn.guid)
         Panel.Refresh()
@@ -377,7 +403,7 @@ local function TakeHand(i)
     if btn then return btn end
     btn = KART.UI:CreateModernButton(scrollChild, "")
     btn.label = btn.text
-    btn:SetSize(400, ROW_H)
+    btn:SetSize(400, RowHeight())
     btn:SetScript("OnClick", function()
         Panel.Hand(btn.guid)
         Panel.Refresh()
@@ -513,7 +539,7 @@ local function PaintCandidates(state, dropKey)
         PaintRow(btn, state, dropKey, guid)
         Mark(btn, pick and pick.dropKey == dropKey and pick.winnerGUID == guid)
         btn:Show()
-        PlaceIn(btn, (i - 1) * ROW_H)
+        PlaceIn(btn, (i - 1) * RowHeight())
     end
     HideRest(rowPool, #raid)
     return #raid
@@ -534,7 +560,7 @@ local function PaintHands(state, writer, y0)
             btn.label:SetText(Text("LC_BTN_HAND") .. " " .. Person(guid))
             if writer then
                 btn:Show()
-                PlaceIn(btn, y0 + (shown - 1) * ROW_H)
+                PlaceIn(btn, y0 + (shown - 1) * RowHeight())
             else
                 btn:Hide()
             end
@@ -548,15 +574,15 @@ end
 local function FitScroll(n)
     if not scroll or not scrollChild then return end
     scrollChild:SetWidth(400)
-    scrollChild:SetHeight(math.max(n * ROW_H, 1))
-    local view = math.min(n, VIEW_ROWS) * ROW_H
+    scrollChild:SetHeight(math.max(n * RowHeight(), 1))
+    local view = math.min(n, VIEW_ROWS) * RowHeight()
     scroll:SetHeight(view)
     if view > 0 then scroll:Show() else scroll:Hide() end
 end
 
 local function PaintPeople(state, writer)
     local rows = PaintCandidates(state, pick and pick.dropKey)
-    local hands = PaintHands(state, writer, rows * ROW_H)
+    local hands = PaintHands(state, writer, rows * RowHeight())
     FitScroll(rows + hands)
 end
 
@@ -707,9 +733,9 @@ local function Build()
     KART.UI:RegisterLabel(body)
     frame.body = body
     scroll = CreateFrame("ScrollFrame", "KART_LCPanelScroll", frame, "UIPanelScrollFrameTemplate")
-    scroll:SetSize(400, ROW_H)
+    scroll:SetSize(400, RowHeight())
     scrollChild = CreateFrame("Frame", nil, scroll)
-    scrollChild:SetSize(400, ROW_H)
+    scrollChild:SetSize(400, RowHeight())
     scroll:SetScrollChild(scrollChild)
     if KART.UI and KART.UI.StripScrollbarTextures then
         KART.UI:StripScrollbarTextures(scroll)

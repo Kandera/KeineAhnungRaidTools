@@ -451,6 +451,11 @@ local ok, err = xpcall(function()
         T.eq(nameX, 4, "the name column starts inset")
         T.eq(nameY, -2, "the name column sits on the row")
         T.eq(sinjaRow.cols.name:GetJustifyH(), "LEFT", "the name column is left aligned")
+        T.eq(sinjaRow.cols.name:GetWordWrap(), false, "a column does not wrap")
+        T.eq(sinjaRow.cols.gear:GetWidth(), 80, "the gear column fits two links")
+        T.eq(sinjaRow.cols.note:GetWidth(), 60, "the note column has a fixed width")
+        T.eq(sinjaRow:GetHeight(), sinjaRow.cols.name:GetStringHeight(),
+            "the row uses the measured font height")
         T.eq(sinjaRow.cols.gear:GetText(), gearLink, "the row shows the worn item")
         T.eq(sinjaRow.cols.lot:GetText(), "42", "the row shows the lot")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "1 Alric",
@@ -486,6 +491,20 @@ local ok, err = xpcall(function()
         end
         T.eq(select(5, alric.KART.LCPanel.CandidateRow(CORVIN):GetPoint(1)), 0,
             "the first answer is the first row")
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
+        })
+        alric.KART.LCPanel.Refresh()
+        local grown = alric.KART.LCPanel.CandidateRow(SINJA)
+        T.eq(grown:GetHeight(), grown.cols.name:GetStringHeight(),
+            "a style pass restyles the columns")
+        T.eq(grown:GetHeight(), 20, "a taller content size grows the row")
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+        })
+        alric.KART.LCPanel.Refresh()
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 13,
+            "the row returns to the content size")
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
         st.log[#st.log] = nil
@@ -920,7 +939,8 @@ local ok, err = xpcall(function()
             st.raid[extra[i]] = true
         end
         merrit.KART.LCPanel.Refresh()
-        T.eq(viewport:GetHeight(), 8 * 18, "the list shows eight rows")
+        local listed = merrit.KART.LCPanel.CandidateRow(extra[1])
+        T.eq(viewport:GetHeight(), 8 * listed:GetHeight(), "the list shows eight rows")
         T.eq(child:GetHeight() > viewport:GetHeight(), true, "the rest sits on the scroll child")
         T.eq(child, viewport:GetScrollChild(), "the rows are the scroll child")
         for i = 1, #extra do st.raid[extra[i]] = nil end
