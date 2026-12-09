@@ -597,6 +597,34 @@ local ok, err = xpcall(function()
         T.is_nil(alric.KART.LCSession.Award(alric.KART.LC.State(), keyA),
             "that ask leaves the drop open")
     end)
+    RaidSim.As(merrit, function()
+        local beforeGiven = #RaidSim.Sent(sim, "CL_GIVEN")
+        local forged = merrit.KART.LC.Encode("CL_ASK", {
+            kind = "CL_ASK", action = "nope", dropKey = keyA, winnerGUID = SINJA,
+            sessionId = "ui-win",
+        }, ALRIC, MERRIT)
+        local frame = merrit.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", forged,
+            "WHISPER", "Alric-TarrenMill")
+        T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), beforeGiven,
+            "an unknown action on an open drop does not award")
+        T.is_nil(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyA),
+            "that action leaves the drop open")
+    end)
+    RaidSim.As(alric, function()
+        local beforeGiven = #RaidSim.Sent(sim, "CL_GIVEN")
+        local forged = alric.KART.LC.Encode("CL_ASK", {
+            kind = "CL_ASK", action = "give", dropKey = keyA, winnerGUID = SINJA,
+            sessionId = "ui-win",
+        }, ALRIC, ALRIC)
+        local frame = alric.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", forged,
+            "WHISPER", "Alric-TarrenMill")
+        T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), beforeGiven,
+            "a listed council member who is not the writer does not award")
+        T.is_nil(alric.KART.LCSession.Award(alric.KART.LC.State(), keyA),
+            "that whisper leaves the listed session's drop open")
+    end)
     award(keyA)
     RaidSim.As(sinja, function()
         T.eq(sinja.KART.LC.SendFree({
