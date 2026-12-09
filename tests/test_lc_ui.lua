@@ -459,8 +459,8 @@ local ok, err = xpcall(function()
         T.eq(sinjaRow.cols.name:GetWordWrap(), false, "a column does not wrap")
         T.eq(sinjaRow.cols.gear:GetWidth(), 80, "the gear column fits two links")
         T.eq(sinjaRow.cols.note:GetWidth(), 60, "the note column has a fixed width")
-        T.eq(sinjaRow:GetHeight(), sinjaRow.cols.name:GetStringHeight(),
-            "the row uses the measured font height")
+        T.eq(sinjaRow:GetHeight(), sinjaRow.cols.name:GetStringHeight() + 4,
+            "the row is the font plus padding")
         T.eq(sinjaRow.cols.gear:GetText(), gearLink, "the row shows the worn item")
         T.eq(sinjaRow.cols.lot:GetText(), "42", "the row shows the lot")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "1 Alric",
@@ -518,17 +518,23 @@ local ok, err = xpcall(function()
         alric.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
         })
-        alric.KART.LCPanel.Refresh()
+        alric.KART.LCWindows.Layout()
         local grown = alric.KART.LCPanel.CandidateRow(SINJA)
-        T.eq(grown:GetHeight(), grown.cols.name:GetStringHeight(),
-            "a style pass restyles the columns")
-        T.eq(grown:GetHeight(), 20, "a taller content size grows the row")
+        T.eq(grown:GetHeight(), grown.cols.name:GetStringHeight() + 4,
+            "a style pass restyles the columns without a refresh")
+        T.eq(grown:GetHeight(), 24, "a taller content size grows the row")
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(CORVIN):GetPoint(1)), 0,
+            "the first row stays at the top after the style pass")
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -24,
+            "the next row starts under the grown row")
         alric.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
-        alric.KART.LCPanel.Refresh()
-        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 13,
-            "the row returns to the content size")
+        alric.KART.LCWindows.Layout()
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 17,
+            "a smaller content size shrinks the row")
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -17,
+            "the next row closes up with the smaller font")
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
         st.log[#st.log] = nil

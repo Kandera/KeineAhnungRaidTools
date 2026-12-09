@@ -31,8 +31,11 @@ local pick
 
 local VIEW_ROWS = 8
 
--- The row follows the font that UpdateStyles applied. A column is the
--- measure once one exists; the body label is the same size before that.
+-- The row follows the font that UpdateStyles applied, plus padding so the
+-- next row does not sit on the glyphs. A column is the measure once one
+-- exists; the body label is the same size before that. Four pixels is the
+-- minimum padding. A missing measure stays the old 18.
+local ROW_PAD = 4
 local function RowHeight()
     local sample = body
     local first = rowPool[1]
@@ -40,7 +43,7 @@ local function RowHeight()
     if col then sample = col end
     local h = sample and sample.GetStringHeight and sample:GetStringHeight()
     if type(h) ~= "number" or h < 1 then return 18 end
-    return h
+    return h + ROW_PAD
 end
 
 local function Text(key)
@@ -728,10 +731,32 @@ local function LineHeight(widget, fallback)
     return h
 end
 
+-- UpdateStyles calls Layout, not Refresh. Place the rows that are already
+-- showing at the new height and refit the scroll. Do not paint them again.
+local function RelayoutRows()
+    local n, h = 0, RowHeight()
+    for i = 1, #rowPool do
+        local btn = rowPool[i]
+        if btn:IsShown() then
+            n = n + 1
+            PlaceIn(btn, (n - 1) * h)
+        end
+    end
+    for i = 1, #handPool do
+        local btn = handPool[i]
+        if btn:IsShown() then
+            n = n + 1
+            PlaceIn(btn, (n - 1) * h)
+        end
+    end
+    FitScroll(n)
+end
+
 function Panel.Layout(token)
     Panel.token = token
     Panel.layouts = (Panel.layouts or 0) + 1
     if not frame then return end
+    RelayoutRows()
     local y = 8
     local base = LineHeight(title, 12)
     y = Place(title, y, base)
