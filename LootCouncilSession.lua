@@ -42,9 +42,11 @@ local function Guid(value)
     return nil
 end
 
--- Depth 8 matches the decoder (WithinBounds, called as depth 1). Past that the
--- save aborts. An empty table would look like a real session with no fields.
-local COPY_DEPTH = 8
+-- WithinBounds walks the envelope from depth 1 and stops past 8. The saved
+-- state holds that same body one level deeper, under the log, so Write keeps
+-- a table at depth 9. Past that the save aborts. An empty table would look
+-- like a real session with no fields.
+local COPY_DEPTH = 9
 local tooDeep = false
 
 local function CopyPlain(value, depth)
@@ -263,12 +265,17 @@ local function FillOpen(state, ev)
             end
             if type(key) ~= "string" then key = drop.dropKey end
             if type(key) == "string" and key ~= "" then
-                state.drops[key] = {
+                local row = {
+                    key = key,
                     itemID = drop.itemID,
                     copy = drop.copy,
                     encounterID = ev.encounter,
                     killedAt = ev.killedAt,
                 }
+                -- Optional. MatchDrop uses it after a reload; a missing id
+                -- falls back to the key, which is item, copy, and kill.
+                if type(drop.lootListID) == "number" then row.lootListID = drop.lootListID end
+                state.drops[key] = row
             end
         end
     end
@@ -539,6 +546,7 @@ function LCSession.Write(state, queue)
     local sessionCopy = HasSession(state) and CopyPlain(state, 1) or nil
     local queueCopy = HasQueue(queue) and CopyPlain(queue, 1) or nil
     if tooDeep then
+        tooDeep = false
         LCSession.diag.abandoned = LCSession.diag.abandoned + 1
         return
     end
@@ -560,7 +568,10 @@ function LCSession.Load()
     local session = type(row.session) == "table" and CopyPlain(row.session, 1) or nil
     local queue
     if not tooDeep and type(row.queue) == "table" then queue = CopyPlain(row.queue, 1) end
-    if tooDeep then return nil end
+    if tooDeep then
+        tooDeep = false
+        return nil
+    end
     local now = GetServerTime()
     session = FreshSession(session, now)
     queue = FreshQueue(queue, now)

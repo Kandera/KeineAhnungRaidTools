@@ -921,7 +921,7 @@ T.is_nil(_G.KART_LCSession, "a login without a table creates nothing")
 local function bury(root)
     local node = root
     local depth = 0
-    while depth < 8 do
+    while depth < 9 do
         node.nest = {}
         node = node.nest
         depth = depth + 1
@@ -977,6 +977,55 @@ local function ageRound()
     T.is_nil(LCSession.Load(), "a saved row past the depth limit is not installed")
     T.eq(LCSession.diag.abandoned, counted, "loading a deep row is not an abandoned save")
     T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "hole", "the deep row stays")
+
+    -- The decoder accepts a table at depth 8. The envelope is depth 1, its
+    -- body is depth 2, and gear is depth 3, so five nested tables sit on the
+    -- bound. The saved state is one level deeper and still has to round-trip.
+    local function fitsDecoder(value, depth)
+        if type(value) ~= "table" then return true end
+        if depth > 8 then return false end
+        for k, v in pairs(value) do
+            if not fitsDecoder(k, depth + 1) or not fitsDecoder(v, depth + 1) then
+                return false
+            end
+        end
+        return true
+    end
+    local gear = {}
+    local leaf = gear
+    local level = 0
+    while level < 5 do
+        leaf.nest = {}
+        leaf = leaf.nest
+        level = level + 1
+    end
+    leaf.mark = "edge"
+    local gearState = LCSession.Blank()
+    apply(gearState, opened(1, "sess-gear"))
+    gearState.killedAt = now
+    local body = {
+        kind = "CL_GEAR", playerGUID = RAIDER, senderGUID = RAIDER, senderNo = 1, gear = gear,
+    }
+    local envelope = { proto = 1, kind = "CL_GEAR", body = body }
+    T.eq(fitsDecoder(envelope, 1), true, "the gear body sits on the decoder bound")
+    leaf.extra = {}
+    T.eq(fitsDecoder(envelope, 1), false, "one table past the decoder bound is rejected")
+    leaf.extra = nil
+    local gearOk = LCSession.TakeLoose(gearState, body, nil)
+    T.eq(gearOk, true, "gear at the decoder bound is stored")
+    local marked = LCSession.diag.abandoned
+    LCSession.Write(gearState, nil)
+    T.eq(LCSession.diag.abandoned, marked, "a gear row at the decoder bound is saved")
+    local loadedGear = LCSession.Load()
+    local gearRow = loadedGear and loadedGear.loadouts and loadedGear.loadouts[RAIDER]
+    local gearNode = gearRow and gearRow.gear
+    local gearLevel = 0
+    while gearNode and gearLevel < 5 do
+        gearNode = gearNode.nest
+        gearLevel = gearLevel + 1
+    end
+    T.eq(gearLevel, 5, "the saved gear keeps five nested tables")
+    T.eq(gearNode and gearNode.mark, "edge", "the saved gear keeps the table at the decoder bound")
 end
 ageRound()
 

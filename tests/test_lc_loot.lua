@@ -1089,6 +1089,42 @@ local ok, err = xpcall(function()
     T.eq(start(), true, "a fresh kill starts after the old session is gone")
     T.eq(merrit.KART.LC.State().sessionId, "e" .. weekEnc .. "t" .. weekAt,
         "the new session is the fresh kill")
+
+    -- Two copies, history flipped after the reload. lootListID keeps each winner.
+    reset()
+    local flipEnc = 3190
+    local copyA = { lootListID = 1, itemHyperlink = plate.link, winner = {} }
+    local copyB = { lootListID = 2, itemHyperlink = plate.link, winner = {} }
+    KARTTEST.encounterDrops[flipEnc] = { copyA, copyB }
+    local flipAt = encounter(merrit, flipEnc, 1)
+    T.eq(start(), true, "the two plate copies open")
+    local flipOne = key(PLATE, 1, flipEnc, flipAt)
+    local flipTwo = key(PLATE, 2, flipEnc, flipAt)
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 0, "neither copy is held before the reload")
+    RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+    end)
+    merrit.KART.LC.Reset()
+    merrit.KART.LCLoot.Reset()
+    RaidSim.ClearLog(sim)
+    RaidSim.As(merrit, function()
+        merrit.KART.LC.Load()
+    end)
+    local flipped = merrit.KART.LC.State()
+    local rowOne = flipped and flipped.drops and flipped.drops[flipOne]
+    local rowTwo = flipped and flipped.drops and flipped.drops[flipTwo]
+    T.eq(rowOne and rowOne.lootListID, 1, "reload keeps the first lootListID")
+    T.eq(rowTwo and rowTwo.lootListID, 2, "reload keeps the second lootListID")
+    copyA.winner.playerGUID = BRAMOR
+    copyB.winner.playerGUID = ALRIC
+    KARTTEST.encounterDrops[flipEnc] = { copyB, copyA }
+    KARTTEST.AdvanceTime(3)
+    local flipState = merrit.KART.LC.State()
+    local heldOne = merrit.KART.LCSession.Held(flipState, flipOne)
+    local heldTwo = merrit.KART.LCSession.Held(flipState, flipTwo)
+    T.eq(heldOne and heldOne.playerGUID, BRAMOR, "the first copy keeps its own winner")
+    T.eq(heldTwo and heldTwo.playerGUID, ALRIC, "the second copy keeps its own winner")
+    T.eq(countKind(flipState, "CL_HELD"), 2, "each copy is held once")
     end
     proveReload()
 

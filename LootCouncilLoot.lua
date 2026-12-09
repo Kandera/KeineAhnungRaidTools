@@ -447,7 +447,10 @@ function LCLoot.Start()
     openKill = kill
     local drops = {}
     for i = 1, #kill.drops do
-        drops[i] = { itemID = kill.drops[i].itemID, copy = kill.drops[i].copy }
+        local src = kill.drops[i]
+        local row = { itemID = src.itemID, copy = src.copy }
+        if type(src.lootListID) == "number" then row.lootListID = src.lootListID end
+        drops[i] = row
     end
     local me = UnitGUID("player")
     local ok = LC.Broadcast({
@@ -558,17 +561,27 @@ local function SessionUnread()
 end
 
 -- After a reload openKill is nil, and FindKill only sees the queue.
--- History is matched by the same drop key the session already stores.
+-- lootListID wins, the same rule as FillWinners. The hold keeps the key
+-- stored on the session. A missing id falls back to that key.
 local function RereadOpen()
     local state = LC.State()
     if not state or state.closed or not state.sessionId then return end
     if type(state.encounter) ~= "number" or type(state.killedAt) ~= "number" then return end
+    if type(state.drops) ~= "table" then return end
     local raw = ReadDrops(state.encounter)
     if not raw or #raw == 0 then return end
-    local drops = Numbered(KnownRows(raw), state.encounter, state.killedAt)
-    for i = 1, #drops do
-        local drop = drops[i]
-        if drop.playerGUID and not LCSession.Held(state, drop.key) then EmitHeld(drop) end
+    local fresh = Numbered(KnownRows(raw), state.encounter, state.killedAt)
+    for key, have in pairs(state.drops) do
+        if type(key) == "string" and type(have) == "table" and not LCSession.Held(state, key) then
+            local probe = have
+            if type(have.key) ~= "string" then
+                probe = { key = key, lootListID = have.lootListID }
+            end
+            local match = MatchDrop(probe, fresh)
+            if match and match.playerGUID then
+                EmitHeld({ key = key, playerGUID = match.playerGUID })
+            end
+        end
     end
 end
 
