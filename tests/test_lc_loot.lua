@@ -1894,6 +1894,12 @@ local ok, err = xpcall(function()
 
     local function proveRoll()
         local started = os.clock()
+        local withNeed = rollId()
+        arm(withNeed, plate.link, true, true)
+        KARTTEST.rolls[withNeed].canTransmog = true
+        roll(bramor, withNeed)
+        expect(withNeed, LOOT_ROLL_TYPE_NEED, bramor.unit, "need wins when transmog is also offered")
+
         local both = rollId()
         arm(both, plate.link, false, true)
         KARTTEST.rolls[both].canTransmog = true
@@ -1901,23 +1907,15 @@ local ok, err = xpcall(function()
         expect(both, TRANSMOG, bramor.unit, "transmog replaces greed when both are offered")
         local confirmed = #KARTTEST.confirmedRolls
         local hidden = #(KARTTEST.popupHides or {})
-        local hideTimers = #KARTTEST.timers
+        local confirmTimers = #KARTTEST.timers
         RaidSim.As(bramor, function()
             KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", both, TRANSMOG, "")
         end)
         T.eq(#KARTTEST.confirmedRolls, confirmed + 1, "the holder confirms the transmog roll")
         T.eq(KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls].roll, TRANSMOG,
             "the transmog confirm repeats button 4")
-        T.eq(#KARTTEST.popupHides, hidden + 1, "the confirm hides the popup")
-        T.eq(KARTTEST.popupHides[#KARTTEST.popupHides].which, "CONFIRM_LOOT_ROLL",
-            "the hide names the loot confirm")
-        T.eq(KARTTEST.popupHides[#KARTTEST.popupHides].data, both, "the hide names this roll")
-        T.eq(#KARTTEST.timers, hideTimers + 1, "the confirm hides again next frame")
-        local delayed = KARTTEST.timers[#KARTTEST.timers]
-        T.eq(delayed.at, KARTTEST.now, "the second hide waits no time")
-        delayed.fn()
-        T.eq(#KARTTEST.popupHides, hidden + 2, "the next frame hides the same popup")
-        T.eq(KARTTEST.popupHides[#KARTTEST.popupHides].data, both, "the late hide names this roll")
+        T.eq(#(KARTTEST.popupHides or {}), hidden, "the confirm does not hide the popup")
+        T.eq(#KARTTEST.timers, confirmTimers, "the confirm arms no timer")
 
         local foreign = rollId()
         arm(foreign, plate.link, false, false)
@@ -1956,6 +1954,22 @@ local ok, err = xpcall(function()
         end)
         T.eq(#KARTTEST.confirmedRolls, droppedConfirms, "a cancelled transmog roll is not confirmed")
         T.eq(#KARTTEST.popupHides, droppedHides, "a cancelled transmog roll hides nothing")
+
+        local thrown = rollId()
+        arm(thrown, plate.link, true, true)
+        roll(bramor, thrown)
+        local thrownBefore = #KARTTEST.confirmedRolls
+        local realConfirm = _G.ConfirmLootRoll
+        _G.ConfirmLootRoll = function() error("confirm refused") end
+        local escaped = not pcall(function()
+            RaidSim.As(bramor, function()
+                KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", thrown, LOOT_ROLL_TYPE_NEED, "")
+            end)
+        end)
+        _G.ConfirmLootRoll = realConfirm
+        T.eq(escaped, false, "a confirm that throws does not escape")
+        T.eq(#KARTTEST.confirmedRolls, thrownBefore, "a confirm that throws records nothing")
+        T.eq(#(KARTTEST.popupHides or {}), 0, "no confirm hides a popup")
 
         local elapsed = os.clock() - started
         T.eq(elapsed < 0.02, true, "the roll cases stay under 0.02 s")

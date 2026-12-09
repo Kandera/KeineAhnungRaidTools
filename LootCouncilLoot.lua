@@ -374,20 +374,10 @@ local function OnRoll(rollID, rollTime)
     LCLoot.Decide(rollID)
 end
 
--- StaticPopup_Hide closes one dialog of this name whose data is the roll id
--- (StaticPopup.lua:418-420). GroupLootFrame_Remove passes the same pair
--- (GroupLootFrame.lua:222). UIParent shows the dialog on this event and stores
--- the roll id afterwards (UIParent.lua:1724-1737). Which handler runs first
--- is unmeasured, so the hide also runs on the next frame.
-local function HideOwnConfirm(rollID)
-    if StaticPopup_Hide then
-        StaticPopup_Hide("CONFIRM_LOOT_ROLL", rollID)
-    end
-end
-
 -- Need, Greed, or Transmog that this client rolled on this same link. The
 -- entry goes away once that confirm is done. CANCEL_LOOT_ROLL drops it too:
--- Blizzard reuses the roll id.
+-- Blizzard reuses the roll id. The popup stays: hiding it from here taints
+-- StaticPopup_CollapseTable while another dialog is open (StaticPopup.lua:74-82).
 local function OnConfirm(rollID, rollType)
     local mine = rolledByMe[rollID]
     if type(mine) ~= "table" then return end
@@ -397,12 +387,7 @@ local function OnConfirm(rollID, rollType)
     if type(mine.link) ~= "string" or GetLootRollItemLink(rollID) ~= mine.link then return end
     rolledByMe[rollID] = nil
     -- ConfirmLootRoll is Wiki.lua:3567. pcall is Core/Lua/basic.lua:179.
-    -- C_Timer.After is UITimerDocumentation.lua:8.
-    if not pcall(ConfirmLootRoll, rollID, rollType) then return end
-    HideOwnConfirm(rollID)
-    C_Timer.After(0, function()
-        HideOwnConfirm(rollID)
-    end)
+    pcall(ConfirmLootRoll, rollID, rollType)
 end
 
 local function OnCancel(rollID)

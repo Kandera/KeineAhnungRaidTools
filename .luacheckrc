@@ -126,7 +126,7 @@ read_globals = {
     "SendChatMessage", "GetTime", "LoggingCombat", "hooksecurefunc",
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
-    "ColorPickerFrame", "StaticPopup_Show", "StaticPopup_Hide", "AddonCompartmentFrame", "MenuUtil",
+    "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",
     "C_ChatInfo", "C_InstanceEncounter", "C_Item", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
     "C_EncodingUtil", "Enum",
     "C_MountJournal", "C_PetJournal", "C_ToyBox", "C_TooltipInfo", "C_CVar", "GetBuildInfo",
