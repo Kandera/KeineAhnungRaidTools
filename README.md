@@ -91,6 +91,9 @@ The same folder loads there as **KART Forever**. What differs:
 | `/kart version` (`/kart v`) | Requests the KART version from everyone in your current guild, raid, or party, and prints the responses. |
 | `/kart owed` | Reopens the list of items you are still owed. |
 | `/kart ench [raid]` | **Maintenance tool, not for regular play.** Prints enchant IDs for tier-table maintenance. |
+| `/kart council test` | Opens a solo loot-council session. `stop` ends it. It does not touch a real session. |
+| `/kart council status` | One line: switch, test, session, awards, writer, sheet. |
+| `/kart probe` | Measures this client and saves the reading. |
 | `/kart help` (`/kart h`) | Prints this command list. |
 | `/kartbreak <minutes>` | WoW Forever only. Starts a break timer for the raid; `0` ends it. |
 

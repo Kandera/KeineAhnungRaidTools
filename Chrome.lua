@@ -195,6 +195,7 @@ KART.InGameChangelog = {
     {
         version = "5.0.0",
         entries = {
+            "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
             "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
             "**Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",

@@ -57,8 +57,23 @@ local nextSeq = 0
 
 LC.diag = { sent = 0, retried = 0, dropped = 0, gapRequested = 0 }
 
-local function CouncilOn()
+local function FlagOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
+end
+
+-- A test session drives the same send and receive path without writing the flag
+-- and without registering a prefix. SyncBound, login, and logout stay on FlagOn.
+local function TestDriving()
+    local test = KART.LCTest
+    return test ~= nil and test.Driving ~= nil and test.Driving() == true
+end
+
+local function CouncilOn()
+    return FlagOn() or TestDriving()
+end
+
+function LC.ViewOn()
+    return CouncilOn()
 end
 
 local function Guid(value)
@@ -174,7 +189,10 @@ local function SheetWriter()
     return LeaderGUID()
 end
 
+-- Alone, UnitIsGroupLeader is false, so the solo test would not be the writer.
+-- That pass is only while a test session is driving. A real sheet is unchanged.
 local function SheetAllows(ev)
+    if TestDriving() and ev.writer == UnitGUID("player") then return true end
     local want = SheetWriter()
     return want ~= nil and ev.writer == want
 end
@@ -307,6 +325,12 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
     -- rides the bulk token. Plan "Transport": KARTCLB, priority BULK.
     local wire, prio = PREFIX, "NORMAL"
     if kind == "CL_GEAR" then wire, prio = BULK, "BULK" end
+    -- One send site. A test session does not call AceComm. Loopback delivers the
+    -- encoded text on the receive path and reports one successful callback.
+    if TestDriving() and KART.LCTest.Loopback then
+        KART.LCTest.Loopback(text, onSent)
+        return true
+    end
     AceComm:SendCommMessage(wire, text, channel or Channel(), target, prio, onSent)
     return true
 end
@@ -392,6 +416,11 @@ end
 -- (umbau:60). A GUID is only the last resort, when neither is known.
 function LC.PersonName(guid)
     if type(guid) ~= "string" or guid == "" then return "" end
+    local test = KART.LCTest
+    if test and test.NameOf then
+        local named = test.NameOf(guid)
+        if type(named) == "string" and named ~= "" then return named end
+    end
     local unit = Identity.FindUnitForKey(guid)
     if unit then
         local _, nick = Identity.GetNickname(unit)
@@ -543,6 +572,11 @@ local function NoteTaken(ev)
 end
 
 local function NoteLog(ev)
+    -- A test session is marked and is not a raid log. Nothing from it is stored.
+    local live = currentId and sessions[currentId]
+    if live and live.test then return end
+    local test = KART.LCTest
+    if test and test.Active and test.Active() then return end
     if ev.kind == "CL_GIVEN" then NoteAward(ev)
     elseif ev.kind == "CL_CORRECTED" then NoteCorrected(ev)
     elseif ev.kind == "CL_TAKEN_BACK" then NoteTaken(ev)
@@ -591,12 +625,24 @@ end
 -- The client writes SavedVariables on logout and on /reload. Both fire
 -- PLAYER_LOGOUT (Event.lua:1147, no payload). A crash loses the same span
 -- either way, so a single event does not copy the log.
+-- During a test the current session is the test. The row to keep is the
+-- parked real session, when there is one.
+local function SessionToSave()
+    local test = KART.LCTest
+    if test and test.Active and test.Active() then
+        local parked = test.ParkedId and test.ParkedId()
+        if type(parked) ~= "string" then return nil end
+        return LC.State(parked)
+    end
+    return LC.State()
+end
+
 local function Persist()
-    if not CouncilOn() then return end
+    if not FlagOn() then return end
     local waiting
     local loot = KART.LCLoot
     if loot and loot.Export then waiting = loot.Export() end
-    LCSession.Write(LC.State(), waiting)
+    LCSession.Write(SessionToSave(), waiting)
 end
 
 local function NoteSession(ev, ok, reason)
@@ -627,6 +673,11 @@ local function FireWindows()
     if not CouncilOn() then return end
     local windows = KART.LCWindows
     if not windows then return end
+    local test = KART.LCTest
+    if test and test.Quiet and test.Quiet() then
+        if windows.RefreshShown then windows.RefreshShown() end
+        return
+    end
     if open and windows.OnOpen then windows.OnOpen() end
     if ended and windows.OnEnd then windows.OnEnd() end
     if windows.RefreshShown then windows.RefreshShown() end
@@ -782,7 +833,13 @@ local function AnswerReason(state, dropKey, winner)
 end
 
 local function GivenFor(state, dropKey, winner, awardedBy)
-    local holder = LeaderGUID()
+    -- A test has no raid leader. The player holds every test item.
+    local holder
+    if TestDriving() then
+        holder = UnitGUID("player")
+    else
+        holder = LeaderGUID()
+    end
     if not holder then return nil end
     local ev = {
         kind = "CL_GIVEN",
@@ -872,8 +929,10 @@ local function OnAsk(env, transport)
     if ev then LC.Broadcast(ev) end
 end
 
-local function OnComm(_, text, distribution, sender)
-    if not KAUtil.IsFullNameInGroup(sender) then return end
+-- transportGUID is set only by the test session, for a placeholder who is not in
+-- the group. The wire path passes nil and resolves the sender. OnComm still
+-- drops anyone IsFullNameInGroup rejects, so this is not a second door.
+function LC.AcceptWire(text, distribution, sender, transportGUID)
     if not CouncilOn() or type(text) ~= "string" then return end
     local ok, env, why = pcall(DecodeText, text)
     if not ok then return end
@@ -882,7 +941,8 @@ local function OnComm(_, text, distribution, sender)
         return
     end
     if type(env) ~= "table" then return end
-    local transport = TransportGUID(sender)
+    local transport = transportGUID
+    if transport == nil then transport = TransportGUID(sender) end
     if env.kind == "CL_GAP" then
         OnGap(env, sender, transport)
         return
@@ -904,6 +964,13 @@ local function OnComm(_, text, distribution, sender)
     end
     local applied, reason = ApplyOrdered(env.body, author)
     NoteSession(env.body, applied, reason)
+end
+
+local function OnComm(_, text, distribution, sender)
+    local test = KART.LCTest
+    if test and test.Abort then test.Abort() end
+    if not KAUtil.IsFullNameInGroup(sender) then return end
+    LC.AcceptWire(text, distribution, sender, nil)
 end
 
 -- ===== Public -------------------------------------------------------------------------
@@ -1326,6 +1393,23 @@ function LC.SheetHash()
     return SheetPayload(sheet)
 end
 
+-- A test open carries this council and does not store it on the saved sheet.
+function LC.HashWithCouncil(list)
+    local council = {}
+    if type(list) == "table" then
+        for i = 1, #list do
+            if type(list[i]) == "string" then council[#council + 1] = list[i] end
+        end
+    end
+    return SheetPayload({
+        council = sheet.council,
+        distributor = sheet.distributor,
+        buttons = sheet.buttons,
+        transmog = sheet.transmog,
+        councilList = council,
+    })
+end
+
 -- Fixed. Configured texts start at 2. LC4's auto-pass and the vote window
 -- both call this, so a later change cannot leave one of them behind.
 function LC.PassIndex()
@@ -1385,6 +1469,8 @@ local function SheetAccepted(sender)
 end
 
 local function OnSheet(payload, ctx)
+    local test = KART.LCTest
+    if test and test.Abort then test.Abort() end
     local spec = ParseSheet(payload)
     if not spec then return end
     if not SheetAccepted(ctx and ctx.sender) then return end
@@ -1426,6 +1512,29 @@ function LC.State(sessionId)
         return sessions[currentId]
     end
     return sessions[sessionId]
+end
+
+-- The test module cannot see these tables. Dropping the test session leaves
+-- every other session, and puts the previous one back only while it is still here.
+function LC.DropTest(testId, previousId)
+    if type(testId) ~= "string" or testId == "" then return end
+    sessions[testId] = nil
+    geared[testId] = nil
+    askedAt[testId] = nil
+    openGaps[testId] = nil
+    local kept = {}
+    for i = 1, #held do
+        local body = held[i] and held[i].body
+        local id = type(body) == "table" and body.sessionId
+        if id ~= testId then kept[#kept + 1] = held[i] end
+    end
+    held = kept
+    if currentId ~= testId then return end
+    if type(previousId) == "string" and sessions[previousId] then
+        currentId = previousId
+        return
+    end
+    currentId = nil
 end
 
 function LC.Broadcast(ev)
@@ -1557,7 +1666,7 @@ end
 
 function LC.Load()
     LC.AdoptSaved()
-    if not CouncilOn() then return end
+    if not FlagOn() then return end
     local state, waiting = LCSession.Load()
     if state == nil and waiting == nil then return end
     if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
@@ -1575,7 +1684,7 @@ end
 -- Event.lua:1124. A zone change uses the same event and must not reload.
 -- Event.lua:1147. PLAYER_LOGOUT has no payload and also fires on /reload.
 local function OnFrameEvent(_, event, isInitialLogin, isReloadingUi)
-    if not CouncilOn() then return end
+    if not FlagOn() then return end
     if event == "PLAYER_LOGOUT" then
         Persist()
         return
@@ -1613,7 +1722,7 @@ end
 -- not delete the saved row and it does not clear the loot queue. Turning on
 -- does not load. Stufe 6c is what writes kartCouncilActive and calls this.
 function LC.SyncBound()
-    local on = CouncilOn()
+    local on = FlagOn()
     if on == hooksOn then return end
     hooksOn = on
     local loot = KART.LCLoot

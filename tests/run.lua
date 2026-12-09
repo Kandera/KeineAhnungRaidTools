@@ -259,6 +259,8 @@ dofile("tests/test_lc_comms.lua")
 dofile("tests/test_lc_loot.lua")
 dofile("tests/test_lc_ui.lua")
 dofile("tests/test_lc_switch.lua")
+dofile("tests/test_lc_replay.lua")
+dofile("tests/test_lc_testkit.lua")
 dofile("tests/test_kernpfad.lua")
 
 

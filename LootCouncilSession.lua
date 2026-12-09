@@ -580,9 +580,20 @@ end
 function LCSession.Write(state, queue)
     tooDeep = false
     if not CouncilOn() then return end
+    -- A running test must not be stored. The parked session is not the test,
+    -- so a logout can still keep that closed session and its trade lines.
+    local test = KART.LCTest
+    local active = test and test.Active and test.Active() == true
+    local liveId = active and test.TestId and test.TestId()
+    local isTest = type(state) == "table" and (
+        state.test == true
+        or (type(liveId) == "string" and state.sessionId == liveId)
+    )
+    if isTest then state = nil end
     local guid = PlayerGUID()
     if not guid then return end
     if not HasSession(state) and not HasQueue(queue) then
+        if active or isTest then return end
         LCSession.Forget()
         return
     end

@@ -258,6 +258,9 @@ local function CouncilRows(filter)
 end
 
 function LH.VisibleRows(filter)
+    local test = KART.LCTest
+    local rows = test and test.PreviewRows and test.PreviewRows()
+    if type(rows) == "table" then return rows end
     if CouncilOn() then return CouncilRows(filter) end
     local _, epoch = LH.EnsureStore()
     local want = filter and filter ~= "" and KAUtil.CaseFold(filter) or nil
@@ -369,6 +372,9 @@ end
 -- While the council is on, that list is the live log. The store stays the
 -- source for the export bookkeeping, which is not this view.
 local function HistoryRows()
+    local test = KART.LCTest
+    local rows = test and test.PreviewRows and test.PreviewRows()
+    if type(rows) == "table" then return rows end
     if CouncilOn() then return LH.VisibleRows() end
     return KART_LootHistory or {}
 end
