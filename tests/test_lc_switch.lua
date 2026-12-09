@@ -322,6 +322,14 @@ local ok, err = xpcall(function()
         T.eq(editor.BtnResend:IsEnabled(), true, "the distributor's resend stays available")
         T.eq(leader.BtnResend:GetAlpha(), 0.45, "a locked resend is dimmed")
         T.eq(editor.CbPath:GetAlpha(), 1, "the distributor's path control stays solid")
+        local beforeRight = sheets()
+        local rightLine = {}
+        bramor.env.print = function(msg) rightLine[#rightLine + 1] = tostring(msg) end
+        click(bramor, leader.BtnResend)
+        T.eq(sheets(), beforeRight, "a locked resend sends nothing")
+        T.eq(rightLine[1], bramor.KART.L.LC_SHEET_NORIGHT, "a locked resend names the missing right")
+        T.eq(leader.DistributorBox:GetText(), "Merrit", "a locked resend leaves the name")
+        bramor.env.print = nil
 
         editor.DistributorBox:SetText("Alric")
         click(merrit, editor.BtnResend)
@@ -343,6 +351,62 @@ local ok, err = xpcall(function()
         end)
         T.eq(heard("distributor"), nil, "clearing the box publishes an empty field")
 
+        leader.DistributorBox:SetText("")
+        click(bramor, leader.BtnResend)
+        T.is_nil(heard("distributor"), "D1 an empty field stores no distributor")
+
+        local stranger = "Player-1096-0F00D00D"
+        leader.DistributorBox:SetText(stranger)
+        click(bramor, leader.BtnResend)
+        T.eq(heard("distributor"), stranger, "D2 a raw guid with no cache is stored")
+
+        local beforeTypo = sheets()
+        leader.DistributorBox:SetText("Merritt")
+        leader.CbPath:SetChecked(true)
+        local namedLine = {}
+        bramor.env.print = function(msg) namedLine[#namedLine + 1] = tostring(msg) end
+        click(bramor, leader.BtnResend)
+        T.eq(sheets(), beforeTypo, "a typo sends nothing")
+        T.eq(namedLine[1], string.format(bramor.KART.L.LC_DIST_UNKNOWN, "Merritt"),
+            "the line names the unknown distributor")
+        T.eq(heard("distributor"), stranger, "a typo leaves the saved distributor")
+        T.eq(leader.DistributorBox:GetText(), "Merritt", "a typo leaves the draft")
+        T.eq(leader.CbPath:GetChecked(), false, "a typo snaps the path checkbox back")
+        namedLine = {}
+        local beforeClick = sheets()
+        leader.CbPath:SetChecked(true)
+        click(bramor, leader.CbPath)
+        T.eq(sheets(), beforeClick, "a typo on the path control sends nothing")
+        T.eq(leader.CbPath:GetChecked(), false, "the path control snaps back after a typo")
+        T.eq(leader.DistributorBox:GetText(), "Merritt", "the path control leaves the typed name")
+        T.eq(namedLine[1], string.format(bramor.KART.L.LC_DIST_UNKNOWN, "Merritt"),
+            "the path control names the unknown distributor")
+        bramor.env.print = nil
+        leader.DistributorBox:SetText("")
+        click(bramor, leader.BtnResend)
+        T.is_nil(heard("distributor"), "D1 clearing the field stores no distributor")
+
+        for i = 1, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
+        local beforeEmpty = sheets()
+        local emptyLine = {}
+        bramor.env.print = function(msg) emptyLine[#emptyLine + 1] = tostring(msg) end
+        click(bramor, leader.BtnResend)
+        T.eq(sheets(), beforeEmpty, "an empty list sends nothing")
+        T.eq(emptyLine[1], bramor.KART.L.LC_SHEET_EMPTY, "an empty list names that reason")
+        T.eq(leader.ButtonBoxes[1]:GetText(), "", "an empty list leaves the draft")
+        bramor.env.print = nil
+
+        leader.ButtonBoxes[1]:SetText("Need" .. string.char(1))
+        local beforeChar = sheets()
+        local charLine = {}
+        bramor.env.print = function(msg) charLine[#charLine + 1] = tostring(msg) end
+        click(bramor, leader.BtnResend)
+        T.eq(sheets(), beforeChar, "a control character sends nothing")
+        T.eq(charLine[1], bramor.KART.L.LC_SHEET_BADCHAR, "a control character names that reason")
+        T.eq(leader.ButtonBoxes[1]:GetText(), "Need" .. string.char(1),
+            "a control character leaves the draft")
+        bramor.env.print = nil
+
         leader.ButtonBoxes[1]:SetText("Need")
         leader.ButtonBoxes[2]:SetText("")
         leader.ButtonBoxes[3]:SetText("Greed")
@@ -350,7 +414,7 @@ local ok, err = xpcall(function()
         bramor.env.print = function(msg) printed[#printed + 1] = tostring(msg) end
         click(bramor, leader.BtnResend)
         T.eq(#printed, 1, "a refused resend prints one line")
-        T.eq(printed[1], bramor.KART.L.LC_SHEET_REFUSED, "the line names the gap")
+        T.eq(printed[1], bramor.KART.L.LC_SHEET_GAP, "the line names the gap")
         T.eq(leader.ButtonBoxes[3]:GetText(), "Greed", "the resend leaves the draft")
         T.eq(bramor.env.KART_Settings.kartCouncilActive == true, false,
             "U6 a refused resend does not write the flag")
@@ -362,6 +426,7 @@ local ok, err = xpcall(function()
         T.eq(bramor.env.KART_Settings.kartCouncilActive == true, false,
             "U6 the path checkbox does not write the flag")
         T.eq(#printed, 1, "a refused path click prints one line")
+        T.eq(printed[1], bramor.KART.L.LC_SHEET_GAP, "the path click names the gap")
         bramor.env.print = nil
 
         leader.ButtonBoxes[2]:SetText("Greed")

@@ -443,17 +443,25 @@ local PANEL_CONTENT_HEIGHTS = {
     [6] = 1740, -- Co-Tank: preview + module + size + taunt/swap + alert + swap-line + no-aggro settings
     [7] = 558, -- Notes: enable (share+invite) + operator + import + boss list + share
 }
--- Interface card, colour card, and version card, plus the gaps between them.
--- The RC card and the break card under it (20px, BreakTimer.PlaceSettingsCard)
--- are measured, the same way the Notes tab measures the boss list.
+-- A card that already has a height is measured. The fixed number is only the
+-- fallback for a card that has not been sized yet. The RC card and the break
+-- card under it (20px, BreakTimer.PlaceSettingsCard) follow the same rule.
+local function MeasuredHeight(frame)
+    local h = frame and frame.GetHeight and frame:GetHeight()
+    if type(h) == "number" and h >= 1 then return h end
+    return nil
+end
+
 local function SettingsTabHeight()
-    local rc = KART.RC and KART.RC.SettingsCard
-    local bt = KART.BT and KART.BT.SettingsCard
-    local rcH = rc and rc.GetHeight and rc:GetHeight() or nil
-    local btH = bt and bt.GetHeight and bt:GetHeight() or nil
-    if type(rcH) ~= "number" or rcH < 1 then rcH = 210 end
-    if type(btH) ~= "number" or btH < 1 then btH = 72 end
-    local above = 12 + 215 + 20 + 88 + 20 + 72 + 20
+    local rcH = MeasuredHeight(KART.RC and KART.RC.SettingsCard) or 210
+    local btH = MeasuredHeight(KART.BT and KART.BT.SettingsCard) or 72
+    local rowH = MeasuredHeight(KART.SettingsInterfaceCard) or 0
+    local textH = MeasuredHeight(KART.SettingsTextCard) or 0
+    if textH > rowH then rowH = textH end
+    if rowH < 1 then rowH = 215 end
+    local colH = MeasuredHeight(KART.SettingsColorCard) or 88
+    local verH = MeasuredHeight(KART.AddonVersionCard) or 72
+    local above = 12 + rowH + 20 + colH + 20 + verH + 20
     return above + rcH + 20 + btH + 24
 end
 

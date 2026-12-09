@@ -639,6 +639,7 @@ KART.CreateTabTitle(4, "LABEL_GENERAL_SETTINGS")
 local ifCard = KART.UI:CreateCard(KART.SettingsPanel)
 ifCard:SetPoint("TOPLEFT", KART.SettingsPanel, "TOPLEFT", 20, -12)
 ifCard:SetSize(242, 215)
+KART.SettingsInterfaceCard = ifCard
 
 KART.CbMinimap = KART.UI:CreateSettingsCheckbox(ifCard, {
     name = "KART_MinimapCheck", labelKey = "SET_MINIMAP",
@@ -684,6 +685,7 @@ KART.SldFrameStrata:HookScript("OnShow", UpdateStrataSliderText)
 local txtCard = KART.UI:CreateCard(KART.SettingsPanel)
 txtCard:SetPoint("TOPLEFT", ifCard, "TOPRIGHT", 16, 0)
 txtCard:SetSize(242, 215)
+KART.SettingsTextCard = txtCard
 
 KART.SldMenuSize = KART.UI:CreateSettingsSlider(txtCard, {
     name = "KART_MenuSizeSlider", labelKey = "LABEL_FONT_SIZE_MENU",

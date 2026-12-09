@@ -553,11 +553,21 @@ local function ShownDefault(texts, markOn)
     return true
 end
 
--- nil buttons means the built-in list. false means the boxes do not parse.
+-- string.byte is Core/Lua/string.lua:26. A byte under 32 cannot travel on the
+-- sheet. CleanButtons refuses the same range.
+local function HasControl(text)
+    for i = 1, #text do
+        if text:byte(i) < 32 then return true end
+    end
+    return false
+end
+
+-- nil buttons means the built-in list. The fourth value names the fault:
+-- "gap", "empty", or "char". false in the third means the boxes do not parse.
 function RC.ReadButtonDraft()
     local boxes = RC.ButtonBoxes
     local LC = KART.LC
-    if not boxes or not LC then return false end
+    if not boxes or not LC then return nil, nil, false end
     local texts = {}
     local gap = false
     for i = 1, #boxes do
@@ -565,12 +575,14 @@ function RC.ReadButtonDraft()
         if text == "" then
             gap = true
         elseif gap then
-            return false
+            return nil, nil, false, "gap"
+        elseif HasControl(text) then
+            return nil, nil, false, "char"
         else
             texts[#texts + 1] = text
         end
     end
-    if #texts < 1 then return false end
+    if #texts < 1 then return nil, nil, false, "empty" end
     local markOn = RC.CbTransmog and RC.CbTransmog:GetChecked()
     if ShownDefault(texts, markOn) then return nil, nil, true end
     if ShownDefault(texts, true) then
@@ -582,35 +594,45 @@ function RC.ReadButtonDraft()
 end
 
 -- Identity.ResolvePlayer takes a nickname or a character name, the same way
--- the council list does. An empty box is the raid leader. A name that does
--- not resolve is an empty field too. The box may still be showing the saved
--- guid when that person has no display name; that guid is kept.
+-- the council list does. Only an empty box is the raid leader. A raw guid is
+-- kept as typed: ResolvePlayer folds an unknown guid to lowercase, and that
+-- would no longer match a player token. A name that does not resolve refuses
+-- the send. The box may still be showing the saved guid, or that guid's
+-- display name, when the person has dropped out of the cache; that guid is kept.
 local function DraftDistributor()
     local LC = KART.LC
     local current = LC and LC.SheetDistributor and LC.SheetDistributor() or nil
     local box = RC.DistributorBox
-    if not box then return current end
+    if not box then return current, true, nil end
     local text = KAUtil.TrimString(box:GetText() or "")
-    if text == "" then return nil end
+    if text == "" then return nil, true, "" end
+    if text:match("^Player%-") then return text, true, text end
     local key = (Identity.ResolvePlayer(text))
-    if Identity.IsResolvedKey(key) then return key end
+    if Identity.IsResolvedKey(key) then return key, true, text end
     if type(current) == "string" and (text == current or text == Identity.ResolveDisplayName(current)) then
-        return current
+        return current, true, text
     end
-    return nil
+    return nil, false, text
 end
 
 function RC.PublishSheetDraft(councilOn)
     local LC = KART.LC
-    if not LC or not LC.PublishAsDistributor then return false end
-    local buttons, transmog, ok = RC.ReadButtonDraft()
-    if not ok then return false end
-    return LC.PublishAsDistributor({
+    if not LC or not LC.MayEditSheet or not LC.MayEditSheet() or not LC.PublishAsDistributor then
+        return false, "right"
+    end
+    local buttons, transmog, ok, fault = RC.ReadButtonDraft()
+    if not ok then return false, fault end
+    local distributor, named, typed = DraftDistributor()
+    if not named then return false, "missing", typed end
+    if not LC.PublishAsDistributor({
         council = councilOn and true or false,
-        distributor = DraftDistributor(),
+        distributor = distributor,
         buttons = buttons,
         transmog = transmog,
-    })
+    }) then
+        return false, "right"
+    end
+    return true
 end
 
 function RC.RefreshSheetLabels()
@@ -741,11 +763,24 @@ function RC.LayoutSettingsCard()
     if KART.UpdateScrollRange then KART.UpdateScrollRange() end
 end
 
--- print is Core/Lua/basic.lua:189. One line, so a gap is not a silent no-op.
--- The path checkbox snaps back to the saved flag. The answer boxes stay.
-function RC.NoteSheetRefused()
+-- print is Core/Lua/basic.lua:189. string.format is Core/Lua/string.lua:69.
+-- Each reason has its own line. The path checkbox snaps back to the saved
+-- flag. The answer boxes and the distributor field stay.
+function RC.NoteSheetRefused(reason, name)
     local L = KART.L or {}
-    print(L.LC_SHEET_REFUSED or "|cffff0000KART:|r The sheet was not sent.")
+    local line
+    if reason == "empty" then
+        line = L.LC_SHEET_EMPTY
+    elseif reason == "char" then
+        line = L.LC_SHEET_BADCHAR
+    elseif reason == "right" then
+        line = L.LC_SHEET_NORIGHT
+    elseif reason == "missing" and type(L.LC_DIST_UNKNOWN) == "string" then
+        line = string.format(L.LC_DIST_UNKNOWN, name or "")
+    elseif reason == "gap" then
+        line = L.LC_SHEET_GAP
+    end
+    print(line or L.LC_SHEET_REFUSED or "|cffff0000KART:|r The sheet was not sent.")
     if not RC.CbPath then return end
     local on = KART_Settings and KART_Settings.kartCouncilActive == true
     RC.CbPath:SetChecked(on)
@@ -761,9 +796,8 @@ function RC.InstallSheetControls()
         tooltip = L.LC_DESC_PATH,
         store = sheetDraft, key = "path", y = 0,
         onChanged = function()
-            if not RC.PublishSheetDraft(RC.CbPath:GetChecked()) then
-                RC.NoteSheetRefused()
-            end
+            local sent, reason, extra = RC.PublishSheetDraft(RC.CbPath:GetChecked())
+            if not sent then RC.NoteSheetRefused(reason, extra) end
         end,
     })
     -- FontString:SetJustifyH is FontString.lua:182. SetWordWrap is FontString.lua:245.
@@ -810,7 +844,8 @@ function RC.InstallSheetControls()
     RC.BtnResend:SetSize(220, 28)
     RC.BtnResend:SetScript("OnClick", function()
         local councilOn = KART_Settings and KART_Settings.kartCouncilActive == true
-        if not RC.PublishSheetDraft(councilOn) then RC.NoteSheetRefused() end
+        local sent, reason, extra = RC.PublishSheetDraft(councilOn)
+        if not sent then RC.NoteSheetRefused(reason, extra) end
     end)
     if KART.UI.RegisterLocaleRefresher then
         KART.UI:RegisterLocaleRefresher(function()

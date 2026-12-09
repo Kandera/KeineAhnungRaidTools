@@ -161,7 +161,14 @@ do
         return h
     end
     local h13 = fit(13)
-    fit(20, h13)
+    local h20 = fit(20, h13)
+    local col = KART.SettingsColorCard
+    local oldCol = col:GetHeight()
+    col:SetHeight(oldCol + 40)
+    As(function() KART.UpdateScrollRange() end)
+    T.eq(child:GetHeight(), h20 + 40, "the settings scroll uses the colour card's measured height")
+    col:SetHeight(oldCol)
+    As(function() KART.UpdateScrollRange() end)
     As(function()
         KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
