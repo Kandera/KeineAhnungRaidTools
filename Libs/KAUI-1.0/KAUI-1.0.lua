@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 14
+local MAJOR, MINOR = "KAUI-1.0", 15
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -768,17 +768,22 @@ function nsProto.CreateTabButton(ns, parent, text, opts)
     if opts.moduleChip then
         b.chip = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         b.chip:SetPoint("RIGHT", b, "RIGHT", -8, 0)
-        function b:SetModuleChipOn(on)
-            self.chip:SetText(on and "ON" or "OFF")
-            if on then
+        -- `on` is stored apart from the text. A restyle must not turn "KART" into "OFF".
+        function b:SetChipText(label, on)
+            self.chipOn = on and true or false
+            self.chip:SetText(label or "")
+            if self.chipOn then
                 local r, g, bl = ns:AccentColor()
                 self.chip:SetTextColor(r, g, bl)
             else
                 self.chip:SetTextColor(0.45, 0.45, 0.45)
             end
         end
+        function b:SetModuleChipOn(on)
+            self:SetChipText(on and "ON" or "OFF", on)
+        end
         function b:RefreshModuleChipColor()
-            self:SetModuleChipOn(self.chip:GetText() == "ON")
+            self:SetChipText(self.chip:GetText(), self.chipOn)
         end
         b:SetModuleChipOn(false)
     end

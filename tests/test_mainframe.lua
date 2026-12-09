@@ -108,7 +108,9 @@ do
     local iconPath = KART.BtnLoot.icon and KART.BtnLoot.icon:GetTexture() or ""
     T.eq(type(iconPath) == "string" and iconPath:find("tab-loot.png", 1, true) ~= nil, true,
         "the Loot tab uses tab-loot.png")
-    T.is_nil(KART.BtnLoot.chip, "the Loot tab has no module chip")
+    T.truthy(KART.BtnLoot.chip, "the Loot tab has a status chip")
+    T.eq(KART.BtnLoot.chip:GetText(), KART.L.LC_CHIP_OFF, "the loot chip starts OFF")
+    T.eq(KART.BtnLoot.chip:GetTextColor(), 0.45, "OFF is gray")
     T.is_nil(KART.BtnWoWUtils, "there is no WoWUtils sidebar tab")
     T.is_nil(KART.WoWUtilsPanel, "and no WoWUtils panel")
     T.truthy(KART.LootPanel and KART.LootPanel:IsShown(), "ShowTab 5 shows the Loot panel")
@@ -236,11 +238,87 @@ do
         return h
     end
     local h13 = fit(13)
+    T.eq(KART.RC.PathReason:GetText(), KART.L.LC_REASON_SEND,
+        "the raid lead sees the send line")
+    local withReason = KART.RC.SettingsCard:GetHeight()
+    KART.RC.PathReason:SetText("")
+    As(function() KART.RC.LayoutSettingsCard() end)
+    T.eq(withReason > KART.RC.SettingsCard:GetHeight(), true,
+        "the reason line adds to the loot card")
+    As(function() KART.RC.RefreshSheetEnablement() end)
+    T.eq(child:GetHeight() >= 12 + KART.RC.SettingsCard:GetHeight(), true,
+        "the loot scroll includes the reason line")
     fit(20, h13)
     As(function()
         KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
         })
+    end)
+end
+
+-- Loot chip: KART, RC, or OFF, including after a sheet changes the flag.
+do
+    local btn = KART.BtnLoot
+    local S = me.env.KART_Settings
+    S.kartCouncilActive = false
+    KARTTEST.rcLoaded = nil
+    local prevRC = _G.RCLootCouncil
+    _G.RCLootCouncil = nil
+    As(function() KART.RefreshLootChip() end)
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_OFF, "off and no RC is OFF")
+    T.eq(btn.chip:GetTextColor(), 0.45, "that chip is gray")
+
+    KARTTEST.rcLoaded = true
+    _G.RCLootCouncil = {}
+    As(function() KART.RefreshLootChip() end)
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_RC, "off with RC loaded is RC")
+    local ar, ag, ab = KART.UI:AccentColor()
+    local cr, cg, cb = btn.chip:GetTextColor()
+    T.eq(cr, ar, "RC uses the accent red")
+    T.eq(cg, ag, "RC uses the accent green")
+    T.eq(cb, ab, "RC uses the accent blue")
+
+    As(function()
+        T.eq(KART.LC.PublishSheet({ council = true }), true, "the lead publishes a sheet")
+    end)
+    T.eq(S.kartCouncilActive, true, "the sheet turns the flag on")
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_KART, "the chip follows the sheet")
+    As(function()
+        KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", accent = { 0.1, 0.2, 0.9 }, contentSize = 12,
+        })
+    end)
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_KART, "an accent change keeps the word")
+    local nr, ng, nb = btn.chip:GetTextColor()
+    T.eq(nr, 0.1, "the chip takes the new accent")
+    T.eq(ng, 0.2, "green follows")
+    T.eq(nb, 0.9, "blue follows")
+
+    KARTTEST.rcLoaded = nil
+    _G.RCLootCouncil = nil
+    As(function() KART.LC.PublishSheet({ council = false }) end)
+    T.eq(S.kartCouncilActive, false, "the sheet can turn the flag off")
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_OFF, "the chip follows the sheet back to OFF")
+    KARTTEST.rcLoaded = true
+    _G.RCLootCouncil = {}
+    As(function() KART.RefreshLootChip() end)
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_RC, "RC returns while RC is loaded")
+
+    local savedOff = KART.L.LC_CHIP_OFF
+    KART.L.LC_CHIP_OFF = "AUS"
+    KARTTEST.rcLoaded = nil
+    _G.RCLootCouncil = nil
+    As(function() KART.UI:ApplyLocaleRefreshers() end)
+    T.eq(btn.chip:GetText(), "AUS", "the chip follows the locale")
+    KART.L.LC_CHIP_OFF = savedOff
+    As(function() KART.UI:ApplyLocaleRefreshers() end)
+    T.eq(btn.chip:GetText(), savedOff, "the chip locale is restored")
+
+    _G.RCLootCouncil = prevRC
+    KARTTEST.rcLoaded = nil
+    As(function()
+        KART.UI:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", contentSize = 12 })
+        KART.LC.SyncBound()
     end)
 end
 

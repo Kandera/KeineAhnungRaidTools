@@ -337,6 +337,20 @@ do
     T.eq(cb, 0.2, "blue channel matches the accent")
     b:SetModuleChipOn(false)
     T.eq(b.chip:GetText(), "OFF", "chip shows off again")
+    b:SetChipText("KART", true)
+    T.eq(b.chip:GetText(), "KART", "a chip can show a word")
+    ns:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", accent = { 0.2, 0.8, 0.3 } })
+    T.eq(b.chip:GetText(), "KART", "a restyle keeps the word")
+    local wr, wg, wb = b.chip:GetTextColor()
+    T.eq(wr, 0.2, "an accent word follows the new red")
+    T.eq(wg, 0.8, "an accent word follows the new green")
+    T.eq(wb, 0.3, "an accent word follows the new blue")
+    b:SetChipText("OFF", false)
+    T.eq(b.chip:GetText(), "OFF", "a chip can show off without the ON word")
+    local gr = b.chip:GetTextColor()
+    T.eq(gr, 0.45, "an off word stays gray")
+    b:SetModuleChipOn(true)
+    T.eq(b.chip:GetText(), "ON", "the module setter still writes ON")
 end
 
 do

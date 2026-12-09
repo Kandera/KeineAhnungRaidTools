@@ -304,6 +304,7 @@ local ok, err = xpcall(function()
     -- ===== Switch off -----------------------------------------------------------------
     T.eq(bramor.env.KART_Settings.kartCouncilActive, false, "the council ships off")
     T.eq(bramor.KART.Defaults.lcAutoPass, true, "the personal pass ships on")
+    T.eq(bramor.KART.Defaults.lcAutoSendSheet, true, "automatic send ships on")
     T.eq(bramor.env.KART_Settings.lcAutoPass, true, "a fresh character receives the personal pass")
     KARTTEST.encounterDrops[ENC] = {
         { lootListID = 1, itemHyperlink = plate.link },
@@ -1632,6 +1633,10 @@ local ok, err = xpcall(function()
                 KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
             end)
             refill()
+            -- Load drops a saved distributor. This kill is about the queue,
+            -- so the writer that was live goes back without a new publish.
+            merrit.KART.LC.SetSheet({ distributor = MERRIT })
+            merrit.env.KART_Settings.lcSheet.distributor = MERRIT
             T.eq(start(), true, "the reloaded kill opens")
             local kept = merrit.KART.LC.State()
             local keptDrop = kept and kept.drops and kept.drops[keepKey]
@@ -1760,9 +1765,15 @@ local ok, err = xpcall(function()
             KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
         end)
         refill()
-        T.eq(merrit.KART.LC.Writer(), MERRIT, "load restores the named distributor")
+        T.eq(merrit.KART.LC.Writer(), BRAMOR, "load drops a saved distributor")
+        T.is_nil(merrit.env.KART_Settings.lcSheet.distributor,
+            "the saved name is discarded on load")
+        -- The session still opens under the name that was live. SetSheet does
+        -- not snapshot the council, so the open hash stays "1:" .. MERRIT.
+        merrit.KART.LC.SetSheet({ distributor = MERRIT })
+        merrit.env.KART_Settings.lcSheet.distributor = MERRIT
         RaidSim.ClearLog(sim)
-        T.eq(start(), true, "the reloaded named distributor can start")
+        T.eq(start(), true, "the restored writer can start")
         local namedKey = key(PLATE, 1, namedEnc, namedAt)
         local namedState = merrit.KART.LC.State()
         T.eq(namedState and namedState.sheetHash, "1:" .. MERRIT, "the open stores the sheet hash")

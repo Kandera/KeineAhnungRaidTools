@@ -1,5 +1,5 @@
--- Stufe 6c: the distributor's loot-path switch, the sheet controls, and the personal pass.
--- No countdown, no probe, and no recorder.
+-- The raid lead's loot-path switch, the sheet controls, and the personal pass.
+-- No countdown, no probe, and no recorder. The card never names a distributor.
 
 local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
@@ -76,6 +76,8 @@ local function restore()
     end
     KARTTEST.rolls[ROLL] = nil
     KARTTEST.solo = {}
+    KARTTEST.inCombat = false
+    KARTTEST.SetGroupIsRaid(true)
     if not sim then return end
     for _, client in ipairs(sim.clients) do
         if client.env.KART_Settings then
@@ -98,9 +100,19 @@ local ok, err = xpcall(function()
         "the path control uses the locale")
     T.eq(leader.ButtonLabel:GetText(), bramor.KART.L.LC_SET_BUTTONS,
         "the button label says pass stays first")
-    T.eq(leader.DistributorLabel:GetText(), bramor.KART.L.LC_SET_DISTRIBUTOR,
-        "the distributor field names the lootmaster")
-    T.eq(leader.DistributorBox:GetText(), "", "an empty sheet leaves the distributor box empty")
+    T.is_nil(leader.DistributorBox, "the card has no distributor box")
+    T.is_nil(leader.DistributorLabel, "the card has no distributor label")
+    T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_RESEND,
+        "the send button uses the locale")
+    T.eq(leader.PathReason:GetText(), bramor.KART.L.LC_REASON_SEND,
+        "the raid lead sees the send line")
+    T.eq(leader.PathExplain:GetText(), bramor.KART.L.LC_DESC_PATH,
+        "the card explains that council members award from the panel")
+    T.eq(editor.PathReason:GetText(), string.format(merrit.KART.L.LC_REASON_LEAD, "Bramor"),
+        "a raider is told the raid lead's name")
+    T.eq(leader.CbAutoSend:GetChecked(), true, "automatic send starts on")
+    T.eq(leader.CbAutoSend:IsEnabled(), true, "automatic send stays available")
+    T.eq(editor.CbAutoSend:IsEnabled(), true, "a raider can still set automatic send")
     T.eq(#leader.ButtonBoxes, 6, "six answer boxes sit under pass")
     T.eq(leader.ButtonBoxes[1]:GetText(), "BIS", "an empty sheet shows the default first button")
     T.eq(leader.ButtonBoxes[6]:GetText(), "", "the sixth box starts empty")
@@ -142,20 +154,20 @@ local ok, err = xpcall(function()
     leader.CbPath:SetChecked(true)
     click(bramor, leader.CbPath)
     everyFlag(true, "the leader's switch")
-    T.is_nil(heard("distributor"), "an empty field is not stamped with the leader")
+    T.is_nil(heard("distributor"), "the card does not stamp a distributor")
     T.is_nil(heard("buttons"), "the default list stays off the wire")
-    T.eq(leader.CbPath:IsEnabled(), true, "the leader still holds an empty field")
+    T.eq(leader.CbPath:IsEnabled(), true, "the raid lead still edits")
 
     RaidSim.As(bramor, function()
         T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
-            "the leader names the distributor")
+            "the wire still accepts a named distributor")
     end)
-    T.eq(heard("distributor"), MERRIT, "the raid stores the named distributor")
-    T.eq(leader.CbPath:IsEnabled(), false, "the leader's control follows the named distributor")
-    T.eq(editor.CbPath:IsEnabled(), true, "the named distributor can switch")
+    T.eq(heard("distributor"), MERRIT, "a direct publish stores the named distributor")
+    T.eq(leader.CbPath:IsEnabled(), true, "the raid lead still edits after that name")
+    T.eq(editor.CbPath:IsEnabled(), false, "a named distributor does not unlock the card")
     T.eq(leader.CbAutoPass:IsEnabled(), true, "personal pass stays available to the leader")
-    T.eq(leader.ButtonBoxes[1]:IsEnabled(), false, "the leader's button boxes follow the distributor")
-    T.eq(editor.ButtonBoxes[1]:IsEnabled(), true, "the distributor's button boxes are live")
+    T.eq(leader.ButtonBoxes[1]:IsEnabled(), true, "the raid lead's button boxes stay live")
+    T.eq(editor.ButtonBoxes[1]:IsEnabled(), false, "a raider's button boxes stay locked")
     everyFlag(true, "naming the distributor keeps the path")
 
     local whileOn = sheets()
@@ -168,12 +180,14 @@ local ok, err = xpcall(function()
     T.eq(bramor.env.KART_Settings.lcSheet.distributor, MERRIT, "that refusal stores nothing over the sheet")
     everyFlag(true, "a stranger leaves the path on")
 
-    editor.CbPath:SetChecked(false)
-    click(merrit, editor.CbPath)
-    everyFlag(false, "the distributor switches off")
-    T.eq(heard("distributor"), MERRIT, "switching off keeps the distributor")
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.PublishSheet({ council = false, distributor = MERRIT }), true,
+            "the saved distributor can still publish on the wire")
+    end)
+    everyFlag(false, "the saved distributor switches off")
+    T.eq(heard("distributor"), MERRIT, "switching off on the wire keeps the distributor")
     T.eq(leader.CbPath:GetChecked(), false, "the leader sees the path go off")
-    T.eq(leader.CbPath:IsEnabled(), false, "the leader still cannot switch")
+    T.eq(leader.CbPath:IsEnabled(), true, "the raid lead can still edit")
     local rolled = #KARTTEST.lootRolls
     KARTTEST.rolls[ROLL] = { link = "item:249310", canNeed = true }
     RaidSim.As(merrit, function()
@@ -195,45 +209,45 @@ local ok, err = xpcall(function()
     T.eq(sheets(), whileOff, "that refusal sends nothing either")
     everyFlag(false, "a stranger leaves the path off")
 
-    RaidSim.As(merrit, function()
-        local eb = editor.CouncilMembersEditBox
+    RaidSim.As(bramor, function()
+        local eb = leader.CouncilMembersEditBox
         eb:SetText("Alric")
         eb:GetScript("OnTextChanged")(eb)
     end)
-    T.eq(merrit.env.KART_Settings.rcCouncilMembers, "Alric", "the council box writes the shared field")
+    T.eq(bramor.env.KART_Settings.rcCouncilMembers, "Alric", "the council box writes the shared field")
 
     savedKeys = {}
     for i = 1, #KEYS do savedKeys[i] = merrit.KART.L[KEYS[i]] end
     for i = 1, #KEYS do merrit.KART.L[KEYS[i]] = GERMAN[i] end
     RaidSim.As(merrit, function() editor.RefreshSheetControls() end)
     T.eq(editor.ButtonBoxes[2]:GetText(), "Aufwertung", "the boxes show the locale default")
-    click(merrit, editor.BtnResend)
+    click(bramor, leader.BtnResend)
     T.is_nil(heard("buttons"), "a locale default is not stored")
     T.is_nil(heard("transmog"), "the built-in mark is not stored")
     T.eq(heard("councilList") and heard("councilList")[1], ALRIC,
         "resend stores the council that is in the group")
     everyFlag(false, "resending the same path does not flip it")
 
-    editor.CbTransmog:SetChecked(false)
-    click(merrit, editor.BtnResend)
+    leader.CbTransmog:SetChecked(false)
+    click(bramor, leader.BtnResend)
     T.deep_eq(heard("buttons"), ENGLISH, "turning the mark off sends the English words")
     T.is_nil(heard("transmog"), "mark off stores no transmog index")
     T.eq(heard("councilList") and heard("councilList")[1], ALRIC,
         "that resend keeps the council")
 
-    editor.ButtonBoxes[1]:SetText("Later")
-    for i = 2, #editor.ButtonBoxes do editor.ButtonBoxes[i]:SetText("") end
-    editor.CbTransmog:SetChecked(false)
-    click(merrit, editor.BtnResend)
+    leader.ButtonBoxes[1]:SetText("Later")
+    for i = 2, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
+    leader.CbTransmog:SetChecked(false)
+    click(bramor, leader.BtnResend)
     T.deep_eq(heard("buttons"), { "Later" }, "a custom button lands on the sheet")
     T.is_nil(heard("transmog"), "a custom list with the mark off stores no index")
     T.eq(alric.env.KART_Settings.lcSheet.buttons[1], "Later", "a peer stores the custom button")
 
     local beforeGap = sheets()
-    editor.ButtonBoxes[3]:SetText("After")
+    leader.ButtonBoxes[3]:SetText("After")
     local gapOk
-    RaidSim.As(merrit, function()
-        gapOk = editor.PublishSheetDraft(false)
+    RaidSim.As(bramor, function()
+        gapOk = leader.PublishSheetDraft(false)
     end)
     T.eq(gapOk, false, "a gap in the buttons is refused")
     T.eq(sheets(), beforeGap, "a refused draft sends nothing")
@@ -283,7 +297,10 @@ local ok, err = xpcall(function()
         T.eq(painted.ButtonBoxes[2]:GetText(), "Greed", "the second saved button is painted")
         T.eq(painted.ButtonBoxes[3]:GetText(), "", "the saved list stops after the filled boxes")
         T.eq(painted.CbTransmog:GetChecked(), true, "the saved mark is painted")
-        T.eq(painted.DistributorBox:GetText(), "Merrit", "the saved distributor is painted")
+        T.is_nil(painted.DistributorBox, "a loaded card still has no distributor box")
+        T.is_nil(corvin.env.KART_Settings.lcSheet.distributor, "load drops a saved distributor")
+        T.is_nil(corvin.KART.LC.SheetDistributor(), "the loaded sheet has no distributor")
+        T.eq(corvin.KART.LC.Writer(), bramor.guid, "the raid lead is the writer after load")
         T.eq(painted.CbPath:GetChecked(), false, "the saved path is off")
 
         merrit.env.KART_Settings.kartCouncilActive = false
@@ -292,14 +309,7 @@ local ok, err = xpcall(function()
         }
         RaidSim.As(merrit, function() merrit.KART.LC.Load() end)
         T.eq(editor.ButtonBoxes[1]:GetText(), "Need", "Load repaints a card that is already open")
-        editor.CbPath:SetChecked(true)
-        click(merrit, editor.CbPath)
-        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, { "Need", "Greed" },
-            "the peer receives the saved buttons")
-        T.eq(alric.env.KART_Settings.lcSheet.distributor, MERRIT,
-            "the named distributor survives the send")
-        T.eq(alric.env.KART_Settings.lcSheet.transmog, 2, "the saved mark survives the send")
-        everyFlag(true, "the saved sheet turns the path on")
+        T.is_nil(merrit.env.KART_Settings.lcSheet.distributor, "load drops the open card's distributor")
 
         sinja.env.KART_Settings.kartCouncilActive = true
         sinja.env.KART_Settings.lcSheet = {
@@ -312,79 +322,20 @@ local ok, err = xpcall(function()
         build(sinja)
         T.eq(sinja.KART.RC.ButtonBoxes[1]:GetText(), "Need",
             "Load while the path is on paints the saved buttons")
-        T.eq(sinja.KART.RC.DistributorBox:GetText(), "Merrit",
-            "Load while the path is on paints the distributor")
+        T.is_nil(sinja.env.KART_Settings.lcSheet.distributor,
+            "Load while the path is on drops the distributor")
 
-        T.eq(leader.BtnResend:IsEnabled(), false,
-            "U9 the leader's resend locks while the distributor is in the raid")
-        T.eq(leader.DistributorBox:IsEnabled(), false,
-            "the leader cannot rename a distributor who is in the raid")
-        T.eq(editor.BtnResend:IsEnabled(), true, "the distributor's resend stays available")
-        T.eq(leader.BtnResend:GetAlpha(), 0.45, "a locked resend is dimmed")
-        T.eq(editor.CbPath:GetAlpha(), 1, "the distributor's path control stays solid")
+        T.eq(leader.BtnResend:IsEnabled(), true, "the raid lead's resend stays available")
+        T.eq(editor.BtnResend:IsEnabled(), false, "a raider's resend stays locked")
+        T.eq(editor.BtnResend:GetAlpha(), 0.45, "a locked resend is dimmed")
+        T.eq(leader.CbPath:GetAlpha(), 1, "the raid lead's path control stays solid")
         local beforeRight = sheets()
         local rightLine = {}
-        bramor.env.print = function(msg) rightLine[#rightLine + 1] = tostring(msg) end
-        click(bramor, leader.BtnResend)
-        T.eq(sheets(), beforeRight, "a locked resend sends nothing")
-        T.eq(rightLine[1], bramor.KART.L.LC_SHEET_NORIGHT, "a locked resend names the missing right")
-        T.eq(leader.DistributorBox:GetText(), "Merrit", "a locked resend leaves the name")
-        bramor.env.print = nil
-
-        editor.DistributorBox:SetText("Alric")
+        merrit.env.print = function(msg) rightLine[#rightLine + 1] = tostring(msg) end
         click(merrit, editor.BtnResend)
-        T.eq(heard("distributor"), ALRIC, "the name box publishes the typed character")
-
-        local GHOST = "Player-1096-0A1B2C99"
-        RaidSim.As(bramor, function()
-            T.eq(bramor.KART.LC.PublishSheet({
-                council = false, distributor = GHOST,
-            }), true, "the leader can still publish when the named distributor is wrong")
-        end)
-        T.eq(leader.CbPath:IsEnabled(), true,
-            "a named distributor who is not in the raid lets the leader edit")
-        T.eq(editor.CbPath:IsEnabled(), false, "a raider cannot edit that rescue")
-        T.eq(leader.DistributorBox:GetAlpha(), 1, "the leader's field is solid")
-
-        RaidSim.As(bramor, function()
-            bramor.KART.LC.PublishSheet({ council = false })
-        end)
-        T.eq(heard("distributor"), nil, "clearing the box publishes an empty field")
-
-        leader.DistributorBox:SetText("")
-        click(bramor, leader.BtnResend)
-        T.is_nil(heard("distributor"), "D1 an empty field stores no distributor")
-
-        local stranger = "Player-1096-0F00D00D"
-        leader.DistributorBox:SetText(stranger)
-        click(bramor, leader.BtnResend)
-        T.eq(heard("distributor"), stranger, "D2 a raw guid with no cache is stored")
-
-        local beforeTypo = sheets()
-        leader.DistributorBox:SetText("Merritt")
-        leader.CbPath:SetChecked(true)
-        local namedLine = {}
-        bramor.env.print = function(msg) namedLine[#namedLine + 1] = tostring(msg) end
-        click(bramor, leader.BtnResend)
-        T.eq(sheets(), beforeTypo, "a typo sends nothing")
-        T.eq(namedLine[1], string.format(bramor.KART.L.LC_DIST_UNKNOWN, "Merritt"),
-            "the line names the unknown distributor")
-        T.eq(heard("distributor"), stranger, "a typo leaves the saved distributor")
-        T.eq(leader.DistributorBox:GetText(), "Merritt", "a typo leaves the draft")
-        T.eq(leader.CbPath:GetChecked(), false, "a typo snaps the path checkbox back")
-        namedLine = {}
-        local beforeClick = sheets()
-        leader.CbPath:SetChecked(true)
-        click(bramor, leader.CbPath)
-        T.eq(sheets(), beforeClick, "a typo on the path control sends nothing")
-        T.eq(leader.CbPath:GetChecked(), false, "the path control snaps back after a typo")
-        T.eq(leader.DistributorBox:GetText(), "Merritt", "the path control leaves the typed name")
-        T.eq(namedLine[1], string.format(bramor.KART.L.LC_DIST_UNKNOWN, "Merritt"),
-            "the path control names the unknown distributor")
-        bramor.env.print = nil
-        leader.DistributorBox:SetText("")
-        click(bramor, leader.BtnResend)
-        T.is_nil(heard("distributor"), "D1 clearing the field stores no distributor")
+        T.eq(sheets(), beforeRight, "a locked resend sends nothing")
+        T.eq(rightLine[1], merrit.KART.L.LC_SHEET_NORIGHT, "a locked resend names the missing right")
+        merrit.env.print = nil
 
         for i = 1, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
         local beforeEmpty = sheets()
@@ -441,33 +392,157 @@ local ok, err = xpcall(function()
         everyFlag(true, "U10 a resend while the path is on leaves everyone on")
 
         leader.ButtonBoxes[1]:SetText("Draft")
-        leader.DistributorBox:SetText("Keepme")
+        local beforeSolo = sheets()
+        local flagBefore = bramor.env.KART_Settings.kartCouncilActive
         KARTTEST.solo[bramor.unit] = true
         RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
-        T.eq(leader.CbPath:IsEnabled(), false, "solo locks the sheet while the council is on")
-        T.eq(leader.ButtonBoxes[1]:IsEnabled(), false, "solo locks the answer boxes")
-        T.eq(leader.DistributorBox:IsEnabled(), false, "solo locks the distributor field")
-        T.eq(leader.BtnResend:IsEnabled(), false, "solo locks resend")
-        T.eq(leader.CbTransmog:IsEnabled(), false, "solo locks the mark")
+        T.eq(leader.CbPath:IsEnabled(), true, "solo leaves the sheet editable")
+        T.eq(leader.ButtonBoxes[1]:IsEnabled(), true, "solo leaves the answer boxes editable")
+        T.eq(leader.CouncilMembersEditBox:IsEnabled(), true, "solo leaves the council list editable")
+        T.eq(leader.BtnResend:IsEnabled(), true, "solo leaves send available")
+        T.eq(leader.CbTransmog:IsEnabled(), true, "solo leaves the mark editable")
         T.eq(leader.CbAutoPass:IsEnabled(), true, "personal pass stays available while solo")
+        T.eq(leader.CbAutoSend:IsEnabled(), true, "automatic send stays available while solo")
         T.eq(leader.ButtonBoxes[1]:GetText(), "Draft", "a roster update keeps the unsent draft")
-        T.eq(leader.DistributorBox:GetText(), "Keepme", "a roster update keeps the unsent name")
-        T.eq(leader.CbPath:GetAlpha(), 0.45, "a locked control is dimmed")
+        T.eq(leader.PathReason:GetText(), bramor.KART.L.LC_REASON_SOLO_AUTO,
+            "solo with automatic send names that preparation")
+        T.eq(sheets(), beforeSolo, "going solo sends nothing")
+        T.eq(bramor.env.KART_Settings.kartCouncilActive, flagBefore, "going solo leaves the flag")
+
+        leader.ButtonBoxes[1]:SetText("Town")
+        leader.ButtonBoxes[2]:SetText("Gear")
+        for i = 3, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
+        leader.CbPath:SetChecked(true)
+        click(bramor, leader.BtnResend)
+        T.eq(sheets(), beforeSolo, "solo stores the sheet and does not publish")
+        T.eq(bramor.env.KART_Settings.kartCouncilActive, flagBefore, "solo does not change the flag")
+        T.eq(bramor.env.KART_Settings.lcSheet.council, true, "solo stores the path draft")
+        T.deep_eq(bramor.env.KART_Settings.lcSheet.buttons, { "Town", "Gear" },
+            "solo stores the buttons")
+        T.is_nil(bramor.env.KART_Settings.lcSheet.distributor, "solo stores no distributor")
+
+        for i = 1, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
+        local refused = {}
+        bramor.env.print = function(msg) refused[#refused + 1] = tostring(msg) end
+        click(bramor, leader.BtnResend)
+        T.eq(refused[1], bramor.KART.L.LC_SHEET_EMPTY, "solo refusal uses the empty line")
+        T.deep_eq(bramor.env.KART_Settings.lcSheet.buttons, { "Town", "Gear" },
+            "solo refusal does not store")
+        T.eq(leader.CbPath:GetChecked(), true, "solo refusal snaps back to the draft")
+        T.eq(sheets(), beforeSolo, "solo refusal sends nothing")
+        bramor.env.print = nil
+
         KARTTEST.solo[bramor.unit] = nil
+        local beforeReturn = sheets()
         RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
-        T.eq(leader.CbPath:IsEnabled(), true, "a group leader can edit an empty field")
-        T.eq(leader.ButtonBoxes[1]:GetText(), "Draft", "joining does not refill the draft")
-        T.eq(leader.CbPath:GetAlpha(), 1, "an enabled control is solid")
+        T.eq(sheets(), beforeReturn + 1, "forming the raid sends the saved sheet once")
+        T.deep_eq(heard("buttons"), { "Town", "Gear" }, "peers receive the saved buttons")
+        T.eq(heard("council"), true, "peers receive the saved path")
+        T.is_nil(heard("distributor"), "the automatic send stores no distributor")
+        everyFlag(true, "automatic send applies the sheet path")
+        T.eq(leader.ButtonBoxes[1]:GetText(), "Town",
+            "the automatic send refills the boxes from the saved sheet")
+        local again = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), again, "the same roster does not send again")
+
         RaidSim.Promote(sim, "Merrit")
         RaidSim.As(bramor, function() leader.RefreshSheetEnablement() end)
         T.eq(leader.CbPath:IsEnabled(), false, "losing the lead locks the sheet")
-        T.eq(leader.ButtonBoxes[1]:GetText(), "Draft", "a lead change does not refill the draft")
+        T.eq(leader.ButtonBoxes[1]:GetText(), "Town", "a lead change does not refill the draft")
         RaidSim.As(merrit, function() editor.RefreshSheetEnablement() end)
-        T.eq(editor.CbPath:IsEnabled(), true, "the new leader can edit an empty field")
+        T.eq(editor.CbPath:IsEnabled(), true, "the new leader can edit")
         RaidSim.Promote(sim, "Bramor")
         KARTTEST.solo = {}
     end
     savedAndRoster()
+
+    local function regen()
+        local list = bramor.KART._modules or {}
+        for i = 1, #list do
+            local row = list[i]
+            if row.name == "rc" and row.hooks and row.hooks.OnRegenEnabled then
+                row.hooks.OnRegenEnabled()
+            end
+        end
+    end
+    local function autoSend()
+        local quiet = sheets()
+        RaidSim.Promote(sim, "Merrit")
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), quiet, "a raider sends nothing")
+        RaidSim.Promote(sim, "Bramor")
+
+        KARTTEST.SetGroupIsRaid(false)
+        KARTTEST.solo[bramor.unit] = true
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        KARTTEST.solo[bramor.unit] = nil
+        local partyBefore = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), partyBefore, "a party sends nothing")
+        KARTTEST.SetGroupIsRaid(true)
+
+        KARTTEST.solo[bramor.unit] = true
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        KARTTEST.solo[bramor.unit] = nil
+        KARTTEST.inCombat = true
+        local combatBefore = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), combatBefore, "combat holds the send")
+        KARTTEST.inCombat = false
+        T.eq(sheets(), combatBefore, "clearing the flag without the event does not send")
+        RaidSim.As(bramor, regen)
+        T.eq(sheets(), combatBefore + 1, "the send leaves after combat")
+
+        local sinja = RaidSim.Leave(sim, "Sinja")
+        sinja.env.KART_Settings.lcSheet = nil
+        sinja.env.KART_Settings.kartCouncilActive = false
+        local leftBefore = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), leftBefore, "someone leaving does not send")
+        local joinBefore = sheets()
+        RaidSim.Join(sim, sinja)
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), joinBefore, "a join does not send before the quiet period")
+        KARTTEST.AdvanceTime(4.9)
+        T.eq(sheets(), joinBefore, "4.9 seconds is still quiet")
+        KARTTEST.AdvanceTime(0.2)
+        T.eq(sheets(), joinBefore + 1, "one send after 5 seconds")
+        T.eq(sinja.env.KART_Settings.lcSheet and sinja.env.KART_Settings.lcSheet.council, true,
+            "the late joiner receives the sheet")
+        T.eq(sinja.env.KART_Settings.kartCouncilActive, true, "the late joiner receives the flag")
+
+        local corvin = RaidSim.Leave(sim, "Corvin")
+        local alricLeft = RaidSim.Leave(sim, "Alric")
+        corvin.env.KART_Settings.lcSheet = nil
+        alricLeft.env.KART_Settings.lcSheet = nil
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        local burst = sheets()
+        RaidSim.Join(sim, corvin)
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        RaidSim.Join(sim, alricLeft)
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), burst, "a burst of joins waits")
+        KARTTEST.AdvanceTime(5)
+        T.eq(sheets(), burst + 1, "a burst of joins sends once")
+        T.eq(corvin.env.KART_Settings.lcSheet ~= nil, true, "the first joiner receives it")
+        T.eq(alricLeft.env.KART_Settings.lcSheet ~= nil, true, "the second joiner receives it")
+
+        bramor.env.KART_Settings.lcAutoSendSheet = false
+        KARTTEST.solo[bramor.unit] = true
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(leader.PathReason:GetText(), bramor.KART.L.LC_REASON_SOLO_MANUAL,
+            "solo with automatic send off names the button")
+        KARTTEST.solo[bramor.unit] = nil
+        local offBefore = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), offBefore, "automatic send off sends nothing")
+        bramor.env.KART_Settings.lcAutoSendSheet = true
+        KARTTEST.solo = {}
+        KARTTEST.inCombat = false
+        KARTTEST.SetGroupIsRaid(true)
+    end
+    autoSend()
 
     local elapsed = os.clock() - started
     print(string.format("lc-switch %.4fs", elapsed))

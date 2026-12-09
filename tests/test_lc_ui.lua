@@ -1546,7 +1546,11 @@ local ok, err = xpcall(function()
                 "the council list stops at forty names")
             saved.councilList = kept
             alric.KART.LC.Load()
-            T.eq(alric.KART.LC.SheetHash(), beforeHash, "the saved sheet is restored")
+            T.eq(alric.KART.LC.SheetHash(), beforeHash:gsub("^([01]):[^:]*:", "%1::", 1),
+                "the saved sheet is restored without the distributor")
+            -- The rest of this case still opens under the name that was live.
+            alric.KART.LC.SetSheet({ distributor = MERRIT })
+            saved.distributor = MERRIT
         end)
 
         refill()

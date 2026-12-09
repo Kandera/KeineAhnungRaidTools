@@ -1281,7 +1281,9 @@ local function ApplySavedSheet()
     local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
     if type(saved) ~= "table" then return end
     sheet.council = saved.council == true
-    sheet.distributor = Guid(saved.distributor)
+    -- An older saved name is not a writer anymore. The card never sets one.
+    sheet.distributor = nil
+    saved.distributor = nil
     local buttons, transmog = CleanButtons(saved.buttons, saved.transmog)
     if buttons == false or buttons == nil then
         sheet.buttons = nil
@@ -1292,7 +1294,7 @@ local function ApplySavedSheet()
     end
     local councilList = SavedCouncil(saved.councilList)
     -- A saved list that keeps nobody is dropped. The switch and the
-    -- distributor stay. An empty field is the same as no council.
+    -- path stay. An empty field is the same as no council.
     if type(saved.councilList) == "table" and not councilList then
         sheet.councilList = nil
     else
@@ -1339,6 +1341,7 @@ local function ApplyCouncilFlag(on)
     if type(KART_Settings) ~= "table" then return end
     KART_Settings.kartCouncilActive = on and true or false
     LC.SyncBound()
+    if KART.RefreshLootChip then KART.RefreshLootChip() end
 end
 
 local function RefreshSheetCard()
@@ -1346,12 +1349,36 @@ local function RefreshSheetCard()
     if rc and rc.RefreshSheetControls then rc.RefreshSheetControls() end
 end
 
--- The settings control follows the distributor. The group leader may still
--- publish through SheetFrom; that path is not this control.
+-- The settings card and the automatic send follow the raid lead only.
+-- SheetFrom still accepts a distributor that is already on the wire.
+-- UnitIsGroupLeader is UnitDocumentation.lua:714, read from LeaderGUID.
 function LC.MayEditSheet()
     local me = UnitGUID("player")
-    if type(me) ~= "string" or me == "" or SheetWriter() ~= me then return false end
-    return SheetFrom(me)
+    if type(me) ~= "string" or me == "" then return false end
+    return LeaderGUID() == me
+end
+
+function LC.LeaderName()
+    local guid = LeaderGUID()
+    if type(guid) ~= "string" or guid == "" then return "" end
+    local name = Identity.ResolveDisplayName(guid)
+    if type(name) ~= "string" or name == "" then return guid end
+    return name
+end
+
+-- Solo preparation. Nothing is sent and the raid-wide flag stays as it was.
+-- IsInGroup is Wiki.lua:7267.
+function LC.SaveLocalSheet(spec)
+    if IsInGroup() then return false end
+    if type(spec) ~= "table" then return false end
+    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    if buttons == false then return false end
+    return StoreSheet({
+        council = spec.council == true,
+        distributor = nil,
+        buttons = buttons,
+        transmog = transmog,
+    })
 end
 
 function LC.SheetDistributor()
@@ -1381,12 +1408,133 @@ function LC.PublishSheet(spec)
         councilList = SnapshotCouncil(),
     }
     if not StoreSheet(parsed) then return false end
+    -- Record before the flag. Turning it off runs one roster pass, and that
+    -- pass must see this send as already delivered.
+    LC.NoteSheetBroadcast()
     ApplyCouncilFlag(parsed.council)
     sheetNonce = sheetNonce + 1
     KASC:Send("KA_SHEET:" .. SheetPayload(parsed) .. ":" .. sheetNonce,
         KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
     RefreshSheetCard()
     return true
+end
+
+-- IsInRaid is Wiki.lua:7280. C_Timer.After is UITimerDocumentation.lua:8.
+-- InCombatLockdown is Wiki.lua:7117.
+-- UnitAffectingCombat is UnitDocumentation.lua:222.
+local sentRoster = {}
+local quietEpoch = 0
+local combatPending = false
+
+local function RosterNow()
+    local set = {}
+    for unit in KAUtil.EachGroupUnit() do
+        local guid = UnitGUID(unit)
+        if type(guid) == "string" and guid ~= "" then set[guid] = true end
+    end
+    return set
+end
+
+local function HasNewGuid(prev, now)
+    for guid in pairs(now) do
+        if not prev[guid] then return true end
+    end
+    return false
+end
+
+local function PlayerFighting()
+    if InCombatLockdown() then return true end
+    if type(UnitAffectingCombat) ~= "function" then return false end
+    return UnitAffectingCombat("player") == true
+end
+
+-- A missing table must not broadcast a blank sheet and flip everyone off.
+-- Nil auto-send means on: the default is on, and an old profile has no key.
+local function AutoReady()
+    if not LC.MayEditSheet() then return false end
+    if type(KART_Settings) ~= "table" or KART_Settings.lcAutoSendSheet == false then return false end
+    local saved = KART_Settings.lcSheet
+    if type(saved) ~= "table" then return false end
+    if type(saved.council) ~= "boolean" and type(saved.buttons) ~= "table" then return false end
+    return true
+end
+
+local function AutoSpec()
+    local saved = KART_Settings.lcSheet
+    local buttons, transmog = CleanButtons(saved.buttons, saved.transmog)
+    if buttons == false then return nil end
+    return {
+        council = saved.council == true,
+        distributor = nil,
+        buttons = buttons,
+        transmog = transmog,
+    }
+end
+
+function LC.NoteSheetBroadcast()
+    sentRoster = RosterNow()
+    quietEpoch = quietEpoch + 1
+    combatPending = false
+end
+
+local sendingAuto = false
+local function DispatchAuto()
+    if sendingAuto or not AutoReady() then return end
+    if PlayerFighting() then
+        combatPending = true
+        return
+    end
+    local spec = AutoSpec()
+    if not spec then return end
+    combatPending = false
+    sendingAuto = true
+    LC.PublishSheet(spec)
+    sendingAuto = false
+end
+
+local function ScheduleQuiet()
+    quietEpoch = quietEpoch + 1
+    local epoch = quietEpoch
+    C_Timer.After(5, function()
+        if epoch ~= quietEpoch then return end
+        if not IsInRaid() or not AutoReady() then return end
+        local now = RosterNow()
+        if next(sentRoster) and not HasNewGuid(sentRoster, now) then return end
+        DispatchAuto()
+    end)
+end
+
+-- Raid form and a new lead send at once. A new guid waits five quiet seconds.
+-- Leaving the raid forgets the roster, so the next raid sends again.
+function LC.ConsiderAutoSend()
+    if not IsInRaid() then
+        sentRoster = {}
+        quietEpoch = quietEpoch + 1
+        combatPending = false
+        return
+    end
+    if not AutoReady() then
+        sentRoster = {}
+        quietEpoch = quietEpoch + 1
+        return
+    end
+    local now = RosterNow()
+    -- A player who left is no longer covered. Coming back is a new guid.
+    for guid in pairs(sentRoster) do
+        if not now[guid] then sentRoster[guid] = nil end
+    end
+    if not next(sentRoster) then
+        quietEpoch = quietEpoch + 1
+        DispatchAuto()
+        return
+    end
+    if HasNewGuid(sentRoster, now) then ScheduleQuiet() end
+end
+
+function LC.FlushAutoSend()
+    if not combatPending or PlayerFighting() then return end
+    combatPending = false
+    DispatchAuto()
 end
 
 function LC.SheetHash()
