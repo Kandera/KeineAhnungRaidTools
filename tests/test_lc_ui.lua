@@ -518,6 +518,20 @@ local ok, err = xpcall(function()
         frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", asks, "WHISPER", "Alric-TarrenMill")
     end)
     T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given, "an ask without a session is dropped")
+    RaidSim.As(alric, function()
+        local beforeGiven = #RaidSim.Sent(sim, "CL_GIVEN")
+        local forged = alric.KART.LC.Encode("CL_ASK", {
+            kind = "CL_ASK", dropKey = keyA, winnerGUID = SINJA,
+            sessionId = "ui-win",
+        }, ALRIC, ALRIC)
+        local frame = alric.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", forged,
+            "WHISPER", "Alric-TarrenMill")
+        T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), beforeGiven,
+            "a council member who is not the writer drops his own ask")
+        T.is_nil(alric.KART.LCSession.Award(alric.KART.LC.State(), keyA),
+            "that ask leaves the drop open")
+    end)
     award(keyA)
     RaidSim.As(sinja, function()
         T.eq(sinja.KART.LC.SendFree({
@@ -811,6 +825,13 @@ local ok, err = xpcall(function()
     end)
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
+        local beforeCorrect = #RaidSim.Sent(sim, "CL_CORRECTED")
+        T.eq(merrit.KART.LC.AskAward(keyA, "Player-1096-0FFFFFFF", "correct"), false,
+            "a correction stays inside the raid")
+        T.eq(#RaidSim.Sent(sim, "CL_CORRECTED"), beforeCorrect,
+            "an outsider is not a correction")
+        T.eq(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyA).winnerGUID, SINJA,
+            "the outsider leaves Sinja's award")
         T.eq(merrit.KART.LCPanel.AwardButton():IsShown(), true,
             "the writer keeps the award button off the session list")
         T.eq(merrit.KART.LCPanel.AwardButton():IsEnabled(), true,
@@ -1092,6 +1113,21 @@ local ok, err = xpcall(function()
         })
         T.eq(accepted, false, "a hash without a council rejects the ballot")
     end)
+    RaidSim.As(merrit, function()
+        local beforeGiven = #RaidSim.Sent(sim, "CL_GIVEN")
+        local bareKey = key(249305, 1, 3207, 8000)
+        local forged = merrit.KART.LC.Encode("CL_ASK", {
+            kind = "CL_ASK", dropKey = bareKey, winnerGUID = SINJA,
+            sessionId = "ui-bare",
+        }, ALRIC, MERRIT)
+        local frame = merrit.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", forged,
+            "WHISPER", "Alric-TarrenMill")
+        T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), beforeGiven,
+            "a raider off the session list does not award")
+        T.is_nil(merrit.KART.LCSession.Award(merrit.KART.LC.State(), bareKey),
+            "that ask leaves the bare drop open")
+    end)
 
     reset()
     refill()
@@ -1235,6 +1271,14 @@ local ok, err = xpcall(function()
         end)
         T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
             "a council guid longer than 80 bytes drops the sheet")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:0:" .. MERRIT .. ":BIS,Upgrade,::85",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom,
+            "a list that ends with a comma drops the sheet")
+        T.eq(alric.env.KART_Settings.lcSheet.transmog, 2,
+            "a list that ends with a comma keeps the mark")
         RaidSim.As(alric, function()
             local saved = alric.env.KART_Settings.lcSheet
             local kept = saved.councilList
