@@ -832,6 +832,8 @@ local ok, err = xpcall(function()
         sinja.KART.LCPanel.Hide()
     end)
     RaidSim.As(merrit, function()
+        merrit.KART.LCPanel.Hide()
+        merrit.KART.LCVote.Hide()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED",
             logNo = 1,
@@ -849,6 +851,8 @@ local ok, err = xpcall(function()
     T.eq(sinja.KART.LCPanel.IsShown(), false, "an open does not show the panel outside the council")
     T.eq(alric.KART.LCVote.IsShown(), true, "an open shows the vote window to a council member")
     T.eq(alric.KART.LCPanel.IsShown(), false, "a session without a council does not open the panel")
+    T.eq(merrit.KART.LCPanel.IsShown(), true, "the writer sees the panel even off the list")
+    T.eq(merrit.KART.LCVote.IsShown(), true, "the writer sees the vote window")
     RaidSim.As(sinja, function()
         sinja.env.SlashCmdList.KART(" council ")
     end)
@@ -1131,6 +1135,19 @@ local ok, err = xpcall(function()
         rows = bramor.KART.LH.VisibleRows()
     end)
     T.eq(seen(rows, "Bobby"), true, "the RC row returns when the council is off")
+    RaidSim.As(sinja, function()
+        T.eq(sinja.KART.LCTrade.IsShown(), false, "switching off closes the trade window")
+        T.eq(sinja.KART.LCVote.IsShown(), false, "switching off closes the vote window")
+        T.eq(sinja.KART.LCPanel.IsShown(), false, "switching off closes the panel")
+        local printed = {}
+        sinja.env.print = function(msg) printed[#printed + 1] = tostring(msg) end
+        sinja.env.SlashCmdList.KART(" council ")
+        T.eq(#printed, 1, "a switched-off council prints one line")
+        T.eq(printed[1], sinja.KART.L.LC_COUNCIL_OFF, "the line says the council is off")
+        T.eq(sinja.KART.LCVote.IsShown(), false, "the hint does not open the vote window")
+        T.eq(sinja.KART.LCPanel.IsShown(), false, "the hint does not open the panel")
+        T.eq(sinja.KART.LCTrade.IsShown(), false, "the hint does not open the trade window")
+    end)
 
     -- A burst schedules one trailing refresh. Drain it here so a later file's
     -- clock does not run this session's windows.

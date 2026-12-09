@@ -1396,6 +1396,12 @@ local function DropLive()
     repliedAt = {}
     geared = {}
     timerEpoch = timerEpoch + 1
+    local vote = KART.LCVote
+    local panel = KART.LCPanel
+    local trade = KART.LCTrade
+    if vote and vote.Hide then vote.Hide() end
+    if panel and panel.Hide then panel.Hide() end
+    if trade and trade.Hide then trade.Hide() end
 end
 
 -- Idempotent. Turning off drops the live log and the waiting sends. It does

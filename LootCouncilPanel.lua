@@ -694,7 +694,9 @@ function KART.LCWindows.OnOpen()
     local lc = KART.LC
     local state = lc and lc.State and lc.State()
     local me = UnitGUID("player")
-    if lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state) then
+    local writer = type(state) == "table" and state.writer == me
+    local council = lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state)
+    if writer or council then
         if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
     end
 end
@@ -712,9 +714,15 @@ function KART.LCWindows.RefreshShown()
     kick(KART.LCTrade)
 end
 
--- The slash opens all three. Session open does not: the trade window stays put,
--- and the panel opens only for the session council.
+-- The slash opens all three while the council is on. While it is off, one hint
+-- and no window. print is Core/Lua/basic.lua:189. Session open does not use
+-- this: the trade window stays put, and the panel opens for the council and
+-- for the distributor even when that character is not on the list.
 function KART.LCWindows.Open()
+    if not (KART_Settings and KART_Settings.kartCouncilActive == true) then
+        print(KART.L.LC_COUNCIL_OFF)
+        return
+    end
     if KART.LCVote and KART.LCVote.Show then KART.LCVote.Show() end
     if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
     if KART.LCTrade and KART.LCTrade.Show then KART.LCTrade.Show() end
