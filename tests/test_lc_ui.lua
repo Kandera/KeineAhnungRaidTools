@@ -160,6 +160,12 @@ local ok, err = xpcall(function()
     flag(true)
     sheet(MERRIT)
     refill()
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+            "the leader publishes the session council")
+    end)
+    T.eq(merrit.KART.LC.SheetHash(), "1:" .. MERRIT .. ":::" .. ALRIC,
+        "the open carries the council list")
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED",
@@ -175,6 +181,7 @@ local ok, err = xpcall(function()
             },
             raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
             writer = MERRIT,
+            sheetHash = "1:" .. MERRIT .. ":::" .. ALRIC,
         }), true, "the distributor opens the window session")
     end)
 
@@ -244,6 +251,23 @@ local ok, err = xpcall(function()
     end)
     state = alric.KART.LC.State()
     T.eq(state.ballots[keyA][ALRIC].candidate, SINJA, "the ballot names Sinja")
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_Settings.rcCouncilMembers = ""
+    end
+    RaidSim.As(alric, function()
+        local accepted = alric.KART.LC.SendFree({
+            kind = "CL_BALLOT",
+            dropKey = keyB,
+            candidate = SINJA,
+            senderNo = 1,
+        })
+        T.eq(accepted, true, "an empty local field still accepts the session list")
+    end)
+    state = alric.KART.LC.State()
+    T.eq(state.ballots[keyB][ALRIC].candidate, SINJA, "the session list, not the local field, counted")
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_Settings.rcCouncilMembers = "Alric"
+    end
     local view = alric.KART.LCPanel.View()
     T.eq(view.ballots, state.ballots, "the panel reads the log's ballots")
     T.eq(view.answers, state.answers, "the panel reads the log's answers")
@@ -409,6 +433,30 @@ local ok, err = xpcall(function()
     T.eq(alric.KART.LCSession.Award(state, keyA).holderGUID, BRAMOR,
         "ending does not change the holder")
 
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "ui-bare",
+            encounter = 3207,
+            killedAt = 8000,
+            drops = { { itemID = 249305, copy = 1 } },
+            raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+            writer = MERRIT,
+        }), true, "a session without a council hash opens")
+    end)
+    T.eq(alric.env.KART_Settings.rcCouncilMembers, "Alric", "the local council field is still set")
+    RaidSim.As(alric, function()
+        local accepted = alric.KART.LC.SendFree({
+            kind = "CL_BALLOT",
+            dropKey = key(249305, 1, 3207, 8000),
+            candidate = SINJA,
+            senderNo = 1,
+        })
+        T.eq(accepted, false, "a hash without a council rejects the ballot")
+    end)
+
     reset()
     refill()
     _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
@@ -473,7 +521,10 @@ local ok, err = xpcall(function()
         end)
         T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sent + 1, "only the accepted sheet is sent")
         T.is_nil(alric.env.KART_Settings.lcSheet.buttons, "the default list is not stored")
-        T.eq(alric.KART.LC.SheetHash(), "1:" .. MERRIT, "the default hash has no button tail")
+        T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
+            "the peer stores the council list")
+        T.eq(alric.KART.LC.SheetHash(), "1:" .. MERRIT .. ":::" .. ALRIC,
+            "the default hash names the council and no buttons")
         T.eq(alric.KART.LC.PassIndex(), 1, "pass is index 1 on the peer")
 
         RaidSim.As(bramor, function()
@@ -505,6 +556,13 @@ local ok, err = xpcall(function()
         end)
         T.eq(alric.env.KART_Settings.lcSheet.council, true, "a bad list does not flip the sheet")
         T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom, "a bad list drops the whole sheet")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:1:" .. MERRIT .. ":::%ZZ:78",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
+            "a bad council blob drops the whole sheet")
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom, "a bad council blob keeps the buttons")
 
         refill()
         RaidSim.As(merrit, function()

@@ -537,13 +537,6 @@ local function OnGap(env, fromName, transport)
     end
 end
 
--- Resolved names, so a ballot from this client is the same list the writer checks.
-local function CouncilList()
-    local RC = KART.RC
-    if RC and RC.ResolvedCouncilGUIDs then return RC.ResolvedCouncilGUIDs() end
-    return nil
-end
-
 -- A free event lands on the open session. The transport author is the sender.
 -- Drop keys carry the kill, so a late answer cannot enter the next session.
 local function ApplyLoose(ev, author)
@@ -553,7 +546,7 @@ local function ApplyLoose(ev, author)
     local copy = CopyEvent(ev)
     copy.senderGUID = author
     if not Guid(copy.playerGUID) then copy.playerGUID = author end
-    return LCSession.TakeLoose(state, copy, CouncilList())
+    return LCSession.TakeLoose(state, copy, LC.CouncilFromHash(state.sheetHash))
 end
 
 -- Parsed seconds become an absolute server time (math.floor, math.lua:134).
@@ -600,17 +593,13 @@ local function OnReport(env, transport)
     LC.Broadcast(ev)
 end
 
--- The click names a winner. The writer checks the council list and writes
--- CL_GIVEN. The holder in that event is the raid leader at this moment.
-local function MemberOfCouncil(guid)
-    if type(guid) ~= "string" or guid == "" then return false end
-    local RC = KART.RC
-    if RC and RC.ResolvedCouncilGUIDs then
-        local list = RC.ResolvedCouncilGUIDs()
-        for i = 1, #list do
-            if list[i] == guid then return true end
-        end
-        return false
+-- The click names a winner. The writer checks the session's council list
+-- and writes CL_GIVEN. The holder in that event is the raid leader.
+local function InSessionList(state, guid)
+    if type(guid) ~= "string" or guid == "" or not state then return false end
+    local list = LC.CouncilFromHash(state.sheetHash)
+    for i = 1, #list do
+        if list[i] == guid then return true end
     end
     return false
 end
@@ -653,7 +642,7 @@ local function OnAsk(env, transport)
     local state = currentId and sessions[currentId]
     if not state or state.closed or not state.sessionId then return end
     if state.writer ~= UnitGUID("player") then return end
-    if not MemberOfCouncil(transport) then return end
+    if not InSessionList(state, transport) then return end
     local dropKey = Guid(body.dropKey)
     local winner = Guid(body.winnerGUID)
     if not dropKey or not winner or not state.drops or not state.drops[dropKey] then return end
@@ -745,7 +734,7 @@ local function EncodeList(list)
     return table.concat(parts, ",")
 end
 
-local function Unescape(piece)
+local function Unescape(piece, limit)
     if piece == "" then return nil end
     local out = {}
     local i = 1
@@ -767,7 +756,7 @@ local function Unescape(piece)
         end
     end
     local text = table.concat(out)
-    if #text < 1 or #text > MAX_LABEL or HasControl(text) then return nil end
+    if #text < 1 or #text > limit or HasControl(text) then return nil end
     return text
 end
 
@@ -784,7 +773,7 @@ local function DecodeList(blob)
             piece = blob:sub(start)
             start = #blob + 1
         end
-        local text = Unescape(piece)
+        local text = Unescape(piece, MAX_LABEL)
         if not text then return nil end
         list[#list + 1] = text
         if #list > MAX_BUTTONS then return nil end
@@ -836,10 +825,15 @@ end
 
 local function SheetPayload(spec)
     local head = (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
-    if type(spec.buttons) ~= "table" then return head end
+    local hasButtons = type(spec.buttons) == "table"
+    local council = spec.councilList
+    local hasCouncil = type(council) == "table" and #council > 0
+    if not hasButtons and not hasCouncil then return head end
     local mark = spec.transmog
-    local markField = type(mark) == "number" and tostring(math.floor(mark)) or ""
-    return head .. ":" .. EncodeList(spec.buttons) .. ":" .. markField
+    local markField = hasButtons and type(mark) == "number" and tostring(math.floor(mark)) or ""
+    local blob = hasButtons and EncodeList(spec.buttons) or ""
+    if not hasCouncil then return head .. ":" .. blob .. ":" .. markField end
+    return head .. ":" .. blob .. ":" .. markField .. ":" .. EncodeList(council)
 end
 
 -- KASC will not queue a second guaranteed send that is still waiting and
@@ -856,39 +850,82 @@ local function PlayerToken(value)
     return value
 end
 
--- The last field is that rising number. It is not stored. A payload without
--- it is not a sheet this version sends. A button tail that does not decode
--- rejects the council bit and the distributor as well.
-local function ParseSheet(payload)
-    if type(payload) ~= "string" then return nil end
-    local mark, guid = payload:match("^([01]):([^:]*):%d+$")
-    if mark then
-        if guid ~= "" and not PlayerToken(guid) then return nil end
-        return {
-            council = mark == "1",
-            distributor = PlayerToken(guid),
-        }
+-- A council GUID is not a button label, so it is not cut at 24 bytes.
+-- Forty is the raid cap the plan already uses as the upper bound.
+local MAX_COUNCIL = 40
+local MAX_GUID = 80
+
+local function DecodeCouncil(blob)
+    if type(blob) ~= "string" or blob == "" then return nil end
+    local list, start = {}, 1
+    while start <= #blob do
+        local comma = blob:find(",", start, true)
+        local piece
+        if comma then
+            piece = blob:sub(start, comma - 1)
+            start = comma + 1
+        else
+            piece = blob:sub(start)
+            start = #blob + 1
+        end
+        local guid = PlayerToken(Unescape(piece, MAX_GUID))
+        if not guid then return nil end
+        list[#list + 1] = guid
+        if #list > MAX_COUNCIL then return nil end
     end
-    local blob, markField
-    mark, guid, blob, markField = payload:match("^([01]):([^:]*):([^:]*):([^:]*):%d+$")
-    if not mark then return nil end
+    if #list < 1 then return nil end
+    return list
+end
+
+local function HeadOf(mark, guid)
     if guid ~= "" and not PlayerToken(guid) then return nil end
+    return { council = mark == "1", distributor = PlayerToken(guid) }
+end
+
+local function ButtonsOf(blob, markField)
+    if blob == "" then
+        if markField ~= "" then return nil end
+        return nil, nil, true
+    end
     local list = DecodeList(blob)
     if not list then return nil end
     local transmog, ok = ParseMark(markField, #list)
     if not ok then return nil end
-    if SameDefault(list, transmog) then
-        return {
-            council = mark == "1",
-            distributor = PlayerToken(guid),
-        }
+    if SameDefault(list, transmog) then return nil, nil, true end
+    return list, transmog, true
+end
+
+-- The last field is that rising number. It is not stored. A payload without
+-- it is not a sheet this version sends. A button tail or a council tail that
+-- does not decode rejects the council bit and the distributor as well.
+-- Six fields carry both lists. Five fields are buttons only. Three are neither.
+local function ParseSheet(payload)
+    if type(payload) ~= "string" then return nil end
+    local mark, guid, blob, markField, councilBlob =
+        payload:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*):%d+$")
+    if mark then
+        local spec = HeadOf(mark, guid)
+        if not spec then return nil end
+        local buttons, transmog, ok = ButtonsOf(blob, markField)
+        if not ok then return nil end
+        local councilList = DecodeCouncil(councilBlob)
+        if not councilList then return nil end
+        spec.buttons = buttons
+        spec.transmog = transmog
+        spec.councilList = councilList
+        return spec
     end
-    return {
-        council = mark == "1",
-        distributor = PlayerToken(guid),
-        buttons = list,
-        transmog = transmog,
-    }
+    mark, guid = payload:match("^([01]):([^:]*):%d+$")
+    if mark then return HeadOf(mark, guid) end
+    mark, guid, blob, markField = payload:match("^([01]):([^:]*):([^:]*):([^:]*):%d+$")
+    if not mark then return nil end
+    local spec = HeadOf(mark, guid)
+    if not spec then return nil end
+    local buttons, transmog, ok = ButtonsOf(blob, markField)
+    if not ok then return nil end
+    spec.buttons = buttons
+    spec.transmog = transmog
+    return spec
 end
 
 -- The settings table is never created here. A missing table stays missing,
@@ -905,11 +942,15 @@ local function StoreSheet(spec)
         saved.buttons = buttons
         if transmog then saved.transmog = transmog end
     end
+    if type(spec.councilList) == "table" and #spec.councilList > 0 then
+        saved.councilList = spec.councilList
+    end
     KART_Settings.lcSheet = saved
     sheet.council = saved.council
     sheet.distributor = spec.distributor
     sheet.buttons = buttons
     sheet.transmog = transmog
+    sheet.councilList = saved.councilList
     return true
 end
 
@@ -926,6 +967,32 @@ local function ApplySavedSheet()
         sheet.buttons = buttons
         sheet.transmog = transmog
     end
+    local councilList = DecodeCouncil(type(saved.councilList) == "table"
+        and table.concat(saved.councilList, ",") or "")
+    -- A saved list that will not decode is dropped. The switch and the
+    -- distributor stay. An empty field is the same as no council.
+    if type(saved.councilList) == "table" and not councilList then
+        sheet.councilList = nil
+    else
+        sheet.councilList = councilList
+    end
+end
+
+-- The distributor's saved names, resolved on this client, travel with the sheet.
+-- The caller does not pass the list. An empty raid list is left off the wire.
+local function SnapshotCouncil()
+    local RC = KART.RC
+    if not RC or not RC.ResolvedCouncilGUIDs then return nil end
+    local list = RC.ResolvedCouncilGUIDs()
+    if type(list) ~= "table" then return nil end
+    local out = {}
+    for i = 1, #list do
+        local guid = PlayerToken(list[i])
+        if guid then out[#out + 1] = guid end
+        if #out >= MAX_COUNCIL then break end
+    end
+    if #out == 0 then return nil end
+    return out
 end
 
 -- The first sheet has to come from the group leader. After that, the leader or
@@ -956,6 +1023,7 @@ function LC.PublishSheet(spec)
         distributor = PlayerToken(named),
         buttons = buttons,
         transmog = transmog,
+        councilList = SnapshotCouncil(),
     }
     if not StoreSheet(parsed) then return false end
     sheetNonce = sheetNonce + 1
@@ -989,16 +1057,37 @@ end
 
 -- The open event stores this hash and nothing else about the buttons. A short
 -- hash, or none, is the built-in list. A tail that does not decode is too.
+-- Five fields are flag, distributor, buttons, mark, council. Four are buttons
+-- only. The council field is not a button list.
 function LC.ButtonsFromHash(hash)
     if type(hash) ~= "string" then return DefaultCopy() end
-    local head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*)$")
-    if not head or not guid then return DefaultCopy() end
-    if not blob then return DefaultCopy() end
+    local head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*)$")
+    if head then
+        if type(guid) ~= "string" then return DefaultCopy() end
+        local list, mark, ok = ButtonsOf(blob, markField)
+        if not ok or not list then return DefaultCopy() end
+        return list, mark
+    end
+    head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*)$")
+    if not head or type(guid) ~= "string" or not blob then return DefaultCopy() end
     local list = DecodeList(blob)
     if not list then return DefaultCopy() end
     local mark, ok = ParseMark(markField, #list)
     if not ok then return DefaultCopy() end
     return list, mark
+end
+
+-- Field five of the session hash. A short hash, or a blob that will not
+-- decode, is nobody: the local rcCouncilMembers field is not a fallback.
+function LC.CouncilFromHash(hash)
+    if type(hash) ~= "string" then return {} end
+    local blob = select(5, hash:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*)$"))
+    if type(blob) ~= "string" or blob == "" then return {} end
+    return DecodeCouncil(blob) or {}
+end
+
+function LC.InSessionCouncil(guid, state)
+    return InSessionList(state, guid)
 end
 
 local function SheetAccepted(sender)
@@ -1126,7 +1215,7 @@ function LC.SendFree(ev)
     local me = UnitGUID("player")
     if not Guid(ev.senderGUID) then ev.senderGUID = me end
     if not Guid(ev.playerGUID) then ev.playerGUID = me end
-    local ok, why = LCSession.TakeLoose(state, ev, CouncilList())
+    local ok, why = LCSession.TakeLoose(state, ev, LC.CouncilFromHash(state.sheetHash))
     if not ok then return false, why end
     if KASC.CommsRestricted() then return true, why end
     SendRaw(ev.kind, ev, me, nil, nil, nil)
