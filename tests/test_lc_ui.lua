@@ -478,6 +478,7 @@ local ok, err = xpcall(function()
         local _, epoch = bramor.KART.LH.EnsureStore()
         bramor.KART.LH.Put({
             id = "rc-bobby", winner = "Bobby", time = 1, epoch = epoch, item = "x",
+            exported = false,
         })
         rows = bramor.KART.LH.VisibleRows()
     end)
@@ -523,6 +524,72 @@ local ok, err = xpcall(function()
     T.eq(state.generation, before + 1, "handing the pen advances the generation")
     T.eq(merrit.KART.LCSession.Award(state, keyA).holderGUID, BRAMOR,
         "the hand does not change the holder")
+    refill()
+    RaidSim.As(alric, function()
+        alric.KART.LCPanel.Show()
+        alric.KART.LCPanel.Select(keyC, SINJA)
+        alric.KART.LCPanel.TakeButton():Click()
+        local function hasId(list, id)
+            for i = 1, #list do
+                if list[i].id == id then return true end
+            end
+            return false
+        end
+        local live = alric.KART.LH.VisibleRows()
+        T.eq(hasId(live, keyC), false, "a take-back hides the row at once")
+        T.eq(hasId(live, keyA), true, "the other awards stay on the live log")
+        T.is_nil(alric.KART.LCSession.Award(alric.KART.LC.State(), keyC),
+            "the take-back clears the award")
+    end)
+    RaidSim.As(bramor, function()
+        local function hasId(list, id)
+            for i = 1, #list do
+                if list[i].id == id then return true end
+            end
+            return false
+        end
+        local function label()
+            return CreateFrame("Frame")
+        end
+        local function button()
+            local b = CreateFrame("Button")
+            b.text = CreateFrame("Frame")
+            return b
+        end
+        T.is_nil(bramor.KART.LCSession.Award(bramor.KART.LC.State(), keyC),
+            "the take-back reaches the other clients")
+        local filtered = bramor.KART.LH.FilteredEntries()
+        T.eq(hasId(filtered, keyC), false, "the history filter follows the take-back")
+        T.eq(seen(filtered, "Bobby"), false, "the history filter skips the RC row")
+        T.eq(seen(filtered, "Sinja"), true, "the history filter reads the live log")
+        local players = bramor.KART.LH.GetUniquePlayers()
+        local named = false
+        for i = 1, #players do
+            T.eq(players[i].label == "Bobby", false, "the player list skips the RC row")
+            if players[i].label == "Sinja" then named = true end
+        end
+        T.eq(named, true, "the player list names the live winner")
+        local json = bramor.KART.LH.BuildRCLootCouncilJSON()
+        T.truthy(json:find("Sinja", 1, true), "the export reads the live log")
+        T.eq(json:find("Bobby", 1, true), nil, "the export skips the RC row")
+        T.eq(hasId(bramor.KART.LH.UnexportedEntries(), "rc-bobby"), true,
+            "the export bookkeeping stays on the store")
+        local window = {
+            countText = label(),
+            emptyLabel = label(),
+            scrollFrame = CreateFrame("Frame"),
+            scrollChild = CreateFrame("Frame"),
+            pageIndicator = label(),
+            prevPageBtn = button(),
+            nextPageBtn = button(),
+            rows = {},
+            pageSize = 11,
+        }
+        bramor.KART.LH.historyWindow = window
+        bramor.KART.LH.Refresh()
+        T.eq(window.countText:GetText(), "2 von 2 Einträgen", "the counter counts the live log")
+        bramor.KART.LH.historyWindow = nil
+    end)
     RaidSim.As(alric, function()
         alric.KART.LCPanel.Show()
         alric.KART.LCPanel.EndButton():Click()

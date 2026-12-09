@@ -358,12 +358,20 @@ local function GetItemNameFromLink(link)
     return link:match("%[(.-)%]") or link
 end
 
+-- The window, the player list, the reason list and the export read one list.
+-- While the council is on, that list is the live log. The store stays the
+-- source for the export bookkeeping, which is not this view.
+local function HistoryRows()
+    if CouncilOn() then return LH.VisibleRows() end
+    return KART_LootHistory or {}
+end
+
 -- Applies the window's current player/reason/search filters and returns the matching
 -- entries newest-first. Shared by the window renderer and the JSON export, which must
 -- always agree on what "currently visible" means.
 local function GetFilteredEntries()
     local filtered = {}
-    for _, e in ipairs(KART_LootHistory or {}) do
+    for _, e in ipairs(HistoryRows()) do
         -- filters.playerIds is the SET of identities one person is known by in this log: their
         -- winnerKey (GUID) for entries written since 2.6.0, and their plain display name for
         -- everything older. One person, several ids, because that is what a history spanning the
@@ -835,7 +843,7 @@ end
 -- the history keeps at all.
 function LH.GetUniquePlayers()
     local byLabel, list = {}, {}
-    for _, e in ipairs(KART_LootHistory or {}) do
+    for _, e in ipairs(HistoryRows()) do
         local key = (e.winnerKey and e.winnerKey ~= "" and e.winnerKey) or nil
         local id = key or e.winner
         if id and id ~= "" then
@@ -868,7 +876,7 @@ end
 
 function LH.GetUniqueReasons()
     local seen, list = {}, {}
-    for _, e in ipairs(KART_LootHistory or {}) do
+    for _, e in ipairs(HistoryRows()) do
         local r = e.reason or ""
         if not seen[r] then
             seen[r] = true
@@ -1400,7 +1408,7 @@ function LH.Refresh()
 
     local filtered = GetFilteredEntries()
 
-    local total = #(KART_LootHistory or {})
+    local total = #HistoryRows()
     f.countText:SetText(string.format(KART.L.LH_COUNT_FORMAT, #filtered, total))
     f.emptyLabel:SetShown(#filtered == 0)
 
