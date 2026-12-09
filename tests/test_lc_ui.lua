@@ -1022,6 +1022,21 @@ local ok, err = xpcall(function()
                 "the export names the corrected winner")
         end)
     end
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({
+            council = true, distributor = MERRIT, buttons = { "Later" },
+        }), true, "a sheet after the end publishes")
+    end)
+    RaidSim.As(alric, function()
+        T.eq(alric.env.KART_Settings.lcSheet.buttons[1], "Later",
+            "the live sheet took the new word")
+        T.eq(alric.KART.LCVote.Labels()[1], "BIS",
+            "a closed session keeps the buttons it opened with")
+        alric.KART.LCPanel.Select(keyB)
+        alric.KART.LCPanel.Refresh()
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA).cols.answer:GetText(), "BIS",
+            "the closed panel still names the session answer")
+    end)
     laterSession()
 
     RaidSim.As(alric, function() alric.KART.LCPanel.Hide() end)

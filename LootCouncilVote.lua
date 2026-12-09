@@ -71,11 +71,13 @@ local function State()
     return nil
 end
 
--- The open session wins over the sheet that arrived later. No session: the
+-- The session's own hash wins, including after it has closed, and even when
+-- that hash names no buttons. No session, or a closed one with no hash: the
 -- live sheet, which is the built-in list when none was published.
 local function SessionButtons()
     local state = State()
-    if state and not state.closed and LC and LC.ButtonsFromHash then
+    if state and LC and LC.ButtonsFromHash
+        and (not state.closed or type(state.sheetHash) == "string") then
         return LC.ButtonsFromHash(state.sheetHash)
     end
     if LC and LC.SheetButtons then return LC.SheetButtons() end
