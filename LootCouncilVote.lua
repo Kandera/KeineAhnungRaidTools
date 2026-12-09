@@ -252,6 +252,10 @@ local function TakeRow(i)
     -- SetPoint is ScriptRegionResizing.lua:63.
     row.text:SetPoint("TOPLEFT", 4, -2)
     if row.text.SetWordWrap then row.text:SetWordWrap(false) end
+    -- The template centers the line. PlaceButtons starts at the left edge
+    -- of this width, so a centered line sits under the buttons.
+    -- FontString:SetJustifyH is FontString.lua:182.
+    row.text:SetJustifyH("LEFT")
     KART.UI:RegisterLabel(row.text)
     row.btn = Button(row, Text("LC_BTN_PASS"), function()
         SendCard(row.card, Vote.PassIndex())

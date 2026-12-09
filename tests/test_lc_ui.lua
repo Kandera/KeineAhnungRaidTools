@@ -372,6 +372,8 @@ local ok, err = xpcall(function()
         "a copy without a link shows the item id")
     T.eq(alric.KART.LCVote.CardText(2):find(keyC, 1, true), nil, "the second card hides the drop key")
     T.eq(alric.KART.LCVote.CardButton(1).label:GetText(), "Pass", "an English client says Pass")
+    T.eq(alric.KART.LCVote.CardButton(1):GetParent().text:GetJustifyH(), "LEFT",
+        "the card line is left aligned")
     RaidSim.As(bramor, function() bramor.KART.LCVote.Show() end)
     T.eq(bramor.KART.LCVote.CardButton(1).label:GetText(), "Passen", "a German client says Passen")
     T.eq(bramor.KART.LCVote.Labels()[2], "Aufwertung", "a German client sees the default list in German")
