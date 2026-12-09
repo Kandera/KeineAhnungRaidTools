@@ -605,6 +605,16 @@ KART.L_enUS = {
     LC_TRADE_EXPIRED = "Expired",
     LC_COL_HELD = "Holds",
     LC_COUNCIL_OFF = "The council is switched off.",
+    LC_SET_PATH = "Use KART's loot council for this raid",
+    LC_DESC_PATH = "The distributor sets this for the whole raid. Everyone else sees the choice and cannot change it.",
+    LC_SET_AUTOPASS = "Pass items I cannot use",
+    LC_DESC_AUTOPASS = "Personal. On by default. It does not travel with the raid sheet.",
+    LC_SET_BUTTONS = "Answer buttons. Pass stays the first answer.",
+    LC_SET_TRANSMOG = "Mark the last button as transmog",
+    LC_DESC_TRANSMOG = "On marks the last answer as the transmog button. Off marks none.",
+    LC_BTN_RESEND = "Resend the sheet",
+    LC_DESC_RESEND = "Sends the current path, buttons, transmog mark, and council list again.",
+    LC_HINT_COUNCIL = "Council members must be in the group when the sheet is sent, so their characters can be resolved.",
 }
 -- English is the master language.
 

@@ -524,6 +524,240 @@ function RC.UpdateStatusLabel()
     end
 end
 
+-- The path checkbox must not write kartCouncilActive. The helper stores the
+-- click on this table; PublishAsDistributor is the setter.
+local sheetDraft = { path = false, mark = true }
+local SHEET_WIDTH = 460
+
+-- Button:Enable is Button.lua:53 and Button:Disable is Button.lua:50.
+-- EditBox:Enable is EditBox.lua:49 and EditBox:Disable is EditBox.lua:46.
+local function SetUsable(widget, on)
+    if not widget then return end
+    if on then widget:Enable() else widget:Disable() end
+end
+
+local function ShownDefault(texts, markOn)
+    local LC = KART.LC
+    if not LC or not markOn or #texts ~= LC.DefaultButtonCount() then return false end
+    local L = KART.L or {}
+    for i = 1, #texts do
+        local english = LC.DefaultButtonText(i)
+        local key = LC.DefaultButtonKey(i)
+        local localized = key and L[key]
+        if texts[i] ~= english and texts[i] ~= localized then return false end
+    end
+    return true
+end
+
+-- nil buttons means the built-in list. false means the boxes do not parse.
+function RC.ReadButtonDraft()
+    local boxes = RC.ButtonBoxes
+    local LC = KART.LC
+    if not boxes or not LC then return false end
+    local texts = {}
+    local gap = false
+    for i = 1, #boxes do
+        local text = KAUtil.TrimString(boxes[i]:GetText() or "")
+        if text == "" then
+            gap = true
+        elseif gap then
+            return false
+        else
+            texts[#texts + 1] = text
+        end
+    end
+    if #texts < 1 then return false end
+    local markOn = RC.CbTransmog and RC.CbTransmog:GetChecked()
+    if ShownDefault(texts, markOn) then return nil, nil, true end
+    if ShownDefault(texts, true) then
+        local copy = {}
+        for i = 1, LC.DefaultButtonCount() do copy[i] = LC.DefaultButtonText(i) end
+        return copy, nil, true
+    end
+    return texts, markOn and #texts or nil, true
+end
+
+function RC.PublishSheetDraft(councilOn)
+    local LC = KART.LC
+    if not LC or not LC.PublishAsDistributor then return false end
+    local buttons, transmog, ok = RC.ReadButtonDraft()
+    if not ok then return false end
+    return LC.PublishAsDistributor({
+        council = councilOn and true or false,
+        distributor = LC.SheetDistributor(),
+        buttons = buttons,
+        transmog = transmog,
+    })
+end
+
+function RC.RefreshSheetLabels()
+    local L = KART.L or {}
+    local function paint(widget, text, tip)
+        if not widget then return end
+        if widget.text then widget.text:SetText(text or "") end
+        if tip then widget.tooltipText = tip end
+    end
+    paint(RC.CbPath, L.LC_SET_PATH, L.LC_DESC_PATH)
+    paint(RC.CbAutoPass, L.LC_SET_AUTOPASS, L.LC_DESC_AUTOPASS)
+    paint(RC.CbTransmog, L.LC_SET_TRANSMOG, L.LC_DESC_TRANSMOG)
+    paint(RC.BtnResend, L.LC_BTN_RESEND, L.LC_DESC_RESEND)
+    if RC.CouncilHint then RC.CouncilHint:SetText(L.LC_HINT_COUNCIL or "") end
+    if RC.ButtonLabel then RC.ButtonLabel:SetText(L.LC_SET_BUTTONS or "") end
+    if KART.UI and KART.UI.FitButtonToLabel and RC.BtnResend then
+        KART.UI:FitButtonToLabel(RC.BtnResend)
+    end
+end
+
+function RC.FillButtonBoxes()
+    local LC = KART.LC
+    if not LC or not RC.ButtonBoxes then return end
+    local L = KART.L or {}
+    if LC.UsingDefaultButtons() then
+        for i = 1, LC.DefaultButtonCount() do
+            local key = LC.DefaultButtonKey(i)
+            RC.ButtonBoxes[i]:SetText((key and L[key]) or LC.DefaultButtonText(i) or "")
+        end
+        for i = LC.DefaultButtonCount() + 1, #RC.ButtonBoxes do
+            RC.ButtonBoxes[i]:SetText("")
+        end
+        if RC.CbTransmog then RC.CbTransmog:SetChecked(true) end
+        return
+    end
+    local list, mark = LC.SheetButtons()
+    for i = 1, #RC.ButtonBoxes do
+        RC.ButtonBoxes[i]:SetText((list and list[i]) or "")
+    end
+    if RC.CbTransmog then RC.CbTransmog:SetChecked(mark ~= nil) end
+end
+
+function RC.RefreshSheetControls()
+    if not RC.CbPath then return end
+    local on = KART_Settings and KART_Settings.kartCouncilActive == true
+    RC.CbPath:SetChecked(on)
+    local LC = KART.LC
+    local may = LC and LC.MayEditSheet and LC.MayEditSheet() or false
+    SetUsable(RC.CbPath, may)
+    RC.FillButtonBoxes()
+    if RC.ButtonBoxes then
+        for i = 1, #RC.ButtonBoxes do SetUsable(RC.ButtonBoxes[i], may) end
+    end
+    SetUsable(RC.CbTransmog, may)
+    SetUsable(RC.BtnResend, may)
+    if RC.CbAutoPass and KART_Settings then
+        RC.CbAutoPass:SetChecked(KART_Settings.lcAutoPass ~= false)
+    end
+end
+
+-- FontString:GetStringHeight is FontString.lua:111. A style pass changes the
+-- font, so the card measures again instead of keeping the build-time offsets.
+function RC.LayoutSettingsCard()
+    local card = RC.SettingsCard
+    if not card then return end
+    local y = 16
+    local function textH(fs)
+        local h = fs and fs.GetStringHeight and fs:GetStringHeight()
+        if type(h) ~= "number" or h < 1 then h = 12 end
+        return h
+    end
+    local function place(widget, h, x)
+        widget:ClearAllPoints()
+        widget:SetPoint("TOPLEFT", card, "TOPLEFT", x or 20, -y)
+        y = y + h + 8
+    end
+    local function placeCheck(cb)
+        if not cb then return end
+        local h = 16
+        local th = cb.text and textH(cb.text) or 0
+        if th > h then h = th end
+        place(cb, h)
+    end
+    local function placeLabel(fs)
+        if not fs then return end
+        fs:SetWidth(SHEET_WIDTH)
+        place(fs, textH(fs))
+    end
+    placeLabel(RC.StatusLabel)
+    placeCheck(RC.CbShowNickNames)
+    placeCheck(RC.CbShowOwedReminder)
+    placeCheck(RC.CbPath)
+    placeCheck(RC.CbAutoPass)
+    placeLabel(RC.CouncilLabel)
+    if RC.CouncilMembersEditBox then
+        place(RC.CouncilMembersEditBox, 28)
+    end
+    placeLabel(RC.CouncilHint)
+    placeLabel(RC.ButtonLabel)
+    if RC.ButtonBoxes then
+        for i = 1, #RC.ButtonBoxes do place(RC.ButtonBoxes[i], 28) end
+    end
+    placeCheck(RC.CbTransmog)
+    if RC.BtnResend then place(RC.BtnResend, 28) end
+    card:SetSize(500, y + 12)
+    if KART.BT and KART.BT.PlaceSettingsCard then KART.BT.PlaceSettingsCard() end
+end
+
+function RC.InstallSheetControls()
+    local card = RC.SettingsCard
+    if not card or not KART.LC or RC.CbPath then return end
+    local L = KART.L or {}
+    RC.CbPath = KART.UI:CreateSettingsCheckbox(card, {
+        name = "KART_LCPath",
+        label = L.LC_SET_PATH or "",
+        tooltip = L.LC_DESC_PATH,
+        store = sheetDraft, key = "path", y = 0,
+        onChanged = function()
+            if not RC.PublishSheetDraft(RC.CbPath:GetChecked()) then
+                RC.RefreshSheetControls()
+            end
+        end,
+    })
+    RC.CbAutoPass = KART.UI:CreateSettingsCheckbox(card, {
+        name = "KART_LCAutoPass",
+        label = L.LC_SET_AUTOPASS or "",
+        tooltip = L.LC_DESC_AUTOPASS,
+        store = function() return KART_Settings end,
+        key = "lcAutoPass", y = 0,
+    })
+    -- FontString:SetJustifyH is FontString.lua:182. SetWordWrap is FontString.lua:245.
+    RC.CouncilHint = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    RC.CouncilHint:SetJustifyH("LEFT")
+    if RC.CouncilHint.SetWordWrap then RC.CouncilHint:SetWordWrap(true) end
+    KART.UI:RegisterLabel(RC.CouncilHint)
+    RC.ButtonLabel = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    RC.ButtonLabel:SetJustifyH("LEFT")
+    if RC.ButtonLabel.SetWordWrap then RC.ButtonLabel:SetWordWrap(true) end
+    KART.UI:RegisterLabel(RC.ButtonLabel)
+    RC.ButtonBoxes = {}
+    for i = 1, 6 do
+        local eb = KART.UI:CreateStyledEditBox(card, "KART_LCButton" .. i)
+        eb:SetSize(SHEET_WIDTH, 28)
+        -- EditBox:SetMaxLetters is EditBox.lua:297.
+        eb:SetMaxLetters(24)
+        RC.ButtonBoxes[i] = eb
+    end
+    RC.CbTransmog = KART.UI:CreateSettingsCheckbox(card, {
+        name = "KART_LCTransmog",
+        label = L.LC_SET_TRANSMOG or "",
+        tooltip = L.LC_DESC_TRANSMOG,
+        store = sheetDraft, key = "mark", y = 0,
+    })
+    RC.BtnResend = KART.UI:CreateModernButton(card,
+        L.LC_BTN_RESEND or "", L.LC_DESC_RESEND)
+    RC.BtnResend:SetSize(220, 28)
+    RC.BtnResend:SetScript("OnClick", function()
+        local councilOn = KART_Settings and KART_Settings.kartCouncilActive == true
+        RC.PublishSheetDraft(councilOn)
+    end)
+    if KART.UI.RegisterLocaleRefresher then
+        KART.UI:RegisterLocaleRefresher(function()
+            RC.RefreshSheetLabels()
+            RC.LayoutSettingsCard()
+        end)
+    end
+    RC.RefreshSheetLabels()
+    RC.RefreshSheetControls()
+end
+
 function RC.BuildSettingsCard()
     if RC.settingsBuilt or not KART.SettingsPanel or not KART.UI then return end
     RC.settingsBuilt = true
@@ -571,6 +805,7 @@ function RC.BuildSettingsCard()
     lblCouncil:SetJustifyH("LEFT")
     lblCouncil:SetText(L.RC_SET_COUNCIL or "Council members (semicolon-separated):")
     KART.UI:RegisterLabel(lblCouncil)
+    RC.CouncilLabel = lblCouncil
 
     RC.CouncilMembersEditBox = KART.UI:CreateStyledEditBox(card, "KART_RCCouncilMembers")
     local eb = RC.CouncilMembersEditBox
@@ -590,10 +825,9 @@ function RC.BuildSettingsCard()
         RC.ForcePushCouncil()
     end)
 
+    RC.InstallSheetControls()
     RC.UpdateStatusLabel()
-    if KART.BT and KART.BT.PlaceSettingsCard then
-        KART.BT.PlaceSettingsCard()
-    end
+    RC.LayoutSettingsCard()
 end
 
 function RC.SyncWidgets()
@@ -601,7 +835,9 @@ function RC.SyncWidgets()
     if RC.CouncilMembersEditBox then settingsMap[RC.CouncilMembersEditBox] = "rcCouncilMembers" end
     if RC.CbShowNickNames then settingsMap[RC.CbShowNickNames] = "rcShowNickNames" end
     if RC.CbShowOwedReminder then settingsMap[RC.CbShowOwedReminder] = "rcShowOwedReminder" end
+    if RC.CbAutoPass then settingsMap[RC.CbAutoPass] = "lcAutoPass" end
     KART.ApplySettingsMap(settingsMap)
+    if RC.RefreshSheetControls then RC.RefreshSheetControls() end
 end
 
 function RC.Enable()
@@ -676,6 +912,9 @@ if KART.RegisterModule then
         OnEnteringWorld = RC.HookVotingFrame,
         OnRegenEnabled = function()
             if RC.OnOwedOutOfCombat then RC.OnOwedOutOfCombat() end
+        end,
+        OnStyleUpdate = function()
+            if RC.LayoutSettingsCard then RC.LayoutSettingsCard() end
         end,
     })
 end
