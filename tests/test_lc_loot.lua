@@ -1889,7 +1889,7 @@ local ok, err = xpcall(function()
         proveFix()
         local elapsed = os.clock() - started
         print(string.format("lc-sheet %.4fs", elapsed))
-        T.eq(elapsed < 0.30, true, "the sheet cases stay under 0.10 s")
+        T.eq(elapsed < 0.30, true, "the sheet cases stay under 0.30 s (target 0.10 s)")
     end
     proveSheet()
 
@@ -1974,7 +1974,7 @@ local ok, err = xpcall(function()
 
         local elapsed = os.clock() - started
         print(string.format("lc-roll %.4fs", elapsed))
-        T.eq(elapsed < 0.06, true, "the roll cases stay under 0.02 s")
+        T.eq(elapsed < 0.06, true, "the roll cases stay under 0.06 s (target 0.02 s)")
     end
     proveRoll()
 
