@@ -1040,6 +1040,30 @@ local ok, err = xpcall(function()
         end)
         T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
             "a trailing comma drops the council sheet")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:0:" .. MERRIT .. ":ABCDEFGHIJKLMNOPQRSTUVWXY:1:81",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom,
+            "a 25 byte label drops the sheet")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:0:" .. MERRIT .. ":A,B,C,D,E,F,G::82",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom,
+            "seven labels drop the sheet")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:1:" .. MERRIT .. ":::Sinja:83",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
+            "a council name that is not a player guid drops the sheet")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:1:" .. MERRIT .. ":::Player-" .. string.rep("A", 74) .. ":84",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
+            "a council guid longer than 80 bytes drops the sheet")
         RaidSim.As(alric, function()
             local saved = alric.env.KART_Settings.lcSheet
             local kept = saved.councilList
