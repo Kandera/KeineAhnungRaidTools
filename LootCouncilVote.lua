@@ -52,9 +52,32 @@ function Vote.TransmogIndex()
     return mark + 1
 end
 
+-- The hash stores the English words. A missing list is that default, so the
+-- window may translate it. A list the distributor actually set is painted as
+-- stored, pipes doubled, and is not run through the locale.
+local BUILTIN_WORDS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
+local BUILTIN_KEYS = {
+    "LC_BTN_BIS", "LC_BTN_UPGRADE", "LC_BTN_OFFSPEC", "LC_BTN_OTHER", "LC_BTN_TRANSMOG",
+}
+
+local function BuiltIn(list, mark)
+    if mark ~= 5 or type(list) ~= "table" or #list ~= #BUILTIN_WORDS then return false end
+    for i = 1, #BUILTIN_WORDS do
+        if list[i] ~= BUILTIN_WORDS[i] then return false end
+    end
+    return true
+end
+
 function Vote.Labels()
-    local list = SessionButtons()
+    local list, mark = SessionButtons()
     local out = {}
+    if BuiltIn(list, mark) then
+        for i = 1, #list do
+            out[i] = Text(BUILTIN_KEYS[i])
+        end
+        return out
+    end
+    if type(list) ~= "table" then return out end
     for i = 1, #list do
         out[i] = Plain(list[i])
     end

@@ -582,6 +582,11 @@ KART.L_deDE = {
     -- Council-Fenster. Der Pass-Index bleibt 1, bis das Blatt seine Buttons nennt.
     LC_VOTE_TITLE = "Council-Antwort",
     LC_BTN_PASS = "Passen",
+    LC_BTN_BIS = "BIS",
+    LC_BTN_UPGRADE = "Aufwertung",
+    LC_BTN_OFFSPEC = "Offspec",
+    LC_BTN_OTHER = "Sonstiges",
+    LC_BTN_TRANSMOG = "Transmog",
     LC_LBL_NOTE = "Notiz",
     LC_LBL_AUTOPASS = "Passen, wenn du das Item nicht nutzen kannst",
     LC_PANEL_TITLE = "Council",

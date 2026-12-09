@@ -582,6 +582,11 @@ KART.L_enUS = {
     -- Council windows. The pass index stays 1 until the sheet names its buttons.
     LC_VOTE_TITLE = "Council vote",
     LC_BTN_PASS = "Pass",
+    LC_BTN_BIS = "BIS",
+    LC_BTN_UPGRADE = "Upgrade",
+    LC_BTN_OFFSPEC = "Offspec",
+    LC_BTN_OTHER = "Other",
+    LC_BTN_TRANSMOG = "Transmog",
     LC_LBL_NOTE = "Note",
     LC_LBL_AUTOPASS = "Pass on items you cannot use",
     LC_PANEL_TITLE = "Council",
