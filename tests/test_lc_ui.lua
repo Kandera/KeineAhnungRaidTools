@@ -245,8 +245,7 @@ local ok, err = xpcall(function()
 
     local trade = alric.env.KART_LCTrade
     T.eq(trade.title:GetNumPoints() > 0, true, "an empty trade window places the title")
-    T.eq(trade:GetHeight(), trade.title:GetStringHeight() + 20,
-        "the empty frame follows the measured title")
+    T.eq(trade:GetHeight(), 110, "an empty trade window keeps the design minimum")
     T.truthy(trade:GetBackdrop(), "the trade window has a backdrop")
     T.eq(trade:IsMovable(), true, "the trade window moves")
     T.eq(trade:IsClampedToScreen(), true, "the trade window stays on screen")

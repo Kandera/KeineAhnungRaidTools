@@ -1,0 +1,533 @@
+-- LC6d trade window. Groups, auto-insert, and the three-second close.
+-- Geometry cases wait for the basis scaffold.
+
+local F = dofile("tests/raid_fixture.lua")
+local RaidSim = F.RaidSim
+
+local BRAMOR = "Player-1096-0A1B2C3D"
+local MERRIT = "Player-1096-0A1B2C3E"
+local CORVIN = "Player-1096-0A1B2C3F"
+local ALRIC = "Player-1096-0A1B2C40"
+local SINJA = "Player-1096-0A1B2C41"
+local ENC, AT, ITEM = 3204, 5000, 249301
+local LINK = "|cff0070dd|Hitem:249301::::::::80:250::11:1:1:::::|h[Plate]|h|r"
+
+local sim, bramor, merrit = F.NewRaid({
+    "LootCouncilSession.lua",
+    "LootCouncilTrade.lua",
+    "LootCouncilComms.lua",
+    "LootCouncilLoot.lua",
+})
+local sinja = sim.byName.Sinja
+
+local saved = {
+    info = _G.GetTradePlayerItemInfo,
+    click = _G.ClickTradeButton,
+    clear = _G.ClearCursor,
+    cursor = _G.CursorHasItem,
+    frame = _G.TradeFrame,
+    name = _G.TradeFrameRecipientNameText,
+    err = _G.ERR_TRADE_COMPLETE,
+    pickup = _G.C_Container.PickupContainerItem,
+    bags = KARTTEST.bags,
+    times = KARTTEST.bagTradeTime,
+    combat = KARTTEST.inCombat,
+    partner = KARTTEST.tradePartnerUnit,
+    range = KARTTEST.inRange,
+}
+
+local filled, picks, clicks, clears, cursor = {}, {}, {}, 0, false
+local tradeFrame
+
+local function resetTrade()
+    filled, picks, clicks, clears, cursor = {}, {}, {}, 0, false
+    tradeFrame.shown = false
+    KARTTEST.tradePartnerUnit = nil
+    KARTTEST.inCombat = false
+    KARTTEST.bags = {}
+    KARTTEST.bagTradeTime = {}
+    _G.TradeFrameRecipientNameText = nil
+end
+
+local function install()
+    tradeFrame = { shown = false }
+    function tradeFrame:IsShown() return self.shown end
+    _G.TradeFrame = tradeFrame
+    _G.ERR_TRADE_COMPLETE = "Trade complete."
+    _G.GetTradePlayerItemInfo = function(slot)
+        if filled[slot] then return "Item" end
+        return nil
+    end
+    _G.ClickTradeButton = function(slot)
+        clicks[#clicks + 1] = slot
+        if cursor then
+            filled[slot] = true
+            cursor = false
+        end
+    end
+    _G.CursorHasItem = function() return cursor end
+    _G.ClearCursor = function()
+        clears = clears + 1
+        cursor = false
+    end
+    _G.C_Container.PickupContainerItem = function(bag, slot)
+        picks[#picks + 1] = { bag = bag, slot = slot }
+        cursor = true
+    end
+    KARTTEST.inRange = KARTTEST.inRange or {}
+    KARTTEST.inRange.raid5 = true
+end
+
+local function restore()
+    if sim then
+        for _, client in ipairs(sim.clients) do
+            RaidSim.As(client, function()
+                if client.KART.LCTrade and client.KART.LCTrade.Hide then
+                    client.KART.LCTrade.Hide()
+                end
+            end)
+            if client.env.KART_Settings then
+                client.env.KART_Settings.kartCouncilActive = false
+                client.env.KART_Settings.lcTradeMin = nil
+            end
+            RaidSim.As(client, function()
+                if client.KART.LC and client.KART.LC.SyncBound then
+                    client.KART.LC.SyncBound()
+                end
+            end)
+        end
+    end
+    _G.GetTradePlayerItemInfo = saved.info
+    _G.ClickTradeButton = saved.click
+    _G.ClearCursor = saved.clear
+    _G.CursorHasItem = saved.cursor
+    _G.TradeFrame = saved.frame
+    _G.TradeFrameRecipientNameText = saved.name
+    _G.ERR_TRADE_COMPLETE = saved.err
+    _G.C_Container.PickupContainerItem = saved.pickup
+    KARTTEST.bags = saved.bags or {}
+    KARTTEST.bagTradeTime = saved.times or {}
+    KARTTEST.inCombat = saved.combat
+    KARTTEST.tradePartnerUnit = saved.partner
+    KARTTEST.inRange = saved.range or {}
+end
+
+install()
+
+local function flag(on)
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_Settings.kartCouncilActive = on and true or false
+        RaidSim.As(client, function() client.KART.LC.SyncBound() end)
+    end
+end
+
+local function refill()
+    for _, client in ipairs(sim.clients) do
+        local ctl = client.CTL
+        if ctl then
+            ctl.HardThrottlingBeginTime = -math.huge
+            ctl.avail = ctl.BURST
+            ctl.bQueueing = false
+            if ctl.Frame then ctl.Frame:Hide() end
+            if ctl.Prio then
+                for _, prio in pairs(ctl.Prio) do
+                    prio.ByName = {}
+                    prio.avail = 0
+                    if prio.Ring then prio.Ring.pos = nil end
+                    if prio.Blocked then prio.Blocked.pos = nil end
+                end
+            end
+        end
+    end
+end
+
+local function send(ev)
+    RaidSim.As(merrit, function()
+        local st = merrit.KART.LC.State()
+        if ev.kind ~= "CL_OPENED" then
+            ev.logNo = (st and st.logNo or 0) + 1
+            ev.generation = st and st.generation or 1
+            ev.sessionId = st and st.sessionId
+        end
+        local ok, why = merrit.KART.LC.Broadcast(ev)
+        T.eq(ok, true, ev.kind .. " applies (" .. tostring(why) .. ")")
+    end)
+end
+
+local function drops(n)
+    local list = {}
+    for i = 1, n do
+        list[i] = { itemID = ITEM, copy = i, link = LINK }
+    end
+    return list
+end
+
+local function keyOf(copy)
+    return bramor.KART.LCSession.DropKey(ITEM, copy, ENC, AT)
+end
+
+local function drain()
+    if not KARTTEST.PumpComms then return end
+    for _ = 1, 80 do
+        KARTTEST.now = (KARTTEST.now or 0) + 0.1
+        if KARTTEST.PumpComms(0.1) then return end
+    end
+end
+
+local function openSession(id, n)
+    refill()
+    send({
+        kind = "CL_OPENED",
+        logNo = 1,
+        generation = 1,
+        sessionId = id,
+        encounter = ENC,
+        killedAt = AT,
+        drops = drops(n),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT,
+        sheetHash = "1:" .. MERRIT,
+    })
+    for i = 1, n do
+        send({
+            kind = "CL_GIVEN",
+            dropKey = keyOf(i),
+            winnerGUID = SINJA,
+            holderGUID = BRAMOR,
+            awardedBy = MERRIT,
+        })
+        send({
+            kind = "CL_HELD",
+            dropKey = keyOf(i),
+            playerGUID = BRAMOR,
+            deadline = GetServerTime() + 4000,
+        })
+    end
+    drain()
+end
+
+local function fillBags(n, state)
+    local slots = {}
+    for i = 1, n do slots[i] = LINK end
+    KARTTEST.bags[0] = slots
+    KARTTEST.bagTradeTime[LINK] = state or 3600
+end
+
+local function asBramor(fn)
+    RaidSim.As(bramor, fn)
+end
+
+local function fire(event, a, b)
+    asBramor(function() KARTTEST.FireEvent(event, a, b) end)
+end
+
+local function headerH()
+    local frame = bramor.KART.LCTrade.Frame()
+    local h = frame.title:GetStringHeight()
+    return math.max(34, math.ceil(h) + 18)
+end
+
+local ok, err = xpcall(function()
+    flag(true)
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+            "the leader publishes the sheet")
+    end)
+
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local frame = bramor.KART.LCTrade.Frame()
+    T.eq(frame:GetWidth(), 460, "an empty trade window is 460 wide")
+    T.eq(frame:GetHeight(), 110, "an empty trade window keeps the 110 minimum")
+    local where, rel, point, x, y = frame:GetPoint(1)
+    T.eq(where, "TOPLEFT", "the trade window's own point is its top left")
+    T.eq(point, "CENTER", "the trade window anchors on the parent center")
+    T.eq(rel, _G.UIParent, "the trade window anchors to UIParent")
+    T.eq(x, -658, "the trade window sits at x -658")
+    T.eq(y, -116, "the trade window sits at y -116")
+    T.eq(frame:IsMovable(), true, "the trade window moves")
+    T.eq(frame:IsClampedToScreen(), true, "the trade window stays on screen")
+    local listed = false
+    for i = 1, #UISpecialFrames do
+        if UISpecialFrames[i] == "KART_LCTrade" then listed = true end
+    end
+    T.eq(listed, true, "escape can close the trade window")
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    resetTrade()
+    openSession("trade-one", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function()
+        bramor.KART.LCTrade.Show()
+        T.eq(bramor.KART.LCTrade.Cards(), 1, "one winner is one card")
+        T.eq(bramor.KART.LCTrade.LineText(1):find(LINK, 1, true) ~= nil, true,
+            "the probe keeps the item link")
+        local btn = bramor.KART.LCTrade.TradeButton(1)
+        T.eq(btn:IsEnabled(), true, "a ready card can start a trade")
+        local n = #KARTTEST.initiatedTrades
+        btn:Click()
+        T.eq(#KARTTEST.initiatedTrades, n + 1, "the button asks that unit to trade")
+        T.eq(KARTTEST.initiatedTrades[#KARTTEST.initiatedTrades], "raid5",
+            "the button trades with the winner")
+    end)
+    local before = #picks
+    fire("TRADE_SHOW")
+    T.eq(#picks, before, "the bag walk waits for the stagger")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, before + 1, "one ready item is picked up")
+    T.eq(#clicks, 1, "one ready item is clicked into the trade")
+    T.eq(clicks[1], 1, "the first free trade slot is used")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "trading", "a placed item is in trade")
+        local active = bramor.KART.LCTrade.Active()
+        T.eq(active and active.partner, SINJA, "the insert names the winner")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
+            "an in-trade card disables the button until something is ready again")
+    end)
+
+    fire("TRADE_CLOSED")
+    asBramor(function()
+        T.is_nil(bramor.KART.LCTrade.Active(), "closing the trade drops the active insert")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "a close before the complete message is not a handoff")
+    end)
+    fire("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "handed",
+            "the complete message after a close still hands the item over")
+        T.eq(bramor.KART.LCTrade.OpenCount(), 0, "a handed item is no longer open")
+        local btn = bramor.KART.LCTrade.TradeButton(1)
+        T.eq(btn:IsEnabled(), false, "a handed card disables its button")
+        T.eq(btn.tooltipText, bramor.KART.L.LC_TRADE_TIP_ALL, "the disabled button says so")
+        T.eq(btn:GetParent().dot:IsShown(), false, "the range dot hides once nothing is ready")
+        T.eq(bramor.KART.LCTrade.IsShown(), true, "the window stays up for the three seconds")
+    end)
+    KARTTEST.AdvanceTime(3)
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.IsShown(), false, "three seconds after the last handoff it closes")
+    end)
+
+    resetTrade()
+    openSession("trade-then-close", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    fire("UI_INFO_MESSAGE", "ERR_TRADE_COMPLETE", _G.ERR_TRADE_COMPLETE)
+    fire("TRADE_CLOSED")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "handed",
+            "a close after the complete message leaves the item handed")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    resetTrade()
+    openSession("trade-cancel", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    fire("TRADE_SHOW")
+    local picksAt = #picks
+    fire("TRADE_REQUEST_CANCEL")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "a cancel drops the staggered insert")
+    asBramor(function()
+        T.is_nil(bramor.KART.LCTrade.Active(), "a cancel clears the active insert")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready", "a cancel leaves the item ready")
+    end)
+
+    resetTrade()
+    openSession("trade-combat", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    KARTTEST.inCombat = true
+    picksAt = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "combat does not pick up an item")
+    KARTTEST.inCombat = false
+    fire("TRADE_SHOW")
+    fire("PLAYER_REGEN_DISABLED")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "losing regen aborts an insert that has not placed yet")
+
+    resetTrade()
+    openSession("trade-other", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid4"
+    tradeFrame.shown = true
+    picksAt = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "a partner who is not the winner does not take a bag slot")
+
+    resetTrade()
+    openSession("trade-name", 1)
+    fillBags(1)
+    _G.TradeFrameRecipientNameText = {
+        GetText = function() return "Sinja-TarrenMill" end,
+    }
+    tradeFrame.shown = true
+    picksAt = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt + 1, "the recipient name resolves when the npc guid is missing")
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    resetTrade()
+    openSession("trade-test", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LC.State().test = true end)
+    picksAt = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "a test session does not insert")
+    asBramor(function() bramor.KART.LC.State().test = nil end)
+
+    flag(false)
+    T.eq(bramor.KART.LCTrade.Listening(), false, "the council switch off drops the trade events")
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    picksAt = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "a trade while the council is off inserts nothing")
+    flag(true)
+
+    resetTrade()
+    openSession("trade-two", 2)
+    fillBags(2)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.4)
+    T.eq(#clicks, 2, "two copies use two trade slots")
+    T.eq(clicks[1] ~= clicks[2], true, "the two copies do not share a slot")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.Cards(), 1, "two drops for one winner are one card")
+        local group = bramor.KART.LCTrade.Groups()[1]
+        T.eq(group and group.count, 2, "the card counts both items")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "trading", "the first copy is in trade")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(2)), "trading", "the second copy is in trade")
+        local line = bramor.KART.LCTrade.LineText(1)
+        T.eq(line:find(bramor.KART.L.LC_TRADE_REMIND, 1, true), 1, "the probe still leads with Trade")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    resetTrade()
+    openSession("trade-miss", 1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    picksAt = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "a missing bag item is not picked up")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "missing", "no bag hit is missing")
+        local btn = bramor.KART.LCTrade.TradeButton(1)
+        T.eq(btn:IsEnabled(), false, "a missing card disables its button")
+        T.eq(btn.tooltipText, bramor.KART.L.LC_TRADE_TIP_NONE,
+            "the disabled button says nothing in the bags can be traded")
+    end)
+
+    resetTrade()
+    openSession("trade-bound", 1)
+    fillBags(1, "bound")
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    picksAt = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, picksAt, "a bound copy is not picked up")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "bound", "a copy with no trade line is bound")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
+            "a bound card disables its button")
+    end)
+
+    resetTrade()
+    openSession("trade-cursor", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    _G.ClickTradeButton = function(slot)
+        clicks[#clicks + 1] = slot
+    end
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local cleared = clears
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(clears > cleared, true, "a cursor that stays put is cleared")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "a failed click leaves the row ready")
+    end)
+    _G.ClickTradeButton = function(slot)
+        clicks[#clicks + 1] = slot
+        if cursor then
+            filled[slot] = true
+            cursor = false
+        end
+    end
+
+    resetTrade()
+    openSession("trade-seven", 7)
+    fillBags(7)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local clickAt = #clicks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(1)
+    T.eq(#clicks - clickAt, 6, "only six trade slots are filled")
+    asBramor(function()
+        local group = bramor.KART.LCTrade.Groups()[1]
+        T.eq(group and group.hint, 1, "the seventh item waits for the next trade")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(7)), "ready", "the seventh item stays ready")
+    end)
+
+    asBramor(function()
+        bramor.KART.LCTrade.ToggleMin()
+        T.eq(bramor.KART.LCTrade.Minimized(), true, "the button minimises")
+        local box = bramor.KART.LCTrade.Frame()
+        T.eq(box:GetWidth(), 260, "font 13 minimises to 260")
+        T.eq(box:GetHeight(), headerH(), "a minimised window is exactly the header")
+        T.eq(bramor.KART.LCTrade.LineText(1) ~= nil, true, "a minimised window still has its probes")
+        bramor.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+        })
+        bramor.KART.LCTrade.Refresh()
+        T.eq(box:GetWidth(), 320, "font 20 minimises to 320")
+        T.eq(box:GetHeight(), headerH(), "font 20 still uses the measured header")
+        bramor.KART.LCTrade.ToggleMin()
+        T.eq(bramor.KART.LCTrade.Minimized(), false, "the button restores")
+        T.eq(box:GetWidth(), 460, "restoring brings the 460 width back")
+    end)
+
+    asBramor(function()
+        bramor.KART.LCTrade.Hide()
+        bramor.KART.LCTrade.Consider()
+        T.eq(bramor.KART.LCTrade.IsShown(), true, "an open handoff shows the window on its own")
+    end)
+
+    RaidSim.As(sinja, function()
+        sinja.KART.LCTrade.Show()
+        local line = sinja.KART.LCTrade.LineText(1)
+        T.eq(line:find(sinja.KART.L.LC_TRADE_OWED, 1, true), 1, "the winner's probe is the debt")
+        T.eq(line:find("Bramor", 1, true) ~= nil, true, "the debt names the holder")
+        T.eq(sinja.KART.LCTrade.Cards() >= 1, true, "the winner sees a card")
+        sinja.KART.LCTrade.Hide()
+    end)
+end, debug.traceback)
+
+restore()
+if not ok then error(err, 0) end

@@ -5,6 +5,7 @@ KART.LCTrade = KART.LCTrade or {}
 local LCTrade = KART.LCTrade
 local LCSession = KART.LCSession
 local KAUtil = LibStub("KAUtil-1.0")
+local KASC = LibStub("KASC-1.0")
 
 -- Who still trades, who is owed, and who is holding the wrong copy.
 -- Pure read of CL_GIVEN, CL_HELD, and one bag tooltip. No frame, no timer,
@@ -166,9 +167,31 @@ function LCTrade.TradeReading(bag, slot)
 end
 
 -- The window draws LCTrade.Rows. While it is visible it ticks once a second.
--- It does not watch TRADE_*. A missing clock stays empty. Nothing here writes 7200.
-local tradeFrame, tradeTitle, tradeTicker
+-- TRADE_* is registered only while kartCouncilActive is on. A missing clock
+-- stays empty. Nothing here writes 7200.
+local TRADE_SLOTS = 6
+local TRADE_EVENTS = {
+    "TRADE_SHOW", "TRADE_CLOSED", "TRADE_REQUEST_CANCEL",
+    "TRADE_ACCEPT_UPDATE", "UI_INFO_MESSAGE", "PLAYER_REGEN_DISABLED",
+}
+local CARD_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+}
+
+local tradeFrame, tradeTitle, tradeTicker, scroll, scrollChild
 local tradeLines = {}
+local cardPool, rowPool = {}, {}
+local shownGroups, shownCards = {}, {}
+local listenFrame, listening
+local handed, seenSession = {}, nil
+local activeTrade, closedPlaced
+local tradeToken, cursorOwned = 0, false
+local stagger, closeTimer = {}, nil
+local anchored = false
+
+local Build, Reveal
 
 local function TradeText(key)
     local pack = KART.L
@@ -236,87 +259,464 @@ function LCTrade.Shown()
     return LCTrade.Rows(state, UnitGUID("player"))
 end
 
-local function TakeTradeLine(i)
-    local line = tradeLines[i]
-    if line then return line end
-    line = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    if KART.UI and KART.UI.RegisterLabel then KART.UI:RegisterLabel(line) end
-    tradeLines[i] = line
-    return line
+local function FlagOn()
+    return KART_Settings and KART_Settings.kartCouncilActive == true
 end
 
-function LCTrade.Refresh()
-    if not tradeFrame then return end
+local function InCombat()
+    return type(InCombatLockdown) == "function" and InCombatLockdown()
+end
+
+local function State()
     local lc = KART.LC
-    local state = lc and lc.State and lc.State() or nil
-    local rows = LCTrade.Shown()
-    local painted = {}
-    local function add(kind, list)
-        for i = 1, #list do
-            painted[#painted + 1] = LineFor(state, kind, list[i])
+    if lc and lc.State then return lc.State() end
+    return nil
+end
+
+local function Format(key, ...)
+    local pattern = TradeText(key)
+    local ok, text = pcall(string.format, pattern, ...)
+    if ok and type(text) == "string" then return text end
+    return pattern
+end
+
+local function RGB(color, fallback)
+    if type(color) == "table" then
+        return color[1] or fallback, color[2] or fallback, color[3] or fallback
+    end
+    return fallback, fallback, fallback
+end
+
+local function Point(widget, a, b, c, d, e)
+    if not widget then return end
+    widget:ClearAllPoints()
+    widget:SetPoint(a, b, c, d, e)
+end
+
+local function PlayerKey(value)
+    if type(value) ~= "string" or value:sub(1, 7) ~= "Player-" then return nil end
+    return value
+end
+
+local function UnitOf(guid)
+    local ident = KASC and KASC.Identity
+    if not ident or not ident.FindUnitForKey then return nil end
+    return ident.FindUnitForKey(guid)
+end
+
+local function LinkID(link)
+    if type(link) ~= "string" then return nil end
+    return tonumber(link:match("item:(%d+)"))
+end
+
+local function ClearStagger()
+    for i = 1, #stagger do
+        local timer = stagger[i]
+        if timer and timer.Cancel then timer:Cancel() end
+        stagger[i] = nil
+    end
+end
+
+local function CancelClose()
+    if closeTimer and closeTimer.Cancel then closeTimer:Cancel() end
+    closeTimer = nil
+end
+
+local function ArmClose()
+    CancelClose()
+    -- C_Timer.NewTimer is UITimerDocumentation.lua:47. One shot, three seconds
+    -- after the last handoff. The callback drops its own handle first so the
+    -- hide that follows does not cancel a timer that already ran.
+    closeTimer = C_Timer.NewTimer(3, function()
+        closeTimer = nil
+        if tradeTicker then tradeTicker:Cancel() end
+        tradeTicker = nil
+        if tradeFrame then tradeFrame:Hide() end
+    end)
+end
+
+local function AbortInsert()
+    tradeToken = tradeToken + 1
+    ClearStagger()
+    activeTrade = nil
+    if cursorOwned then
+        cursorOwned = false
+        if type(ClearCursor) == "function" then pcall(ClearCursor) end
+    end
+end
+
+local function NoteSession(state)
+    local id = type(state) == "table" and state.sessionId or nil
+    if type(id) ~= "string" or id == "" then id = nil end
+    if id == seenSession then return end
+    seenSession = id
+    handed = {}
+    activeTrade = nil
+    closedPlaced = nil
+    tradeToken = tradeToken + 1
+    ClearStagger()
+    CancelClose()
+end
+
+local function HasHanded()
+    return next(handed) ~= nil
+end
+
+local function Placed(key)
+    return activeTrade and activeTrade.placed and activeTrade.placed[key] == true
+end
+
+-- Same match as the holder's bag report: the drop's own item string wins,
+-- otherwise the first copy that still has a trade line. `used` skips a slot
+-- already taken by an earlier row in this walk, so two identical drops do
+-- not share one bag slot. Wished onto LCLoot.FindBag; duplicated until then.
+local function ReadingOk(bag, slot)
+    local reading = LCTrade.TradeReading(bag, slot)
+    return type(reading) == "number" or reading == false
+end
+
+local function BagKind(bag, slot)
+    if LCTrade.TradeReading(bag, slot) == nil then return "bound" end
+    return "ready"
+end
+
+local function Locate(itemID, link, used)
+    if type(itemID) ~= "number" then return nil, nil, "missing" end
+    if not (C_Container and C_Container.GetContainerNumSlots) then
+        return nil, nil, "missing"
+    end
+    local want = KAUtil.GetItemString(link)
+    local fb, fs
+    for bag = 0, 4 do
+        local n = C_Container.GetContainerNumSlots(bag)
+        if type(n) == "number" then
+            for slot = 1, n do
+                local id = bag * 1000 + slot
+                if not used[id] then
+                    local got = C_Container.GetContainerItemLink(bag, slot)
+                    if LinkID(got) == itemID then
+                        if want and KAUtil.GetItemString(got) == want then
+                            used[id] = true
+                            return bag, slot, BagKind(bag, slot)
+                        end
+                        if not fb and ReadingOk(bag, slot) then fb, fs = bag, slot end
+                    end
+                end
+            end
         end
     end
-    add("trade", rows.trade)
-    add("owed", rows.owed)
-    add("notHeld", rows.notHeld)
-    for i = 1, #painted do
-        local line = TakeTradeLine(i)
-        line:SetText(painted[i])
-        line:Show()
+    if not fb then return nil, nil, "missing" end
+    used[fb * 1000 + fs] = true
+    return fb, fs, BagKind(fb, fs)
+end
+
+local function ClassifyTrade(state, rows)
+    local used, out = {}, {}
+    for i = 1, #rows do
+        local row = rows[i]
+        local drop = state and state.drops and state.drops[row.dropKey]
+        local bag, slot, kind = nil, nil, "missing"
+        if type(drop) == "table" then
+            bag, slot, kind = Locate(drop.itemID, drop.link, used)
+        end
+        if handed[row.dropKey] then kind = "handed"
+        elseif Placed(row.dropKey) then kind = "trading" end
+        out[row.dropKey] = { kind = kind, bag = bag, slot = slot }
     end
-    for i = #painted + 1, #tradeLines do
-        tradeLines[i]:Hide()
-        tradeLines[i]:SetText("")
+    return out
+end
+
+function LCTrade.OpenCount()
+    local state = State()
+    local rows = LCTrade.Rows(state, UnitGUID("player"))
+    local n = #rows.owed + #rows.notHeld
+    for i = 1, #rows.trade do
+        if not handed[rows.trade[i].dropKey] then n = n + 1 end
     end
-    LCTrade.Layout(LCTrade.token or 0)
+    return n
 end
 
-function LCTrade.LineText(i)
-    local line = tradeLines[i]
-    if not line or not line:IsShown() then return nil end
-    return line:GetText()
+function LCTrade.RowStatus(dropKey)
+    if type(dropKey) ~= "string" then return nil end
+    local state = State()
+    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local classed = ClassifyTrade(state, rows)
+    local info = classed[dropKey]
+    if info then return info.kind end
+    return nil
 end
 
-local function TradeHeight(widget, fallback)
-    local h = widget and widget.GetStringHeight and widget:GetStringHeight()
-    if type(h) ~= "number" or h < 1 then return fallback end
-    return h
+function LCTrade.Active()
+    return activeTrade
 end
 
-function LCTrade.Layout(token)
-    LCTrade.token = token
-    LCTrade.paints = (LCTrade.paints or 0) + 1
-    if not tradeFrame then return end
-    local y = 8
-    local base = TradeHeight(tradeTitle, 12)
-    tradeTitle:ClearAllPoints()
-    tradeTitle:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -y)
-    tradeTitle:SetHeight(base)
-    y = y + base + 4
-    for i = 1, #tradeLines do
-        local line = tradeLines[i]
-        if line:IsShown() then
-            local h = TradeHeight(line, base)
-            line:ClearAllPoints()
-            line:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -y)
-            line:SetHeight(h)
-            y = y + h + 4
+function LCTrade.Groups()
+    return shownGroups
+end
+
+function LCTrade.Cards()
+    return #shownGroups
+end
+
+function LCTrade.Listening()
+    return listening == true
+end
+
+function LCTrade.Frame()
+    return tradeFrame
+end
+
+local function ContentSize()
+    local ui = KART.UI
+    if ui and type(ui.lastContentSize) == "number" then return ui.lastContentSize end
+    return 13
+end
+
+local function Metrics()
+    local lineH = 13
+    if tradeTitle and tradeTitle.GetStringHeight then
+        local h = tradeTitle:GetStringHeight()
+        if type(h) == "number" and h >= 1 then lineH = math.ceil(h) end
+    end
+    local content = ContentSize()
+    return {
+        content = content,
+        lineH = lineH,
+        headerH = math.max(34, lineH + 18),
+        rowH = math.max(26, lineH + 8),
+        btnH = math.max(24, lineH + 10),
+        subH = math.max(11, lineH - 2),
+        badgeH = content >= 20 and 24 or 18,
+        countH = content >= 20 and 26 or 20,
+        minW = content >= 20 and 320 or 260,
+    }
+end
+
+local function Minimized()
+    return KART_Settings ~= nil and KART_Settings.lcTradeMin == true
+end
+
+function LCTrade.Minimized()
+    return Minimized()
+end
+
+local function StatusColor(kind)
+    if kind == "handed" then return RGB(KART.SUCCESS, 0.4) end
+    if kind == "bound" or kind == "missing" then return RGB(KART.DANGER, 0.5) end
+    if kind == "trading" then return RGB(KART.WARNING, 0.8) end
+    return 0.8, 0.8, 0.8
+end
+
+local function StatusKey(kind)
+    if kind == "handed" then return "LC_TRADE_HANDED" end
+    if kind == "trading" then return "LC_TRADE_IN" end
+    if kind == "bound" then return "LC_TRADE_BOUND" end
+    if kind == "missing" then return "LC_TRADE_MISSING" end
+    return "LC_TRADE_READY"
+end
+
+local function TipFor(kind)
+    if kind == "missing" then return TradeText("LC_TRADE_TIP_MISSING") end
+    if kind == "bound" then return TradeText("LC_TRADE_TIP_BOUND") end
+    return nil
+end
+
+local function ClockPaint(deadline)
+    local left = Remaining(deadline)
+    if type(left) ~= "number" then return "—", 0.75, 0.75, 0.75 end
+    if left < 0 then
+        local r, g, b = RGB(KART.DANGER, 0.5)
+        return TradeText("LC_TRADE_SHORT"), r, g, b
+    end
+    local text = LCTrade.FormatLeft(left) or "—"
+    if left >= 1200 then return text, 0.75, 0.75, 0.75 end
+    if left >= 300 then
+        local r, g, b = RGB(KART.WARNING, 0.8)
+        return text, r, g, b
+    end
+    local r, g, b = RGB(KART.DANGER, 0.5)
+    return text, r, g, b
+end
+
+local function BracketName(text)
+    if type(text) ~= "string" then return "" end
+    local name = text:match("%[(.-)%]")
+    if type(name) == "string" and name ~= "" then return name end
+    return text
+end
+
+local function QualityColor(text)
+    if type(text) ~= "string" then return 1, 1, 1 end
+    local hex = text:match("|c[fF][fF](%x%x%x%x%x%x)")
+    if not hex then return 1, 1, 1 end
+    local r = tonumber(hex:sub(1, 2), 16)
+    local g = tonumber(hex:sub(3, 4), 16)
+    local b = tonumber(hex:sub(5, 6), 16)
+    if not r or not g or not b then return 1, 1, 1 end
+    return r / 255, g / 255, b / 255
+end
+
+local function ClassColor(guid)
+    local unit = UnitOf(guid)
+    if not unit then return 1, 1, 1 end
+    local _, file = UnitClass(unit)
+    local row = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
+    if type(row) == "table" then return row.r or 1, row.g or 1, row.b or 1 end
+    return 1, 1, 1
+end
+
+local function InRange(unit)
+    return type(CheckInteractDistance) == "function" and unit
+        and CheckInteractDistance(unit, 2) == true
+end
+
+local function RangeColor(unit)
+    if InCombat() then return RGB(KART.WARNING, 0.8) end
+    if InRange(unit) then return RGB(KART.SUCCESS, 0.4) end
+    return RGB(KART.DANGER, 0.5)
+end
+
+local function HookTip(widget)
+    if not widget or widget._lcTip then return end
+    widget._lcTip = true
+    widget:EnableMouse(true)
+    widget:SetScript("OnEnter", function(self)
+        local tip = self.tooltipText
+        if type(tip) ~= "string" or tip == "" or type(GameTooltip) ~= "table" then return end
+        if GameTooltip.SetOwner then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
+        if GameTooltip.SetText then GameTooltip:SetText(tip, 1, 1, 1) end
+        if GameTooltip.Show then GameTooltip:Show() end
+    end)
+    widget:SetScript("OnLeave", function()
+        if type(GameTooltip) == "table" and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
+end
+
+local function MakeBadge(parent)
+    local windows = KART.LCWindows
+    if windows and windows.CreateBadge then
+        local badge = windows.CreateBadge(parent)
+        HookTip(badge)
+        return badge
+    end
+    local badge = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    local ui = KART.UI
+    if ui and ui.SetPixelBackdrop then ui:SetPixelBackdrop(badge, CARD_BACKDROP) end
+    badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    badge.text:SetPoint("CENTER")
+    if ui and ui.RegisterLabel then ui:RegisterLabel(badge.text) end
+    function badge:SetBadge(text, r, g, b, bgAlpha)
+        self.text:SetText(text or "")
+        self.text:SetTextColor(r or 1, g or 1, b or 1)
+        local w = (self.text:GetStringWidth() or 0) + 16
+        if w < 40 then w = 40 end
+        self:SetWidth(w)
+        if self.SetBackdropColor then self:SetBackdropColor(r or 1, g or 1, b or 1, bgAlpha or 0.25) end
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(r or 1, g or 1, b or 1, 0.85) end
+    end
+    HookTip(badge)
+    return badge
+end
+
+local function MakeIcon(parent, size)
+    local windows = KART.LCWindows
+    if windows and windows.CreateItemIcon then return windows.CreateItemIcon(parent, size) end
+    local icon = CreateFrame("Frame", nil, parent)
+    icon:SetSize(size, size)
+    icon.tex = icon:CreateTexture(nil, "ARTWORK")
+    icon.tex:SetAllPoints()
+    local ui = KART.UI
+    if ui and ui.CropSpellIcon then ui.CropSpellIcon(icon.tex) end
+    function icon:SetItem(link)
+        self.link = link
+        local id = LinkID(link)
+        if id and C_Item and C_Item.GetItemIconByID and self.tex.SetTexture then
+            self.tex:SetTexture(C_Item.GetItemIconByID(id))
         end
     end
-    tradeFrame:SetHeight(y + 8)
+    icon:EnableMouse(true)
+    icon:SetScript("OnEnter", function(self)
+        if type(self.link) ~= "string" or type(GameTooltip) ~= "table" then return end
+        if GameTooltip.SetOwner then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
+        if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink(self.link) end
+        if GameTooltip.Show then GameTooltip:Show() end
+    end)
+    icon:SetScript("OnLeave", function()
+        if type(GameTooltip) == "table" and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
+    icon:SetScript("OnMouseUp", function(self)
+        if type(self.link) ~= "string" then return end
+        if type(IsShiftKeyDown) == "function" and IsShiftKeyDown()
+            and type(ChatEdit_InsertLink) == "function" then
+            ChatEdit_InsertLink(self.link)
+        end
+    end)
+    return icon
 end
 
-function LCTrade.IsShown()
-    return tradeFrame and tradeFrame:IsShown() or false
+local function MakeScroll(parent)
+    local ui = KART.UI
+    if ui and ui.CreateScrollArea then
+        return ui:CreateScrollArea(parent, nil, { trackWidth = 14, thumbWidth = 6, thumbHeight = 28, alpha = 0.6 })
+    end
+    local area = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+    local child = CreateFrame("Frame", nil, area)
+    child:SetSize(422, 1)
+    area:SetScrollChild(child)
+    local thumb = ui and ui.StripScrollbarTextures and ui:StripScrollbarTextures(area)
+    if thumb and thumb.SetSize then thumb:SetSize(6, 28) end
+    if ui and ui.RegisterAccentTexture then ui:RegisterAccentTexture(thumb, 0.6) end
+    function area:UpdateScrollVisibility(contentHeight)
+        child:SetHeight(math.max(contentHeight or 1, 1))
+    end
+    return area, child, thumb
 end
 
-local function StopClock()
+local function RememberEscape(frame)
+    if frame._lcEscape then return end
+    frame._lcEscape = true
+    if KART.RegisterEscapeFrame then
+        KART.RegisterEscapeFrame(frame)
+        return
+    end
+    local name = frame:GetName()
+    if not name or type(UISpecialFrames) ~= "table" then return end
+    for i = 1, #UISpecialFrames do
+        if UISpecialFrames[i] == name then return end
+    end
+    table.insert(UISpecialFrames, name)
+end
+
+local function SavePos(self)
+    local x = self.GetLeft and self:GetLeft() or nil
+    local y = self.GetTop and self:GetTop() or nil
+    if type(x) ~= "number" or type(y) ~= "number" or not KART_Settings then return end
+    KART_Settings.lcTradePos = { x = x, y = y }
+end
+
+local function Anchor()
+    if anchored or not tradeFrame then return end
+    anchored = true
+    local pos = KART_Settings and KART_Settings.lcTradePos
+    local x, y = pos and pos.x, pos and pos.y
+    local ui = KART.UI
+    if ui and ui.IsSavedPosOnScreen and ui.IsSavedPosOnScreen(x, y) then
+        tradeFrame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x, y)
+        return
+    end
+    tradeFrame:SetPoint("TOPLEFT", UIParent, "CENTER", -658, -116)
+end
+
+local lastBody = 0
+local StartClock, StopClock
+
+function StopClock()
     if not tradeTicker then return end
     tradeTicker:Cancel()
     tradeTicker = nil
 end
 
-local function StartClock()
+function StartClock()
     StopClock()
     if not tradeFrame or not tradeFrame:IsShown() then return end
     -- C_Timer.NewTicker is UITimerDocumentation.lua:15. One second, and only
@@ -330,32 +730,856 @@ local function StartClock()
     end)
 end
 
+local function BeginTrade(guid)
+    if InCombat() then return end
+    local unit = UnitOf(guid)
+    if not InRange(unit) or type(InitiateTrade) ~= "function" then return end
+    pcall(InitiateTrade, unit)
+end
+
+local function HidePool(pool)
+    for i = 1, #pool do pool[i]:Hide() end
+end
+
+local function TakeProbe(i)
+    local line = tradeLines[i]
+    if line then return line end
+    line = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local ui = KART.UI
+    if ui and ui.RegisterLabel then ui:RegisterLabel(line) end
+    line:SetAlpha(0)
+    line:SetSize(1, 1)
+    tradeLines[i] = line
+    return line
+end
+
+local function PaintProbes(lines)
+    for i = 1, #lines do
+        local line = TakeProbe(i)
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -8)
+        line:SetText(lines[i])
+        line:Show()
+    end
+    for i = #lines + 1, #tradeLines do
+        tradeLines[i]:Hide()
+        tradeLines[i]:SetText("")
+    end
+end
+
+local function NewRow()
+    local row = CreateFrame("Frame", nil, scrollChild)
+    local ui = KART.UI
+    row.icon = MakeIcon(row, 20)
+    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.clock = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.held = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.status = MakeBadge(row)
+    if ui and ui.RegisterLabel then
+        ui:RegisterLabel(row.name)
+        ui:RegisterLabel(row.clock)
+        ui:RegisterLabel(row.held)
+    end
+    row.name:SetWordWrap(false)
+    row.clock:SetWordWrap(false)
+    row.clock:SetJustifyH("RIGHT")
+    row.held:SetWordWrap(false)
+    row.held:SetJustifyH("RIGHT")
+    rowPool[#rowPool + 1] = row
+    return row
+end
+
+local function TakeRow()
+    for i = 1, #rowPool do
+        if not rowPool[i]:IsShown() then return rowPool[i] end
+    end
+    return NewRow()
+end
+
+local function NewCard()
+    local card = CreateFrame("Frame", nil, scrollChild, "BackdropTemplate")
+    local ui = KART.UI
+    if ui and ui.SetPixelBackdrop then ui:SetPixelBackdrop(card, CARD_BACKDROP) end
+    if card.SetBackdropColor then card:SetBackdropColor(0.08, 0.08, 0.09, 0.92) end
+    card.name = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if ui and ui.RegisterLabel then ui:RegisterLabel(card.name) end
+    card.name:SetWordWrap(false)
+    card.warn = card:CreateTexture(nil, "ARTWORK")
+    card.warn:SetWidth(3)
+    local wr, wg, wb = RGB(KART.WARNING, 0.8)
+    if card.warn.SetColorTexture then card.warn:SetColorTexture(wr, wg, wb, 1) end
+    if ui and ui.CreateModernButton then
+        card.tradeBtn = ui:CreateModernButton(card, TradeText("LC_TRADE_REMIND"))
+        card.tradeBtn.label = card.tradeBtn.text
+        card.tradeBtn:SetScript("OnClick", function(self)
+            BeginTrade(self:GetParent().guid)
+        end)
+    end
+    card.dot = card:CreateTexture(nil, "OVERLAY")
+    card.dot:SetSize(8, 8)
+    card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if ui and ui.RegisterLabel then ui:RegisterLabel(card.hint) end
+    cardPool[#cardPool + 1] = card
+    return card
+end
+
+local function TakeCard()
+    for i = 1, #cardPool do
+        if not cardPool[i]:IsShown() then
+            cardPool[i]:SetParent(scrollChild)
+            return cardPool[i]
+        end
+    end
+    return NewCard()
+end
+
+local function CardHeight(group, m)
+    local head = math.max(26, m.lineH + 12)
+    local y = 6 + head
+    local n = #group.rows
+    if n > 0 then y = y + 2 + n * m.rowH + (n - 1) * 2 end
+    if group.hint then y = y + 4 + m.subH end
+    return y + 8
+end
+
+local function FillTradeRow(widget, row, info, m, state)
+    local text = ItemOf(state, row.dropKey)
+    local st = info and info.kind or "ready"
+    widget.held:Hide()
+    widget.icon:SetSize(20, 20)
+    if widget.icon.SetItem then widget.icon:SetItem(text) end
+    Point(widget.icon, "LEFT", widget, "LEFT", 0, 0)
+    local nr, ng, nb = QualityColor(text)
+    widget.name:SetText(BracketName(text))
+    widget.name:SetTextColor(nr, ng, nb)
+    local sr, sg, sb = StatusColor(st)
+    widget.status:SetBadge(TradeText(StatusKey(st)), sr, sg, sb, 0.25)
+    widget.status:SetSize(92, m.badgeH)
+    widget.status.tooltipText = TipFor(st)
+    widget.status:Show()
+    local clock, cr, cg, cb = ClockPaint(row.deadline)
+    widget.clock:SetText(clock)
+    widget.clock:SetTextColor(cr, cg, cb)
+    widget.clock:Show()
+    Point(widget.status, "RIGHT", widget, "RIGHT", 0, 0)
+    Point(widget.clock, "RIGHT", widget.status, "LEFT", -6, 0)
+    widget.clock:SetWidth(52)
+    widget.name:ClearAllPoints()
+    widget.name:SetPoint("LEFT", widget.icon, "RIGHT", 6, 0)
+    widget.name:SetPoint("RIGHT", widget.clock, "LEFT", -6, 0)
+    if st == "handed" or st == "missing" then widget:SetAlpha(0.55) else widget:SetAlpha(1) end
+end
+
+local function FillNoteRow(widget, row, kind, state)
+    local text = ItemOf(state, row.dropKey)
+    widget.clock:Hide()
+    widget.status:Hide()
+    widget.icon:SetSize(20, 20)
+    if widget.icon.SetItem then widget.icon:SetItem(text) end
+    Point(widget.icon, "LEFT", widget, "LEFT", 0, 0)
+    local nr, ng, nb = QualityColor(text)
+    widget.name:SetText(BracketName(text))
+    widget.name:SetTextColor(nr, ng, nb)
+    widget:SetAlpha(1)
+    if kind == "notHeld" then
+        widget.held:SetText(Format("LC_TRADE_HELD_BY", NameOf(row.playerGUID)))
+        widget.held:Show()
+        Point(widget.held, "RIGHT", widget, "RIGHT", 0, 0)
+        widget.held:SetWidth(180)
+        widget.name:ClearAllPoints()
+        widget.name:SetPoint("LEFT", widget.icon, "RIGHT", 6, 0)
+        widget.name:SetPoint("RIGHT", widget.held, "LEFT", -6, 0)
+        return
+    end
+    widget.held:Hide()
+    widget.name:ClearAllPoints()
+    widget.name:SetPoint("LEFT", widget.icon, "RIGHT", 6, 0)
+    widget.name:SetPoint("RIGHT", widget, "RIGHT", -8, 0)
+end
+
+-- A winner card keeps its button so the header does not jump. With no ready
+-- row left it is disabled: everything handed, or nothing in the bags still
+-- has a trade timer. Owed cards stay clickable.
+local function OfferOf(group, classed)
+    if group.kind ~= "trade" then return "open" end
+    local stuck = false
+    for i = 1, #group.rows do
+        local info = classed and classed[group.rows[i].dropKey]
+        local kind = info and info.kind or "ready"
+        if kind == "ready" then return "open" end
+        if kind == "missing" or kind == "bound" then stuck = true end
+    end
+    if stuck then return "none" end
+    return "done"
+end
+
+local function PlaceButton(card, group, classed, m)
+    local btn = card.tradeBtn
+    if not btn then return end
+    if group.kind == "notHeld" then
+        btn:Hide()
+        card.dot:Hide()
+        return
+    end
+    if btn.text then btn.text:SetText(TradeText("LC_TRADE_REMIND")) end
+    local wide = 64
+    if btn.text and btn.text.GetStringWidth then
+        wide = math.max(64, (btn.text:GetStringWidth() or 0) + 16)
+    end
+    btn:SetSize(wide, math.max(18, m.btnH - 2))
+    local ui = KART.UI
+    if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, 16) end
+    Point(btn, "TOPRIGHT", card, "TOPRIGHT", -8, -4)
+    local offer = OfferOf(group, classed)
+    if offer == "open" then
+        btn.tooltipText = nil
+        if btn.Enable then btn:Enable() end
+        local rr, rg, rb = RangeColor(UnitOf(group.guid))
+        if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(rr, rg, rb, 1) end
+        btn:Show()
+        Point(card.dot, "RIGHT", btn, "LEFT", -6, 0)
+        if card.dot.SetColorTexture then card.dot:SetColorTexture(rr, rg, rb, 1) end
+        card.dot:Show()
+        return
+    end
+    local tip = offer == "none" and "LC_TRADE_TIP_NONE" or "LC_TRADE_TIP_ALL"
+    btn.tooltipText = TradeText(tip)
+    if btn.Disable then btn:Disable() end
+    if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(0.35, 0.35, 0.35, 1) end
+    btn:Show()
+    card.dot:Hide()
+end
+
+local function FillCard(card, group, classed, state, m)
+    card.guid = group.guid
+    card.kind = group.kind
+    card:SetWidth(422)
+    card:SetHeight(CardHeight(group, m))
+    if card.SetBackdropColor then card:SetBackdropColor(0.08, 0.08, 0.09, 0.92) end
+    local title
+    if group.kind == "owed" then
+        title = Format("LC_TRADE_FROM", NameOf(group.guid))
+    elseif group.kind == "notHeld" then
+        title = TradeText("LC_TRADE_NOT_HELD")
+    else
+        title = NameOf(group.guid)
+        if group.count > 1 then title = title .. " " .. Format("LC_TRADE_COUNT", group.count) end
+    end
+    card.name:SetText(title)
+    if group.kind == "notHeld" then
+        card.name:SetTextColor(1, 1, 1)
+    else
+        card.name:SetTextColor(ClassColor(group.guid))
+    end
+    Point(card.name, "TOPLEFT", card, "TOPLEFT", 8, -6)
+    card.name:SetWidth(270)
+    PlaceButton(card, group, classed, m)
+    if group.kind == "notHeld" then
+        card.warn:ClearAllPoints()
+        card.warn:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
+        card.warn:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 0)
+        card.warn:SetWidth(3)
+        card.warn:Show()
+    else
+        card.warn:Hide()
+    end
+    local y = 6 + math.max(26, m.lineH + 12) + 2
+    for i = 1, #group.rows do
+        local widget = TakeRow()
+        widget:SetParent(card)
+        widget:ClearAllPoints()
+        widget:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -y)
+        widget:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -y)
+        widget:SetHeight(m.rowH)
+        if group.kind == "trade" then
+            FillTradeRow(widget, group.rows[i], classed[group.rows[i].dropKey], m, state)
+        else
+            FillNoteRow(widget, group.rows[i], group.kind, state)
+        end
+        widget:Show()
+        y = y + m.rowH + 2
+    end
+    if group.hint then
+        card.hint:SetText(Format("LC_TRADE_MORE", group.hint))
+        card.hint:SetTextColor(0.7, 0.7, 0.7)
+        Point(card.hint, "BOTTOMLEFT", card, "BOTTOMLEFT", 8, 8)
+        card.hint:Show()
+    else
+        card.hint:Hide()
+    end
+    card:Show()
+end
+
+local function PushGroup(groups, index, guid, kind)
+    local found = guid and index[guid]
+    if found then return found end
+    local group = { kind = kind, guid = guid, rows = {} }
+    if guid then index[guid] = group end
+    groups[#groups + 1] = group
+    return group
+end
+
+local function HintOf(group, classed)
+    if group.kind ~= "trade" then return nil end
+    local n = 0
+    for i = 1, #group.rows do
+        local info = classed[group.rows[i].dropKey]
+        local kind = info and info.kind
+        if kind == "ready" or kind == "trading" then n = n + 1 end
+    end
+    if n > TRADE_SLOTS then return n - TRADE_SLOTS end
+    return nil
+end
+
+local function BuildModel()
+    local state = State()
+    NoteSession(state)
+    local rows = LCTrade.Rows(state, UnitGUID("player"))
+    local classed = ClassifyTrade(state, rows.trade)
+    local probes = {}
+    for i = 1, #rows.trade do
+        probes[#probes + 1] = LineFor(state, "trade", rows.trade[i])
+    end
+    for i = 1, #rows.owed do
+        probes[#probes + 1] = LineFor(state, "owed", rows.owed[i])
+    end
+    for i = 1, #rows.notHeld do
+        probes[#probes + 1] = LineFor(state, "notHeld", rows.notHeld[i])
+    end
+    local groups, winners, holders = {}, {}, {}
+    for i = 1, #rows.trade do
+        local row = rows.trade[i]
+        local group = PushGroup(groups, winners, row.winnerGUID, "trade")
+        group.rows[#group.rows + 1] = row
+    end
+    if #rows.notHeld > 0 then
+        local group = PushGroup(groups, {}, nil, "notHeld")
+        group.rows = rows.notHeld
+    end
+    for i = 1, #rows.owed do
+        local row = rows.owed[i]
+        local group = PushGroup(groups, holders, row.holderGUID, "owed")
+        group.rows[#group.rows + 1] = row
+    end
+    for i = 1, #groups do
+        groups[i].count = #groups[i].rows
+        groups[i].hint = HintOf(groups[i], classed)
+    end
+    return state, probes, groups, classed
+end
+
+function LCTrade.LineText(i)
+    local line = tradeLines[i]
+    if not line or not line:IsShown() then return nil end
+    return line:GetText()
+end
+
+function LCTrade.TradeButton(i)
+    local card = shownCards[i]
+    return card and card.tradeBtn or nil
+end
+
+local function PlaceHeader(m)
+    local frame = tradeFrame
+    local close = frame.close
+    if close then
+        close:ClearAllPoints()
+        close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -4)
+    end
+    local minBtn = frame.minBtn
+    if minBtn then
+        if minBtn.text then
+            minBtn.text:SetText(Minimized() and "+" or "–")
+        end
+        local tip = Minimized() and "LC_TRADE_RESTORE" or "LC_TRADE_MIN"
+        minBtn.tooltipText = TradeText(tip)
+        minBtn:ClearAllPoints()
+        if close then
+            minBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
+        else
+            minBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -4)
+        end
+    end
+    local badge = frame.countBadge
+    if badge and badge.SetBadge then
+        local open = LCTrade.OpenCount()
+        if open == 0 and HasHanded() then
+            local r, g, b = RGB(KART.SUCCESS, 0.4)
+            badge:SetBadge(TradeText("LC_TRADE_DONE"), r, g, b, 0.25)
+        else
+            badge:SetBadge(Format("LC_TRADE_OPEN", open), 0.85, 0.85, 0.85, 0.25)
+        end
+        badge:SetHeight(m.countH)
+        badge:ClearAllPoints()
+        local anchor = minBtn or close
+        if anchor then
+            badge:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
+        else
+            badge:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -4)
+        end
+        badge:Show()
+    end
+    if tradeTitle then
+        tradeTitle:ClearAllPoints()
+        tradeTitle:SetPoint("LEFT", frame, "TOPLEFT", 14, -m.headerH / 2)
+        if badge then tradeTitle:SetPoint("RIGHT", badge, "LEFT", -8, 0) end
+        if tradeTitle.SetWordWrap then tradeTitle:SetWordWrap(false) end
+    end
+    local line = frame.headerLine
+    if line then
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -m.headerH)
+        line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -m.headerH)
+        line:SetHeight(1)
+    end
+end
+
+function LCTrade.Layout(token)
+    LCTrade.token = token
+    LCTrade.paints = (LCTrade.paints or 0) + 1
+    if not tradeFrame then return end
+    local m = Metrics()
+    PlaceHeader(m)
+    if Minimized() then
+        if scroll then scroll:Hide() end
+        if tradeFrame.headerLine then tradeFrame.headerLine:Hide() end
+        HidePool(cardPool)
+        tradeFrame:SetSize(m.minW, m.headerH)
+        return
+    end
+    if tradeFrame.headerLine then tradeFrame.headerLine:Show() end
+    if scroll then
+        scroll:ClearAllPoints()
+        scroll:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 12, -(m.headerH + 8))
+        scroll:SetPoint("BOTTOMRIGHT", tradeFrame, "BOTTOMRIGHT", -12, 10)
+        scroll:Show()
+    end
+    local raw = m.headerH + 8 + lastBody + 10
+    if raw < 110 then raw = 110 end
+    if raw > 236 then raw = 236 end
+    tradeFrame:SetSize(460, raw)
+end
+
+function LCTrade.Refresh()
+    if not tradeFrame then return end
+    local state, probes, groups, classed = BuildModel()
+    HidePool(cardPool)
+    HidePool(rowPool)
+    shownGroups, shownCards = {}, {}
+    lastBody = 0
+    local y, m = 0, Metrics()
+    for i = 1, #groups do
+        local card = TakeCard()
+        FillCard(card, groups[i], classed, state, m)
+        card:ClearAllPoints()
+        card:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
+        y = y + (card:GetHeight() or 0)
+        if i < #groups then y = y + 8 end
+        shownCards[i] = card
+        shownGroups[i] = {
+            kind = groups[i].kind, guid = groups[i].guid,
+            count = groups[i].count, hint = groups[i].hint,
+        }
+    end
+    lastBody = y
+    if scrollChild then
+        scrollChild:SetWidth(422)
+        scrollChild:SetHeight(math.max(lastBody, 1))
+    end
+    if scroll and scroll.UpdateScrollVisibility then
+        scroll:UpdateScrollVisibility(math.max(lastBody, 1))
+    end
+    PaintProbes(probes)
+    LCTrade.Layout(LCTrade.token or 0)
+end
+
+function LCTrade.IsShown()
+    return tradeFrame and tradeFrame:IsShown() or false
+end
+
+local function ShownRefresh()
+    if LCTrade.IsShown() then LCTrade.Refresh() end
+end
+
+local function EnsureChrome(ui)
+    if tradeFrame.title then
+        tradeTitle = tradeFrame.title
+    else
+        tradeTitle = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        tradeFrame.title = tradeTitle
+    end
+    tradeTitle:SetText(TradeText("LC_TRADE_TITLE"))
+    if ui and ui.RegisterLabel then ui:RegisterLabel(tradeTitle, "LC_TRADE_TITLE") end
+    if not tradeFrame.close and ui and ui.CreateHeaderIconButton then
+        tradeFrame.close = ui:CreateHeaderIconButton(tradeFrame, "×", function()
+            LCTrade.Hide()
+        end)
+    elseif tradeFrame.close then
+        tradeFrame.close:SetScript("OnClick", function() LCTrade.Hide() end)
+    end
+    tradeFrame.closeBtn = tradeFrame.close
+    if not tradeFrame.minBtn and ui and ui.CreateHeaderIconButton then
+        tradeFrame.minBtn = ui:CreateHeaderIconButton(tradeFrame, "–", function()
+            LCTrade.ToggleMin()
+        end)
+    end
+    if not tradeFrame.countBadge then tradeFrame.countBadge = MakeBadge(tradeFrame) end
+    if not tradeFrame.headerLine and ui and ui.CreateHeaderLine then
+        ui:CreateHeaderLine(tradeFrame, -34)
+    end
+    if not scroll then
+        scroll, scrollChild = MakeScroll(tradeFrame)
+        tradeFrame.scroll = scroll
+    end
+end
+
+local function WireFrame()
+    tradeFrame:SetScript("OnHide", function()
+        StopClock()
+        CancelClose()
+    end)
+    tradeFrame:SetScript("OnShow", function()
+        if tradeFrame:IsShown() then StartClock() end
+    end)
+    tradeFrame:SetScript("OnDragStart", function(self)
+        self._lcDragged = true
+        self:StartMoving()
+    end)
+    tradeFrame:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        SavePos(self)
+    end)
+    tradeFrame:SetScript("OnMouseUp", function(self)
+        if Minimized() and not self._lcDragged then LCTrade.ToggleMin() end
+        self._lcDragged = false
+    end)
+    tradeFrame:SetMovable(true)
+    tradeFrame:EnableMouse(true)
+    tradeFrame:SetClampedToScreen(true)
+    tradeFrame:RegisterForDrag("LeftButton")
+    RememberEscape(tradeFrame)
+end
+
+function Build()
+    if tradeFrame then return end
+    tradeFrame = CreateFrame("Frame", "KART_LCTrade", UIParent, "BackdropTemplate")
+    tradeFrame:SetSize(460, 110)
+    local ui = KART.UI
+    local windows = KART.LCWindows
+    if windows and windows.Dress then
+        windows.Dress(tradeFrame, {
+            titleKey = "LC_TRADE_TITLE",
+            minKey = "lcTradeMin",
+            posKey = "lcTradePos",
+            defaultX = -658,
+            defaultY = -116,
+            width = 460,
+            minWidth13 = 260,
+            minWidth20 = 320,
+            escape = true,
+        })
+    end
+    if tradeFrame.GetNumPoints and tradeFrame:GetNumPoints() > 0 then
+        anchored = true
+    else
+        Anchor()
+    end
+    if ui and ui.ApplyPopupArtwork then ui:ApplyPopupArtwork(tradeFrame) end
+    if ui and ui.RegisterStrataFrame then ui:RegisterStrataFrame(tradeFrame) end
+    if ui and ui.AddShowFade then ui:AddShowFade(tradeFrame, 0.15) end
+    EnsureChrome(ui)
+    WireFrame()
+    tradeFrame:Hide()
+end
+
+function Reveal()
+    Build()
+    LCTrade.Refresh()
+    tradeFrame:Show()
+    StartClock()
+end
+
+function LCTrade.ToggleMin()
+    if not KART_Settings then return end
+    KART_Settings.lcTradeMin = not Minimized()
+    if LCTrade.IsShown() then LCTrade.Refresh() end
+end
+
 function LCTrade.Hide()
+    CancelClose()
     StopClock()
     if tradeFrame then tradeFrame:Hide() end
 end
 
 function LCTrade.Show()
-    if not tradeFrame then
-        tradeFrame = CreateFrame("Frame", "KART_LCTrade", UIParent, "BackdropTemplate")
-        tradeFrame:SetSize(420, 80)
-        tradeFrame:SetPoint("CENTER", -40, -40)
-        if KART.LCWindows and KART.LCWindows.Dress then KART.LCWindows.Dress(tradeFrame) end
-        tradeTitle = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        tradeTitle:SetText(TradeText("LC_TRADE_TITLE"))
-        if KART.UI and KART.UI.RegisterHeading then
-            KART.UI:RegisterHeading(tradeTitle, "LC_TRADE_TITLE")
-        end
-        tradeFrame.title = tradeTitle
-        tradeFrame:SetScript("OnHide", function() StopClock() end)
-        tradeFrame:Hide()
-    end
-    LCTrade.Refresh()
-    tradeFrame:Show()
-    StartClock()
+    Reveal()
     if KART.LCWindows and KART.LCWindows.Layout then
         KART.LCWindows.Layout()
     else
         LCTrade.Layout(0)
     end
 end
+
+function LCTrade.Consider()
+    local state = State()
+    if type(state) == "table" and state.test == true then return end
+    if KART.LCTest and KART.LCTest.Quiet and KART.LCTest.Quiet() then return end
+    NoteSession(state)
+    if not FlagOn() then return end
+    if LCTrade.OpenCount() > 0 then
+        CancelClose()
+        if not LCTrade.IsShown() then Reveal() end
+        return
+    end
+    if HasHanded() and LCTrade.IsShown() and not closeTimer then ArmClose() end
+end
+
+-- TRADE_SHOW inserts only while the council switch is on, a real session is
+-- up, and this character still holds something for the person on the other
+-- side of the Blizzard trade window. Slots 1..6. The enchant slot stays.
+local function BlizzardTradeOpen()
+    return type(TradeFrame) == "table" and TradeFrame.IsShown and TradeFrame:IsShown()
+end
+
+local function SessionLive(state)
+    return type(state) == "table" and type(state.sessionId) == "string"
+        and state.sessionId ~= "" and state.test ~= true
+end
+
+local function PartnerGUID()
+    local key = PlayerKey(KAUtil.ReadableString(UnitGUID("npc")))
+    if key then return key end
+    local box = TradeFrameRecipientNameText
+    local text = box and box.GetText and box:GetText()
+    text = KAUtil.ReadableString(text)
+    if type(text) ~= "string" or text == "" then return nil end
+    local ident = KASC and KASC.Identity
+    if not ident or not ident.ResolvePlayer then return nil end
+    return PlayerKey(ident.ResolvePlayer(text))
+end
+
+local function OpenFor(state, partner)
+    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local n = 0
+    for i = 1, #rows do
+        local row = rows[i]
+        if row.winnerGUID == partner and not handed[row.dropKey] then n = n + 1 end
+    end
+    return n
+end
+
+local function QueueFor(state, partner)
+    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local classed = ClassifyTrade(state, rows)
+    local queue = {}
+    for i = 1, #rows do
+        local row = rows[i]
+        local info = classed[row.dropKey]
+        if row.winnerGUID == partner and info and info.kind == "ready" then
+            queue[#queue + 1] = { dropKey = row.dropKey, bag = info.bag, slot = info.slot }
+        end
+    end
+    return queue
+end
+
+local function SlotFree(slot)
+    if type(GetTradePlayerItemInfo) ~= "function" then return false end
+    local ok, name = pcall(GetTradePlayerItemInfo, slot)
+    if not ok then return false end
+    return name == nil
+end
+
+local function FreeSlots()
+    local out = {}
+    for slot = 1, TRADE_SLOTS do
+        if SlotFree(slot) then out[#out + 1] = slot end
+    end
+    return out
+end
+
+local function PlaceOne(bag, slot, tradeSlot)
+    if InCombat() then return false end
+    local pickup = C_Container and C_Container.PickupContainerItem
+    if type(pickup) ~= "function" or type(ClickTradeButton) ~= "function" then return false end
+    cursorOwned = true
+    local okPick = pcall(pickup, bag, slot)
+    local okClick = pcall(ClickTradeButton, tradeSlot)
+    cursorOwned = false
+    if type(CursorHasItem) == "function" and CursorHasItem() then
+        if type(ClearCursor) == "function" then pcall(ClearCursor) end
+        return false
+    end
+    return okPick and okClick
+end
+
+local function StepInsert(tok, item, slot)
+    if tok ~= tradeToken or not activeTrade then return end
+    if not BlizzardTradeOpen() or InCombat() then return end
+    if type(CursorHasItem) == "function" and CursorHasItem() then return end
+    if not SlotFree(slot) then return end
+    if not PlaceOne(item.bag, item.slot, slot) then return end
+    activeTrade.placed[item.dropKey] = true
+    ShownRefresh()
+end
+
+local function BeginInsert(partner, queue, slots, n)
+    tradeToken = tradeToken + 1
+    local tok = tradeToken
+    activeTrade = { partner = partner, placed = {} }
+    ClearStagger()
+    for i = 1, n do
+        local item, slot, delay = queue[i], slots[i], 0.05 + 0.1 * (i - 1)
+        stagger[i] = C_Timer.NewTimer(delay, function()
+            StepInsert(tok, item, slot)
+        end)
+    end
+end
+
+local function OnTradeShow()
+    if not FlagOn() or InCombat() then return end
+    local state = State()
+    if not SessionLive(state) then return end
+    NoteSession(state)
+    local partner = PartnerGUID()
+    if not partner or OpenFor(state, partner) == 0 then return end
+    local queue, slots = QueueFor(state, partner), FreeSlots()
+    local n = #queue
+    if #slots < n then n = #slots end
+    if n == 0 then
+        ShownRefresh()
+        return
+    end
+    BeginInsert(partner, queue, slots, n)
+end
+
+local function CopyPlaced(src)
+    local out = {}
+    if type(src) ~= "table" then return out end
+    for key, on in pairs(src) do
+        if on then out[key] = true end
+    end
+    return out
+end
+
+local function OnClosed()
+    if activeTrade and activeTrade.placed then
+        closedPlaced = CopyPlaced(activeTrade.placed)
+    end
+    AbortInsert()
+    ShownRefresh()
+end
+
+local function OnAbort()
+    closedPlaced = nil
+    CancelClose()
+    AbortInsert()
+    ShownRefresh()
+end
+
+local function FinishTrade()
+    local source = (activeTrade and activeTrade.placed) or closedPlaced
+    local marked = 0
+    if type(source) == "table" then
+        for key, on in pairs(source) do
+            if on then
+                handed[key] = true
+                marked = marked + 1
+            end
+        end
+    end
+    activeTrade = nil
+    closedPlaced = nil
+    tradeToken = tradeToken + 1
+    ClearStagger()
+    ShownRefresh()
+    if marked > 0 and LCTrade.OpenCount() == 0 then ArmClose() end
+end
+
+local function TradeComplete(errorType, message)
+    if errorType == LE_GAME_ERR_TRADE_COMPLETE then return true end
+    if type(ERR_TRADE_COMPLETE) == "string" and message == ERR_TRADE_COMPLETE then
+        return true
+    end
+    return errorType == "ERR_TRADE_COMPLETE"
+end
+
+local function OnInfo(errorType, message)
+    if TradeComplete(errorType, message) then FinishTrade() end
+end
+
+-- TRADE_ACCEPT_UPDATE is registered and ignored. Reading the trade slots from
+-- that event taints the Blizzard trade frame.
+local function OnTradeEvent(_, event, a, b)
+    if event == "TRADE_SHOW" then
+        OnTradeShow()
+    elseif event == "TRADE_CLOSED" then
+        OnClosed()
+    elseif event == "TRADE_REQUEST_CANCEL" or event == "PLAYER_REGEN_DISABLED" then
+        OnAbort()
+    elseif event == "UI_INFO_MESSAGE" then
+        OnInfo(a, b)
+    end
+end
+
+local function Bind()
+    local on = FlagOn()
+    if on == listening then return end
+    listening = on
+    if not on then
+        OnAbort()
+        if listenFrame then
+            for i = 1, #TRADE_EVENTS do listenFrame:UnregisterEvent(TRADE_EVENTS[i]) end
+        end
+        return
+    end
+    if not listenFrame then
+        listenFrame = CreateFrame("Frame")
+        listenFrame:SetScript("OnEvent", OnTradeEvent)
+    end
+    for i = 1, #TRADE_EVENTS do listenFrame:RegisterEvent(TRADE_EVENTS[i]) end
+end
+
+function LCTrade.Bind()
+    Bind()
+end
+
+-- Lua 5.1 functions have no fields, so the wrap mark lives beside them.
+local hooked = {}
+
+local function WrapAfter(inner, after)
+    if type(inner) ~= "function" or hooked[inner] then return inner end
+    local function wrapped(...)
+        inner(...)
+        after()
+    end
+    hooked[wrapped] = true
+    return wrapped
+end
+
+local function Arm(target, keys, after)
+    if type(target) ~= "table" then return end
+    local want = {}
+    for i = 1, #keys do
+        local key = keys[i]
+        want[key] = true
+        if type(target[key]) == "function" then
+            rawset(target, key, WrapAfter(target[key], after))
+        end
+    end
+    if getmetatable(target) then return end
+    setmetatable(target, {
+        __newindex = function(t, k, v)
+            if want[k] then v = WrapAfter(v, after) end
+            rawset(t, k, v)
+        end,
+    })
+end
+
+KART.LC = KART.LC or {}
+Arm(KART.LC, { "SyncBound" }, function()
+    if LCTrade.Bind then LCTrade.Bind() end
+end)
+KART.LCWindows = KART.LCWindows or {}
+Arm(KART.LCWindows, { "OnOpen", "RefreshShown" }, function()
+    if LCTrade.Consider then LCTrade.Consider() end
+end)
