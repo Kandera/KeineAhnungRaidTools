@@ -289,6 +289,15 @@ function RaidSim.Leave(sim, name)
     return client
 end
 
+-- The opposite of Leave. The client is one Leave already returned: its addon state is still there,
+-- and it starts receiving the group's messages again on the next send.
+function RaidSim.Join(sim, client)
+    sim.clients[#sim.clients + 1] = client
+    sim.byName[client.name] = client
+    Reindex(sim)
+    return client
+end
+
 -- Raid lead passes to someone else -- which is what happens the moment the leader ports out to the
 -- other split raid, and the moment ownership has to fall back to somebody.
 function RaidSim.Promote(sim, name)

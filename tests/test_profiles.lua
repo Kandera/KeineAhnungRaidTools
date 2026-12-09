@@ -101,6 +101,7 @@ do
         lcVoteSeconds = 45,
         kartCouncilActive = true,
         lcSheet = { council = true, distributor = "Player-1-A" },
+        lcAutoSendSheet = false,
     })
     KART.SaveProfile("raidstate")
     T.is_nil(env.KART_Profiles.raidstate.kartCouncilActive,
@@ -108,6 +109,8 @@ do
     T.is_nil(env.KART_Profiles.raidstate.lcSheet, "a profile does not store the sheet")
     T.eq(env.KART_Settings.kartCouncilActive, true, "saving leaves the live switch")
     T.eq(env.KART_Settings.lcSheet.distributor, "Player-1-A", "saving leaves the live sheet")
+    T.eq(env.KART_Profiles.raidstate.lcAutoSendSheet, false,
+        "automatic send travels with the profile")
 
     -- A profile saved before the strip can still contain both keys. Loading it must not apply them.
     env.KART_Profiles.stale = {

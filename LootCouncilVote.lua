@@ -368,6 +368,13 @@ function Vote.Refresh()
     end
     if autoBox then
         autoBox:SetChecked(not (KART_Settings and KART_Settings.lcAutoPass == false))
+        local L = KART.L or {}
+        local tip = L.LC_DESC_AUTOPASS or L.LC_LBL_AUTOPASS
+        -- UnitIsGroupLeader is UnitDocumentation.lua:714.
+        if UnitIsGroupLeader("player") and type(L.LC_AUTOPASS_LEAD) == "string" then
+            tip = (tip or "") .. "\n" .. L.LC_AUTOPASS_LEAD
+        end
+        autoBox.tooltipText = tip
     end
     Vote.Layout(Vote.token or 0)
 end

@@ -50,7 +50,11 @@ After a kill — and when the lead zones into the raid — KART loads and shares
 
 ### 7. Loot
 Loot settings sit on the **Loot** tab, directly under Notes and above Settings.
-The default path is the RCLootCouncil companion. The distributor can switch the whole raid to KART's loot council. That switch is part of the raid sheet. The settings card names the distributor with a nickname or a character name. An empty field means the raid leader. A name that cannot be found does not send the sheet. A saved character who is not in the raid leaves the raid leader able to edit. Answer buttons, the transmog mark, and the council list travel with the sheet. Council members have to be in the group when the sheet is sent, so their characters can be resolved. A raider who missed that send keeps the previous path until the next change. Until then, use Discord.
+The tab's chip reads **KART** while KART's loot council is on for this raid, **RC** while the companion is the path and RCLootCouncil is loaded, and **OFF** otherwise.
+
+The default path is the RCLootCouncil companion. The raid leader can prepare the sheet while solo. Nothing is sent, and the raid-wide switch stays as it was. In a raid the saved sheet goes out when that leader sends it, or automatically when they lead the raid and someone new arrives. That automatic send is a personal checkbox, on by default, and it does not run in a 5-player group. There is no distributor name box. All council members can award from the panel. The raid leader keeps the record and can hand the pen on from the panel.
+
+Answer buttons, the transmog mark, and the council list travel with the sheet. Council members have to be in the group when the sheet is sent, so their characters can be resolved. Passing council loot is personal and on by default: everyone except the raid leader passes those items, and the raid leader rolls and collects them. A raider who missed a send keeps the previous path until the next one. The raid leader's client sends again when someone new joins.
 
 On the RC path, **install [RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil)** for session, voting, trade UI and loot history. **WowUtils** (addon + Bridge) paints sim columns on RC's voting frame. The KART path does not need RCLootCouncil.
 

@@ -50,7 +50,11 @@ Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächs
 
 ### 7. Loot
 Die Loot-Einstellungen sitzen im Reiter **Loot**, direkt unter Notizen und über Einstellungen.
-Der Standardweg ist der RCLootCouncil-Begleiter. Der Verteiler kann den ganzen Raid auf KARTs Loot-Council umstellen. Dieser Schalter ist Teil des Raid-Blatts. Die Einstellungs-Karte nennt den Verteiler mit einem Spitznamen oder einem Charakternamen. Ein leeres Feld bedeutet den Raidlead. Ein Name, der sich nicht finden lässt, sendet das Blatt nicht. Ein gespeicherter Charakter, der nicht im Raid ist, lässt den Raidlead weiter ändern. Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Wer das Senden verpasst hat, behält den vorherigen Weg bis zur nächsten Änderung. Bis dahin Discord.
+Der Chip am Reiter zeigt **KART**, solange KARTs Loot-Council für diesen Raid an ist, **RC**, solange der Begleiter der Weg ist und RCLootCouncil geladen ist, und sonst **OFF**.
+
+Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead führt das Protokoll und kann den Stift im Panel weitergeben.
+
+Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.
 

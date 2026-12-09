@@ -14,12 +14,16 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 ### Hinzugefügt
 - **/kart council test, /kart council status und /kart probe.** Eine Session allein, eine Statuszeile und eine Client-Messung. Eine Testsession fasst eine echte nicht an.
 - **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
-- **Der Verteiler kann den Raid auf KARTs Loot-Council umstellen.** Die Wahl, der Name des Verteilers, die Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Items passen, die man nicht nutzen kann, bleibt persönlich.
-- **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, der Verteiler, die Antwortknöpfe und die Trade-Erinnerung.
+- **Der Loot-Reiter zeigt KART, RC oder OFF.** Der Raidlead bereitet das Blatt allein vor und sendet es im Raid, auch automatisch, wenn der Raid entsteht oder jemand Neues beitritt. Es gibt kein Verteiler-Feld. Council-Mitglieder vergeben im Panel; der Raidlead führt das Protokoll und kann den Stift dort weitergeben. Council-Loot passen bleibt persönlich: der Raidlead sammelt ihn ein, alle anderen passen.
+- **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Ein verworfenes empfangenes Blatt schaltet Council aus.** Der RC-Begleiter ist wieder der Weg. Ein Roster-Update, bevor diese Sitzung den Raid gesehen hat, verwirft nichts. Wer den Raid verlässt, verliert das empfangene Blatt weiter.
+- **Ein Reload behält ein in diesem Raid empfangenes Blatt, auch bevor der Raid bekannt ist.** Ein empfangenes Blatt, das älter als zwölf Stunden ist, wird nicht weitergegeben. Ein selbst gespeichertes Blatt bleibt.
+- **Ein empfangenes Blatt gilt nur für diesen Raid.** Wer den Raid verlässt, verliert es. Ein selbst gespeichertes Blatt bleibt. Leitest du danach einen Raid, geht Council aus, außer du hast selbst eines gespeichert.
+- **Ein Raidlead ohne gespeichertes Blatt sendet Council aus.** Raider, die von einem älteren Raid noch an sind, gehen aus. Ein empfangenes Blatt wird so weitergegeben, wie es ankam. Ein Leitungswechsel sendet, ohne auf das nächste Roster-Event zu warten.
 - **Ein geheimer Bossname aus RC wird nicht gespeichert.** Ein Name, den der Client einem Addon nicht zum Lesen gibt, oder ein Bossfeld, das kein Text ist, bleibt weg. RC's eigene Tabelle bleibt unverändert.
-- **Ein Verteilername, der sich nicht finden lässt, sendet das Blatt nicht.** Ein leeres Feld bedeutet weiter den Raidlead. Die Chatzeile nennt den Grund.
+- **Ein älterer gespeicherter Verteilername fällt beim Laden weg.** Die Karte sendet keinen. Der Stift wandert weiter nur aus dem Panel.
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
 
 ## [4.7.0] - 2026-12-02

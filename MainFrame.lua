@@ -251,7 +251,9 @@ KART.BtnNotes:SetScript("OnClick", function() KART.ShowTab(7) end)
 -- Directly under Notes, above the System header. Settings stays the last entry.
 -- Forever has no loot card (RCCompanion returns), so it keeps the old sidebar.
 if not KART.IS_FOREVER then
-    KART.BtnLoot = KART.UI:CreateTabButton(clickArea, L.TAB_LOOT, { icon = Media("tab-loot.png") })
+    KART.BtnLoot = KART.UI:CreateTabButton(clickArea, L.TAB_LOOT, {
+        moduleChip = true, icon = Media("tab-loot.png"),
+    })
     KART.BtnLoot:SetPoint("TOPLEFT", KART.BtnNotes, "BOTTOMLEFT", 0, -5)
     KART.BtnLoot:SetScript("OnClick", function() KART.ShowTab(5) end)
 end
@@ -300,13 +302,32 @@ KART.ModuleChipKeys = {
     [KART.BtnCoTank] = "ctModuleEnabled",
     [KART.BtnNotes] = "ntModuleEnabled",
 }
+-- The loot chip is not in ModuleChipKeys. That map paints ON/OFF.
+function KART.RefreshLootChip()
+    local btn = KART.BtnLoot
+    if not btn or not btn.SetChipText then return end
+    local L = KART.L or {}
+    local councilOn = KART_Settings and KART_Settings.kartCouncilActive == true
+    if councilOn then
+        btn:SetChipText(L.LC_CHIP_KART or "KART", true)
+        return
+    end
+    local rc = KART.RC
+    if rc and rc.IsRCLoaded and rc.IsRCLoaded() then
+        btn:SetChipText(L.LC_CHIP_RC or "RC", true)
+        return
+    end
+    btn:SetChipText(L.LC_CHIP_OFF or "OFF", false)
+end
 function KART.RefreshModuleChips()
     local s = KART_Settings
     if not s or not KART.ModuleChipKeys then return end
     for btn, key in pairs(KART.ModuleChipKeys) do
         if btn.SetModuleChipOn then btn:SetModuleChipOn(s[key] == true) end
     end
+    if KART.RefreshLootChip then KART.RefreshLootChip() end
 end
+if KART.RefreshLootChip then KART.RefreshLootChip() end
 
 -- 4. Content area (ScrollFrame), right of the baked sidebar divider (200px).
 -- Tonight strip sits just below the artwork's baked divider (~-48). The viewport starts

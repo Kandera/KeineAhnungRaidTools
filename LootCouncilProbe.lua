@@ -7,10 +7,13 @@ local Probe = KART.LCProbe
 -- /kart probe. One reading of this client, written when the command runs.
 -- Nothing here sends, rolls, or reads KART_Probe at load. A login snapshot
 -- stays in this file until the command copies it. Schema 1 is replaced whole.
--- An unknown shape is not migrated.
+-- An unknown shape is not migrated. IsInRaid at ADDON_LOADED is the same
+-- kind of snapshot: recorded early, copied when the command runs.
 
 local SCHEMA = 1
 local loginSnap
+local loadSnap
+local rosterSnap
 
 local function Call(fn, ...)
     if type(fn) ~= "function" then return nil end
@@ -339,6 +342,13 @@ local function Measure(fn)
     return nil
 end
 
+-- IsInRaid is Wiki.lua:7280. False is a reading. A missing function is false.
+local function InRaidNow()
+    local ok, value = Call(IsInRaid)
+    if ok and value == true then return true end
+    return false
+end
+
 function Probe.Run()
     local version, build
     local clientOk, a, b = pcall(Client)
@@ -359,20 +369,39 @@ function Probe.Run()
         card = Measure(CardWidth),
         letters = Measure(Letters),
         confirmLootRoll = "raid-only",
+        -- False is a reading. Absent means that moment has not happened.
+        inRaidAtLoad = loadSnap and loadSnap.inRaid,
+        inRaidAtEnter = loginSnap and loginSnap.inRaid,
+        inRaidAtRoster = rosterSnap and rosterSnap.inRaid,
     }
     Store(row)
+    -- print is Core/Lua/basic.lua:189.
+    if type(KART.L.PROBE_SAVED) == "string" then print(KART.L.PROBE_SAVED) end
     return row
+end
+
+-- IsInRaid is Wiki.lua:7280. Called from ADDON_LOADED, before the roster exists.
+function Probe.NoteAddonLoaded()
+    loadSnap = { inRaid = InRaidNow() }
 end
 
 -- Event.lua:1124. The snapshot is not a SavedVariable write.
 -- CreateFrame is Wiki.lua:3593. RegisterEvent is Frame.lua:353.
 local entering = CreateFrame("Frame")
 entering:SetScript("OnEvent", function(_, event)
+    -- The first roster update only. A later one does not overwrite it.
+    if event == "GROUP_ROSTER_UPDATE" then
+        if rosterSnap then return end
+        rosterSnap = { inRaid = InRaidNow() }
+        return
+    end
     if event ~= "PLAYER_ENTERING_WORLD" then return end
     loginSnap = {
         at = GetServerTime(),
         realm = Text(GetRealmName),
         normalized = Text(GetNormalizedRealmName),
+        inRaid = InRaidNow(),
     }
 end)
 entering:RegisterEvent("PLAYER_ENTERING_WORLD")
+entering:RegisterEvent("GROUP_ROSTER_UPDATE")
