@@ -406,6 +406,15 @@ function LC.PersonName(guid)
     return guid
 end
 
+-- The drop's own link, colour codes intact. A missing link is the item id.
+-- The drop key is not something a person can read.
+function LC.ItemText(drop)
+    if type(drop) ~= "table" then return "" end
+    if type(drop.link) == "string" and drop.link ~= "" then return drop.link end
+    if type(drop.itemID) == "number" then return tostring(drop.itemID) end
+    return ""
+end
+
 local function NoteAward(ev)
     local LH = KART.LH
     if not LH or not LH.Put or not Guid(ev.dropKey) then return end

@@ -267,6 +267,11 @@ local ok, err = xpcall(function()
     T.eq(state.answers[keyB][ALRIC].note, "a|b", "the second copy carries the note")
     T.eq(state.answers[keyB][ALRIC].senderNo, 1, "the second copy is its own sender 1")
     T.truthy(alric.KART.LCVote.CardText(1):find("a||b", 1, true), "the window escapes the pipe")
+    T.truthy(alric.KART.LCVote.CardText(1):find(LINK, 1, true), "the card shows the item link")
+    T.eq(alric.KART.LCVote.CardText(1):find(keyA, 1, true), nil, "the card hides the drop key")
+    T.truthy(alric.KART.LCVote.CardText(2):find(tostring(OTHER), 1, true),
+        "a copy without a link shows the item id")
+    T.eq(alric.KART.LCVote.CardText(2):find(keyC, 1, true), nil, "the second card hides the drop key")
     T.eq(alric.KART.LCVote.CardButton(1).label:GetText(), "Pass", "an English client says Pass")
     RaidSim.As(bramor, function() bramor.KART.LCVote.Show() end)
     T.eq(bramor.KART.LCVote.CardButton(1).label:GetText(), "Passen", "a German client says Passen")
@@ -301,16 +306,41 @@ local ok, err = xpcall(function()
     for _, client in ipairs(sim.clients) do
         client.env.KART_Settings.rcCouncilMembers = "Alric"
     end
+    RaidSim.As(alric, function()
+        alric.KART.LCPanel.Show()
+        alric.KART.LCPanel.Select(keyA, CORVIN)
+        alric.KART.LCPanel.BallotButton():Click()
+    end)
+    state = alric.KART.LC.State()
+    T.eq(state.ballots[keyA][ALRIC].candidate, CORVIN, "the ballot button names the selected candidate")
+    T.eq(state.ballots[keyA][ALRIC].senderNo, 2, "the ballot button sends the next number")
     local view = alric.KART.LCPanel.View()
     T.eq(view.ballots, state.ballots, "the panel reads the log's ballots")
     T.eq(view.answers, state.answers, "the panel reads the log's answers")
     T.eq(view.loadouts, state.loadouts, "the panel reads the log's gear")
     T.eq(view.lots, alric.KART.LCSession.Lots(state), "the panel reads the log's lots")
 
-    RaidSim.As(alric, function() alric.KART.LCPanel.Show() end)
+    RaidSim.As(alric, function()
+        alric.KART.LCPanel.Show()
+        alric.KART.LCPanel.DropButton(keyC):Click()
+        local dropKey = alric.KART.LCPanel.Selected()
+        T.eq(dropKey, keyC, "a click selects that drop")
+        T.eq(alric.KART.LCPanel.DropButton(keyA).label:GetText(), LINK, "the drop row shows the item link")
+        T.eq(alric.KART.LCPanel.DropButton(keyC).label:GetText(), tostring(OTHER),
+            "a drop without a link shows the item id")
+    end)
     T.eq(alric.KART.LCPanel.AwardButton():IsEnabled(), true, "a raider can ask for an award")
     T.eq(alric.KART.LCPanel.EndButton():IsEnabled(), false, "a raider cannot end the session")
     T.eq(alric.KART.LCPanel.HandButton(MERRIT):IsShown(), false, "a raider cannot hand the pen")
+    RaidSim.As(sinja, function()
+        local beforeSent = #RaidSim.Sent(sim, "CL_BALLOT")
+        sinja.KART.LCPanel.Show()
+        sinja.KART.LCPanel.Select(keyA, SINJA)
+        local btn = sinja.KART.LCPanel.BallotButton()
+        T.eq(btn:IsShown(), false, "a raider outside the council has no ballot button")
+        btn:Click()
+        T.eq(#RaidSim.Sent(sim, "CL_BALLOT"), beforeSent, "a hidden ballot button sends nothing")
+    end)
 
     given = #RaidSim.Sent(sim, "CL_GIVEN")
     RaidSim.As(sinja, function()
@@ -359,6 +389,18 @@ local ok, err = xpcall(function()
         T.eq(logged and logged.item, LINK, "the award carries the item link")
         T.is_nil(logged and logged.reason, "an award without an answer omits the button text")
     end
+    RaidSim.As(alric, function()
+        alric.KART.LCPanel.Refresh()
+        T.eq(alric.KART.LCPanel.AwardedText(), "Already awarded to Sinja",
+            "the asker sees who already won")
+    end)
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Show()
+        bramor.KART.LCPanel.Select(keyA, SINJA)
+        bramor.KART.LCPanel.Refresh()
+        T.eq(bramor.KART.LCPanel.AwardedText(), "Schon vergeben an Sinja",
+            "a German client reads the awarded line in German")
+    end)
     given = #RaidSim.Sent(sim, "CL_GIVEN")
     asks = alric.KART.LC.Encode("CL_ASK", {
         kind = "CL_ASK", dropKey = keyA, winnerGUID = CORVIN, sessionId = "ui-win",
@@ -409,18 +451,26 @@ local ok, err = xpcall(function()
 
     lines = tradeLines(bramor)
     T.eq(#lines, 3, "the holder sees three reminders")
-    T.truthy(lines[1]:find(tostring(clock), 1, true), "the parsed clock is on the reminder")
-    T.truthy(lines[2]:find(tostring(AT + 14400), 1, true), "the four-hour clock is on the reminder")
-    T.eq(lines[3], bramor.KART.L.LC_TRADE_REMIND .. " " .. keyC, "a missing clock stays empty")
-    T.eq(lines[1] and lines[1]:find("7200", 1, true) or nil, nil, "the parsed reminder is not two hours")
-    T.eq(lines[2] and lines[2]:find("7200", 1, true) or nil, nil, "four hours is not written as two")
-    T.eq(lines[3] and lines[3]:find("7200", 1, true) or nil, nil, "the empty clock is not two hours")
+    T.eq(lines[1], bramor.KART.L.LC_TRADE_REMIND .. " "
+        .. tostring(math.floor(clock - GetServerTime())) .. " " .. LINK,
+        "the reminder shows the remaining seconds and the item link")
+    T.eq(lines[2], bramor.KART.L.LC_TRADE_REMIND .. " "
+        .. tostring(math.floor((AT + 14400) - GetServerTime())) .. " " .. tostring(TWIN),
+        "an unparsed line shows the remaining four hours and the item id")
+    T.eq(lines[3], bramor.KART.L.LC_TRADE_REMIND .. " " .. tostring(OTHER),
+        "a missing clock stays empty and the line shows the item id")
+    T.eq(lines[1]:find(keyA, 1, true), nil, "the reminder hides the drop key")
+    T.eq(lines[1]:find("7200", 1, true), nil, "the parsed reminder is not two hours")
+    T.eq(lines[2]:find("7200", 1, true), nil, "four hours is not written as two")
+    T.eq(lines[3]:find("7200", 1, true), nil, "the empty clock is not two hours")
     lines = tradeLines(sinja)
     T.eq(#lines, 3, "the winner sees three debts")
-    T.eq(lines[1], sinja.KART.L.LC_TRADE_OWED .. " " .. BRAMOR .. " " .. keyA,
-        "the debt names the holder")
-    T.eq(lines[3], sinja.KART.L.LC_TRADE_OWED .. " " .. BRAMOR .. " " .. keyC,
-        "the third debt names the holder")
+    T.eq(lines[1], sinja.KART.L.LC_TRADE_OWED .. " Bramor " .. LINK,
+        "the debt names the holder and the item")
+    T.eq(lines[3], sinja.KART.L.LC_TRADE_OWED .. " Bramor " .. tostring(OTHER),
+        "the third debt names the holder and the item")
+    T.eq(lines[1]:find(BRAMOR, 1, true), nil, "the debt hides the holder guid")
+    T.eq(lines[1]:find(keyA, 1, true), nil, "the debt hides the drop key")
     lines = tradeLines(merrit)
     T.eq(#lines, 0, "the distributor sees no trade and no debt")
 
@@ -443,8 +493,25 @@ local ok, err = xpcall(function()
 
     state = merrit.KART.LC.State()
     before = state.generation
+    RaidSim.As(alric, function()
+        local beforeTake = #RaidSim.Sent(sim, "CL_TAKEN_BACK")
+        local beforeCorrect = #RaidSim.Sent(sim, "CL_CORRECTED")
+        alric.KART.LCPanel.Show()
+        alric.KART.LCPanel.Select(keyC, CORVIN)
+        alric.KART.LCPanel.TakeButton():Click()
+        alric.KART.LCPanel.CorrectButton():Click()
+        T.eq(#RaidSim.Sent(sim, "CL_TAKEN_BACK"), beforeTake,
+            "a council member who is not the writer does not take the award back")
+        T.eq(#RaidSim.Sent(sim, "CL_CORRECTED"), beforeCorrect,
+            "a council member who is not the writer does not correct the award")
+        T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyC).winnerGUID, SINJA,
+            "the award is still Sinja's")
+    end)
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
+        local hand = merrit.KART.LCPanel.HandButton(ALRIC)
+        T.truthy(hand.label:GetText():find("Alric", 1, true), "the pen button names the raider")
+        T.eq(hand.label:GetText():find(ALRIC, 1, true), nil, "the pen button hides the guid")
         T.eq(merrit.KART.LCPanel.Hand(MERRIT), false, "the pen does not go to the writer")
         T.eq(merrit.KART.LCPanel.Hand("Player-1096-0FFFFFFF"), false,
             "the pen stays inside the raid")

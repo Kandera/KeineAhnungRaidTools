@@ -1,7 +1,10 @@
 -- Council window. Its own frame, not a MainFrame tab. It reads answers,
--- ballots, loadouts and lots. An award click asks state.writer. End session
--- and the pen click are the writer's. Neither one starts a takeover timer,
--- and neither one changes who holds the items.
+-- ballots, loadouts and lots. A row shows the item link and a character's
+-- name. An award click asks state.writer. End session and the pen click are
+-- the writer's. A council member who holds the pen can correct or take an
+-- award back. Anyone else in the council can vote, and that click sends
+-- neither. Neither button starts a takeover timer, and neither one changes
+-- who holds the items.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -10,9 +13,12 @@ local Panel = KART.LCPanel
 local LC = KART.LC
 local LCSession = KART.LCSession
 
-local frame, title, body, awardBtn, endBtn
+local frame, title, body, awarded, awardBtn, endBtn
+local ballotBtn, correctBtn, takeBtn
 local handPool = {}
 local handByGuid = {}
+local dropPool = {}
+local dropByKey = {}
 local pick
 
 local function Text(key)
@@ -20,11 +26,6 @@ local function Text(key)
     local line = pack and pack[key]
     if type(line) == "string" then return line end
     return key
-end
-
-local function Plain(value)
-    if type(value) ~= "string" then return "" end
-    return (value:gsub("|", "||"))
 end
 
 local function On()
@@ -54,11 +55,20 @@ function Panel.View()
 end
 
 function Panel.Select(dropKey, winnerGUID)
-    if type(dropKey) ~= "string" or type(winnerGUID) ~= "string" then
+    if type(dropKey) ~= "string" then
         pick = nil
         return
     end
+    if type(winnerGUID) ~= "string" then
+        pick = { dropKey = dropKey, winnerGUID = pick and pick.winnerGUID }
+        return
+    end
     pick = { dropKey = dropKey, winnerGUID = winnerGUID }
+end
+
+function Panel.Selected()
+    if not pick then return nil end
+    return pick.dropKey
 end
 
 local function AskSelected()
@@ -98,6 +108,54 @@ function Panel.Hand(guid)
     })
 end
 
+local function Person(guid)
+    local name = LC and LC.PersonName and LC.PersonName(guid) or ""
+    if name == "" then name = type(guid) == "string" and guid or "" end
+    return (name:gsub("|", "||"))
+end
+
+local function ItemOf(state, dropKey)
+    local drop = state and state.drops and state.drops[dropKey]
+    if LC and LC.ItemText then return LC.ItemText(drop) end
+    return ""
+end
+
+local function InCouncil(state)
+    local me = UnitGUID("player")
+    if not (LC and LC.InSessionCouncil and me) then return false end
+    return LC.InSessionCouncil(me, state) == true
+end
+
+local function KeyOf(ev, drop)
+    if type(drop) ~= "table" then return nil end
+    local key
+    if LCSession and LCSession.DropKey
+        and type(drop.itemID) == "number" and type(drop.copy) == "number" then
+        key = LCSession.DropKey(drop.itemID, drop.copy, ev.encounter, ev.killedAt)
+    end
+    if type(key) ~= "string" then key = drop.dropKey end
+    if type(key) ~= "string" or key == "" then return nil end
+    return key
+end
+
+local function DropKeys(state)
+    local order, seen = {}, {}
+    local log = state and state.log or {}
+    for i = 1, #log do
+        local ev = log[i]
+        if not ev.skipped and ev.kind == "CL_OPENED" and type(ev.drops) == "table" then
+            for d = 1, #ev.drops do
+                local key = KeyOf(ev, ev.drops[d])
+                if key and not seen[key] then
+                    seen[key] = true
+                    order[#order + 1] = key
+                end
+            end
+        end
+    end
+    return order
+end
+
 local function RaidList(state)
     local list = {}
     local raid = state and state.raid or {}
@@ -122,30 +180,124 @@ local function TakeHand(i)
     return btn
 end
 
-local function BodyLine(state)
-    local view = Panel.View()
-    local n = 0
-    for _ in pairs(view.answers) do n = n + 1 end
-    local lot = "no"
-    if type(view.lots) == "table" then lot = "yes" end
-    local gear = 0
-    for _ in pairs(view.loadouts) do gear = gear + 1 end
-    local ballots = 0
-    for _ in pairs(view.ballots) do ballots = ballots + 1 end
-    local writer = state and state.writer or ""
-    return Text("LC_PANEL_TITLE") .. " " .. tostring(n) .. " " .. lot
-        .. " " .. tostring(gear) .. " " .. tostring(ballots) .. " " .. Plain(writer)
+local function TakeDrop(i)
+    local btn = dropPool[i]
+    if btn then return btn end
+    btn = KART.UI:CreateModernButton(frame, "")
+    btn.label = btn.text
+    btn:SetSize(400, 18)
+    btn:SetScript("OnClick", function()
+        Panel.Select(btn.dropKey)
+        Panel.Refresh()
+    end)
+    dropPool[i] = btn
+    return btn
 end
 
-function Panel.Refresh()
-    if not frame then return end
+local function NextBallot(state, dropKey, me)
+    local by = state.ballots and state.ballots[dropKey]
+    local row = by and by[me]
+    local n = row and row.senderNo or 0
+    if type(n) ~= "number" or n < 0 then n = 0 end
+    return n + 1
+end
+
+-- A vote names the selected person on the selected drop. The session list
+-- is the gate. A character outside it sends nothing.
+local function SendBallot()
+    if not On() or not pick or not LC or not LC.SendFree then return false end
+    if LC.OnClick then LC.OnClick() end
     local state = State()
-    body:SetText(BodyLine(state))
-    local writer = AmWriter(state)
-    if state and not state.closed then awardBtn:Enable() else awardBtn:Disable() end
-    if writer then endBtn:Enable() else endBtn:Disable() end
-    awardBtn.label:SetText(Text("LC_BTN_AWARD"))
-    endBtn.label:SetText(Text("LC_BTN_END"))
+    local me = UnitGUID("player")
+    if not state or state.closed or not me or not InCouncil(state) then return false end
+    if type(pick.dropKey) ~= "string" or type(pick.winnerGUID) ~= "string" then return false end
+    return LC.SendFree({
+        kind = "CL_BALLOT",
+        dropKey = pick.dropKey,
+        candidate = pick.winnerGUID,
+        playerGUID = me,
+        senderGUID = me,
+        senderNo = NextBallot(state, pick.dropKey, me),
+    }) == true
+end
+
+-- The pen and the session list both have to match. A council member who
+-- does not hold the pen gets no request kind: the click stops here.
+local function WriterAct()
+    if not On() or not LC or not LC.Broadcast then return nil end
+    if LC.OnClick then LC.OnClick() end
+    local state = State()
+    if not AmWriter(state) or not InCouncil(state) then return nil end
+    if not pick or type(pick.dropKey) ~= "string" then return nil end
+    return state
+end
+
+local function OrderedBase(state, kind)
+    return {
+        kind = kind,
+        logNo = (state.logNo or 0) + 1,
+        generation = state.generation,
+        sessionId = state.sessionId,
+        dropKey = pick.dropKey,
+    }
+end
+
+local function TakeBack()
+    local state = WriterAct()
+    if not state then return false end
+    return LC.Broadcast(OrderedBase(state, "CL_TAKEN_BACK")) == true
+end
+
+local function Correct()
+    local state = WriterAct()
+    if not state or type(pick.winnerGUID) ~= "string" then return false end
+    local ev = OrderedBase(state, "CL_CORRECTED")
+    ev.winnerGUID = pick.winnerGUID
+    return LC.Broadcast(ev) == true
+end
+
+-- string.format is Core/Lua/string.lua:69. The name is read from this
+-- client's own log. There is no reply.
+local function AwardedLine(state)
+    if not pick or type(pick.dropKey) ~= "string" then return "" end
+    if not LCSession or not LCSession.Award then return "" end
+    local award = LCSession.Award(state, pick.dropKey)
+    if not award or type(award.winnerGUID) ~= "string" then return "" end
+    return string.format(Text("LC_ALREADY"), Person(award.winnerGUID))
+end
+
+local function AnswerCount(state)
+    local n = 0
+    local answers = state and state.answers or {}
+    for _, by in pairs(answers) do
+        if type(by) == "table" then
+            for _ in pairs(by) do n = n + 1 end
+        end
+    end
+    return n
+end
+
+local function BodyLine(state)
+    return Person(state and state.writer) .. " " .. tostring(AnswerCount(state))
+end
+
+local function PaintDrops(state)
+    dropByKey = {}
+    local list = DropKeys(state)
+    for i = 1, #list do
+        local key = list[i]
+        local btn = TakeDrop(i)
+        btn.dropKey = key
+        dropByKey[key] = btn
+        btn.label:SetText(ItemOf(state, key))
+        btn:Show()
+    end
+    for i = #list + 1, #dropPool do
+        dropPool[i]:Hide()
+    end
+end
+
+local function PaintHands(state, writer)
     handByGuid = {}
     local list = RaidList(state)
     local shown = 0
@@ -157,13 +309,51 @@ function Panel.Refresh()
             local btn = TakeHand(shown)
             btn.guid = guid
             handByGuid[guid] = btn
-            btn.label:SetText(Text("LC_BTN_HAND") .. " " .. Plain(guid))
+            btn.label:SetText(Text("LC_BTN_HAND") .. " " .. Person(guid))
             if writer then btn:Show() else btn:Hide() end
         end
     end
     for i = shown + 1, #handPool do
         handPool[i]:Hide()
     end
+end
+
+local function ShowCouncilActions(council, open)
+    if council and open then
+        ballotBtn:Show()
+        correctBtn:Show()
+        takeBtn:Show()
+        return
+    end
+    ballotBtn:Hide()
+    correctBtn:Hide()
+    takeBtn:Hide()
+end
+
+function Panel.Refresh()
+    if not frame then return end
+    local state = State()
+    local line = AwardedLine(state)
+    if line ~= "" then
+        awarded:SetText(line)
+        awarded:Show()
+    else
+        awarded:SetText("")
+        awarded:Hide()
+    end
+    body:SetText(BodyLine(state))
+    local writer = AmWriter(state)
+    local open = state and not state.closed
+    if open then awardBtn:Enable() else awardBtn:Disable() end
+    if writer then endBtn:Enable() else endBtn:Disable() end
+    awardBtn.label:SetText(Text("LC_BTN_AWARD"))
+    endBtn.label:SetText(Text("LC_BTN_END"))
+    ballotBtn.label:SetText(Text("LC_BTN_BALLOT"))
+    correctBtn.label:SetText(Text("LC_BTN_CORRECT"))
+    takeBtn.label:SetText(Text("LC_BTN_TAKEBACK"))
+    ShowCouncilActions(InCouncil(state), open)
+    PaintDrops(state)
+    PaintHands(state, writer)
     Panel.Layout(Panel.token or 0)
 end
 
@@ -181,6 +371,27 @@ end
 
 function Panel.HandButton(guid)
     return handByGuid[guid]
+end
+
+function Panel.DropButton(dropKey)
+    return dropByKey[dropKey]
+end
+
+function Panel.BallotButton()
+    return ballotBtn
+end
+
+function Panel.CorrectButton()
+    return correctBtn
+end
+
+function Panel.TakeButton()
+    return takeBtn
+end
+
+function Panel.AwardedText()
+    if not awarded or not awarded:IsShown() then return "" end
+    return awarded:GetText() or ""
 end
 
 local function Place(widget, y, h)
@@ -202,8 +413,16 @@ function Panel.Layout(token)
     local y = 8
     local base = LineHeight(title, 12)
     y = Place(title, y, base)
+    if awarded:IsShown() then y = Place(awarded, y, LineHeight(awarded, base)) end
+    for i = 1, #dropPool do
+        local dropBtn = dropPool[i]
+        if dropBtn:IsShown() then y = Place(dropBtn, y, LineHeight(dropBtn.label, base)) end
+    end
     y = Place(body, y, LineHeight(body, base))
     y = Place(awardBtn, y, LineHeight(awardBtn.label, base))
+    if ballotBtn:IsShown() then y = Place(ballotBtn, y, LineHeight(ballotBtn.label, base)) end
+    if correctBtn:IsShown() then y = Place(correctBtn, y, LineHeight(correctBtn.label, base)) end
+    if takeBtn:IsShown() then y = Place(takeBtn, y, LineHeight(takeBtn.label, base)) end
     y = Place(endBtn, y, LineHeight(endBtn.label, base))
     for i = 1, #handPool do
         local btn = handPool[i]
@@ -227,6 +446,9 @@ local function Build()
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     KART.UI:RegisterLabel(body)
     frame.body = body
+    awarded = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(awarded)
+    awarded:Hide()
     awardBtn = KART.UI:CreateModernButton(frame, Text("LC_BTN_AWARD"))
     awardBtn.label = awardBtn.text
     awardBtn:SetSize(120, 18)
@@ -236,6 +458,27 @@ local function Build()
     endBtn:SetSize(160, 18)
     endBtn:SetScript("OnClick", function()
         Panel.EndSession()
+        Panel.Refresh()
+    end)
+    ballotBtn = KART.UI:CreateModernButton(frame, Text("LC_BTN_BALLOT"))
+    ballotBtn.label = ballotBtn.text
+    ballotBtn:SetSize(120, 18)
+    ballotBtn:SetScript("OnClick", function()
+        SendBallot()
+        Panel.Refresh()
+    end)
+    correctBtn = KART.UI:CreateModernButton(frame, Text("LC_BTN_CORRECT"))
+    correctBtn.label = correctBtn.text
+    correctBtn:SetSize(120, 18)
+    correctBtn:SetScript("OnClick", function()
+        Correct()
+        Panel.Refresh()
+    end)
+    takeBtn = KART.UI:CreateModernButton(frame, Text("LC_BTN_TAKEBACK"))
+    takeBtn.label = takeBtn.text
+    takeBtn:SetSize(140, 18)
+    takeBtn:SetScript("OnClick", function()
+        TakeBack()
         Panel.Refresh()
     end)
     frame:Hide()

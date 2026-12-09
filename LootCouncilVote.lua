@@ -260,6 +260,22 @@ local function TakeRow(i)
     return row
 end
 
+local function CardHead(state, card)
+    if not LC or not LC.ItemText or type(state) ~= "table" or type(card) ~= "table" then
+        return ""
+    end
+    local keys = card.keys or {}
+    local fallback = ""
+    for i = 1, #keys do
+        local drop = state.drops and state.drops[keys[i]]
+        if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+            return drop.link
+        end
+        if fallback == "" then fallback = LC.ItemText(drop) end
+    end
+    return fallback
+end
+
 function Vote.Refresh()
     if not frame then return end
     local state = State()
@@ -277,10 +293,12 @@ function Vote.Refresh()
             local mine = answers and me and answers[me]
             local mark = mine and mine.index or "-"
             local note = mine and mine.note or ""
-            bits[k] = key .. "=" .. tostring(mark)
+            bits[k] = tostring(mark)
             if note ~= "" then bits[k] = bits[k] .. " " .. Plain(note) end
         end
-        row.text:SetText(table.concat(bits, " "))
+        local head = CardHead(state, card)
+        if head ~= "" then head = head .. " " end
+        row.text:SetText(head .. table.concat(bits, " "))
         row.btn.label:SetText(Text("LC_BTN_PASS"))
         PaintAnswers(row, labels)
         row:Show()

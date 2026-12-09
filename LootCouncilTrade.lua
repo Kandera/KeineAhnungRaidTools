@@ -177,22 +177,42 @@ local function TradeText(key)
     return key
 end
 
-local function PlainTrade(value)
-    if type(value) ~= "string" then return "" end
-    return (value:gsub("|", "||"))
+-- math.floor is Core/Lua/math.lua:134. GetServerTime is
+-- SystemTimeDocumentation.lua:14. The line prints the seconds still left.
+-- A missing clock stays empty. Nothing here writes 7200.
+local function Remaining(deadline)
+    if type(deadline) ~= "number" then return nil end
+    local now = GetServerTime()
+    if type(now) ~= "number" then return nil end
+    return math.floor(deadline - now)
 end
 
-local function LineFor(kind, row)
+local function ItemOf(state, dropKey)
+    local drop = state and state.drops and state.drops[dropKey]
+    local lc = KART.LC
+    if lc and lc.ItemText then return lc.ItemText(drop) end
+    return ""
+end
+
+local function NameOf(guid)
+    local lc = KART.LC
+    local name = lc and lc.PersonName and lc.PersonName(guid) or ""
+    if name == "" then name = type(guid) == "string" and guid or "" end
+    return (name:gsub("|", "||"))
+end
+
+local function LineFor(state, kind, row)
+    local item = ItemOf(state, row.dropKey)
     if kind == "owed" then
-        return TradeText("LC_TRADE_OWED") .. " " .. PlainTrade(row.holderGUID)
-            .. " " .. PlainTrade(row.dropKey)
+        return TradeText("LC_TRADE_OWED") .. " " .. NameOf(row.holderGUID) .. " " .. item
     end
     if kind == "notHeld" then
-        return TradeText("LC_TRADE_NOT_HELD") .. " " .. PlainTrade(row.dropKey)
+        return TradeText("LC_TRADE_NOT_HELD") .. " " .. item
     end
+    local left = Remaining(row.deadline)
     local clock = ""
-    if type(row.deadline) == "number" then clock = " " .. tostring(row.deadline) end
-    return TradeText("LC_TRADE_REMIND") .. clock .. " " .. PlainTrade(row.dropKey)
+    if type(left) == "number" then clock = " " .. tostring(left) end
+    return TradeText("LC_TRADE_REMIND") .. clock .. " " .. item
 end
 
 function LCTrade.Shown()
@@ -212,11 +232,13 @@ end
 
 function LCTrade.Refresh()
     if not tradeFrame then return end
+    local lc = KART.LC
+    local state = lc and lc.State and lc.State() or nil
     local rows = LCTrade.Shown()
     local painted = {}
     local function add(kind, list)
         for i = 1, #list do
-            painted[#painted + 1] = LineFor(kind, list[i])
+            painted[#painted + 1] = LineFor(state, kind, list[i])
         end
     end
     add("trade", rows.trade)
