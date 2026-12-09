@@ -372,6 +372,7 @@ local ok, err = xpcall(function()
     T.eq(env.dest, MERRIT, "the ask is addressed to the writer")
     T.eq(env.body.dropKey, keyA, "the ask names the drop")
     T.eq(env.body.winnerGUID, SINJA, "the ask names the winner")
+    T.is_nil(env.body.action, "a give omits the action")
     award(keyB)
     award(keyC)
     T.eq(#RaidSim.Sent(sim, "CL_GIVEN") - given, 3, "three asks become three awards")
@@ -494,22 +495,78 @@ local ok, err = xpcall(function()
 
     state = merrit.KART.LC.State()
     before = state.generation
+    refill()
     RaidSim.As(alric, function()
-        local beforeTake = #RaidSim.Sent(sim, "CL_TAKEN_BACK")
+        local beforeAsk = #RaidSim.Sent(sim, "CL_ASK")
         local beforeCorrect = #RaidSim.Sent(sim, "CL_CORRECTED")
         alric.KART.LCPanel.Show()
-        alric.KART.LCPanel.Select(keyC, CORVIN)
-        alric.KART.LCPanel.TakeButton():Click()
+        alric.KART.LCPanel.Select(keyB, CORVIN)
         alric.KART.LCPanel.CorrectButton():Click()
-        T.eq(#RaidSim.Sent(sim, "CL_TAKEN_BACK"), beforeTake,
-            "a council member who is not the writer does not take the award back")
-        T.eq(#RaidSim.Sent(sim, "CL_CORRECTED"), beforeCorrect,
-            "a council member who is not the writer does not correct the award")
-        T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyC).winnerGUID, SINJA,
-            "the award is still Sinja's")
+        local asksNow = RaidSim.Sent(sim, "CL_ASK")
+        T.eq(#asksNow, beforeAsk + 1, "a council member asks the writer to correct")
+        T.eq(#RaidSim.Sent(sim, "CL_CORRECTED"), beforeCorrect + 1,
+            "the writer turns that ask into a correction")
+        local sent = asksNow[#asksNow]
+        local decoded = alric.KART.LC.Decode(sent.msg)
+        T.eq(sent.channel, "WHISPER", "the correction ask is a whisper")
+        T.eq(decoded.body.action, "correct", "the ask names the correction")
+        T.eq(decoded.body.sessionId, "ui-win", "the ask names the open session")
+        T.eq(decoded.body.dropKey, keyB, "the ask names the drop")
+        T.eq(decoded.body.winnerGUID, CORVIN, "the ask names the new winner")
+        T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyB).winnerGUID, CORVIN,
+            "the correction names Corvin")
+        T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyA).winnerGUID, SINJA,
+            "the other award stays Sinja's")
     end)
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
+        T.eq(merrit.KART.LCPanel.TakeButton():IsShown(), true,
+            "the writer keeps take-back off the session list")
+        T.eq(merrit.KART.LCPanel.CorrectButton():IsShown(), true,
+            "the writer keeps correct off the session list")
+        T.eq(merrit.KART.LCPanel.BallotButton():IsShown(), false,
+            "a ballot stays on the session list")
+        local beforeAsk = #RaidSim.Sent(sim, "CL_ASK")
+        local beforeTake = #RaidSim.Sent(sim, "CL_TAKEN_BACK")
+        merrit.KART.LCPanel.Select(keyC, SINJA)
+        merrit.KART.LCPanel.TakeButton():Click()
+        T.eq(#RaidSim.Sent(sim, "CL_ASK"), beforeAsk,
+            "the writer does not whisper her own take-back")
+        T.eq(#RaidSim.Sent(sim, "CL_TAKEN_BACK"), beforeTake + 1,
+            "the writer takes the award back")
+        T.is_nil(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyC),
+            "the take-back clears the award")
+        local function inject(body)
+            local msg = merrit.KART.LC.Encode("CL_ASK", body, SINJA, MERRIT)
+            local frame = merrit.AceComm.frame
+            frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", msg,
+                "WHISPER", "Sinja-TarrenMill")
+        end
+        local givenNow = #RaidSim.Sent(sim, "CL_GIVEN")
+        local correctNow = #RaidSim.Sent(sim, "CL_CORRECTED")
+        beforeTake = #RaidSim.Sent(sim, "CL_TAKEN_BACK")
+        inject({
+            kind = "CL_ASK",
+            action = "takeback",
+            dropKey = keyA,
+            sessionId = "ui-win",
+        })
+        T.eq(#RaidSim.Sent(sim, "CL_TAKEN_BACK"), beforeTake,
+            "a raider outside the council does not take an award back")
+        inject({
+            kind = "CL_ASK",
+            action = "nope",
+            dropKey = keyC,
+            winnerGUID = CORVIN,
+            sessionId = "ui-win",
+        })
+        T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), givenNow, "an unknown ask does not award")
+        T.eq(#RaidSim.Sent(sim, "CL_CORRECTED"), correctNow, "an unknown ask does not correct")
+        T.eq(#RaidSim.Sent(sim, "CL_TAKEN_BACK"), beforeTake, "an unknown ask does not take back")
+        T.is_nil(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyC),
+            "an unknown ask leaves the open drop open")
+        T.eq(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyA).winnerGUID, SINJA,
+            "the forged take-back leaves Sinja's award")
         local hand = merrit.KART.LCPanel.HandButton(ALRIC)
         T.truthy(hand.label:GetText():find("Alric", 1, true), "the pen button names the raider")
         T.eq(hand.label:GetText():find(ALRIC, 1, true), nil, "the pen button hides the guid")
@@ -526,9 +583,14 @@ local ok, err = xpcall(function()
         "the hand does not change the holder")
     refill()
     RaidSim.As(alric, function()
+        local beforeTake = #RaidSim.Sent(sim, "CL_TAKEN_BACK")
         alric.KART.LCPanel.Show()
+        T.eq(alric.KART.LCPanel.TakeButton():IsShown(), true,
+            "the new writer still has take-back")
         alric.KART.LCPanel.Select(keyC, SINJA)
         alric.KART.LCPanel.TakeButton():Click()
+        T.eq(#RaidSim.Sent(sim, "CL_TAKEN_BACK"), beforeTake,
+            "a second take-back sends nothing")
         local function hasId(list, id)
             for i = 1, #list do
                 if list[i].id == id then return true end
@@ -540,6 +602,10 @@ local ok, err = xpcall(function()
         T.eq(hasId(live, keyA), true, "the other awards stay on the live log")
         T.is_nil(alric.KART.LCSession.Award(alric.KART.LC.State(), keyC),
             "the take-back clears the award")
+        T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyA).winnerGUID, SINJA,
+            "the first award is still Sinja's")
+        T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyB).winnerGUID, CORVIN,
+            "the correction is still Corvin's")
     end)
     RaidSim.As(bramor, function()
         local function hasId(list, id)

@@ -37,7 +37,7 @@ local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
 
 -- CL_REPORT and CL_ASK are not ordered and not stored. A failure does not
 -- retry them and a restriction does not queue them. CL_ASK is the council
--- click: the writer turns it into CL_GIVEN. Same shape as the holder's report.
+-- click. The writer turns it into CL_GIVEN, CL_CORRECTED, or CL_TAKEN_BACK.
 local function Ephemeral(kind)
     return FREE[kind] or kind == "CL_REPORT" or kind == "CL_ASK"
 end
@@ -637,8 +637,7 @@ local function OnReport(env, transport)
     LC.Broadcast(ev)
 end
 
--- The click names a winner. The writer checks the session's council list
--- and writes CL_GIVEN. The holder in that event is the raid leader.
+-- The session hash is the list. The local rcCouncilMembers field is not.
 local function InSessionList(state, guid)
     if type(guid) ~= "string" or guid == "" or not state then return false end
     local list = LC.CouncilFromHash(state.sheetHash)
@@ -679,6 +678,44 @@ local function GivenFor(state, dropKey, winner, awardedBy)
     return ev
 end
 
+-- A missing action is a give, and that whisper leaves the field off.
+-- correct and takeback name themselves. Anything else is dropped.
+local function AskKind(action)
+    if action == nil or action == "give" then return "give" end
+    if action == "correct" or action == "takeback" then return action end
+    return nil
+end
+
+local function WinnerFits(state, winner)
+    if not winner or not state.raid or not state.raid[winner] then return false end
+    return true
+end
+
+-- A give needs an open drop. A correction and a take-back need one that
+-- is already awarded. The writer checks this again when the whisper arrives.
+local function AskFits(state, kind, drop, winner)
+    if not drop or not state.drops or not state.drops[drop] then return false end
+    local award = LCSession.Award(state, drop)
+    if kind == "give" then return not award and WinnerFits(state, winner) end
+    if not award then return false end
+    if kind == "takeback" then return true end
+    if kind == "correct" then return WinnerFits(state, winner) end
+    return false
+end
+
+local function WriteAsked(state, kind, drop, winner, awardedBy)
+    if kind == "give" then return GivenFor(state, drop, winner, awardedBy) end
+    local ev = {
+        kind = kind == "correct" and "CL_CORRECTED" or "CL_TAKEN_BACK",
+        logNo = (state.logNo or 0) + 1,
+        generation = state.generation,
+        sessionId = state.sessionId,
+        dropKey = drop,
+    }
+    if kind == "correct" then ev.winnerGUID = winner end
+    return ev
+end
+
 local function OnAsk(env, transport)
     local body = env and env.body
     if type(body) ~= "table" or not transport then return end
@@ -687,14 +724,11 @@ local function OnAsk(env, transport)
     if not state or state.closed or not state.sessionId then return end
     if state.writer ~= UnitGUID("player") then return end
     if not InSessionList(state, transport) then return end
+    local kind = AskKind(body.action)
+    if not kind or body.sessionId ~= state.sessionId then return end
     local dropKey = Guid(body.dropKey)
-    local winner = Guid(body.winnerGUID)
-    if not dropKey or not winner or not state.drops or not state.drops[dropKey] then return end
-    if not state.raid or not state.raid[winner] then return end
-    if body.sessionId ~= state.sessionId then return end
-    -- A second award is a correction or a take-back, not another CL_GIVEN.
-    if LCSession.Award(state, dropKey) then return end
-    local ev = GivenFor(state, dropKey, winner, transport)
+    if not AskFits(state, kind, dropKey, Guid(body.winnerGUID)) then return end
+    local ev = WriteAsked(state, kind, dropKey, Guid(body.winnerGUID), transport)
     if ev then LC.Broadcast(ev) end
 end
 
@@ -1221,32 +1255,35 @@ function LC.OnClick()
     return false
 end
 
--- A council member asks the writer to award. The writer writes CL_GIVEN
--- directly. Anyone else whispers CL_ASK. A restriction sends neither.
-function LC.AskAward(dropKey, winnerGUID)
+-- A click asks the writer to give, correct, or take an award back. A missing
+-- action is a give, and that whisper leaves the field off. The writer writes
+-- the ordered event. Anyone else whispers CL_ASK. A restriction sends neither.
+function LC.AskAward(dropKey, winnerGUID, action)
     if not CouncilOn() or KASC.CommsRestricted() then return false end
     local state = currentId and sessions[currentId]
     local me = UnitGUID("player")
     if not state or state.closed or not state.sessionId or not me then return false end
+    local kind = AskKind(action)
+    if not kind then return false end
     local drop = Guid(dropKey)
     local winner = Guid(winnerGUID)
-    if not drop or not winner or not state.drops or not state.drops[drop] then return false end
-    if not state.raid or not state.raid[winner] then return false end
-    if LCSession.Award(state, drop) then return false end
+    if not AskFits(state, kind, drop, winner) then return false end
     if me == state.writer then
-        local ev = GivenFor(state, drop, winner, me)
+        local ev = WriteAsked(state, kind, drop, winner, me)
         if not ev then return false end
         return LC.Broadcast(ev)
     end
     local writer = Guid(state.writer)
     local name = writer and WhisperDest(Identity.FindUnitForKey(writer))
     if not name then return false end
-    return SendRaw("CL_ASK", {
+    local body = {
         kind = "CL_ASK",
         dropKey = drop,
-        winnerGUID = winner,
         sessionId = state.sessionId,
-    }, me, writer, "WHISPER", name)
+    }
+    if winner then body.winnerGUID = winner end
+    if kind ~= "give" then body.action = kind end
+    return SendRaw("CL_ASK", body, me, writer, "WHISPER", name)
 end
 
 -- The player's own answer, ballot, or gear. Applied here first, then sent.

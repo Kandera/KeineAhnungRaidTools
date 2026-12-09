@@ -1,10 +1,10 @@
 -- Council window. Its own frame, not a MainFrame tab. It reads answers,
 -- ballots, loadouts and lots. A row shows the item link and a character's
 -- name. An award click asks state.writer. End session and the pen click are
--- the writer's. A council member who holds the pen can correct or take an
--- award back. Anyone else in the council can vote, and that click sends
--- neither. Neither button starts a takeover timer, and neither one changes
--- who holds the items.
+-- the writer's. Correct and take-back are the writer's even off the session
+-- list, and a council member's by the same ask. A ballot stays on that list.
+-- Neither button starts a takeover timer, and neither one changes who holds
+-- the items.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -221,39 +221,25 @@ local function SendBallot()
     }) == true
 end
 
--- The pen and the session list both have to match. A council member who
--- does not hold the pen gets no request kind: the click stops here.
-local function WriterAct()
-    if not On() or not LC or not LC.Broadcast then return nil end
+-- Correct and take-back ask the writer. The writer writes the log. A council
+-- member who does not hold the pen whispers CL_ASK. The ballot stays a vote.
+local function AskedDrop()
+    if not On() or not pick or not LC or not LC.AskAward then return nil end
     if LC.OnClick then LC.OnClick() end
-    local state = State()
-    if not AmWriter(state) or not InCouncil(state) then return nil end
-    if not pick or type(pick.dropKey) ~= "string" then return nil end
-    return state
-end
-
-local function OrderedBase(state, kind)
-    return {
-        kind = kind,
-        logNo = (state.logNo or 0) + 1,
-        generation = state.generation,
-        sessionId = state.sessionId,
-        dropKey = pick.dropKey,
-    }
+    if type(pick.dropKey) ~= "string" then return nil end
+    return pick.dropKey
 end
 
 local function TakeBack()
-    local state = WriterAct()
-    if not state then return false end
-    return LC.Broadcast(OrderedBase(state, "CL_TAKEN_BACK")) == true
+    local drop = AskedDrop()
+    if not drop then return false end
+    return LC.AskAward(drop, nil, "takeback") == true
 end
 
 local function Correct()
-    local state = WriterAct()
-    if not state or type(pick.winnerGUID) ~= "string" then return false end
-    local ev = OrderedBase(state, "CL_CORRECTED")
-    ev.winnerGUID = pick.winnerGUID
-    return LC.Broadcast(ev) == true
+    local drop = AskedDrop()
+    if not drop or type(pick.winnerGUID) ~= "string" then return false end
+    return LC.AskAward(drop, pick.winnerGUID, "correct") == true
 end
 
 -- string.format is Core/Lua/string.lua:69. The name is read from this
@@ -318,14 +304,17 @@ local function PaintHands(state, writer)
     end
 end
 
-local function ShowCouncilActions(council, open)
-    if council and open then
+local function ShowCouncilActions(writer, council, open)
+    if open and council then
         ballotBtn:Show()
+    else
+        ballotBtn:Hide()
+    end
+    if open and (writer or council) then
         correctBtn:Show()
         takeBtn:Show()
         return
     end
-    ballotBtn:Hide()
     correctBtn:Hide()
     takeBtn:Hide()
 end
@@ -351,7 +340,7 @@ function Panel.Refresh()
     ballotBtn.label:SetText(Text("LC_BTN_BALLOT"))
     correctBtn.label:SetText(Text("LC_BTN_CORRECT"))
     takeBtn.label:SetText(Text("LC_BTN_TAKEBACK"))
-    ShowCouncilActions(InCouncil(state), open)
+    ShowCouncilActions(writer, InCouncil(state), open)
     PaintDrops(state)
     PaintHands(state, writer)
     Panel.Layout(Panel.token or 0)
