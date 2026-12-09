@@ -383,6 +383,11 @@ local ok, err = xpcall(function()
         row:Click()
         T.eq(alric.KART.LCPanel.Selected(), keyC, "the row keeps the drop")
         T.eq(alric.KART.LCPanel.SelectedWinner(), SINJA, "the row selects Sinja")
+        T.eq(row:IsHighlightLocked(), true, "the selected person is marked")
+        T.eq(alric.KART.LCPanel.DropButton(keyC):IsHighlightLocked(), true,
+            "the selected drop is marked")
+        T.eq(alric.KART.LCPanel.DropButton(keyA):IsHighlightLocked(), false,
+            "another drop is not marked")
         T.eq(alric.KART.LCPanel.DropButton(keyA).label:GetText(), LINK, "the drop row shows the item link")
         T.eq(alric.KART.LCPanel.DropButton(keyC).label:GetText(), tostring(OTHER),
             "a drop without a link shows the item id")
@@ -396,6 +401,10 @@ local ok, err = xpcall(function()
         }
         alric.KART.LCPanel.DropButton(keyA):Click()
         T.eq(alric.KART.LCPanel.SelectedWinner(), nil, "changing the drop clears the candidate")
+        T.eq(alric.KART.LCPanel.DropButton(keyA):IsHighlightLocked(), true,
+            "the new drop is marked")
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):IsHighlightLocked(), false,
+            "a new drop clears the person mark")
         local sinjaRow = alric.KART.LCPanel.CandidateRow(SINJA)
         T.truthy(sinjaRow.label:GetText():find(gearLink, 1, true), "the row shows the worn item")
         T.truthy(sinjaRow.label:GetText():find("42", 1, true), "the row shows the lot")

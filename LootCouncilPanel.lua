@@ -402,6 +402,11 @@ local function BodyLine(state)
     return Person(state and state.writer) .. " " .. tostring(AnswerCount(state))
 end
 
+-- Frame:LockHighlight is Frame.lua:338. KAUI has no selected-row helper.
+local function Mark(btn, on)
+    if on then btn:LockHighlight() else btn:UnlockHighlight() end
+end
+
 local function PaintDrops(state)
     dropByKey = {}
     local list = DropKeys(state)
@@ -411,6 +416,7 @@ local function PaintDrops(state)
         btn.dropKey = key
         dropByKey[key] = btn
         btn.label:SetText(ItemOf(state, key))
+        Mark(btn, pick and pick.dropKey == key)
         btn:Show()
     end
     for i = #list + 1, #dropPool do
@@ -432,6 +438,7 @@ local function PaintCandidates(state, dropKey)
         btn.dropKey = dropKey
         rowByGuid[guid] = btn
         btn.label:SetText(RowLine(state, dropKey, guid))
+        Mark(btn, pick and pick.dropKey == dropKey and pick.winnerGUID == guid)
         btn:Show()
         PlaceIn(btn, (i - 1) * ROW_H)
     end

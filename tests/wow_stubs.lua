@@ -666,6 +666,13 @@ function _G.CreateFrame(_, name, parent, _)
     function f:Enable() enabled = true end
     function f:Disable() enabled = false end
     function f:IsEnabled() return enabled end
+    -- Frame:LockHighlight is Frame.lua:338, UnlockHighlight is :547,
+    -- IsHighlightLocked is :288. The catch-all would answer every one of
+    -- these with the frame, so a selected row could not be told from the rest.
+    local highlightLocked = false
+    function f:LockHighlight() highlightLocked = true end
+    function f:UnlockHighlight() highlightLocked = false end
+    function f:IsHighlightLocked() return highlightLocked end
     -- Click() delivers a click the way the game does: a disabled button, a hidden one, or one with
     -- the mouse disabled never gets one, so calling it is no stronger an act than a player is capable
     -- of. Hidden counts, and not only for tidiness: the export dialog keeps its mark button off the
