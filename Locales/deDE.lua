@@ -602,4 +602,7 @@ KART.L_deDE = {
     LC_TRADE_REMIND = "Handeln",
     LC_TRADE_OWED = "Geschuldet von",
     LC_TRADE_NOT_HELD = "Nicht in deinen Taschen",
+    LC_TRADE_EXPIRED = "Abgelaufen",
+    LC_COL_HELD = "Hält",
+    LC_COUNCIL_OFF = "Das Council ist aus.",
 }

@@ -638,6 +638,15 @@ function _G.CreateFrame(_, name, parent, _)
     local vScroll = 0
     function f:SetVerticalScroll(value) vScroll = tonumber(value) or 0 end
     function f:GetVerticalScroll() return vScroll end
+    -- The council list is a scroll child. The catch-all used to swallow
+    -- SetScrollChild, so a test could not tell the list from the viewport.
+    local scrollChild
+    function f:SetScrollChild(child)
+        scrollChild = child
+        if child and child.SetParent then child:SetParent(f) end
+        return f
+    end
+    function f:GetScrollChild() return scrollChild end
 
     local mouseEnabled, keyboardEnabled = true, true
     function f:EnableMouse(on) mouseEnabled = on ~= false end

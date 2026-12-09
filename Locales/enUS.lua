@@ -602,6 +602,9 @@ KART.L_enUS = {
     LC_TRADE_REMIND = "Trade",
     LC_TRADE_OWED = "Owed by",
     LC_TRADE_NOT_HELD = "Not in your bags",
+    LC_TRADE_EXPIRED = "Expired",
+    LC_COL_HELD = "Holds",
+    LC_COUNCIL_OFF = "The council is switched off.",
 }
 -- English is the master language.
 

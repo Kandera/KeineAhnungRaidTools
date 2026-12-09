@@ -177,6 +177,18 @@ local function TradeText(key)
     return key
 end
 
+-- string.format is Core/Lua/string.lua:69. math.floor is Core/Lua/math.lua:134.
+-- An hour or more is h:mm. Under an hour is m:ss. A negative span says so.
+function LCTrade.FormatLeft(left)
+    if type(left) ~= "number" then return nil end
+    left = math.floor(left)
+    if left < 0 then return TradeText("LC_TRADE_EXPIRED") end
+    if left >= 3600 then
+        return string.format("%d:%02d", math.floor(left / 3600), math.floor((left % 3600) / 60))
+    end
+    return string.format("%d:%02d", math.floor(left / 60), left % 60)
+end
+
 -- math.floor is Core/Lua/math.lua:134. GetServerTime is
 -- SystemTimeDocumentation.lua:14. The line prints the seconds still left.
 -- A missing clock stays empty. Nothing here writes 7200.

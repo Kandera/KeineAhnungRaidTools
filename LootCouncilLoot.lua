@@ -708,6 +708,16 @@ local EQUIP_SLOTS = {
     INVTYPE_RANGEDRIGHT = { 16 },
 }
 
+-- ItemDocumentation.lua:251. The fourth return is itemEquipLoc.
+-- The panel reads the worn links of these slots. It does not send them again.
+function LCLoot.EquipSlots(itemID)
+    if type(itemID) ~= "number" then return nil end
+    if not C_Item or not C_Item.GetItemInfoInstant then return nil end
+    local _, _, _, equipLoc = C_Item.GetItemInfoInstant(itemID)
+    if type(equipLoc) ~= "string" then return nil end
+    return EQUIP_SLOTS[equipLoc]
+end
+
 local function MarkSlots(seen, list)
     if not list then return end
     for i = 1, #list do seen[list[i]] = true end

@@ -120,6 +120,15 @@ local function tradeLines(client)
     return out
 end
 
+local function clockText(seconds)
+    local left = math.floor(seconds)
+    if left < 0 then return nil end
+    if left >= 3600 then
+        return string.format("%d:%02d", math.floor(left / 3600), math.floor((left % 3600) / 60))
+    end
+    return string.format("%d:%02d", math.floor(left / 60), left % 60)
+end
+
 local function seen(rows, winner)
     for i = 1, #rows do
         if rows[i].winner == winner then return true end
@@ -325,9 +334,39 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.DropButton(keyC):Click()
         local dropKey = alric.KART.LCPanel.Selected()
         T.eq(dropKey, keyC, "a click selects that drop")
+        T.eq(alric.KART.LCPanel.SelectedWinner(), nil, "a new drop starts with no candidate")
+        local row = alric.KART.LCPanel.CandidateRow(SINJA)
+        T.truthy(row, "the drop lists Sinja")
+        row:Click()
+        T.eq(alric.KART.LCPanel.Selected(), keyC, "the row keeps the drop")
+        T.eq(alric.KART.LCPanel.SelectedWinner(), SINJA, "the row selects Sinja")
         T.eq(alric.KART.LCPanel.DropButton(keyA).label:GetText(), LINK, "the drop row shows the item link")
         T.eq(alric.KART.LCPanel.DropButton(keyC).label:GetText(), tostring(OTHER),
             "a drop without a link shows the item id")
+        local gearLink = "|cff0070dd|Hitem:9::::::::80:::::|h[Worn]|h|r"
+        local st = alric.KART.LC.State()
+        KARTTEST.equipLocs[TWIN] = "INVTYPE_CHEST"
+        st.loadouts[SINJA] = { gear = { [5] = gearLink } }
+        st.log[#st.log + 1] = {
+            kind = "CL_LOTS", skipped = false,
+            lots = { [keyA] = { [SINJA] = 42 } },
+        }
+        alric.KART.LCPanel.DropButton(keyA):Click()
+        T.eq(alric.KART.LCPanel.SelectedWinner(), nil, "changing the drop clears the candidate")
+        local sinjaRow = alric.KART.LCPanel.CandidateRow(SINJA)
+        T.truthy(sinjaRow.label:GetText():find(gearLink, 1, true), "the row shows the worn item")
+        T.truthy(sinjaRow.label:GetText():find("42", 1, true), "the row shows the lot")
+        T.truthy(alric.KART.LCPanel.CandidateRow(CORVIN).label:GetText():find("1 Alric", 1, true),
+            "the row names who voted")
+        alric.KART.LCPanel.CandidateRow(ALRIC):Click()
+        T.eq(alric.KART.LCPanel.SelectedWinner(), ALRIC, "the row selects Alric")
+        local text = alric.KART.LCPanel.CandidateRow(ALRIC).label:GetText()
+        T.truthy(text:find("Pass", 1, true), "the row shows the pass text")
+        T.truthy(text:find("a||b", 1, true), "the row escapes the note")
+        T.eq(text:find(ALRIC, 1, true), nil, "the row hides the guid")
+        KARTTEST.equipLocs[TWIN] = nil
+        st.loadouts[SINJA] = nil
+        st.log[#st.log] = nil
     end)
     T.eq(alric.KART.LCPanel.AwardButton():IsEnabled(), true, "a raider can ask for an award")
     T.eq(alric.KART.LCPanel.EndButton():IsEnabled(), false, "a raider cannot end the session")
@@ -401,6 +440,8 @@ local ok, err = xpcall(function()
         bramor.KART.LCPanel.Refresh()
         T.eq(bramor.KART.LCPanel.AwardedText(), "Schon vergeben an Sinja",
             "a German client reads the awarded line in German")
+        T.truthy(bramor.KART.LCPanel.CandidateRow(ALRIC).label:GetText():find("Passen", 1, true),
+            "a German client reads the answer in German")
     end)
     given = #RaidSim.Sent(sim, "CL_GIVEN")
     asks = alric.KART.LC.Encode("CL_ASK", {
@@ -474,6 +515,24 @@ local ok, err = xpcall(function()
     T.eq(lines[1]:find(keyA, 1, true), nil, "the debt hides the drop key")
     lines = tradeLines(merrit)
     T.eq(#lines, 0, "the distributor sees no trade and no debt")
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Show()
+        bramor.KART.LCPanel.Select(keyA)
+        bramor.KART.LCPanel.Refresh()
+        local text = bramor.KART.LCPanel.CandidateRow(BRAMOR).label:GetText()
+        T.truthy(text:find(clockText(clock - GetServerTime()), 1, true),
+            "the holder row shows the trade clock")
+        bramor.KART.LCPanel.Select(keyB)
+        bramor.KART.LCPanel.Refresh()
+        text = bramor.KART.LCPanel.CandidateRow(BRAMOR).label:GetText()
+        T.truthy(text:find(bramor.KART.L.LC_TRADE_EXPIRED, 1, true),
+            "a past deadline says the trade expired")
+        bramor.KART.LCPanel.Select(keyC)
+        bramor.KART.LCPanel.Refresh()
+        text = bramor.KART.LCPanel.CandidateRow(BRAMOR).label:GetText()
+        T.truthy(text:find(bramor.KART.L.LC_COL_HELD, 1, true),
+            "a hold without a clock says who holds it")
+    end)
 
     RaidSim.As(bramor, function()
         local _, epoch = bramor.KART.LH.EnsureStore()
@@ -567,6 +626,20 @@ local ok, err = xpcall(function()
             "an unknown ask leaves the open drop open")
         T.eq(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyA).winnerGUID, SINJA,
             "the forged take-back leaves Sinja's award")
+        local child = merrit.KART.LCPanel.ScrollChild()
+        local viewport = merrit.KART.LCPanel.ScrollFrame()
+        local st = merrit.KART.LC.State()
+        local extra = {}
+        for i = 1, 10 do
+            extra[i] = "Player-1096-000000" .. string.format("%02d", i)
+            st.raid[extra[i]] = true
+        end
+        merrit.KART.LCPanel.Refresh()
+        T.eq(viewport:GetHeight(), 8 * 18, "the list shows eight rows")
+        T.eq(child:GetHeight() > viewport:GetHeight(), true, "the rest sits on the scroll child")
+        T.eq(child, viewport:GetScrollChild(), "the rows are the scroll child")
+        for i = 1, #extra do st.raid[extra[i]] = nil end
+        merrit.KART.LCPanel.Refresh()
         local hand = merrit.KART.LCPanel.HandButton(ALRIC)
         T.truthy(hand.label:GetText():find("Alric", 1, true), "the pen button names the raider")
         T.eq(hand.label:GetText():find(ALRIC, 1, true), nil, "the pen button hides the guid")

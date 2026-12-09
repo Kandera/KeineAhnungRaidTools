@@ -1,7 +1,11 @@
 -- Council window. Its own frame, not a MainFrame tab. It reads answers,
--- ballots, loadouts and lots. A row shows the item link and a character's
--- name. An award click asks state.writer. End session and the pen click are
--- the writer's. Correct and take-back are the writer's even off the session
+-- ballots, loadouts and lots. A drop click picks the item. Each raider of
+-- that drop is one row: name, answer text, note, votes, lot, worn links,
+-- and the holder clock. A row click picks that person. Award, vote and
+-- correct use that pair. Changing the drop clears the person. The pen is
+-- the same list, inside the scroll, not one button per raider on the frame.
+-- An award click asks state.writer. End session and the pen click are the
+-- writer's. Correct and take-back are the writer's even off the session
 -- list, and a council member's by the same ask. A ballot stays on that list.
 -- Neither button starts a takeover timer, and neither one changes who holds
 -- the items.
@@ -15,11 +19,17 @@ local LCSession = KART.LCSession
 
 local frame, title, body, awarded, awardBtn, endBtn
 local ballotBtn, correctBtn, takeBtn
+local scroll, scrollChild
 local handPool = {}
 local handByGuid = {}
+local rowPool = {}
+local rowByGuid = {}
 local dropPool = {}
 local dropByKey = {}
 local pick
+
+local ROW_H = 18
+local VIEW_ROWS = 8
 
 local function Text(key)
     local pack = KART.L
@@ -59,16 +69,23 @@ function Panel.Select(dropKey, winnerGUID)
         pick = nil
         return
     end
-    if type(winnerGUID) ~= "string" then
-        pick = { dropKey = dropKey, winnerGUID = pick and pick.winnerGUID }
+    if type(winnerGUID) == "string" then
+        pick = { dropKey = dropKey, winnerGUID = winnerGUID }
         return
     end
-    pick = { dropKey = dropKey, winnerGUID = winnerGUID }
+    local kept
+    if pick and pick.dropKey == dropKey then kept = pick.winnerGUID end
+    pick = { dropKey = dropKey, winnerGUID = kept }
 end
 
 function Panel.Selected()
     if not pick then return nil end
     return pick.dropKey
+end
+
+function Panel.SelectedWinner()
+    if not pick then return nil end
+    return pick.winnerGUID
 end
 
 local function AskSelected()
@@ -166,12 +183,130 @@ local function RaidList(state)
     return list
 end
 
+local function AnswerWord(state, index)
+    if index == 1 then return Text("LC_BTN_PASS") end
+    if type(index) ~= "number" or index < 2 then return "" end
+    local list
+    local vote = KART.LCVote
+    if vote and vote.Labels then
+        list = vote.Labels()
+    elseif LC and LC.ButtonsFromHash then
+        list = LC.ButtonsFromHash(state and state.sheetHash)
+    end
+    local word = type(list) == "table" and list[index - 1] or nil
+    if type(word) ~= "string" then return "" end
+    return word
+end
+
+local function NoteText(row)
+    local note = row and row.note
+    if type(note) ~= "string" or note == "" then return "" end
+    return (note:gsub("|", "||"))
+end
+
+local function VoteText(state, dropKey, guid)
+    local by = state and state.ballots and state.ballots[dropKey]
+    if type(by) ~= "table" then return "0" end
+    local names = {}
+    for voter, row in pairs(by) do
+        if type(row) == "table" and row.candidate == guid then
+            names[#names + 1] = Person(voter)
+        end
+    end
+    table.sort(names)
+    if #names == 0 then return "0" end
+    return tostring(#names) .. " " .. table.concat(names, " ")
+end
+
+-- math.floor is Core/Lua/math.lua:134. A missing lot stays blank.
+local function LotText(state, dropKey, guid)
+    if not LCSession or not LCSession.Lots then return "" end
+    local lots = LCSession.Lots(state)
+    local by = type(lots) == "table" and lots[dropKey] or nil
+    local n = type(by) == "table" and by[guid] or nil
+    if type(n) ~= "number" then return "" end
+    return tostring(math.floor(n))
+end
+
+local function GearText(state, dropKey, guid)
+    local loot = KART.LCLoot
+    if not loot or not loot.EquipSlots then return "" end
+    local drop = state and state.drops and state.drops[dropKey]
+    local slots = loot.EquipSlots(drop and drop.itemID)
+    if type(slots) ~= "table" then return "" end
+    local load = state.loadouts and state.loadouts[guid]
+    local gear = type(load) == "table" and load.gear or nil
+    if type(gear) ~= "table" then return "" end
+    local bits = {}
+    for i = 1, #slots do
+        local link = gear[slots[i]]
+        if type(link) == "string" and link ~= "" then bits[#bits + 1] = link end
+    end
+    return table.concat(bits, " ")
+end
+
+-- GetServerTime is SystemTimeDocumentation.lua:14. The clock is the same
+-- h:mm / m:ss the trade window uses. No deadline says the person holds it.
+local function HoldText(state, dropKey, guid)
+    if not LCSession or not LCSession.Held then return "" end
+    local held = LCSession.Held(state, dropKey)
+    if type(held) ~= "table" or held.playerGUID ~= guid then return "" end
+    if type(held.deadline) ~= "number" then return Text("LC_COL_HELD") end
+    local now = GetServerTime()
+    if type(now) ~= "number" then return Text("LC_COL_HELD") end
+    local trade = KART.LCTrade
+    local shown = trade and trade.FormatLeft and trade.FormatLeft(held.deadline - now)
+    if type(shown) ~= "string" or shown == "" then return Text("LC_COL_HELD") end
+    return shown
+end
+
+local function RowLine(state, dropKey, guid)
+    local answers = state and state.answers and state.answers[dropKey]
+    local mine = answers and answers[guid]
+    return table.concat({
+        Person(guid),
+        AnswerWord(state, mine and mine.index),
+        NoteText(mine),
+        VoteText(state, dropKey, guid),
+        LotText(state, dropKey, guid),
+        GearText(state, dropKey, guid),
+        HoldText(state, dropKey, guid),
+    }, " ")
+end
+
+local function PlaceIn(widget, y)
+    widget:ClearAllPoints()
+    widget:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
+    widget:SetHeight(ROW_H)
+    return y + ROW_H
+end
+
+local function HideRest(pool, shown)
+    for i = shown + 1, #pool do
+        pool[i]:Hide()
+    end
+end
+
+local function TakeRow(i)
+    local btn = rowPool[i]
+    if btn then return btn end
+    btn = KART.UI:CreateModernButton(scrollChild, "")
+    btn.label = btn.text
+    btn:SetSize(400, ROW_H)
+    btn:SetScript("OnClick", function()
+        Panel.Select(btn.dropKey, btn.guid)
+        Panel.Refresh()
+    end)
+    rowPool[i] = btn
+    return btn
+end
+
 local function TakeHand(i)
     local btn = handPool[i]
     if btn then return btn end
-    btn = KART.UI:CreateModernButton(frame, "")
+    btn = KART.UI:CreateModernButton(scrollChild, "")
     btn.label = btn.text
-    btn:SetSize(360, 18)
+    btn:SetSize(400, ROW_H)
     btn:SetScript("OnClick", function()
         Panel.Hand(btn.guid)
         Panel.Refresh()
@@ -283,25 +418,66 @@ local function PaintDrops(state)
     end
 end
 
-local function PaintHands(state, writer)
+local function PaintCandidates(state, dropKey)
+    rowByGuid = {}
+    if type(dropKey) ~= "string" then
+        HideRest(rowPool, 0)
+        return 0
+    end
+    local raid = RaidList(state)
+    for i = 1, #raid do
+        local guid = raid[i]
+        local btn = TakeRow(i)
+        btn.guid = guid
+        btn.dropKey = dropKey
+        rowByGuid[guid] = btn
+        btn.label:SetText(RowLine(state, dropKey, guid))
+        btn:Show()
+        PlaceIn(btn, (i - 1) * ROW_H)
+    end
+    HideRest(rowPool, #raid)
+    return #raid
+end
+
+local function PaintHands(state, writer, y0)
     handByGuid = {}
-    local list = RaidList(state)
-    local shown = 0
+    local raid = RaidList(state)
     local me = UnitGUID("player")
-    for i = 1, #list do
-        local guid = list[i]
+    local shown = 0
+    for i = 1, #raid do
+        local guid = raid[i]
         if guid ~= me then
             shown = shown + 1
             local btn = TakeHand(shown)
             btn.guid = guid
             handByGuid[guid] = btn
             btn.label:SetText(Text("LC_BTN_HAND") .. " " .. Person(guid))
-            if writer then btn:Show() else btn:Hide() end
+            if writer then
+                btn:Show()
+                PlaceIn(btn, y0 + (shown - 1) * ROW_H)
+            else
+                btn:Hide()
+            end
         end
     end
-    for i = shown + 1, #handPool do
-        handPool[i]:Hide()
-    end
+    HideRest(handPool, shown)
+    if writer then return shown end
+    return 0
+end
+
+local function FitScroll(n)
+    if not scroll or not scrollChild then return end
+    scrollChild:SetWidth(400)
+    scrollChild:SetHeight(math.max(n * ROW_H, 1))
+    local view = math.min(n, VIEW_ROWS) * ROW_H
+    scroll:SetHeight(view)
+    if view > 0 then scroll:Show() else scroll:Hide() end
+end
+
+local function PaintPeople(state, writer)
+    local rows = PaintCandidates(state, pick and pick.dropKey)
+    local hands = PaintHands(state, writer, rows * ROW_H)
+    FitScroll(rows + hands)
 end
 
 local function ShowCouncilActions(writer, council, open)
@@ -342,7 +518,7 @@ function Panel.Refresh()
     takeBtn.label:SetText(Text("LC_BTN_TAKEBACK"))
     ShowCouncilActions(writer, InCouncil(state), open)
     PaintDrops(state)
-    PaintHands(state, writer)
+    PaintPeople(state, writer)
     Panel.Layout(Panel.token or 0)
 end
 
@@ -360,6 +536,18 @@ end
 
 function Panel.HandButton(guid)
     return handByGuid[guid]
+end
+
+function Panel.CandidateRow(guid)
+    return rowByGuid[guid]
+end
+
+function Panel.ScrollFrame()
+    return scroll
+end
+
+function Panel.ScrollChild()
+    return scrollChild
 end
 
 function Panel.DropButton(dropKey)
@@ -398,6 +586,7 @@ end
 
 function Panel.Layout(token)
     Panel.token = token
+    Panel.layouts = (Panel.layouts or 0) + 1
     if not frame then return end
     local y = 8
     local base = LineHeight(title, 12)
@@ -408,17 +597,12 @@ function Panel.Layout(token)
         if dropBtn:IsShown() then y = Place(dropBtn, y, LineHeight(dropBtn.label, base)) end
     end
     y = Place(body, y, LineHeight(body, base))
+    if scroll and scroll:IsShown() then y = Place(scroll, y, scroll:GetHeight()) end
     y = Place(awardBtn, y, LineHeight(awardBtn.label, base))
     if ballotBtn:IsShown() then y = Place(ballotBtn, y, LineHeight(ballotBtn.label, base)) end
     if correctBtn:IsShown() then y = Place(correctBtn, y, LineHeight(correctBtn.label, base)) end
     if takeBtn:IsShown() then y = Place(takeBtn, y, LineHeight(takeBtn.label, base)) end
     y = Place(endBtn, y, LineHeight(endBtn.label, base))
-    for i = 1, #handPool do
-        local btn = handPool[i]
-        if btn:IsShown() then
-            y = Place(btn, y, LineHeight(btn.label, base))
-        end
-    end
     frame:SetHeight(y + 8)
 end
 
@@ -435,6 +619,15 @@ local function Build()
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     KART.UI:RegisterLabel(body)
     frame.body = body
+    scroll = CreateFrame("ScrollFrame", "KART_LCPanelScroll", frame, "UIPanelScrollFrameTemplate")
+    scroll:SetSize(400, ROW_H)
+    scrollChild = CreateFrame("Frame", nil, scroll)
+    scrollChild:SetSize(400, ROW_H)
+    scroll:SetScrollChild(scrollChild)
+    if KART.UI and KART.UI.StripScrollbarTextures then
+        KART.UI:StripScrollbarTextures(scroll)
+    end
+    scroll:Hide()
     awarded = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     KART.UI:RegisterLabel(awarded)
     awarded:Hide()
