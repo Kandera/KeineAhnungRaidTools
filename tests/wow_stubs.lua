@@ -506,6 +506,86 @@ function KARTTEST.FireEvent(event, ...)
     end
 end
 
+-- Screen rectangles from anchors. SetPoint is ScriptRegionResizing.lua:63,
+-- SetAllPoints is ScriptRegionResizing.lua:49, GetLeft is ScriptRegion.lua:60,
+-- GetRect is ScriptRegion.lua:67. The origin is the bottom-left of UIParent.
+-- An unanchored region has no rectangle, so GetLeft stays nil.
+local ANCHOR_X = {
+    TOPLEFT = 0, LEFT = 0, BOTTOMLEFT = 0,
+    TOP = 0.5, CENTER = 0.5, BOTTOM = 0.5,
+    TOPRIGHT = 1, RIGHT = 1, BOTTOMRIGHT = 1,
+}
+local ANCHOR_Y = {
+    BOTTOMLEFT = 0, BOTTOM = 0, BOTTOMRIGHT = 0,
+    LEFT = 0.5, CENTER = 0.5, RIGHT = 0.5,
+    TOPLEFT = 1, TOP = 1, TOPRIGHT = 1,
+}
+
+-- A 1920×1080 screen. WoW's UI space is 1365.333/uiScale by 768/uiScale,
+-- which is exactly 1920×1080 at the default scale 768/1080.
+local function ViewportSize()
+    local scale = KARTTEST.uiScale
+    if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+    local w = (1920 * (768 / 1080)) / scale
+    local h = 768 / scale
+    return w, h
+end
+
+local function SolveAxis(constraints, explicit)
+    local a, b
+    for i = 1, #constraints do
+        for j = i + 1, #constraints do
+            if constraints[i].frac ~= constraints[j].frac then
+                a, b = constraints[i], constraints[j]
+                break
+            end
+        end
+        if a then break end
+    end
+    if a then
+        local size = (b.at - a.at) / (b.frac - a.frac)
+        return a.at - a.frac * size, size, true
+    end
+    local c = constraints[1]
+    local size = explicit or 0
+    return c.at - c.frac * size, size, false
+end
+
+local function ResolveRect(frame, stack)
+    if frame == _G.UIParent then
+        local w, h = ViewportSize()
+        return { l = 0, b = 0, w = w, h = h, wFromAnchors = true, hFromAnchors = true }
+    end
+    local pts = frame._points
+    if not pts or #pts == 0 then return nil end
+    stack = stack or {}
+    if stack[frame] then return nil end
+    stack[frame] = true
+    local horiz, vert = {}, {}
+    for i = 1, #pts do
+        local point, rel, relPoint, ox, oy = pts[i][1], pts[i][2], pts[i][3], pts[i][4], pts[i][5]
+        if type(rel) == "string" then rel = _G[rel] end
+        if rel == nil and frame.GetParent then rel = frame:GetParent() end
+        local relX = rel and ANCHOR_X[relPoint]
+        local ownX = ANCHOR_X[point]
+        if rel and relX and ownX and ANCHOR_Y[relPoint] and ANCHOR_Y[point] then
+            local rr = ResolveRect(rel, stack)
+            if rr then
+                horiz[#horiz + 1] = { frac = ownX, at = rr.l + relX * rr.w + (ox or 0) }
+                vert[#vert + 1] = {
+                    frac = ANCHOR_Y[point],
+                    at = rr.b + ANCHOR_Y[relPoint] * rr.h + (oy or 0),
+                }
+            end
+        end
+    end
+    stack[frame] = nil
+    if #horiz == 0 then return nil end
+    local left, w, wAnch = SolveAxis(horiz, frame._explicitW or 0)
+    local bottom, h, hAnch = SolveAxis(vert, frame._explicitH or 0)
+    return { l = left, b = bottom, w = w, h = h, wFromAnchors = wAnch, hFromAnchors = hAnch }
+end
+
 function _G.CreateFrame(_, name, parent, _)
     local f = setmetatable({}, frameMeta)
     if name then _G[name] = f end
@@ -514,7 +594,24 @@ function _G.CreateFrame(_, name, parent, _)
     -- KART.BuildSearchIndex does exactly that walk, to find which tab a label lives on, so the
     -- settings search could not be exercised at all until this existed.
     function f:GetParent() return parent end
-    function f:SetParent(p) parent = p end
+    function f:SetParent(p)
+        if parent and parent._children then
+            for i = #parent._children, 1, -1 do
+                if parent._children[i] == f then table.remove(parent._children, i) end
+            end
+        end
+        parent = p
+        if parent then
+            parent._children = parent._children or {}
+            parent._children[#parent._children + 1] = f
+        end
+    end
+    function f:GetChildren()
+        if not f._children or #f._children == 0 then return end
+        return unpack(f._children)
+    end
+    function f:GetNumChildren() return f._children and #f._children or 0 end
+    if parent then f:SetParent(parent) end
     local owner = KARTTEST.frameOwner
 
     local scripts = {}
@@ -560,12 +657,34 @@ function _G.CreateFrame(_, name, parent, _)
     -- GetWidth(), so a stub that always said 0 cut every name in the harness down to "..." and made
     -- the entire column unassertable.
     local width, height = 0, 0
-    function f:SetWidth(v) width = tonumber(v) or 0; return f end
-    function f:SetHeight(v) height = tonumber(v) or 0; return f end
-    function f:SetSize(w, h) width, height = tonumber(w) or 0, tonumber(h) or 0; return f end
-    function f:GetWidth() return width end
-    function f:GetHeight() return height end
-    function f:GetSize() return width, height end
+    f._explicitW, f._explicitH = 0, 0
+    function f:SetWidth(v) width = tonumber(v) or 0; f._explicitW = width; return f end
+    function f:SetHeight(v) height = tonumber(v) or 0; f._explicitH = height; return f end
+    function f:SetSize(w, h)
+        width, height = tonumber(w) or 0, tonumber(h) or 0
+        f._explicitW, f._explicitH = width, height
+        return f
+    end
+    -- Two anchors on one axis stretch the region. One anchor keeps the size from SetSize.
+    function f:GetWidth()
+        if f == _G.UIParent then
+            local w = ViewportSize()
+            return w
+        end
+        local rect = ResolveRect(f)
+        if rect and rect.wFromAnchors then return rect.w end
+        return width
+    end
+    function f:GetHeight()
+        if f == _G.UIParent then
+            local _, h = ViewportSize()
+            return h
+        end
+        local rect = ResolveRect(f)
+        if rect and rect.hFromAnchors then return rect.h end
+        return height
+    end
+    function f:GetSize() return f:GetWidth(), f:GetHeight() end
 
     -- Hit-rect insets are real state: KAUI's settings slider keeps a 4px visual track and
     -- expands the clickable area around it. A no-op here would let the factory "succeed" in
@@ -577,15 +696,36 @@ function _G.CreateFrame(_, name, parent, _)
     end
     function f:GetHitRectInsets() return hitL, hitR, hitT, hitB end
 
-    -- Screen position: nil, because this harness has no layout and cannot answer where a widget
-    -- sits. nil is the truthful answer rather than a convenient zero -- the game returns it too,
-    -- for an unanchored or hidden region, which is why every caller here already guards for it
-    -- (`if top and scrollTop then`). A zero would sail past those guards into arithmetic that
-    -- silently means nothing.
-    function f:GetTop() return nil end
-    function f:GetBottom() return nil end
-    function f:GetLeft() return nil end
-    function f:GetRight() return nil end
+    -- GetLeft is ScriptRegion.lua:60, GetBottom :46, GetRight :71, GetTop :98,
+    -- GetRect :67. Nil when the anchor chain does not reach UIParent. A zero would
+    -- look like the bottom-left corner and sail past the `if top` guards.
+    function f:GetLeft()
+        if f == _G.UIParent then return 0 end
+        local rect = ResolveRect(f)
+        if not rect then return nil end
+        return rect.l
+    end
+    function f:GetBottom()
+        if f == _G.UIParent then return 0 end
+        local rect = ResolveRect(f)
+        if not rect then return nil end
+        return rect.b
+    end
+    function f:GetRight()
+        local left = f:GetLeft()
+        if left == nil then return nil end
+        return left + f:GetWidth()
+    end
+    function f:GetTop()
+        local bottom = f:GetBottom()
+        if bottom == nil then return nil end
+        return bottom + f:GetHeight()
+    end
+    function f:GetRect()
+        local left = f:GetLeft()
+        if left == nil then return nil end
+        return left, f:GetBottom(), f:GetWidth(), f:GetHeight()
+    end
 
     -- Frame level IS a number and gets arithmetic done to it (`parent:GetFrameLevel() + 10`).
     local frameLevel = 1
@@ -618,16 +758,35 @@ function _G.CreateFrame(_, name, parent, _)
     -- GetPoint to save it (the drag handlers on the raidlead bar and the buff-check window), so
     -- without this the whole save-and-restore-position path answered with a frame.
     local points = {}
+    f._points = points
+    -- SetPoint is ScriptRegionResizing.lua:63. The shapes are (point),
+    -- (point, x, y), (point, relativeTo), (point, relativeTo, x, y) and
+    -- (point, relativeTo, relativePoint, x, y).
     function f:SetPoint(a, b, c, d, e)
-        -- The three shapes the game accepts: (point), (point, x, y) and
-        -- (point, relativeTo, relativePoint, x, y).
         local entry
-        if type(b) == "number" then entry = { a, nil, a, b, c }
-        elseif c == nil and b == nil then entry = { a, nil, a, 0, 0 }
-        else entry = { a, b, c, d or 0, e or 0 } end
+        if type(b) == "number" then
+            entry = { a, nil, a, b, c or 0 }
+        elseif type(c) == "number" then
+            entry = { a, b, a, c, d or 0 }
+        elseif b == nil and c == nil then
+            entry = { a, nil, a, 0, 0 }
+        else
+            entry = { a, b, c or a, d or 0, e or 0 }
+        end
         points[#points + 1] = entry
     end
-    function f:ClearAllPoints() points = {} end
+    function f:ClearAllPoints()
+        points = {}
+        f._points = points
+    end
+    -- SetAllPoints is ScriptRegionResizing.lua:49. Both corners stretch to the relative region.
+    function f:SetAllPoints(rel)
+        f:ClearAllPoints()
+        local target = rel
+        if target == nil then target = parent end
+        f:SetPoint("TOPLEFT", target, "TOPLEFT", 0, 0)
+        f:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 0, 0)
+    end
     function f:GetNumPointsSet() return #points end
     function f:GetPoint(i)
         local p = points[i or 1]
@@ -716,7 +875,20 @@ function _G.CreateFrame(_, name, parent, _)
     end
     function f:SetShown(v) if v then return f:Show() end return f:Hide() end
     function f:IsShown() return shown end
-    function f:IsVisible() return shown end
+    -- IsShown is ScriptRegion.lua:179. IsVisible is ScriptRegion.lua:183:
+    -- shown, and every parent shown.
+    function f:IsVisible()
+        if not shown then return false end
+        local p = parent
+        local guard = 0
+        while p and guard < 30 do
+            if p.IsShown and not p:IsShown() then return false end
+            if not p.GetParent then break end
+            p = p:GetParent()
+            guard = guard + 1
+        end
+        return true
+    end
 
     local text = ""
     function f:SetText(v) text = tostring(v or ""); return f end
@@ -746,10 +918,12 @@ function _G.CreateFrame(_, name, parent, _)
         return f
     end
     function f:GetOwner() return tipOwner, tipAnchor end
-    -- Layout code sizes badges and columns from measured text, so this has to be a number. Roughly
-    -- font-size-agnostic: enough that "wider text is wider" holds, which is all any caller asks.
-    -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible
-    -- text is what sits between the |h markers. GetStringWidth is FontString.lua:115.
+    -- Colour and hyperlink codes are not drawn. A link's visible text sits between
+    -- the |h markers. GetStringWidth is FontString.lua:115. With a font size the
+    -- width is 0.55 of that size per character. Without one it stays one character
+    -- per 6, which is what the older truncation tests measure against.
+    -- GetUnboundedStringWidth is FontString.lua:134 and is the same full width:
+    -- this harness does not clip a wrapped line down to its SetWidth.
     local function visibleChars(value)
         local plain = value or ""
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
@@ -759,7 +933,12 @@ function _G.CreateFrame(_, name, parent, _)
         plain = plain:gsub("||", "|")
         return #plain
     end
-    function f:GetStringWidth() return visibleChars(text) * 6 end
+    function f:GetStringWidth()
+        local n = visibleChars(text)
+        if f._fontSize then return n * 0.55 * f._fontSize end
+        return n * 6
+    end
+    function f:GetUnboundedStringWidth() return f:GetStringWidth() end
     function f:GetStringHeight() return 12 end
 
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
@@ -828,11 +1007,12 @@ function _G.CreateFrame(_, name, parent, _)
             fs._fontSize = size
             return true
         end
+        -- GetStringHeight is FontString.lua:111. The drawn line is the font size plus 2.
         function fs.GetStringHeight()
             if not fs._font and not fs._fontObject then
                 error("FontString has no font")
             end
-            return fs._fontSize or 12
+            return (fs._fontSize or 12) + 2
         end
         return fs
     end

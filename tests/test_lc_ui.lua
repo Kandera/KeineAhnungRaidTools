@@ -260,8 +260,8 @@ local ok, err = xpcall(function()
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         alric.KART.LCWindows.Layout()
-        T.eq(alric.env.KART_LCVote.title:GetStringHeight(), 23, "the heading follows the menu size")
-        T.eq(alric.env.KART_LCVote.noteLabel:GetStringHeight(), 13, "a label follows the content size")
+        T.eq(alric.env.KART_LCVote.title:GetStringHeight(), 25, "the heading follows the menu size")
+        T.eq(alric.env.KART_LCVote.noteLabel:GetStringHeight(), 15, "a label follows the content size")
         local bare = alric.env.UIParent:CreateFontString()
         local measured = pcall(function() bare:GetStringHeight() end)
         T.eq(measured, false, "a FontString without a font errors")
@@ -584,18 +584,18 @@ local ok, err = xpcall(function()
         local grown = alric.KART.LCPanel.CandidateRow(SINJA)
         T.eq(grown:GetHeight(), grown.cols.name:GetStringHeight() + 4,
             "a style pass restyles the columns without a refresh")
-        T.eq(grown:GetHeight(), 24, "a taller content size grows the row")
+        T.eq(grown:GetHeight(), 26, "a taller content size grows the row")
         T.eq(select(5, alric.KART.LCPanel.CandidateRow(CORVIN):GetPoint(1)), 0,
             "the first row stays at the top after the style pass")
-        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -24,
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -26,
             "the next row starts under the grown row")
         alric.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         alric.KART.LCWindows.Layout()
-        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 17,
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 19,
             "a smaller content size shrinks the row")
-        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -17,
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -19,
             "the next row closes up with the smaller font")
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
@@ -632,7 +632,7 @@ local ok, err = xpcall(function()
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
         })
         merrit.KART.LCWindows.Layout()
-        T.eq(select(5, first:GetPoint(1)), -listed * 24,
+        T.eq(select(5, first:GetPoint(1)), -listed * 26,
             "the pen starts under the grown rows")
         merrit.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
