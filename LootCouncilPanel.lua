@@ -925,8 +925,13 @@ if SlashCmdList and not SlashCmdList.KART then
             KART.LCWindows.Open()
             return
         end
-        if lower:sub(1, 8) == "council " and KART.LCTest and KART.LCTest.Command then
-            KART.LCTest.Command(lower:sub(9))
+        if lower:sub(1, 8) == "council " then
+            local rest = lower:sub(9)
+            if rest == "resetpos" then
+                if KART.LCWindows and KART.LCWindows.ResetPos then KART.LCWindows.ResetPos() end
+                return
+            end
+            if KART.LCTest and KART.LCTest.Command then KART.LCTest.Command(rest) end
         end
     end
 end

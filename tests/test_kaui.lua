@@ -458,6 +458,29 @@ do
     T.eq(f.title:GetText(), "B", "and updates the title text")
 end
 
+-- CreateScrollArea: accent thumb inside the track, hidden once the content fits.
+do
+    ns:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", accent = { 0.2, 0.5, 0.9 } })
+    local scroll, child, thumb = ns:CreateScrollArea(UIParent, nil, { alpha = 0.6 })
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local r, g, b, a = thumb:GetColorTexture()
+    T.eq(r, 0.2, "the scroll thumb takes the accent red")
+    T.eq(g, 0.5, "the scroll thumb takes the accent green")
+    T.eq(b, 0.9, "the scroll thumb takes the accent blue")
+    T.eq(a, 0.6, "the scroll thumb keeps the given alpha")
+    scroll:UpdateScrollVisibility(80)
+    T.eq(scroll.track:IsShown(), false, "a short list hides the track")
+    T.eq(child:GetHeight(), 80, "the child follows the content height")
+    scroll:UpdateScrollVisibility(240)
+    T.eq(scroll.track:IsShown(), true, "a tall list shows the track")
+    T.eq(child:GetHeight(), 240, "the child grows with the content")
+    T.eq(thumb:GetLeft() >= scroll:GetLeft() - 0.5, true, "the thumb stays inside the scroll")
+    T.eq(thumb:GetRight() <= scroll:GetRight() + 0.5, true, "the thumb stays inside the scroll")
+    T.eq(thumb:GetTop() <= scroll:GetTop() + 0.5, true, "the thumb stays below the scroll top")
+    T.eq(thumb:GetBottom() >= scroll:GetBottom() - 0.5, true, "the thumb stays above the scroll bottom")
+end
+
 do
     local f = CreateFrame("Frame", nil, UIParent)
     f:Show()

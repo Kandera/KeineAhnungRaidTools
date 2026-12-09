@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 15
+local MAJOR, MINOR = "KAUI-1.0", 16
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -891,6 +891,54 @@ function nsProto:StripScrollbarTextures(scrollFrame)
     local thumb = sb:GetThumbTexture()
     if thumb then thumb:SetTexture("Interface\\Buttons\\WHITE8X8") end
     return thumb
+end
+
+-- Scroll frame whose thumb stays in the parent's right-hand track and takes the accent color.
+-- The council windows each had their own copy of this setup. Leaving out the track inset and
+-- RegisterAccentTexture is what left a white scrollbar floating outside the frame in the client.
+-- opts = { trackWidth = 14, thumbWidth = 6, thumbHeight = 28, alpha = 0.6 }
+-- Returns scrollFrame, scrollChild, thumb. scrollFrame:UpdateScrollVisibility(contentHeight)
+-- hides the track once the content fits.
+function nsProto:CreateScrollArea(parent, name, opts)
+    opts = opts or {}
+    local trackW = opts.trackWidth or 14
+    local thumbW = opts.thumbWidth or 6
+    local thumbH = opts.thumbHeight or 28
+    local alpha = opts.alpha or 0.6
+    local scroll = CreateFrame("ScrollFrame", name, parent)
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(1, 1)
+    scroll:SetScrollChild(child)
+    local track = CreateFrame("Frame", nil, scroll)
+    track:SetWidth(trackW)
+    track:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 0)
+    track:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 0, 0)
+    local thumb = track:CreateTexture(nil, "ARTWORK")
+    thumb:SetSize(thumbW, thumbH)
+    -- ScriptRegionResizing:SetPoint is ScriptRegionResizing.lua:63.
+    thumb:SetPoint("TOP", track, "TOP", 0, -4)
+    thumb._lcKind = "thumb"
+    if thumb.SetColorTexture then thumb:SetColorTexture(1, 1, 1, alpha) end
+    self:RegisterAccentTexture(thumb, alpha)
+    scroll.child = child
+    scroll.track = track
+    scroll.thumb = thumb
+    function scroll.UpdateScrollVisibility(scrollFrame, contentHeight)
+        local h = tonumber(contentHeight) or 0
+        child:SetHeight(math.max(h, 1))
+        local view = scrollFrame:GetHeight() or 0
+        local show = h > view + 0.5 and view > 1
+        track:SetShown(show)
+        thumb:SetShown(show)
+        if not show then return end
+        local room = view - 8
+        if room < 8 then room = 8 end
+        local drawn = thumbH
+        if drawn > room then drawn = room end
+        thumb:SetHeight(drawn)
+    end
+    track:Hide()
+    return scroll, child, thumb
 end
 
 -- Adds a short fade-in on every OnShow, so a window appearing feels less abrupt than an instant

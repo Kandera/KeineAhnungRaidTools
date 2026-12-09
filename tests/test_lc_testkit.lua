@@ -15,6 +15,7 @@ local FILES = {
     "LootHistory.lua",
     "LootCouncilComms.lua",
     "LootCouncilRelevance.lua",
+    "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
     "LootCouncilVote.lua",

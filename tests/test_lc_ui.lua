@@ -24,6 +24,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootHistory.lua",
     "LootCouncilComms.lua",
     "LootCouncilRelevance.lua",
+    "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
     "LootCouncilVote.lua",
@@ -198,15 +199,15 @@ local ok, err = xpcall(function()
         T.eq(panel.title:GetNumPoints() > 0, true, "an empty panel places the title")
         T.eq(panel:GetHeight() > panel.title:GetStringHeight(), true,
             "an empty panel is taller than its title")
-        local tip = alric.KART.LCVote.AutoBox().tooltipText or ""
-        T.is_nil(tip:find(alric.KART.L.LC_AUTOPASS_LEAD, 1, true),
-            "a raider's vote tooltip does not add the lead line")
+        T.eq(vote.warnFooter:IsShown(), false,
+            "a raider with auto-pass on has no warning")
     end)
     RaidSim.As(bramor, function()
+        bramor.env.KART_Settings.lcAutoPass = false
         bramor.KART.LCVote.Show()
-        local tip = bramor.KART.LCVote.AutoBox().tooltipText or ""
-        T.truthy(tip:find(bramor.KART.L.LC_AUTOPASS_LEAD, 1, true),
-            "the raid lead's vote tooltip names the exception")
+        T.eq(bramor.KART.LCVote.Window().warnFooter:IsShown(), false,
+            "the raid lead has no warning on the vote window")
+        bramor.env.KART_Settings.lcAutoPass = true
         bramor.KART.LCVote.Hide()
     end)
     -- Named frames share one global. Put Alric's window back.
@@ -260,7 +261,7 @@ local ok, err = xpcall(function()
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         alric.KART.LCWindows.Layout()
-        T.eq(alric.env.KART_LCVote.title:GetStringHeight(), 25, "the heading follows the menu size")
+        T.eq(alric.env.KART_LCVote.title:GetStringHeight(), 15, "the title follows the content size")
         T.eq(alric.env.KART_LCVote.noteLabel:GetStringHeight(), 15, "a label follows the content size")
         local bare = alric.env.UIParent:CreateFontString()
         local measured = pcall(function() bare:GetStringHeight() end)
@@ -275,19 +276,20 @@ local ok, err = xpcall(function()
             "the panel is taller than its title")
     end)
 
-    -- The harness click does not toggle a check button. The client would have
-    -- flipped it already; the handler reads that state.
     RaidSim.As(alric, function()
-        local box = alric.KART.LCVote.AutoBox()
-        T.eq(box:GetChecked(), true, "the personal pass starts on")
-        box:SetChecked(false)
-        box:Click()
-        T.eq(alric.env.KART_Settings.lcAutoPass, false, "the box turns the personal pass off")
-        T.eq(alric.env.KART_Settings.kartCouncilActive, true, "the box leaves the council switch")
-        box:SetChecked(true)
-        box:Click()
-        T.eq(alric.env.KART_Settings.lcAutoPass, true, "the box turns the personal pass on")
-        T.eq(alric.env.KART_Settings.kartCouncilActive, true, "the box still leaves the council switch")
+        alric.env.KART_Settings.lcAutoPass = false
+        alric.KART.LCVote.Refresh()
+        local vote = alric.KART.LCVote.Window()
+        T.eq(vote.warnFooter:IsShown(), true, "a raider sees the warning when auto-pass is off")
+        T.truthy((vote.warnText:GetText() or ""):find("Auto-pass is off", 1, true),
+            "the warning says auto-pass is off")
+        T.eq(vote.settingsBtn:IsShown(), true, "the settings button is shown")
+        vote.settingsBtn:Click()
+        T.eq(alric.env.KART_Settings.kartCouncilActive, true,
+            "the settings button leaves the council switch")
+        alric.env.KART_Settings.lcAutoPass = true
+        alric.KART.LCVote.Refresh()
+        T.eq(vote.warnFooter:IsShown(), false, "auto-pass on hides the warning")
     end)
 
     RaidSim.As(corvin, function() corvin.KART.LCPanel.Show() end)
@@ -1694,76 +1696,64 @@ local ok, err = xpcall(function()
         RaidSim.As(alric, function()
             alric.KART.LCVote.Show()
             local window = alric.KART.LCVote.Window()
-            local pass = alric.KART.LCVote.AnswerButton(1, 1)
-            local row = pass:GetParent()
-            local measured = row.text:GetStringWidth()
-            local point, _, _, _, textY = row.text:GetPoint(1)
-            T.eq(point, "TOPLEFT", "the card text hangs from the top left")
-            T.eq(textY, -2, "the card text sits on the top line")
-            T.eq(measured < #row.text:GetText() * 6, true,
+            local card = alric.KART.LCVote.CardFrame(1)
+            local name = card.name
+            local point = name:GetPoint(1)
+            T.eq(point, "TOPLEFT", "the item name hangs from the top left")
+            T.eq(name:GetWordWrap(), false, "the item name does not wrap")
+            T.eq(name:GetStringWidth() < #name:GetText() * 6, true,
                 "the measure skips colour and hyperlink codes")
-            local function fits(btn, label)
+            local function inside(btn, label)
                 T.truthy(btn and btn:IsShown(), label .. " is shown")
-                local _, _, _, x, y = btn:GetPoint(1)
-                x, y = x or 0, y or 0
-                local right = x + btn:GetWidth()
-                T.eq(right <= row:GetWidth() - 4, true, label .. " keeps the right margin")
-                T.eq(right + 8 <= window:GetWidth(), true, label .. " stays inside the window")
-                if y == 0 then
-                    T.eq(x >= measured, true, label .. " starts after the card text")
-                else
-                    T.eq(y < 0, true, label .. " wraps below the card text")
-                end
+                T.eq(btn:GetLeft() >= card:GetLeft() - 0.5, true, label .. " stays inside the card")
+                T.eq(btn:GetRight() <= card:GetRight() + 0.5, true, label .. " stays inside the card")
+                T.eq(btn:GetLeft() >= window:GetLeft() - 0.5, true, label .. " stays inside the window")
+                T.eq(btn:GetRight() <= window:GetRight() + 0.5, true, label .. " stays inside the window")
             end
-            local _, _, _, _, passY = pass:GetPoint(1)
-            T.eq(passY, 0, "a short visible link keeps pass on the first line")
-            fits(pass, "pass")
+            inside(alric.KART.LCVote.AnswerButton(1, 1), "pass")
             for i = 1, 6 do
-                fits(alric.KART.LCVote.AnswerButton(1, i + 1), "answer " .. i)
+                inside(alric.KART.LCVote.AnswerButton(1, i + 1), "answer " .. i)
             end
-            T.eq(row:GetHeight() > 18, true, "the long labels take more than one line")
+            local pass = alric.KART.LCVote.AnswerButton(1, 1)
+            T.eq(card.btnZone:GetHeight() > pass:GetHeight(), true,
+                "the long labels take more than one row")
             local edge = "|cff0070dd|Hitem:1|h" .. string.rep("X", 54) .. "|h|r"
             local st = alric.KART.LC.State()
             for _, drop in pairs(st.drops) do
                 if type(drop) == "table" then drop.link = edge end
             end
             alric.KART.LCVote.Refresh()
-            pass = alric.KART.LCVote.AnswerButton(1, 1)
-            row = pass:GetParent()
-            local rowW = row:GetWidth()
-            local cap = rowW - 64
-            local shown = row.text:GetText()
+            name = alric.KART.LCVote.CardFrame(1).name
+            local shown = name:GetText()
             T.eq(select(2, shown:gsub("|H", "")), 1, "the long link opens once")
             T.eq(select(2, shown:gsub("|h", "")), 2, "the long link closes both bars")
             T.truthy(shown:find("|h" .. string.rep("X", 54) .. "|h|r", 1, true),
                 "the long link is intact")
-            T.eq(row.text:GetWordWrap(), false, "the card text does not wrap")
-            T.eq(row.text:GetWidth(), cap, "the card clips by width")
-            local _, _, _, edgeX = pass:GetPoint(1)
-            local edgeRight = (edgeX or 0) + pass:GetWidth()
-            T.eq(edgeRight <= rowW - 4, true, "the first button stays inside the row")
+            T.eq(name:GetWordWrap(), false, "the clipped name does not wrap")
             local longNote = string.rep("n", 500)
             local dropKey
             for dropId in pairs(st.drops) do dropKey = dropId end
             st.answers[dropKey] = st.answers[dropKey] or {}
             st.answers[dropKey][UnitGUID("player")] = { index = 2, note = longNote }
-            row.text:SetText("destroyed")
+            name:SetText("destroyed")
             alric.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
             })
             alric.KART.LCWindows.Layout()
-            shown = row.text:GetText()
-            T.eq(shown:find("destroyed", 1, true), nil, "layout paints from the raw line")
+            local painted = alric.KART.LCVote.CardFrame(1)
+            shown = painted.name:GetText()
+            T.eq(shown:find("destroyed", 1, true), nil, "layout paints the item name again")
             T.truthy(shown:find("|h" .. string.rep("X", 54) .. "|h|r", 1, true),
                 "a 500-character note leaves the link intact")
-            T.eq(shown:find(longNote, 1, true), nil, "a 500-character note is capped")
-            T.truthy(shown:find(string.rep("n", 120), 1, true),
-                "the note cap keeps 120 characters")
+            T.eq(shown:find(longNote, 1, true), nil, "the item name does not carry the note")
+            T.eq(painted.noteBox:GetText(), string.rep("n", 120),
+                "the note box keeps 120 characters")
             alric.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
             })
             alric.KART.LCWindows.Layout()
-            T.eq(row.text:GetText(), shown, "a smaller font sets the full line again")
+            T.eq(alric.KART.LCVote.CardFrame(1).name:GetText(), shown,
+                "a smaller font sets the same name again")
         end)
     end
     buttons()

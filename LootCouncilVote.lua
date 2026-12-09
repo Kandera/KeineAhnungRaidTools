@@ -1,18 +1,31 @@
--- Vote window. It reads LCSession.state and sends CL_ANSWER. It does not
--- keep its own vote table. Two copies of one item are one card and two events.
--- An open session paints the buttons frozen in its sheet hash. Pass is always
--- answer 1. The transmog mark is one of the other buttons, or none.
--- No response countdown.
+-- Vote window. One card per item, one note per card, answers as chips.
+-- It reads LCSession.state and sends CL_ANSWER. It does not keep its own
+-- vote table. Two copies of one item are one card and two events.
+-- Pass is always answer 1. There is no response countdown and no auto-pass
+-- checkbox: that switch lives on the loot tab.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
+
+local KAUI = LibStub("KAUI-1.0")
 
 KART.LCVote = KART.LCVote or {}
 local Vote = KART.LCVote
 local LC = KART.LC
 local LCSession = KART.LCSession
+KART.LCWindows = KART.LCWindows or {}
+local LCWindows = KART.LCWindows
 
-local frame, title, noteBox, noteLabel, autoBox
+local frame
 local cardPool = {}
+local SendCard
+
+local CARD_NOTE = (LCSession and LCSession.NOTE_MAX) or 120
+local CARD_GAP = 8
+local CARD_PAD = 8
+local ZONE_GAP = 6
+local CHIP_GAP = 4
+local VOTE_MIN_H = 150
+local VOTE_MAX_H = 452
 
 local function Text(key)
     local pack = KART.L
@@ -26,49 +39,36 @@ local function Plain(value)
     return (value:gsub("|", "||"))
 end
 
--- Same border the history export uses. Copied here rather than shared: the
--- three council windows are the only callers, and the table is not logic.
-local WINDOW_BACKDROP = {
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Buttons\\WHITE8X8",
-    edgeSize = 1,
-}
-
-KART.LCWindows = KART.LCWindows or {}
-
-function KART.LCWindows.Dress(window)
-    window:SetMovable(true)
-    window:EnableMouse(true)
-    window:SetClampedToScreen(true)
-    window:RegisterForDrag("LeftButton")
-    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-    local ui = KART.UI
-    if ui and ui.SetPixelBackdrop then
-        ui:SetPixelBackdrop(window, WINDOW_BACKDROP)
-        window:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
-        window:SetBackdropBorderColor(0, 0, 0, 1)
+-- string.byte is Core/Lua/string.lua:26. string.sub is string.lua:169.
+local function Utf8Prefix(text, cap)
+    local n, i, last = 0, 1, 0
+    while i <= #text and n < cap do
+        local b = text:byte(i)
+        local w = 1
+        if b >= 240 then w = 4
+        elseif b >= 224 then w = 3
+        elseif b >= 192 then w = 2
+        end
+        if i + w - 1 > #text then break end
+        last = i + w - 1
+        i = last + 1
+        n = n + 1
     end
-    if ui and ui.CreateHeaderIconButton then
-        window.close = ui:CreateHeaderIconButton(window, "×", function() window:Hide() end)
-        window.close:SetPoint("TOPRIGHT", -4, -4)
-    end
+    return text:sub(1, last)
 end
 
-local function Button(parent, text, onClick)
-    local btn = KART.UI:CreateModernButton(parent, text or "")
-    btn.label = btn.text
-    if onClick then btn:SetScript("OnClick", onClick) end
-    return btn
-end
-
-function Vote.PassIndex()
-    return LC.PassIndex()
+local function NoteCap(text)
+    if type(text) ~= "string" or text == "" then return "" end
+    return Utf8Prefix(text, CARD_NOTE)
 end
 
 local function State()
     if LC and LC.State then return LC.State() end
     return nil
+end
+
+function Vote.PassIndex()
+    return LC.PassIndex()
 end
 
 -- The session's own hash wins, including after it has closed, and even when
@@ -90,9 +90,6 @@ function Vote.TransmogIndex()
     return mark + 1
 end
 
--- The hash stores the English words. A missing list is that default, so the
--- window may translate it. A list the distributor actually set is painted as
--- stored, pipes doubled, and is not run through the locale.
 local BUILTIN_WORDS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
 local BUILTIN_KEYS = {
     "LC_BTN_BIS", "LC_BTN_UPGRADE", "LC_BTN_OFFSPEC", "LC_BTN_OTHER", "LC_BTN_TRANSMOG",
@@ -169,8 +166,6 @@ function Vote.Cards(state)
     return out
 end
 
--- senderNo on the row is whoever arrived last. The next number for this
--- character is the one stored under their own GUID.
 local function NextNo(state, dropKey, me)
     local by = state.answers and state.answers[dropKey]
     local row = by and by[me]
@@ -187,16 +182,27 @@ local function NextNo(state, dropKey, me)
     return n + 1
 end
 
-local function SendCard(card, index)
+local function BoxNote(row)
+    local box = row and row.noteBox
+    if not box or not box.GetText then return nil end
+    local note = box:GetText() or ""
+    if note == "" then return nil end
+    return note
+end
+
+-- senderNo on the row is whoever arrived last. The next number for this
+-- character is the one stored under their own GUID.
+SendCard = function(row, index)
     if not (KART.LC and KART.LC.ViewOn and KART.LC.ViewOn()) then return end
-    if not LC or not LC.SendFree or type(card) ~= "table" then return end
+    if not LC or not LC.SendFree or type(row) ~= "table" then return end
     if LC.OnClick then LC.OnClick() end
     local state = State()
     local me = UnitGUID("player")
+    local data = row.card or row
     if not state or state.closed or not me or type(index) ~= "number" then return end
-    local note = noteBox and noteBox:GetText() or ""
-    if note == "" then note = nil end
-    local keys = card.keys or {}
+    if type(data) ~= "table" then return end
+    local note = BoxNote(row)
+    local keys = data.keys or {}
     for i = 1, #keys do
         local dropKey = keys[i]
         if state.drops and state.drops[dropKey] then
@@ -214,116 +220,6 @@ local function SendCard(card, index)
     Vote.Refresh()
 end
 
-local function TakeAnswer(row, i)
-    row.answers = row.answers or {}
-    local btn = row.answers[i]
-    if btn then return btn end
-    btn = Button(row, "", function()
-        SendCard(row.card, btn.index)
-    end)
-    btn:SetSize(64, 18)
-    row.answers[i] = btn
-    return btn
-end
-
-local function PaintAnswers(row, labels)
-    for i = 1, #labels do
-        local btn = TakeAnswer(row, i)
-        btn.index = i + 1
-        btn.label:SetText(labels[i])
-        btn:Show()
-    end
-    local answers = row.answers
-    if answers then
-        for i = #labels + 1, #answers do
-            answers[i]:Hide()
-        end
-    end
-end
-
-local function TakeRow(i)
-    local row = cardPool[i]
-    if row then return row end
-    row = CreateFrame("Button", nil, frame)
-    row:SetSize(360, 18)
-    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    -- The text hangs from the top. A wrapped button line starts 18 below
-    -- and must not sit under a vertically centered line.
-    -- SetPoint is ScriptRegionResizing.lua:63.
-    row.text:SetPoint("TOPLEFT", 4, -2)
-    if row.text.SetWordWrap then row.text:SetWordWrap(false) end
-    -- The template centers the line. PlaceButtons starts at the left edge
-    -- of this width, so a centered line sits under the buttons.
-    -- FontString:SetJustifyH is FontString.lua:182.
-    row.text:SetJustifyH("LEFT")
-    KART.UI:RegisterLabel(row.text)
-    row.btn = Button(row, Text("LC_BTN_PASS"), function()
-        SendCard(row.card, Vote.PassIndex())
-    end)
-    row.btn:SetSize(72, 18)
-    row.btn:SetPoint("RIGHT", -4, 0)
-    cardPool[i] = row
-    return row
-end
-
--- The item link is never shortened. Only the note is, once, by character,
--- before `|` is doubled. A cut that would end on one `|` drops it.
--- There is no width loop and no utf8 library.
--- string.byte is Core/Lua/string.lua:26. string.sub is string.lua:169.
--- string.gsub is string.lua:104.
-local CARD_NOTE = (LCSession and LCSession.NOTE_MAX) or 120
-
-local function Utf8Prefix(text, cap)
-    local n, i, last = 0, 1, 0
-    while i <= #text and n < cap do
-        local b = text:byte(i)
-        local w = 1
-        if b >= 240 then w = 4
-        elseif b >= 224 then w = 3
-        elseif b >= 192 then w = 2
-        end
-        if i + w - 1 > #text then break end
-        last = i + w - 1
-        i = last + 1
-        n = n + 1
-    end
-    return text:sub(1, last), i <= #text
-end
-
-local function CutCardNote(text)
-    if type(text) ~= "string" or text == "" then return "" end
-    local prefix, cut = Utf8Prefix(text, CARD_NOTE)
-    if not cut then return (prefix:gsub("|", "||")) end
-    if prefix:sub(-1) == "|" then prefix = prefix:sub(1, -2) end
-    return (prefix:gsub("|", "||")) .. "..."
-end
-
-local function MarkOf(mine, labels)
-    if type(mine) ~= "table" or type(mine.index) ~= "number" then return "-" end
-    if mine.index == Vote.PassIndex() then return Text("LC_BTN_PASS") end
-    local word = type(labels) == "table" and labels[mine.index - 1] or nil
-    if type(word) == "string" and word ~= "" then return word end
-    return "-"
-end
-
-local function CardHead(state, card)
-    if not LC or not LC.ItemText or type(state) ~= "table" or type(card) ~= "table" then
-        return ""
-    end
-    local keys = card.keys or {}
-    local fallback = ""
-    for i = 1, #keys do
-        local drop = state.drops and state.drops[keys[i]]
-        if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
-            return drop.link
-        end
-        if fallback == "" then fallback = LC.ItemText(drop) end
-    end
-    return fallback
-end
-
--- The first copy that has an answer. Two copies of one item are one card,
--- so the answer and the note are drawn once.
 local function FirstAnswer(state, card, me)
     local keys = card and card.keys or {}
     for i = 1, #keys do
@@ -334,48 +230,669 @@ local function FirstAnswer(state, card, me)
     return nil
 end
 
-local function CardLine(state, card, labels, me)
-    local text = CardHead(state, card)
-    local mine = FirstAnswer(state, card, me)
-    local tail = MarkOf(mine, labels)
-    local note = mine and mine.note or ""
-    if type(note) == "string" and note ~= "" then
-        local cut = CutCardNote(note)
-        if cut ~= "" then tail = tail .. " " .. cut end
+local function FirstDrop(state, card)
+    local keys = card and card.keys or {}
+    for i = 1, #keys do
+        local drop = state and state.drops and state.drops[keys[i]]
+        if type(drop) == "table" then return drop end
     end
-    if text == "" then return tail end
-    return text .. " " .. tail
+    return nil
+end
+
+local function CardHead(state, card)
+    if not LC or not LC.ItemText or type(card) ~= "table" then return "" end
+    local keys = card.keys or {}
+    local fallback = ""
+    for i = 1, #keys do
+        local drop = state and state.drops and state.drops[keys[i]]
+        if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+            return drop.link
+        end
+        if fallback == "" then fallback = LC.ItemText(drop) end
+    end
+    return fallback
+end
+
+local function AutoPass(link)
+    local rel = KART.LCRelevance
+    if not rel or not rel.Usable or type(link) ~= "string" or link == "" then return false end
+    return rel.Usable(link) == false
+end
+
+-- select is Core/Lua/basic.lua. The 5th return is the icon file id.
+local function IconFile(link)
+    if type(link) ~= "string" or link == "" or not C_Item or not C_Item.GetItemInfoInstant then
+        return 134400
+    end
+    local file = select(5, C_Item.GetItemInfoInstant(link))
+    if type(file) == "number" then return file end
+    return 134400
+end
+
+local function MetaLine(drop)
+    if type(drop) ~= "table" or not C_Item or not C_Item.GetItemInfo then return "" end
+    local link = drop.link
+    if type(link) ~= "string" or link == "" then
+        if type(drop.itemID) ~= "number" then return "" end
+        link = "item:" .. drop.itemID
+    end
+    local _, _, _, ilvl, _, _, _, _, equipLoc = C_Item.GetItemInfo(link)
+    local slot = type(equipLoc) == "string" and equipLoc or ""
+    if slot ~= "" and type(ilvl) == "number" then return slot .. " · ilvl " .. ilvl end
+    if type(ilvl) == "number" then return "ilvl " .. ilvl end
+    return slot
+end
+
+-- string.format is Core/Lua/string.lua:69.
+local function StatusText(labels, mine, auto)
+    if mine and type(mine.index) == "number" and mine.index ~= Vote.PassIndex() then
+        local word = type(labels) == "table" and labels[mine.index - 1] or nil
+        if type(word) ~= "string" or word == "" then word = Text("LC_VOTE_OPEN") end
+        return string.format(Text("LC_VOTE_CHOSEN"), word), false
+    end
+    if auto then return Text("LC_VOTE_AUTOPASS"), true end
+    if mine and mine.index == Vote.PassIndex() then
+        return string.format(Text("LC_VOTE_CHOSEN"), Text("LC_BTN_PASS")), false
+    end
+    return Text("LC_VOTE_OPEN"), false
+end
+
+local function ChipColor(index)
+    if index == 1 then return 0.48, 0.50, 0.54 end
+    if index == 2 then
+        local r, g, b = 1, 1, 1
+        if KART.UI and KART.UI.AccentColor then r, g, b = KART.UI:AccentColor() end
+        if KAUI.Lighten then return KAUI.Lighten(r, g, b, 0.25) end
+        return r, g, b
+    end
+    if index == 3 then return 0.35, 0.78, 0.50 end
+    if index == 4 then
+        local warn = KART.WARNING or { 0.90, 0.70, 0.20 }
+        return warn[1], warn[2], warn[3]
+    end
+    if index == Vote.TransmogIndex() then return 0.72, 0.56, 0.90 end
+    return 0.68, 0.72, 0.78
+end
+
+local function TintChip(btn, index)
+    if not btn or not btn.SetBackdropColor then return end
+    local r, g, b = ChipColor(index)
+    if btn.chipOn then
+        btn:SetBackdropColor(r, g, b, 0.55)
+        btn:SetBackdropBorderColor(r, g, b, 1)
+        if btn.text and btn.text.SetTextColor then btn.text:SetTextColor(1, 1, 1) end
+        return
+    end
+    btn:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
+    btn:SetBackdropBorderColor(r, g, b, 0.85)
+    if btn.text and btn.text.SetTextColor then btn.text:SetTextColor(0.78, 0.80, 0.84) end
+end
+
+local function HideRow(row)
+    if not row then return end
+    if row.pass then row.pass:Hide() end
+    local answers = row.answers
+    if answers then
+        for i = 1, #answers do answers[i]:Hide() end
+    end
+    if row.noteBox then row.noteBox:Hide() end
+    if row.noteHint then row.noteHint:Hide() end
+    if row.icon then row.icon:Hide() end
+    if row.name then row.name:Hide() end
+    if row.meta then row.meta:Hide() end
+    if row.status then row.status:Hide() end
+    if row.copy then row.copy:Hide() end
+    if row.btnZone then row.btnZone:Hide() end
+    if row.accent then row.accent:Hide() end
+    row:Hide()
+end
+
+local function Chain(widget, script, after)
+    local prev = widget:GetScript(script)
+    widget:SetScript(script, function(self, ...)
+        if prev then prev(self, ...) end
+        after(self)
+    end)
+end
+
+local function HintShown(box)
+    local hint = box and box.hint
+    if not hint then return end
+    local text = box:GetText() or ""
+    hint:SetShown(text == "")
+end
+
+local function ResendNote(box)
+    local row = box and box.row
+    if not row then return end
+    local mine = FirstAnswer(State(), row.card, UnitGUID("player"))
+    if type(mine) ~= "table" or type(mine.index) ~= "number" then return end
+    SendCard(row, mine.index)
+end
+
+local function TakeChip(parent, row)
+    local btn = KART.UI:CreateToggleChip(parent, "")
+    btn.label = btn.text
+    btn.row = row
+    btn._lcKind = "button"
+    if btn.text then btn.text._lcKind = "text" end
+    btn:SetScript("OnClick", function(self)
+        SendCard(self.row, self.index)
+    end)
+    return btn
+end
+
+local function TakeCard(i)
+    local row = cardPool[i]
+    if row then return row end
+    local parent = frame.scrollChild or frame
+    row = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    local ui = KART.UI
+    if ui and ui.SetPixelBackdrop then
+        ui:SetPixelBackdrop(row, {
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+        })
+        row:SetBackdropColor(0.08, 0.08, 0.09, 0.92)
+        row:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
+    end
+    row.accent = row:CreateTexture(nil, "ARTWORK")
+    if row.accent.SetColorTexture and ui and ui.AccentColor then
+        local r, g, b = ui:AccentColor()
+        row.accent:SetColorTexture(r, g, b, 1)
+    end
+    row.icon = LCWindows.CreateItemIcon(row, 34)
+    row.copy = row.icon:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.copy._lcKind = "text"
+    if row.copy.SetFont then row.copy:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
+    row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    row.name._lcKind = "text"
+    if row.name.SetJustifyH then row.name:SetJustifyH("LEFT") end
+    if ui and ui.RegisterLabel then ui:RegisterLabel(row.name) end
+    row.meta = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.meta._lcKind = "text"
+    if row.meta.SetJustifyH then row.meta:SetJustifyH("LEFT") end
+    if row.meta.SetTextColor then row.meta:SetTextColor(0.62, 0.64, 0.68) end
+    if ui and ui.RegisterLabel then ui:RegisterLabel(row.meta) end
+    row.status = LCWindows.CreateBadge(row)
+    row.btnZone = CreateFrame("Frame", nil, row)
+    row.btnZone.text = row.name
+    row.text = row.name
+    row.pass = TakeChip(row.btnZone, row)
+    row.pass.index = 1
+    row.answers = {}
+    row.noteBox = ui:CreateStyledEditBox(row)
+    row.noteBox.row = row
+    row.noteBox._lcKind = "edit"
+    if row.noteBox.SetMaxLetters then row.noteBox:SetMaxLetters(CARD_NOTE) end
+    row.noteBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    row.noteHint = row.noteBox:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.noteHint._lcKind = "text"
+    row.noteBox.hint = row.noteHint
+    if row.noteHint.SetTextColor then row.noteHint:SetTextColor(0.42, 0.44, 0.48) end
+    if ui and ui.RegisterLabel then ui:RegisterLabel(row.noteHint) end
+    row.noteHint:SetText(Text("LC_VOTE_NOTE_HINT"))
+    Chain(row.noteBox, "OnTextChanged", HintShown)
+    Chain(row.noteBox, "OnEditFocusGained", function(box) if box.hint then box.hint:Hide() end end)
+    Chain(row.noteBox, "OnEditFocusLost", function(box)
+        HintShown(box)
+        ResendNote(box)
+    end)
+    cardPool[i] = row
+    return row
+end
+
+local function EnsureAnswers(row, n)
+    local zone = row.btnZone
+    for i = #row.answers + 1, n do
+        row.answers[i] = TakeChip(zone, row)
+    end
+end
+
+local function PaintChips(row, labels, selected, auto)
+    local passOn = selected == Vote.PassIndex() or (auto and (selected == nil or selected == Vote.PassIndex()))
+    row.pass.label:SetText(Text("LC_BTN_PASS"))
+    row.pass:PaintChip(passOn)
+    TintChip(row.pass, 1)
+    row.pass:Show()
+    EnsureAnswers(row, #labels)
+    for i = 1, #labels do
+        local btn = row.answers[i]
+        btn.index = i + 1
+        btn.label:SetText(labels[i])
+        btn:PaintChip(selected == btn.index)
+        TintChip(btn, btn.index)
+        btn:Show()
+    end
+    for i = #labels + 1, #row.answers do
+        row.answers[i]:Hide()
+    end
+end
+
+local function ChipWidth(btn, zoneW)
+    local label = btn and btn.label
+    local tw = label and label.GetStringWidth and label:GetStringWidth() or 0
+    if type(tw) ~= "number" or tw < 1 then tw = 24 end
+    local w = math.max(52, tw + 16)
+    if w > zoneW then w = zoneW end
+    return w
+end
+
+local function ShownChips(row)
+    local list = {}
+    local answers = row.answers
+    if answers then
+        for i = 1, #answers do
+            if answers[i]:IsShown() then list[#list + 1] = answers[i] end
+        end
+    end
+    if row.pass and row.pass:IsShown() then list[#list + 1] = row.pass end
+    return list
+end
+
+local function PlaceChips(row, zoneW, btnH)
+    local zone = row.btnZone
+    local chips = ShownChips(row)
+    local x, line = 0, 0
+    for i = 1, #chips do
+        local btn = chips[i]
+        local w = ChipWidth(btn, zoneW)
+        if x > 0 and x + w > zoneW then
+            line = line + 1
+            x = 0
+        end
+        btn:ClearAllPoints()
+        btn:SetSize(w, btnH)
+        btn:SetPoint("TOPLEFT", zone, "TOPLEFT", x, -line * (btnH + CHIP_GAP))
+        if btn.label then
+            local cap = w - 8
+            if cap < 1 then cap = 1 end
+            LCWindows.FitText(btn.label, cap, btn.label:GetStringHeight())
+        end
+        x = x + w + CHIP_GAP
+    end
+    local rows = 0
+    if #chips > 0 then rows = line + 1 end
+    local h = 0
+    if rows > 0 then h = rows * (btnH + CHIP_GAP) - CHIP_GAP end
+    zone:SetSize(zoneW, math.max(h, 1))
+    return h
+end
+
+local function PlaceHead(row, m, cardW, badgeW)
+    local nameLeft = CARD_PAD + 34 + CARD_PAD
+    local nameW = cardW - CARD_PAD - badgeW - CARD_PAD - nameLeft
+    if nameW < 40 then nameW = 40 end
+    row.icon:ClearAllPoints()
+    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_PAD, -CARD_PAD)
+    row.icon:SetSize(34, 34)
+    row.icon:Show()
+    row.status:ClearAllPoints()
+    row.status:SetPoint("TOPRIGHT", row, "TOPRIGHT", -CARD_PAD, -CARD_PAD)
+    row.status:Show()
+    row.name:ClearAllPoints()
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", CARD_PAD, -1)
+    LCWindows.FitText(row.name, nameW, m.lineH)
+    row.name:Show()
+    row.meta:ClearAllPoints()
+    row.meta:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
+    LCWindows.FitText(row.meta, nameW, m.subH)
+    row.meta:Show()
+    return math.max(34, m.lineH + 2 + m.subH)
+end
+
+local function PlaceNote(row, m, headH, zoneH, zoneW)
+    local box = row.noteBox
+    local y = -(CARD_PAD + headH + ZONE_GAP + zoneH + ZONE_GAP)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_PAD, y)
+    box:SetSize(zoneW, m.editH)
+    box:Show()
+    local hint = row.noteHint
+    hint:ClearAllPoints()
+    hint:SetPoint("LEFT", box, "LEFT", 10, 0)
+    LCWindows.FitText(hint, math.max(zoneW - 20, 1), m.lineH)
+    HintShown(box)
+    return m.editH
+end
+
+local function PaintCopy(row, n)
+    local copy = row.copy
+    if n <= 1 then
+        copy:Hide()
+        return
+    end
+    copy:SetText("×" .. n)
+    if copy.SetFont then copy:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
+    copy:ClearAllPoints()
+    copy:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT", -1, 1)
+    LCWindows.FitText(copy, 28, 12)
+    copy:Show()
+end
+
+local function PlaceCard(row, m, cardW, y)
+    local data = row.card
+    local state = State()
+    local me = UnitGUID("player")
+    local labels = Vote.Labels()
+    local drop = FirstDrop(state, data)
+    local link = drop and drop.link or nil
+    local head = CardHead(state, data)
+    local mine = FirstAnswer(state, data, me)
+    local auto = AutoPass(link)
+    local chosen = mine and mine.index or nil
+    local dim = auto and (chosen == nil or chosen == Vote.PassIndex())
+    local status = StatusText(labels, mine, dim)
+    row.name:SetText(head)
+    row.meta:SetText(MetaLine(drop))
+    row.icon:SetItem(link or head, IconFile(link or head))
+    row.status.badgeH = m.badgeH
+    row.status.maxW = 116
+    row.status:SetBadge(status, 0.42, 0.44, 0.48, 0.9)
+    PaintCopy(row, #(data.keys or {}))
+    PaintChips(row, labels, chosen, dim)
+    local note = mine and mine.note or ""
+    row.noteBox:SetText(NoteCap(type(note) == "string" and note or ""))
+    HintShown(row.noteBox)
+    -- Region:SetAlpha is Region.lua:45. A full card stays up, only dimmed.
+    row:SetAlpha(dim and 0.78 or 1)
+    if row.accent then
+        row.accent:SetShown(mine ~= nil)
+    end
+    local badgeW = row.status:GetWidth() or 0
+    if badgeW < 1 then badgeW = 40 end
+    local headH = PlaceHead(row, m, cardW, badgeW)
+    local zoneW = cardW - CARD_PAD * 2
+    if zoneW < 40 then zoneW = 40 end
+    local zone = row.btnZone
+    zone:ClearAllPoints()
+    zone:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_PAD, -(CARD_PAD + headH + ZONE_GAP))
+    local zoneH = PlaceChips(row, zoneW, m.btnH)
+    zone:SetSize(zoneW, math.max(zoneH, 1))
+    PlaceNote(row, m, headH, zoneH, zoneW)
+    local cardH = CARD_PAD + headH + ZONE_GAP + zoneH + ZONE_GAP + m.editH + CARD_PAD
+    local child = frame.scrollChild or frame
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+    row:SetSize(cardW, cardH)
+    row:Show()
+    row.btnZone:Show()
+    if row.accent then
+        row.accent:ClearAllPoints()
+        row.accent:SetWidth(3)
+        row.accent:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+        row.accent:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
+    end
+    return cardH
+end
+
+local function FooterWanted()
+    if not KART_Settings or KART_Settings.lcAutoPass ~= false then return false end
+    if KART.UnitLeads and KART.UnitLeads("player") == true then return false end
+    return true
+end
+
+local function FooterHeight(m, on)
+    if not on then return 0 end
+    if m.headerH >= 40 then return 68 end
+    return 42
+end
+
+local function PlaceFooter(m)
+    local foot = frame.warnFooter
+    local btn = frame.settingsBtn
+    local on = FooterWanted()
+    local h = FooterHeight(m, on)
+    if not on then
+        if foot then foot:Hide() end
+        if btn then btn:Hide() end
+        if frame.warnText then frame.warnText:Hide() end
+        return 0
+    end
+    foot:ClearAllPoints()
+    foot:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 8)
+    foot:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 8)
+    foot:SetHeight(h)
+    foot:Show()
+    local label = btn.text
+    label:SetText(Text("LC_VOTE_SETTINGS"))
+    local tw = label.GetStringWidth and label:GetStringWidth() or 40
+    if type(tw) ~= "number" or tw < 1 then tw = 40 end
+    btn:ClearAllPoints()
+    btn:SetPoint("RIGHT", foot, "RIGHT", -6, 0)
+    btn:SetSize(tw + 16, m.btnH)
+    LCWindows.FitText(label, tw, label:GetStringHeight())
+    btn:Show()
+    local warn = frame.warnText
+    warn:SetText(Text("LC_VOTE_WARN"))
+    warn:ClearAllPoints()
+    warn:SetPoint("LEFT", foot, "LEFT", 10, 0)
+    warn:SetPoint("RIGHT", btn, "LEFT", -8, 0)
+    warn:SetHeight(math.max(h - 12, m.lineH))
+    if warn.SetWordWrap then warn:SetWordWrap(true) end
+    if warn.SetJustifyH then warn:SetJustifyH("LEFT") end
+    warn:Show()
+    return h
+end
+
+local function ProgressText(state, shown, me, minimized)
+    local answered = 0
+    for i = 1, #shown do
+        if FirstAnswer(state, shown[i], me) then answered = answered + 1 end
+    end
+    local key = minimized and "LC_VOTE_ANSWERED_SHORT" or "LC_VOTE_ANSWERED"
+    return string.format(Text(key), answered, #shown)
+end
+
+local function SyncGlyph(minimized)
+    local btn = frame.minBtn
+    if not btn or not btn.text then return end
+    btn.text:SetText(minimized and "+" or "–")
+    LCWindows.FitText(btn.text, 16)
+    if frame.close then LCWindows.FitText(frame.close.text, 16) end
+    btn.tooltipText = Text(minimized and "LC_RESTORE" or "LC_MINIMIZE")
+end
+
+local function PlaceHeader(m, minimized, state, shown)
+    local title = frame.title
+    if title then
+        title:ClearAllPoints()
+        title:SetPoint("LEFT", frame, "TOPLEFT", 14, -m.headerH / 2)
+        title:SetText(Text("LC_VOTE_TITLE"))
+        LCWindows.FitText(title, title:GetStringWidth(), m.lineH)
+        title:Show()
+    end
+    SyncGlyph(minimized)
+    local badge = frame.progressBadge
+    if badge then
+        badge.badgeH = m.badgeH
+        badge.maxW = nil
+        badge:SetBadge(ProgressText(state, shown, UnitGUID("player"), minimized), 0.62, 0.64, 0.68, 0.35)
+        badge:ClearAllPoints()
+        if frame.minBtn then
+            badge:SetPoint("RIGHT", frame.minBtn, "LEFT", -8, 0)
+        end
+        badge:Show()
+    end
+    LCWindows.MoveHeaderLine(frame, m.headerH)
+    if frame.headerLine then frame.headerLine:SetShown(not minimized) end
+end
+
+local function HideBodies()
+    if frame.scroll then frame.scroll:Hide() end
+    if frame.warnFooter then frame.warnFooter:Hide() end
+    if frame.settingsBtn then frame.settingsBtn:Hide() end
+    if frame.warnText then frame.warnText:Hide() end
+    if frame.noteLabel then frame.noteLabel:Hide() end
+    if frame.headerLine then frame.headerLine:Hide() end
+    if frame.penBtn then frame.penBtn:Hide() end
+    for i = 1, #cardPool do HideRow(cardPool[i]) end
+end
+
+local function CardWidth()
+    local scroll = frame.scroll
+    local w = scroll and scroll.GetWidth and scroll:GetWidth() or 0
+    if type(w) ~= "number" or w < 40 then w = (frame:GetWidth() or 460) - 24 end
+    local inner = w - 14
+    if inner < 40 then inner = 422 end
+    return inner
+end
+
+local function PlaceScroll(m, bottom)
+    local scroll = frame.scroll
+    if not scroll then return end
+    scroll:ClearAllPoints()
+    scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -(m.headerH + CARD_GAP))
+    scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, bottom)
+end
+
+local function PlaceEmpty(m)
+    local note = frame.noteLabel
+    if not note then return end
+    note:ClearAllPoints()
+    note:SetPoint("TOP", frame, "TOP", 0, -(m.headerH + 24))
+    note:SetText(Text("LC_VOTE_EMPTY"))
+    LCWindows.FitText(note, note:GetStringWidth(), m.lineH)
+    note:Show()
+end
+
+local function LayoutCards(m, shown)
+    local cardW = CardWidth()
+    local y = 0
+    for i = 1, #shown do
+        local row = TakeCard(i)
+        row.card = shown[i]
+        local h = PlaceCard(row, m, cardW, y)
+        y = y + h + CARD_GAP
+    end
+    for i = #shown + 1, #cardPool do HideRow(cardPool[i]) end
+    if #shown == 0 then return 0 end
+    return y - CARD_GAP
+end
+
+local function ApplyHeight(m, contentH, footerH, hasCards)
+    local bottom = 8
+    if footerH > 0 then bottom = footerH + 14 end
+    local h = m.headerH + CARD_GAP + contentH + bottom
+    if not hasCards then h = VOTE_MIN_H end
+    if h < VOTE_MIN_H then h = VOTE_MIN_H end
+    if h > VOTE_MAX_H then h = VOTE_MAX_H end
+    frame:SetSize(frame._lcWidth or 460, h)
+    return bottom
+end
+
+function Vote.Layout(token)
+    Vote.token = token
+    Vote.layouts = (Vote.layouts or 0) + 1
+    if not frame then return end
+    local m = LCWindows.Metrics()
+    local state = State()
+    local shown = Vote.Cards(state)
+    local minimized = LCWindows.Minimized(frame)
+    PlaceHeader(m, minimized, state, shown)
+    if minimized then
+        HideBodies()
+        frame:SetSize(LCWindows.MinWidth(frame, m), m.headerH)
+        return
+    end
+    frame:SetWidth(frame._lcWidth or 460)
+    local footerH = PlaceFooter(m)
+    local bottom = ApplyHeight(m, 0, footerH, #shown > 0)
+    PlaceScroll(m, bottom)
+    if #shown == 0 then
+        if frame.scroll then frame.scroll:Hide() end
+        for i = 1, #cardPool do HideRow(cardPool[i]) end
+        PlaceEmpty(m)
+        return
+    end
+    if frame.noteLabel then frame.noteLabel:Hide() end
+    if frame.scroll then frame.scroll:Show() end
+    local contentH = LayoutCards(m, shown)
+    bottom = ApplyHeight(m, contentH, footerH, true)
+    PlaceScroll(m, bottom)
+    local child = frame.scrollChild
+    if child then
+        child:ClearAllPoints()
+        child:SetPoint("TOPLEFT", frame.scroll, "TOPLEFT", 0, 0)
+        child:SetSize(CardWidth(), math.max(contentH, 1))
+    end
+    if frame.scroll and frame.scroll.UpdateScrollVisibility then
+        frame.scroll:UpdateScrollVisibility(contentH)
+    end
+end
+
+local function OpenSettings()
+    if KART.MainFrame and KART.MainFrame.Show then KART.MainFrame:Show() end
+    if KART.ShowTab then KART.ShowTab(5) end
+end
+
+local function BuildFooter()
+    local foot = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    foot._lcKind = nil
+    local ui = KART.UI
+    if ui and ui.SetPixelBackdrop then
+        ui:SetPixelBackdrop(foot, {
+            bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\Buttons\\WHITE8X8",
+            edgeSize = 1,
+        })
+        foot:SetBackdropColor(0.90, 0.70, 0.20, 0.08)
+        foot:SetBackdropBorderColor(0.90, 0.70, 0.20, 0.45)
+    end
+    local bar = foot:CreateTexture(nil, "ARTWORK")
+    local warnColor = KART.WARNING or { 0.90, 0.70, 0.20 }
+    if bar.SetColorTexture then bar:SetColorTexture(warnColor[1], warnColor[2], warnColor[3], 1) end
+    bar:SetWidth(3)
+    bar:SetPoint("TOPLEFT", foot, "TOPLEFT", 0, 0)
+    bar:SetPoint("BOTTOMLEFT", foot, "BOTTOMLEFT", 0, 0)
+    foot.text = foot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    foot.text._lcKind = "text"
+    if foot.text.SetTextColor then
+        foot.text:SetTextColor(warnColor[1], warnColor[2], warnColor[3])
+    end
+    if ui and ui.RegisterLabel then ui:RegisterLabel(foot.text) end
+    frame.warnText = foot.text
+    frame.warnFooter = foot
+    local btn = ui:CreateModernButton(foot, Text("LC_VOTE_SETTINGS"))
+    btn.label = btn.text
+    btn._lcKind = "button"
+    if btn.text then btn.text._lcKind = "text" end
+    btn:SetScript("OnClick", OpenSettings)
+    frame.settingsBtn = btn
+    foot:Hide()
+    btn:Hide()
+end
+
+local function Build()
+    if frame then return end
+    frame = CreateFrame("Frame", "KART_LCVote", UIParent, "BackdropTemplate")
+    frame._lcMinKey = "lcVoteMin"
+    frame._lcPosKey = "lcVotePos"
+    frame._lcDefX = -658
+    frame._lcDefY = 352
+    frame._lcMinW13 = 280
+    frame._lcMinW20 = 340
+    frame._lcWidth = 460
+    frame._lcDesign = true
+    frame._lcRelayout = function() Vote.Layout(Vote.token or 0) end
+    LCWindows.Dress(frame, { titleKey = "LC_VOTE_TITLE" })
+    frame.progressBadge = LCWindows.CreateBadge(frame)
+    local scroll, child = KART.UI:CreateScrollArea(frame, nil, { trackWidth = 14, alpha = 0.6 })
+    scroll._lcKind = "scroll"
+    frame.scroll = scroll
+    frame.scrollChild = child
+    frame.noteLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    frame.noteLabel._lcKind = "text"
+    if frame.noteLabel.SetJustifyH then frame.noteLabel:SetJustifyH("CENTER") end
+    KART.UI:RegisterLabel(frame.noteLabel, "LC_VOTE_EMPTY")
+    frame.noteLabel:SetText(Text("LC_VOTE_EMPTY"))
+    BuildFooter()
+    frame:Hide()
 end
 
 function Vote.Refresh()
     if not frame then return end
-    local state = State()
-    local shown = Vote.Cards(state)
-    local labels = Vote.Labels()
-    local me = UnitGUID("player")
-    for i = 1, #shown do
-        local row = TakeRow(i)
-        local card = shown[i]
-        row.card = card
-        row.text:SetText(CardLine(state, card, labels, me))
-        row.linkWidth = row.text:GetStringWidth() or 0
-        row.btn.label:SetText(Text("LC_BTN_PASS"))
-        PaintAnswers(row, labels)
-        row:Show()
-    end
-    for i = #shown + 1, #cardPool do
-        cardPool[i]:Hide()
-    end
-    if autoBox then
-        autoBox:SetChecked(not (KART_Settings and KART_Settings.lcAutoPass == false))
-        local L = KART.L or {}
-        local tip = L.LC_DESC_AUTOPASS or L.LC_LBL_AUTOPASS
-        -- UnitIsGroupLeader is UnitDocumentation.lua:714.
-        if UnitIsGroupLeader("player") and type(L.LC_AUTOPASS_LEAD) == "string" then
-            tip = (tip or "") .. "\n" .. L.LC_AUTOPASS_LEAD
-        end
-        autoBox.tooltipText = tip
-    end
     Vote.Layout(Vote.token or 0)
 end
 
@@ -397,142 +914,6 @@ function Vote.Shown()
     return cards
 end
 
-local function Place(widget, y, h)
-    widget:ClearAllPoints()
-    widget:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -y)
-    widget:SetHeight(h)
-    return y + h + 4
-end
-
-local function LineHeight(widget, fallback)
-    local h = widget and widget.GetStringHeight and widget:GetStringHeight()
-    if type(h) ~= "number" or h < 1 then return fallback end
-    return h
-end
-
-local function ButtonWidth(btn)
-    local label = btn and btn.label
-    local w = label and label.GetStringWidth and label:GetStringWidth() or 0
-    if type(w) ~= "number" or w < 1 then w = 24 end
-    return w + 16
-end
-
-local function ShownButtons(row)
-    local list = {}
-    if row.btn and row.btn:IsShown() then list[#list + 1] = row.btn end
-    local answers = row.answers
-    if type(answers) ~= "table" then return list end
-    for i = 1, #answers do
-        if answers[i]:IsShown() then list[#list + 1] = answers[i] end
-    end
-    return list
-end
-
--- The first line starts to the right of the whole card text, not only the
--- link. A button that would pass the row wraps, including the first one.
--- GetStringWidth is FontString.lua:115.
-local function PlaceButtons(row)
-    local rowW = row:GetWidth()
-    if rowW < 40 then rowW = 360 end
-    local buttons = ShownButtons(row)
-    local textW = row.text and row.text.GetStringWidth and row.text:GetStringWidth() or 0
-    if type(textW) ~= "number" then textW = 0 end
-    local x0 = 4 + textW + 4
-    local line, x = 0, x0
-    if x0 > rowW - 40 then
-        line, x = 1, 4
-    end
-    for i = 1, #buttons do
-        local btn = buttons[i]
-        local w = ButtonWidth(btn)
-        if w > rowW - 8 then w = rowW - 8 end
-        if x > 4 and x + w > rowW - 4 then
-            line = line + 1
-            x = 4
-        end
-        btn:ClearAllPoints()
-        btn:SetSize(w, 18)
-        btn:SetPoint("TOPLEFT", row, "TOPLEFT", x, -line * 18)
-        x = x + w + 4
-    end
-    if #buttons == 0 then return 0 end
-    return (line + 1) * 18
-end
-
--- Measure every text height, then place the whole column, in this one call.
-function Vote.Layout(token)
-    Vote.token = token
-    Vote.layouts = (Vote.layouts or 0) + 1
-    if not frame then return end
-    local y = 8
-    local base = LineHeight(title, 12)
-    y = Place(title, y, base)
-    y = Place(noteLabel, y, LineHeight(noteLabel, base))
-    -- The edit box has no GetStringHeight. The label above it is the measure.
-    y = Place(noteBox, y, LineHeight(noteLabel, base))
-    y = Place(autoBox, y, LineHeight(autoBox.text, base))
-    local inner = frame:GetWidth() - 16
-    if inner < 40 then inner = 360 end
-    local state = State()
-    local labels = Vote.Labels()
-    local me = UnitGUID("player")
-    for i = 1, #cardPool do
-        local row = cardPool[i]
-        if row:IsShown() then
-            row:SetWidth(inner)
-            -- Clip the line visually. The string stays whole, so a smaller
-            -- font paints the raw line again instead of the previous cut.
-            -- FontString:SetWordWrap is FontString.lua:245.
-            -- SetWidth is ScriptRegionResizing.lua:77.
-            local cap = inner - 64
-            if cap < 1 then cap = 1 end
-            if row.text then
-                if row.text.SetWordWrap then row.text:SetWordWrap(false) end
-                if row.text.SetWidth then row.text:SetWidth(cap) end
-                row.text:SetText(CardLine(state, row.card, labels, me))
-            end
-            local buttons = PlaceButtons(row)
-            local textH = LineHeight(row.text, base)
-            if textH > buttons then buttons = textH end
-            y = Place(row, y, buttons)
-        end
-    end
-    frame:SetHeight(y + 8)
-end
-
-local function Build()
-    if frame then return end
-    frame = CreateFrame("Frame", "KART_LCVote", UIParent, "BackdropTemplate")
-    frame:SetSize(400, 120)
-    frame:SetPoint("CENTER", 0, 80)
-    KART.LCWindows.Dress(frame)
-    title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetText(Text("LC_VOTE_TITLE"))
-    KART.UI:RegisterHeading(title, "LC_VOTE_TITLE")
-    frame.title = title
-    noteLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    noteLabel:SetText(Text("LC_LBL_NOTE"))
-    KART.UI:RegisterLabel(noteLabel, "LC_LBL_NOTE")
-    frame.noteLabel = noteLabel
-    noteBox = KART.UI:CreateStyledEditBox(frame)
-    noteBox:SetSize(360, 18)
-    -- EditBox:SetMaxLetters is EditBox.lua:297. The receiver cuts to the same count.
-    if noteBox.SetMaxLetters then
-        noteBox:SetMaxLetters(LCSession and LCSession.NOTE_MAX or 120)
-    end
-    noteBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    frame.note = noteBox
-    -- KAUI stores GetChecked from OnClick. SetChecked during a refresh does not
-    -- fire this script, so the setting changes only on a click.
-    autoBox = KART.UI:CreateSettingsCheckbox(frame, {
-        store = function() return KART_Settings end,
-        key = "lcAutoPass",
-        labelKey = "LC_LBL_AUTOPASS",
-        y = 0,
-    })
-    frame:Hide()
-end
-
 function Vote.IsShown()
     return frame and frame:IsShown() or false
 end
@@ -543,40 +924,49 @@ end
 
 function Vote.Show()
     Build()
+    LCWindows.PlaceDefault(frame)
     Vote.Refresh()
     frame:Show()
-    if KART.LCWindows and KART.LCWindows.Layout then
-        KART.LCWindows.Layout()
+    if LCWindows.Layout then
+        LCWindows.Layout()
     else
         Vote.Layout(0)
     end
 end
 
 function Vote.Note()
-    return noteBox
+    for i = 1, #cardPool do
+        local row = cardPool[i]
+        if row:IsShown() and row.noteBox then return row.noteBox end
+    end
+    return nil
 end
 
-function Vote.AutoBox()
-    return autoBox
+function Vote.CardFrame(i)
+    return cardPool[i]
 end
 
 function Vote.CardButton(i)
     local row = cardPool[i]
-    return row and row.btn or nil
+    return row and row.pass or nil
 end
 
--- Answer 1 is the pass button. The configured texts follow it.
 function Vote.AnswerButton(card, answerIndex)
     local row = cardPool[card]
     if not row or type(answerIndex) ~= "number" then return nil end
-    if answerIndex == Vote.PassIndex() then return row.btn end
+    if answerIndex == Vote.PassIndex() then return row.pass end
     local answers = row.answers
     return answers and answers[answerIndex - 1] or nil
 end
 
 function Vote.CardText(i)
     local row = cardPool[i]
-    return row and row.text and row.text:GetText() or nil
+    if not row or not row.name then return nil end
+    local name = row.name:GetText() or ""
+    local status = row.status and row.status.text and row.status.text:GetText() or ""
+    local note = row.noteBox and row.noteBox:GetText() or ""
+    note = (note:gsub("|", "||"))
+    return name .. " " .. status .. " " .. note
 end
 
 function Vote.Window()

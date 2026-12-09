@@ -226,6 +226,7 @@ do
         rlBarPoint = true, rlBarRelativePoint = true, rlBarX = true, rlBarY = true,
         breakWindowPos = true, -- written on first drag; missing pos restores CENTER
         lcHistoryWindowPos = true, -- written on first drag; missing pos restores CENTER
+        lcVotePos = true, lcPanelPos = true, lcTradePos = true, -- missing pos restores the design anchor
     }
 
     local utils = Slurp("Utils.lua")
