@@ -208,6 +208,12 @@ local function ShownName(guid)
     return guid or ""
 end
 
+local function ShownPlayer(guid)
+    local lc = KART.LC
+    if lc and lc.ExportName then return lc.ExportName(guid) end
+    return ShownName(guid)
+end
+
 local function LiveRow(epoch, key, drop, award, state)
     local at, item = AwardFields(state, key)
     return {
@@ -216,6 +222,7 @@ local function LiveRow(epoch, key, drop, award, state)
         time = at,
         item = ShownItem(drop, item),
         winner = ShownName(award.winnerGUID),
+        player = ShownPlayer(award.winnerGUID),
         reason = award.reason or "",
     }
 end
@@ -616,7 +623,7 @@ function LH.BuildRCLootCouncilJSON(entries) -- luacheck: ignore 561
         end
 
         local fields = {
-            JSONString("player", e.winner),
+            JSONString("player", e.player or e.winner),
             JSONString("date", e.dateStr or date("!%Y/%m/%d", e.time or 0)),
             JSONString("time", e.timeStr or date("!%H:%M:%S", e.time or 0)),
             JSONString("id", exportId),

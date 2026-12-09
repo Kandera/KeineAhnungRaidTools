@@ -406,6 +406,22 @@ function LC.PersonName(guid)
     return guid
 end
 
+-- The export wants Name-Realm, the same shape RC rows already store.
+-- UnitName omits the realm for a same-realm unit. GetRealmName fills it.
+-- GetRealmName is ConnectionDocumentation.lua:31.
+function LC.ExportName(guid)
+    if type(guid) ~= "string" or guid == "" then return "" end
+    local unit = Identity.FindUnitForKey(guid)
+    if not unit then return guid end
+    local name, realm = UnitName(unit)
+    if KAUtil.IsSecret(name) or type(name) ~= "string" or name == "" then return guid end
+    if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then
+        realm = GetRealmName()
+    end
+    if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then return name end
+    return name .. "-" .. realm
+end
+
 -- The drop's own link, colour codes intact. A missing link is the item id.
 -- The drop key is not something a person can read.
 function LC.ItemText(drop)
@@ -426,7 +442,9 @@ local function NoteAward(ev)
         time = ev.awardedAt,
         item = ev.item or "",
         winner = LC.PersonName(ev.winnerGUID),
+        player = LC.ExportName(ev.winnerGUID),
         reason = ev.reason or "",
+        exported = false,
     })
 end
 

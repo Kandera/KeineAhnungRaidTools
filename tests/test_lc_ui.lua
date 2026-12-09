@@ -405,6 +405,14 @@ local ok, err = xpcall(function()
     end)
     T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given, "an ask without a session is dropped")
     award(keyA)
+    RaidSim.As(sinja, function()
+        T.eq(sinja.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = keyB,
+            index = 2,
+            senderNo = 1,
+        }), true, "Sinja answers the second copy")
+    end)
     asks = RaidSim.Sent(sim, "CL_ASK")
     env = alric.KART.LC.Decode(asks[#asks].msg)
     T.eq(asks[#asks].channel, "WHISPER", "the ask is a whisper")
@@ -429,6 +437,14 @@ local ok, err = xpcall(function()
         end
         T.eq(logged and logged.item, LINK, "the award carries the item link")
         T.is_nil(logged and logged.reason, "an award without an answer omits the button text")
+        logged = nil
+        for i = 1, #log do
+            local ev = log[i]
+            if ev.kind == "CL_GIVEN" and ev.dropKey == keyB and not ev.skipped then
+                logged = ev
+            end
+        end
+        T.eq(logged and logged.reason, "BIS", "an answered award stores the button text")
     end
     RaidSim.As(alric, function()
         alric.KART.LCPanel.Refresh()
@@ -539,12 +555,22 @@ local ok, err = xpcall(function()
         local _, epoch = bramor.KART.LH.EnsureStore()
         bramor.KART.LH.Put({
             id = "rc-bobby", winner = "Bobby", time = 1, epoch = epoch, item = "x",
-            exported = false,
+            reason = "rc-only", exported = false,
         })
+        local store = bramor.env.KART_LootHistory
+        local kept
+        for i = 1, #store do
+            if store[i].id == keyA then kept = store[i] end
+        end
+        T.eq(kept and kept.winner, "Sinja", "the stored winner is the nickname")
+        T.eq(kept and kept.player, "Sinja-TarrenMill", "the stored export name is Name-Realm")
+        T.eq(kept and kept.exported, false, "a panel award starts unexported")
+        T.eq(kept.winner:find("Player-", 1, true), nil, "the stored winner is not a guid")
         rows = bramor.KART.LH.VisibleRows()
     end)
     T.eq(seen(rows, "Bobby"), false, "the council view hides the RC row")
     T.eq(seen(rows, "Sinja"), true, "the council view shows the live winner")
+    T.eq(seen(rows, "Sinja-TarrenMill"), false, "the window keeps the nickname")
     RaidSim.As(bramor, function()
         bramor.env.KART_Settings.rcCouncilMigrated = nil
         bramor.KART.RC.Enable()
@@ -711,9 +737,16 @@ local ok, err = xpcall(function()
         T.eq(named, true, "the player list names the live winner")
         local json = bramor.KART.LH.BuildRCLootCouncilJSON()
         T.truthy(json:find("Sinja", 1, true), "the export reads the live log")
+        T.truthy(json:find('"player":"Sinja-TarrenMill"', 1, true),
+            "the full export names the character and the realm")
         T.eq(json:find("Bobby", 1, true), nil, "the export skips the RC row")
-        T.eq(hasId(bramor.KART.LH.UnexportedEntries(), "rc-bobby"), true,
-            "the export bookkeeping stays on the store")
+        local fresh = bramor.KART.LH.UnexportedEntries()
+        T.eq(hasId(fresh, "rc-bobby"), true, "the export bookkeeping stays on the store")
+        T.eq(hasId(fresh, keyA), true, "a panel award waits in the new export")
+        local cut = bramor.KART.LH.BuildRCLootCouncilJSON(fresh)
+        T.truthy(cut:find('"player":"Sinja-TarrenMill"', 1, true),
+            "the new export names the character and the realm")
+        T.eq(cut:find(SINJA, 1, true), nil, "the new export does not use the guid")
         local window = {
             countText = label(),
             emptyLabel = label(),
