@@ -262,35 +262,36 @@ local function TakeRow(i)
     return row
 end
 
--- Drop one UTF-8 character from the end. A cut must not finish on a
--- single `|`. There is no utf8 library. string.byte is Core/Lua/string.lua:26.
--- string.sub is string.lua:169. FontString:SetWordWrap is FontString.lua:245.
-local function DropChar(text)
-    local n = #text
-    if n == 0 then return "" end
-    local i = n
-    while i > 1 do
+-- The item link is never shortened. Only the note is, once, by character,
+-- before `|` is doubled. A cut that would end on one `|` drops it.
+-- There is no width loop and no utf8 library.
+-- string.byte is Core/Lua/string.lua:26. string.sub is string.lua:169.
+-- string.gsub is string.lua:104.
+local CARD_NOTE = 120
+
+local function Utf8Prefix(text, cap)
+    local n, i, last = 0, 1, 0
+    while i <= #text and n < cap do
         local b = text:byte(i)
-        if b < 128 or b >= 192 then break end
-        i = i - 1
+        local w = 1
+        if b >= 240 then w = 4
+        elseif b >= 224 then w = 3
+        elseif b >= 192 then w = 2
+        end
+        if i + w - 1 > #text then break end
+        last = i + w - 1
+        i = last + 1
+        n = n + 1
     end
-    local prefix = text:sub(1, i - 1)
-    if prefix:sub(-1) == "|" then prefix = prefix:sub(1, -2) end
-    return prefix
+    return text:sub(1, last), i <= #text
 end
 
-local function FitCard(fs, cap)
-    if not fs then return end
-    if fs.SetWordWrap then fs:SetWordWrap(false) end
-    local guard = 0
-    while fs.GetStringWidth and fs:GetStringWidth() > cap and guard < 400 do
-        guard = guard + 1
-        local text = fs:GetText() or ""
-        local shorter = DropChar(text)
-        if shorter == text then break end
-        fs:SetText(shorter)
-        if shorter == "" then break end
-    end
+local function CutCardNote(text)
+    if type(text) ~= "string" or text == "" then return "" end
+    local prefix, cut = Utf8Prefix(text, CARD_NOTE)
+    if not cut then return (prefix:gsub("|", "||")) end
+    if prefix:sub(-1) == "|" then prefix = prefix:sub(1, -2) end
+    return (prefix:gsub("|", "||")) .. "..."
 end
 
 local function MarkOf(mine, labels)
@@ -331,12 +332,15 @@ end
 
 local function CardLine(state, card, labels, me)
     local text = CardHead(state, card)
-    if text ~= "" then text = text .. " " end
     local mine = FirstAnswer(state, card, me)
-    text = text .. MarkOf(mine, labels)
+    local tail = MarkOf(mine, labels)
     local note = mine and mine.note or ""
-    if type(note) == "string" and note ~= "" then text = text .. " " .. Plain(note) end
-    return text
+    if type(note) == "string" and note ~= "" then
+        local cut = CutCardNote(note)
+        if cut ~= "" then tail = tail .. " " .. cut end
+    end
+    if text == "" then return tail end
+    return text .. " " .. tail
 end
 
 function Vote.Refresh()
@@ -458,13 +462,24 @@ function Vote.Layout(token)
     y = Place(autoBox, y, LineHeight(autoBox.text, base))
     local inner = frame:GetWidth() - 16
     if inner < 40 then inner = 360 end
+    local state = State()
+    local labels = Vote.Labels()
+    local me = UnitGUID("player")
     for i = 1, #cardPool do
         local row = cardPool[i]
         if row:IsShown() then
             row:SetWidth(inner)
-            -- rowW - 48 still holds a 54-character link plus the answer
-            -- at 6px, so the cap sits a button further in.
-            FitCard(row.text, inner - 64)
+            -- Clip the line visually. The string stays whole, so a smaller
+            -- font paints the raw line again instead of the previous cut.
+            -- FontString:SetWordWrap is FontString.lua:245.
+            -- SetWidth is ScriptRegionResizing.lua:77.
+            local cap = inner - 64
+            if cap < 1 then cap = 1 end
+            if row.text then
+                if row.text.SetWordWrap then row.text:SetWordWrap(false) end
+                if row.text.SetWidth then row.text:SetWidth(cap) end
+                row.text:SetText(CardLine(state, row.card, labels, me))
+            end
             local buttons = PlaceButtons(row)
             local textH = LineHeight(row.text, base)
             if textH > buttons then buttons = textH end

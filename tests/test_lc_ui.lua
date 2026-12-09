@@ -1583,14 +1583,39 @@ local ok, err = xpcall(function()
             pass = alric.KART.LCVote.AnswerButton(1, 1)
             row = pass:GetParent()
             local rowW = row:GetWidth()
-            local wide = row.text:GetStringWidth()
             local cap = rowW - 64
-            T.eq(wide <= cap, true, "the card text stays inside the cap")
+            local shown = row.text:GetText()
+            T.eq(select(2, shown:gsub("|H", "")), 1, "the long link opens once")
+            T.eq(select(2, shown:gsub("|h", "")), 2, "the long link closes both bars")
+            T.truthy(shown:find("|h" .. string.rep("X", 54) .. "|h|r", 1, true),
+                "the long link is intact")
             T.eq(row.text:GetWordWrap(), false, "the card text does not wrap")
+            T.eq(row.text:GetWidth(), cap, "the card clips by width")
             local _, _, _, edgeX = pass:GetPoint(1)
             local edgeRight = (edgeX or 0) + pass:GetWidth()
             T.eq(edgeRight <= rowW - 4, true, "the first button stays inside the row")
-            T.eq(54 * 6 > wide, true, "a raw 54-X link is wider than the card")
+            local longNote = string.rep("n", 500)
+            local dropKey
+            for key in pairs(st.drops) do dropKey = key end
+            st.answers[dropKey] = st.answers[dropKey] or {}
+            st.answers[dropKey][UnitGUID("player")] = { index = 2, note = longNote }
+            row.text:SetText("destroyed")
+            alric.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
+            })
+            alric.KART.LCWindows.Layout()
+            shown = row.text:GetText()
+            T.eq(shown:find("destroyed", 1, true), nil, "layout paints from the raw line")
+            T.truthy(shown:find("|h" .. string.rep("X", 54) .. "|h|r", 1, true),
+                "a 500-character note leaves the link intact")
+            T.eq(shown:find(longNote, 1, true), nil, "a 500-character note is capped")
+            T.truthy(shown:find(string.rep("n", 120), 1, true),
+                "the note cap keeps 120 characters")
+            alric.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+            })
+            alric.KART.LCWindows.Layout()
+            T.eq(row.text:GetText(), shown, "a smaller font sets the full line again")
         end)
     end
     buttons()
