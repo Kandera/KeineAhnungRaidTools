@@ -19,8 +19,9 @@ local AceComm = LibStub("AceComm-3.0")
 -- While comms are restricted, ordered broadcasts and a due retry wait in the order
 -- they were created and leave when KASC releases its hold. A gap question is not
 -- retried and is not queued. A send that does not leave clears the ask lock.
--- A hidden frame restores the saved session on login and on a UI reload.
--- That restore does not ask, does not send LC_ACTIVE, and does not answer HELLO.
+-- A hidden frame restores the saved session on login and on a UI reload,
+-- and writes it on PLAYER_LOGOUT. That restore does not ask, does not send
+-- LC_ACTIVE, and does not answer HELLO.
 
 local PREFIX = "KARTCL"
 local BULK = "KARTCLB"
@@ -428,18 +429,16 @@ local function Ask(state, gapLogNo)
     openGaps[state.sessionId] = nil
 end
 
+-- The client writes SavedVariables on logout and on /reload. Both fire
+-- PLAYER_LOGOUT (Event.lua:1147, no payload). A crash loses the same span
+-- either way, so a single event does not copy the log.
 local function Persist()
-    if not CouncilOn() then
-        LCSession.Forget()
-        return
-    end
+    if not CouncilOn() then return end
     local waiting
     local loot = KART.LCLoot
     if loot and loot.Export then waiting = loot.Export() end
     LCSession.Write(LC.State(), waiting)
 end
-
-LC.Persist = Persist
 
 local function NoteSession(ev, ok, reason)
     if not ok or reason == "dup" then return end
@@ -473,8 +472,6 @@ local function ApplyOrdered(ev, author)
     if ok and reason ~= "dup" and ev.kind == "CL_GIVEN" then NoteAward(ev) end
     if reason == "gap" then Ask(state, ev.logNo) end
     if ok and reason ~= "dup" then NoteCaught(state) end
-    -- A skipped event still consumes its log number. A reload has to expect the same next one.
-    if (ok and reason ~= "dup") or reason == "skipped" then Persist() end
     return ok, reason
 end
 
@@ -510,9 +507,7 @@ local function ApplyLoose(ev, author)
     local copy = CopyEvent(ev)
     copy.senderGUID = author
     if not Guid(copy.playerGUID) then copy.playerGUID = author end
-    local ok, why = LCSession.TakeLoose(state, copy, nil)
-    if ok then Persist() end
-    return ok, why
+    return LCSession.TakeLoose(state, copy, nil)
 end
 
 local function OnComm(_, text, distribution, sender)
@@ -625,7 +620,6 @@ function LC.SendFree(ev)
     if not Guid(ev.playerGUID) then ev.playerGUID = me end
     local ok, why = LCSession.TakeLoose(state, ev, nil)
     if not ok then return false, why end
-    Persist()
     if KASC.CommsRestricted() then return true, why end
     SendRaw(ev.kind, ev, me, nil, nil, nil)
     return true
@@ -633,6 +627,8 @@ end
 
 -- Installs a saved row over the live log and drops anything that was in flight.
 -- No row leaves the live log where it is: a login without a table does not ask.
+-- A session older than four hours, and a waiting kill older than three, are
+-- already gone from the row Load returns.
 local function Adopt(state)
     sessions = {}
     sessions[state.sessionId] = state
@@ -645,10 +641,7 @@ local function Adopt(state)
 end
 
 function LC.Load()
-    if not CouncilOn() then
-        LCSession.Forget()
-        return
-    end
+    if not CouncilOn() then return end
     local state, waiting = LCSession.Load()
     if state == nil and waiting == nil then return end
     if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
@@ -656,6 +649,7 @@ function LC.Load()
     end
     local loot = KART.LCLoot
     if loot and loot.Install then loot.Install(waiting) end
+    if loot and loot.ArmReloadRead then loot.ArmReloadRead() end
 end
 
 function LC.OnLogin()
@@ -663,14 +657,17 @@ function LC.OnLogin()
 end
 
 -- Event.lua:1124. A zone change uses the same event and must not reload.
-local function OnEnteringWorld(_, _, isInitialLogin, isReloadingUi)
-    if not CouncilOn() then
-        LCSession.Forget()
+-- Event.lua:1147. PLAYER_LOGOUT has no payload and also fires on /reload.
+local function OnFrameEvent(_, event, isInitialLogin, isReloadingUi)
+    if not CouncilOn() then return end
+    if event == "PLAYER_LOGOUT" then
+        Persist()
         return
     end
     if isInitialLogin or isReloadingUi then LC.Load() end
 end
 
 local entering = CreateFrame("Frame")
-entering:SetScript("OnEvent", OnEnteringWorld)
+entering:SetScript("OnEvent", OnFrameEvent)
 entering:RegisterEvent("PLAYER_ENTERING_WORLD")
+entering:RegisterEvent("PLAYER_LOGOUT")

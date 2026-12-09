@@ -796,7 +796,7 @@ T.eq(#both.owed, 0, "the holder-distributor is not owed")
 T.eq(#LCTrade.Rows(writerHolds, WINNER).owed, 1, "the winner is owed the holder-distributor")
 
 -- ===== Reload. The table is the account saved variable. -------------------------------
--- Switch off is first. Write and Load leave no row for this character and arm nothing.
+-- Switch off is first. Write and Load leave this character's row where it is and arm nothing.
 -- The cases live in a function: this file is already at LuaJIT's local-variable ceiling.
 
 local function reloadRound()
@@ -820,12 +820,12 @@ _G.KART_LCSession = {
     },
 }
 LCSession.Write({ sessionId = "new" }, { { killedAt = KILL } })
-T.is_nil(_G.KART_LCSession.byGuid[WRITER], "switch off drops this character")
+T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "old", "switch off leaves this character")
 T.eq(_G.KART_LCSession.byGuid[OTHER].session.sessionId, "kept", "switch off leaves another character")
 local offState, offQueue = LCSession.Load()
 T.is_nil(offState, "switch off loads no session")
 T.is_nil(offQueue, "switch off loads no queue")
-T.is_nil(_G.KART_LCSession.byGuid[WRITER], "switch off still has no row after load")
+T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "old", "switch off still has the row after load")
 _G.KART_LCSession = nil
 LCSession.Write({ sessionId = "new" }, { { killedAt = KILL } })
 T.is_nil(_G.KART_LCSession, "switch off does not create the saved variable")
@@ -871,6 +871,11 @@ local reloadQueue = {
         raid = { HOLDER, WRITER, RAIDER },
     },
 }
+-- KILL sits outside the four-hour window and the three-hour queue window.
+-- The stored stamp is what Load measures. The drop keys stay on KILL.
+local stamp = GetServerTime()
+reloadState.killedAt = stamp
+reloadQueue[1].killedAt = stamp
 LCSession.Write(reloadState, reloadQueue)
 local fresh = LCSession.Blank()
 T.is_nil(fresh.sessionId, "a fresh blank has no session")
@@ -912,6 +917,69 @@ local noneState, noneQueue = LCSession.Load()
 T.is_nil(noneState, "a login without a table stays empty")
 T.is_nil(noneQueue, "a login without a table has no queue")
 T.is_nil(_G.KART_LCSession, "a login without a table creates nothing")
+
+local function bury(root)
+    local node = root
+    local depth = 0
+    while depth < 8 do
+        node.nest = {}
+        node = node.nest
+        depth = depth + 1
+    end
+end
+
+local function ageRound()
+    local now = GetServerTime()
+    LCSession.Write({ sessionId = "hour", killedAt = now - 3600, closed = true }, nil)
+    local hourState = LCSession.Load()
+    T.eq(hourState and hourState.sessionId, "hour", "a closed session one hour old stays")
+    T.eq(hourState and hourState.closed, true, "a closed session inside four hours stays closed")
+
+    LCSession.Write({ sessionId = "stale", killedAt = now - 14401, closed = true }, nil)
+    local staleState, staleQueue = LCSession.Load()
+    T.is_nil(staleState, "a closed session four hours and one second old is gone")
+    T.is_nil(staleQueue, "that load has no queue")
+    T.is_nil(_G.KART_LCSession.byGuid[WRITER], "that row is deleted")
+
+    LCSession.Write({ sessionId = "edge", killedAt = now - 14400, closed = true }, nil)
+    T.is_nil(LCSession.Load(), "a session exactly four hours old is gone")
+    T.is_nil(_G.KART_LCSession.byGuid[WRITER], "the four-hour row is deleted")
+
+    LCSession.Write({ sessionId = "notime", closed = false }, nil)
+    T.is_nil(LCSession.Load(), "a session without a kill time is dropped")
+    T.is_nil(_G.KART_LCSession.byGuid[WRITER], "a session without a kill time leaves no row")
+
+    LCSession.Write({ sessionId = "stay", killedAt = now, closed = true }, {
+        { encounterID = 1, killedAt = now - 10801, drops = {}, raid = {} },
+        { encounterID = 2, killedAt = now, drops = {}, raid = {} },
+        { encounterID = 3, drops = {}, raid = {} },
+    })
+    local stayState, stayQueue = LCSession.Load()
+    T.eq(stayState and stayState.sessionId, "stay", "a fresh closed session stays beside an old kill")
+    T.eq(stayQueue and #stayQueue, 1, "a waiting kill older than three hours is dropped on load")
+    T.eq(stayQueue and stayQueue[1].encounterID, 2, "the fresh waiting kill stays")
+
+    LCSession.Write({ sessionId = "keep", killedAt = now }, nil)
+    local before = LCSession.diag.abandoned
+    local chain = { sessionId = "deep", killedAt = now }
+    bury(chain)
+    LCSession.Write(chain, nil)
+    T.eq(LCSession.diag.abandoned, before + 1, "a save past the depth limit is counted")
+    T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "keep",
+        "the aborted save leaves the previous row")
+    local still = LCSession.Load()
+    T.eq(still and still.sessionId, "keep", "the stored session still loads")
+
+    local deep = { sessionId = "hole" }
+    bury(deep)
+    local counted = LCSession.diag.abandoned
+    _G.KART_LCSession.byGuid[WRITER] = { session = deep }
+    T.is_nil(LCSession.Load(), "a saved row past the depth limit is not installed")
+    T.eq(LCSession.diag.abandoned, counted, "loading a deep row is not an abandoned save")
+    T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "hole", "the deep row stays")
+end
+ageRound()
+
 T.eq(#KARTTEST.sent, sentReload, "write and load send nothing")
 T.eq(#KARTTEST.timers, timersReload, "write and load schedule nothing")
 

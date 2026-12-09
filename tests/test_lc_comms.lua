@@ -577,14 +577,25 @@ do
     reset()
     sheet(MERRIT)
     RaidSim.ClearLog(sim)
-    T.eq(broadcast(merrit, opened("reload")), true, "the reload session opens")
-    T.eq(broadcast(merrit, held("reload", 2)), true, "log number 2 is saved")
+    -- The fixture kill is older than four hours. Load keeps a session only
+    -- while its stored server stamp is inside that window.
+    local reloadOpen = opened("reload")
+    reloadOpen.killedAt = GetServerTime()
+    local reloadKey = merrit.KART.LCSession.DropKey(ITEM, 1, ENC, reloadOpen.killedAt)
+    local function heldNow(logNo)
+        local ev = held("reload", logNo)
+        ev.dropKey = reloadKey
+        return ev
+    end
+    T.eq(broadcast(merrit, reloadOpen), true, "the reload session opens")
+    T.eq(broadcast(merrit, heldNow(2)), true, "log number 2 is saved")
     local gapReload = merrit.KART.LC.diag.gapRequested
     _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
-    T.eq(broadcast(merrit, held("reload", 3)), true, "log number 3 is held")
+    T.eq(broadcast(merrit, heldNow(3)), true, "log number 3 is held")
     local sentReload = merrit.KART.LC.diag.sent
     local timersReload = #KARTTEST.timers
     RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
         KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", true, false)
     end)
     relax(merrit)
@@ -607,7 +618,7 @@ do
     T.eq(#RaidSim.Sent(sim, "CL_GEAR"), 0, "HELLO gets no sheet")
     T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "HELLO asks nothing")
     T.eq(#RaidSim.Sent(sim, "LC_ACTIVE"), 0, "HELLO sends no LC_ACTIVE")
-    local dupOk, dupWhy = broadcast(merrit, held("reload", 3))
+    local dupOk, dupWhy = broadcast(merrit, heldNow(3))
     T.eq(dupOk, true, "the loaded log number is already in the log")
     T.eq(dupWhy, "dup", "a repeat of the loaded log is a duplicate")
     T.eq(merrit.KART.LC.diag.gapRequested, gapReload, "the duplicate does not ask")
@@ -644,10 +655,11 @@ do
     merrit.env.KART_LCSession = row
     local timersOff = #KARTTEST.timers
     RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
         KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", true, false)
     end)
     relax(merrit)
-    T.is_nil(row.byGuid[MERRIT], "switch off drops this character on login")
+    T.eq(row.byGuid[MERRIT].session.sessionId, "off", "switch off leaves this character on login")
     T.eq(row.byGuid[BRAMOR].session.sessionId, "kept", "switch off leaves another character")
     T.eq(#KARTTEST.timers, timersOff, "switch off on login arms no timer")
     merrit.env.KART_Settings.kartCouncilActive = true

@@ -986,6 +986,7 @@ local ok, err = xpcall(function()
     T.eq(#KARTTEST.confirmedRolls, reuseConfirms, "a cancelled roll is not confirmed")
 
     -- ===== A reload keeps the queue, and the three hours still run from the kill. ----
+    local function proveReload()
     reset()
     local reloadEnc = 3187
     KARTTEST.encounterDrops[reloadEnc] = {
@@ -995,6 +996,9 @@ local ok, err = xpcall(function()
     local savedQueue = merrit.KART.LCLoot.Export()
     T.eq(#savedQueue, 1, "the kill is waiting before the reload")
     T.eq(savedQueue[1].killedAt, reloadAt, "the waiting kill keeps the kill clock")
+    RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+    end)
     local stored = merrit.env.KART_LCSession.byGuid[MERRIT]
     T.truthy(stored and stored.queue, "the queue is stored under this character")
     T.is_nil(merrit.env.KART_LCSession.byGuid[BRAMOR], "another character is not this row")
@@ -1006,7 +1010,7 @@ local ok, err = xpcall(function()
     RaidSim.As(merrit, function()
         merrit.KART.LC.Load()
     end)
-    T.eq(#KARTTEST.timers, timersReload, "load arms no read")
+    T.eq(#KARTTEST.timers, timersReload + 1, "load arms one read")
     T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "load sends no gap question")
     T.eq(#RaidSim.Sent(sim, "LC_ACTIVE"), 0, "load sends no LC_ACTIVE")
     local restored = merrit.KART.LCLoot.Export()
@@ -1014,6 +1018,79 @@ local ok, err = xpcall(function()
     T.truthy(queued(reloadEnc), "the restored kill is still inside three hours")
     KARTTEST.AdvanceTime(10801)
     T.is_nil(queued(reloadEnc), "three hours from the kill still drops it")
+    T.eq(#RaidSim.Sent(sim, "CL_HELD"), 0, "the restored read sends no hold before a session")
+    T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "the restored read asks nothing")
+
+    -- A winner filled in before logout is still held after the next start.
+    reset()
+    local scanEnc = 3189
+    local scanWinner = {}
+    KARTTEST.encounterDrops[scanEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link, winner = scanWinner },
+    }
+    local scanAt = encounter(merrit, scanEnc, 1)
+    scanWinner.playerGUID = BRAMOR
+    KARTTEST.AdvanceTime(3)
+    local scanned = merrit.KART.LCLoot.Export()
+    T.eq(scanned[1] and scanned[1].drops[1] and scanned[1].drops[1].playerGUID, BRAMOR,
+        "the reread stores the winner on the waiting kill")
+    RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+    end)
+    merrit.KART.LC.Reset()
+    merrit.KART.LCLoot.Reset()
+    RaidSim.ClearLog(sim)
+    RaidSim.As(merrit, function()
+        merrit.KART.LC.Load()
+    end)
+    T.eq(start(), true, "the reloaded kill opens")
+    local scanKey = key(PLATE, 1, scanEnc, scanAt)
+    local scanHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), scanKey)
+    T.eq(scanHeld and scanHeld.playerGUID, BRAMOR, "the reloaded hold carries the winner")
+    T.eq(#RaidSim.Sent(sim, "CL_HELD"), 1, "the reloaded start sends the hold")
+    T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "the reloaded start asks nothing")
+
+    -- An open session from last week must not block the next kill.
+    reset()
+    local weekEnc = 3188
+    local weekAt = GetServerTime()
+    merrit.env.KART_LCSession.byGuid[MERRIT] = {
+        session = {
+            sessionId = "old-week",
+            encounter = 3000,
+            killedAt = weekAt - (7 * 24 * 3600),
+            closed = false,
+            logNo = 1,
+            generation = 1,
+            writer = MERRIT,
+            drops = {},
+            raid = {},
+            log = {},
+            answers = {},
+            ballots = {},
+            loadouts = {},
+        },
+        queue = {
+            {
+                encounterID = weekEnc,
+                killedAt = weekAt,
+                drops = {
+                    { key = key(PLATE, 1, weekEnc, weekAt), itemID = PLATE, copy = 1 },
+                },
+                raid = { BRAMOR, MERRIT },
+            },
+        },
+    }
+    RaidSim.ClearLog(sim)
+    RaidSim.As(merrit, function()
+        merrit.KART.LC.Load()
+    end)
+    T.is_nil(merrit.KART.LC.State(), "a week-old open session is not restored")
+    T.eq(start(), true, "a fresh kill starts after the old session is gone")
+    T.eq(merrit.KART.LC.State().sessionId, "e" .. weekEnc .. "t" .. weekAt,
+        "the new session is the fresh kill")
+    end
+    proveReload()
 
     for i = 1, #KARTTEST.lootRolls do
         local row = KARTTEST.lootRolls[i]

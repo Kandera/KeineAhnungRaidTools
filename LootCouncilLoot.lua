@@ -18,7 +18,8 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- the reason, once per kill.
 -- No visible frame. The listener is registered at load and returns while the
 -- council switch is off, before any roll, council event, or timer.
--- Waiting kills are saved with the session. A reload does not arm the reads again.
+-- Waiting kills are saved with the session on logout. A reload arms one
+-- three-second read when a winner is still missing, and only for the distributor.
 
 local TTL = 3 * 3600
 local READS = 8
@@ -209,7 +210,6 @@ local function Stage(encounterID, killedAt, rows)
     local drops = Numbered(rows, encounterID, killedAt)
     if existing then
         FillWinners(existing, drops)
-        if LC.Persist then LC.Persist() end
         return
     end
     if #drops == 0 then return end
@@ -219,7 +219,6 @@ local function Stage(encounterID, killedAt, rows)
         drops = drops,
         raid = RaidGUIDs(),
     }
-    if LC.Persist then LC.Persist() end
     for i = 1, #RESCAN do
         local delay = RESCAN[i]
         After(delay, function() Rescan(encounterID, killedAt) end)
@@ -465,7 +464,6 @@ function LCLoot.Start()
     if not ok then
         table.insert(queue, 1, kill)
         openKill = nil
-        if LC.Persist then LC.Persist() end
         return false
     end
     for i = 1, #kill.drops do EmitHeld(kill.drops[i]) end
@@ -517,7 +515,7 @@ local function CopyKill(kill)
     }
 end
 
--- The waiting kills only. The open session lives in the log, and this does not arm a read.
+-- The waiting kills only. The open session lives in the log.
 function LCLoot.Export()
     local out = {}
     for i = 1, #queue do out[i] = CopyKill(queue[i]) end
@@ -534,4 +532,63 @@ function LCLoot.Install(rows)
             queue[#queue + 1] = CopyKill(kill)
         end
     end
+end
+
+local function MissingWinner(kill)
+    local drops = kill and kill.drops
+    if type(drops) ~= "table" then return false end
+    for i = 1, #drops do
+        local drop = drops[i]
+        if type(drop) == "table" and not drop.playerGUID then return true end
+    end
+    return false
+end
+
+-- Session drops have no playerGUID. The winner is the held record in the log.
+local function SessionUnread()
+    local state = LC.State()
+    if not state or state.closed or not state.sessionId then return false end
+    if type(state.drops) ~= "table" then return false end
+    for key, drop in pairs(state.drops) do
+        if type(key) == "string" and type(drop) == "table" and not LCSession.Held(state, key) then
+            return true
+        end
+    end
+    return false
+end
+
+-- After a reload openKill is nil, and FindKill only sees the queue.
+-- History is matched by the same drop key the session already stores.
+local function RereadOpen()
+    local state = LC.State()
+    if not state or state.closed or not state.sessionId then return end
+    if type(state.encounter) ~= "number" or type(state.killedAt) ~= "number" then return end
+    local raw = ReadDrops(state.encounter)
+    if not raw or #raw == 0 then return end
+    local drops = Numbered(KnownRows(raw), state.encounter, state.killedAt)
+    for i = 1, #drops do
+        local drop = drops[i]
+        if drop.playerGUID and not LCSession.Held(state, drop.key) then EmitHeld(drop) end
+    end
+end
+
+-- One timer for every kill that still has no winner. Not the {3, 8, 20} series.
+-- LC.Load calls this after the session and the queue are both in place.
+function LCLoot.ArmReloadRead()
+    if not CouncilOn() or not AmWriter() then return end
+    local waiting = false
+    for i = 1, #queue do
+        if MissingWinner(queue[i]) then
+            waiting = true
+            break
+        end
+    end
+    if not waiting and not SessionUnread() then return end
+    After(3, function()
+        for i = 1, #queue do
+            local kill = queue[i]
+            if MissingWinner(kill) then Rescan(kill.encounterID, kill.killedAt) end
+        end
+        if SessionUnread() then RereadOpen() end
+    end)
 end
