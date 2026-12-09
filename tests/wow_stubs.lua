@@ -732,13 +732,13 @@ function _G.CreateFrame(_, name, parent, _)
     -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible
     -- text is what sits between the |h markers. GetStringWidth is FontString.lua:115.
     local function visibleChars(value)
-        local shown = value or ""
-        shown = shown:gsub("|H.-|h(.-)|h", "%1")
-        shown = shown:gsub("|c%x%x%x%x%x%x%x%x", "")
-        shown = shown:gsub("|r", "")
-        shown = shown:gsub("|T.-|t", "")
-        shown = shown:gsub("||", "|")
-        return #shown
+        local plain = value or ""
+        plain = plain:gsub("|H.-|h(.-)|h", "%1")
+        plain = plain:gsub("|c%x%x%x%x%x%x%x%x", "")
+        plain = plain:gsub("|r", "")
+        plain = plain:gsub("|T.-|t", "")
+        plain = plain:gsub("||", "|")
+        return #plain
     end
     function f:GetStringWidth() return visibleChars(text) * 6 end
     function f:GetStringHeight() return 12 end

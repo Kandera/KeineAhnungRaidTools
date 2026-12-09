@@ -923,12 +923,6 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.TakeButton():Click()
         T.eq(#RaidSim.Sent(sim, "CL_TAKEN_BACK"), beforeTake,
             "a second take-back sends nothing")
-        local function hasId(list, id)
-            for i = 1, #list do
-                if list[i].id == id then return true end
-            end
-            return false
-        end
         local live = alric.KART.LH.VisibleRows()
         T.eq(hasId(live, keyC), false, "a take-back hides the row at once")
         T.eq(hasId(live, keyA), true, "the other awards stay on the live log")
@@ -940,12 +934,6 @@ local ok, err = xpcall(function()
             "the correction is still Corvin's")
     end)
     RaidSim.As(bramor, function()
-        local function hasId(list, id)
-            for i = 1, #list do
-                if list[i].id == id then return true end
-            end
-            return false
-        end
         local function label()
             return CreateFrame("Frame")
         end
