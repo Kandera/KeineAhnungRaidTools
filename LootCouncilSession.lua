@@ -5,7 +5,10 @@ KART.LCSession = KART.LCSession or {}
 local LCSession = KART.LCSession
 
 -- Ordered session log, plus the free last-write rows.
--- Pure: no frames, no sends, no saved variables. A gap is an outcome only.
+-- Write and Load use the account saved variable. No frames and no sends.
+-- Load drops a session four hours old or older, and a waiting kill three
+-- hours old or older. The switch off does not write, load, or delete.
+-- A gap is an outcome only.
 
 local ORDERED = {
     CL_OPENED = true,
@@ -39,13 +42,25 @@ local function Guid(value)
     return nil
 end
 
+-- WithinBounds walks the envelope from depth 1 and stops past 8. The saved
+-- state holds that same body one level deeper, under the log, so Write keeps
+-- a table at depth 9. Past that the save aborts. An empty table would look
+-- like a real session with no fields.
+local COPY_DEPTH = 9
+local tooDeep = false
+
 local function CopyPlain(value, depth)
     if type(value) ~= "table" then return value end
-    if depth > 6 then return {} end
+    if depth > COPY_DEPTH then
+        tooDeep = true
+        return nil
+    end
     local out = {}
     for k, v in pairs(value) do
         if type(v) == "table" then
-            out[k] = CopyPlain(v, depth + 1)
+            local child = CopyPlain(v, depth + 1)
+            if tooDeep then return nil end
+            out[k] = child
         elseif type(v) ~= "function" and type(v) ~= "userdata" then
             out[k] = v
         end
@@ -250,12 +265,17 @@ local function FillOpen(state, ev)
             end
             if type(key) ~= "string" then key = drop.dropKey end
             if type(key) == "string" and key ~= "" then
-                state.drops[key] = {
+                local row = {
+                    key = key,
                     itemID = drop.itemID,
                     copy = drop.copy,
                     encounterID = ev.encounter,
                     killedAt = ev.killedAt,
                 }
+                -- Optional. MatchDrop uses it after a reload; a missing id
+                -- falls back to the key, which is item, copy, and kill.
+                if type(drop.lootListID) == "number" then row.lootListID = drop.lootListID end
+                state.drops[key] = row
             end
         end
     end
@@ -431,4 +451,133 @@ function LCSession.TakeLoose(state, ev, council)
     if ev.kind == "CL_BALLOT" then return TakeBallot(state, ev, council) end
     if ev.kind == "CL_GEAR" then return TakeGear(state, ev) end
     return false, "bad"
+end
+
+-- ===== Account saved variable --------------------------------------------------------
+-- KART_LCSession is account-wide. The character GUID is the key inside it.
+-- The global stays nil until the client fills it, so nothing here reads it at load.
+-- Schema 1 is the first shape. Load leaves an unknown shape where it is.
+
+local SCHEMA = 1
+-- Four hours is the trade window (Max, 2026-12-08). Three hours is the queue
+-- TTL, the same bound Prune uses. GetServerTime is SystemTimeDocumentation.lua:14.
+local TRADE = 14400
+local QUEUE_TTL = 3 * 3600
+
+LCSession.diag = { abandoned = 0 }
+
+local function CouncilOn()
+    return KART_Settings and KART_Settings.kartCouncilActive == true
+end
+
+local function PlayerGUID()
+    local guid = UnitGUID("player")
+    if type(guid) == "string" and guid ~= "" then return guid end
+    return nil
+end
+
+local function Saved()
+    if type(KART_LCSession) ~= "table" or KART_LCSession.schemaVersion ~= SCHEMA then return nil end
+    if type(KART_LCSession.byGuid) ~= "table" then return nil end
+    return KART_LCSession
+end
+
+local function HasSession(state)
+    return type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= ""
+end
+
+local function HasQueue(queue)
+    return type(queue) == "table" and #queue > 0
+end
+
+-- Drops only this character. An unknown shape is not ours to rewrite, and a
+-- missing table is not created: the off path must not leave a shell behind.
+function LCSession.Forget()
+    local saved = Saved()
+    if not saved then return end
+    local guid = PlayerGUID()
+    if not guid then return end
+    saved.byGuid[guid] = nil
+end
+
+local function Ensure()
+    local saved = KART_LCSession
+    if type(saved) ~= "table" or saved.schemaVersion ~= SCHEMA or type(saved.byGuid) ~= "table" then
+        KART_LCSession = { schemaVersion = SCHEMA, byGuid = {} }
+        return KART_LCSession
+    end
+    return saved
+end
+
+-- A missing kill time cannot be shown to sit inside the window, so it goes too.
+local function FreshSession(state, now)
+    if type(state) ~= "table" then return nil end
+    if type(state.sessionId) ~= "string" or state.sessionId == "" then return nil end
+    local at = state.killedAt
+    if type(at) ~= "number" then return nil end
+    if now >= at + TRADE then return nil end
+    return state
+end
+
+local function FreshQueue(queue, now)
+    if type(queue) ~= "table" then return nil end
+    local out = {}
+    for i = 1, #queue do
+        local kill = queue[i]
+        local at = type(kill) == "table" and kill.killedAt
+        if type(kill) == "table" and type(at) == "number" and type(kill.encounterID) == "number"
+            and now < at + QUEUE_TTL then
+            out[#out + 1] = kill
+        end
+    end
+    if #out == 0 then return nil end
+    return out
+end
+
+function LCSession.Write(state, queue)
+    tooDeep = false
+    if not CouncilOn() then return end
+    local guid = PlayerGUID()
+    if not guid then return end
+    if not HasSession(state) and not HasQueue(queue) then
+        LCSession.Forget()
+        return
+    end
+    local sessionCopy = HasSession(state) and CopyPlain(state, 1) or nil
+    local queueCopy = HasQueue(queue) and CopyPlain(queue, 1) or nil
+    if tooDeep then
+        tooDeep = false
+        LCSession.diag.abandoned = LCSession.diag.abandoned + 1
+        return
+    end
+    local saved = Ensure()
+    saved.byGuid[guid] = {
+        session = sessionCopy,
+        queue = queueCopy,
+    }
+end
+
+function LCSession.Load()
+    tooDeep = false
+    if not CouncilOn() then return nil end
+    local saved = Saved()
+    if not saved then return nil end
+    local guid = PlayerGUID()
+    local row = guid and saved.byGuid[guid]
+    if type(row) ~= "table" then return nil end
+    local session = type(row.session) == "table" and CopyPlain(row.session, 1) or nil
+    local queue
+    if not tooDeep and type(row.queue) == "table" then queue = CopyPlain(row.queue, 1) end
+    if tooDeep then
+        tooDeep = false
+        return nil
+    end
+    local now = GetServerTime()
+    session = FreshSession(session, now)
+    queue = FreshQueue(queue, now)
+    if not session and not queue then
+        LCSession.Forget()
+        return nil
+    end
+    return session, queue
 end

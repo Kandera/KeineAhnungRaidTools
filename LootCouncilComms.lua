@@ -19,7 +19,9 @@ local AceComm = LibStub("AceComm-3.0")
 -- While comms are restricted, ordered broadcasts and a due retry wait in the order
 -- they were created and leave when KASC releases its hold. A gap question is not
 -- retried and is not queued. A send that does not leave clears the ask lock.
--- No frame, no ticker, no saved variables. Login and Load do not ask.
+-- A hidden frame restores the saved session on login and on a UI reload,
+-- and writes it on PLAYER_LOGOUT. That restore does not ask, does not send
+-- LC_ACTIVE, and does not answer HELLO.
 
 local PREFIX = "KARTCL"
 local BULK = "KARTCLB"
@@ -427,6 +429,17 @@ local function Ask(state, gapLogNo)
     openGaps[state.sessionId] = nil
 end
 
+-- The client writes SavedVariables on logout and on /reload. Both fire
+-- PLAYER_LOGOUT (Event.lua:1147, no payload). A crash loses the same span
+-- either way, so a single event does not copy the log.
+local function Persist()
+    if not CouncilOn() then return end
+    local waiting
+    local loot = KART.LCLoot
+    if loot and loot.Export then waiting = loot.Export() end
+    LCSession.Write(LC.State(), waiting)
+end
+
 local function NoteSession(ev, ok, reason)
     if not ok or reason == "dup" then return end
     if type(ev) ~= "table" then return end
@@ -612,9 +625,49 @@ function LC.SendFree(ev)
     return true
 end
 
--- A login and a load do not ask the writer and do not send the sheet.
-function LC.OnLogin()
+-- Installs a saved row over the live log and drops anything that was in flight.
+-- No row leaves the live log where it is: a login without a table does not ask.
+-- A session older than four hours, and a waiting kill older than three, are
+-- already gone from the row Load returns.
+local function Adopt(state)
+    sessions = {}
+    sessions[state.sessionId] = state
+    currentId = state.sessionId
+    askedAt = {}
+    openGaps = {}
+    repliedAt = {}
+    held = {}
+    timerEpoch = timerEpoch + 1
 end
 
 function LC.Load()
+    if not CouncilOn() then return end
+    local state, waiting = LCSession.Load()
+    if state == nil and waiting == nil then return end
+    if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
+        Adopt(state)
+    end
+    local loot = KART.LCLoot
+    if loot and loot.Install then loot.Install(waiting) end
+    if loot and loot.ArmReloadRead then loot.ArmReloadRead() end
 end
+
+function LC.OnLogin()
+    LC.Load()
+end
+
+-- Event.lua:1124. A zone change uses the same event and must not reload.
+-- Event.lua:1147. PLAYER_LOGOUT has no payload and also fires on /reload.
+local function OnFrameEvent(_, event, isInitialLogin, isReloadingUi)
+    if not CouncilOn() then return end
+    if event == "PLAYER_LOGOUT" then
+        Persist()
+        return
+    end
+    if isInitialLogin or isReloadingUi then LC.Load() end
+end
+
+local entering = CreateFrame("Frame")
+entering:SetScript("OnEvent", OnFrameEvent)
+entering:RegisterEvent("PLAYER_ENTERING_WORLD")
+entering:RegisterEvent("PLAYER_LOGOUT")

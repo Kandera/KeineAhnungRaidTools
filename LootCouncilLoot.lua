@@ -18,6 +18,8 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- the reason, once per kill.
 -- No visible frame. The listener is registered at load and returns while the
 -- council switch is off, before any roll, council event, or timer.
+-- Waiting kills are saved with the session on logout. A reload arms one
+-- three-second read when a winner is still missing, and only for the distributor.
 
 local TTL = 3 * 3600
 local READS = 8
@@ -445,7 +447,10 @@ function LCLoot.Start()
     openKill = kill
     local drops = {}
     for i = 1, #kill.drops do
-        drops[i] = { itemID = kill.drops[i].itemID, copy = kill.drops[i].copy }
+        local src = kill.drops[i]
+        local row = { itemID = src.itemID, copy = src.copy }
+        if type(src.lootListID) == "number" then row.lootListID = src.lootListID end
+        drops[i] = row
     end
     local me = UnitGUID("player")
     local ok = LC.Broadcast({
@@ -477,4 +482,126 @@ function LCLoot.Reset()
     rolledByMe = {}
     reading = nil
     if Rel.Reset then Rel.Reset() end
+end
+
+local function CopyDrops(src)
+    local drops = {}
+    if type(src) ~= "table" then return drops end
+    for i = 1, #src do
+        local drop = src[i]
+        if type(drop) == "table" then
+            drops[#drops + 1] = {
+                key = drop.key,
+                itemID = drop.itemID,
+                copy = drop.copy,
+                playerGUID = drop.playerGUID,
+                lootListID = drop.lootListID,
+            }
+        end
+    end
+    return drops
+end
+
+local function CopyRaid(src)
+    local raid = {}
+    if type(src) ~= "table" then return raid end
+    for i = 1, #src do raid[i] = src[i] end
+    return raid
+end
+
+local function CopyKill(kill)
+    return {
+        encounterID = kill.encounterID,
+        killedAt = kill.killedAt,
+        drops = CopyDrops(kill.drops),
+        raid = CopyRaid(kill.raid),
+    }
+end
+
+-- The waiting kills only. The open session lives in the log.
+function LCLoot.Export()
+    local out = {}
+    for i = 1, #queue do out[i] = CopyKill(queue[i]) end
+    return out
+end
+
+function LCLoot.Install(rows)
+    queue = {}
+    if type(rows) ~= "table" then return end
+    for i = 1, #rows do
+        local kill = rows[i]
+        if type(kill) == "table" and type(kill.killedAt) == "number"
+            and type(kill.encounterID) == "number" then
+            queue[#queue + 1] = CopyKill(kill)
+        end
+    end
+end
+
+local function MissingWinner(kill)
+    local drops = kill and kill.drops
+    if type(drops) ~= "table" then return false end
+    for i = 1, #drops do
+        local drop = drops[i]
+        if type(drop) == "table" and not drop.playerGUID then return true end
+    end
+    return false
+end
+
+-- Session drops have no playerGUID. The winner is the held record in the log.
+local function SessionUnread()
+    local state = LC.State()
+    if not state or state.closed or not state.sessionId then return false end
+    if type(state.drops) ~= "table" then return false end
+    for key, drop in pairs(state.drops) do
+        if type(key) == "string" and type(drop) == "table" and not LCSession.Held(state, key) then
+            return true
+        end
+    end
+    return false
+end
+
+-- After a reload openKill is nil, and FindKill only sees the queue.
+-- lootListID wins, the same rule as FillWinners. The hold keeps the key
+-- stored on the session. A missing id falls back to that key.
+local function RereadOpen()
+    local state = LC.State()
+    if not state or state.closed or not state.sessionId then return end
+    if type(state.encounter) ~= "number" or type(state.killedAt) ~= "number" then return end
+    if type(state.drops) ~= "table" then return end
+    local raw = ReadDrops(state.encounter)
+    if not raw or #raw == 0 then return end
+    local fresh = Numbered(KnownRows(raw), state.encounter, state.killedAt)
+    for key, have in pairs(state.drops) do
+        if type(key) == "string" and type(have) == "table" and not LCSession.Held(state, key) then
+            local probe = have
+            if type(have.key) ~= "string" then
+                probe = { key = key, lootListID = have.lootListID }
+            end
+            local match = MatchDrop(probe, fresh)
+            if match and match.playerGUID then
+                EmitHeld({ key = key, playerGUID = match.playerGUID })
+            end
+        end
+    end
+end
+
+-- One timer for every kill that still has no winner. Not the {3, 8, 20} series.
+-- LC.Load calls this after the session and the queue are both in place.
+function LCLoot.ArmReloadRead()
+    if not CouncilOn() or not AmWriter() then return end
+    local waiting = false
+    for i = 1, #queue do
+        if MissingWinner(queue[i]) then
+            waiting = true
+            break
+        end
+    end
+    if not waiting and not SessionUnread() then return end
+    After(3, function()
+        for i = 1, #queue do
+            local kill = queue[i]
+            if MissingWinner(kill) then Rescan(kill.encounterID, kill.killedAt) end
+        end
+        if SessionUnread() then RereadOpen() end
+    end)
 end

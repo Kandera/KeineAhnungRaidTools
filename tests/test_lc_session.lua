@@ -795,5 +795,249 @@ T.eq(both.trade[1].winnerGUID, WINNER, "that trade names the winner")
 T.eq(#both.owed, 0, "the holder-distributor is not owed")
 T.eq(#LCTrade.Rows(writerHolds, WINNER).owed, 1, "the winner is owed the holder-distributor")
 
+-- ===== Reload. The table is the account saved variable. -------------------------------
+-- Switch off is first. Write and Load leave this character's row where it is and arm nothing.
+-- The cases live in a function: this file is already at LuaJIT's local-variable ceiling.
+
+local function reloadRound()
+local savedSettings = _G.KART_Settings
+local savedVariable = _G.KART_LCSession
+local savedRoster = KARTTEST.SnapshotRoster()
+local savedActive = KARTTEST.activeUnit
+local sentReload = #KARTTEST.sent
+local timersReload = #KARTTEST.timers
+
+KARTTEST.activeUnit = nil
+KARTTEST.guidBlackout["player"] = nil
+KARTTEST.SetUnit("player", { name = "Writer", realm = "TarrenMill", guid = WRITER })
+T.eq(UnitGUID("player"), WRITER, "the reload character is the writer")
+_G.KART_Settings = { kartCouncilActive = false }
+_G.KART_LCSession = {
+    schemaVersion = 1,
+    byGuid = {
+        [WRITER] = { session = { sessionId = "old" }, queue = { { killedAt = KILL } } },
+        [OTHER] = { session = { sessionId = "kept" } },
+    },
+}
+LCSession.Write({ sessionId = "new" }, { { killedAt = KILL } })
+T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "old", "switch off leaves this character")
+T.eq(_G.KART_LCSession.byGuid[OTHER].session.sessionId, "kept", "switch off leaves another character")
+local offState, offQueue = LCSession.Load()
+T.is_nil(offState, "switch off loads no session")
+T.is_nil(offQueue, "switch off loads no queue")
+T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "old", "switch off still has the row after load")
+_G.KART_LCSession = nil
+LCSession.Write({ sessionId = "new" }, { { killedAt = KILL } })
+T.is_nil(_G.KART_LCSession, "switch off does not create the saved variable")
+LCSession.Load()
+T.is_nil(_G.KART_LCSession, "switch off does not create it on load")
+_G.KART_LCSession = { schemaVersion = 9, leftover = true }
+LCSession.Load()
+T.eq(_G.KART_LCSession.schemaVersion, 9, "switch off does not rewrite an unknown shape")
+T.eq(_G.KART_LCSession.leftover, true, "switch off leaves the old key")
+T.eq(#KARTTEST.sent, sentReload, "switch off sends nothing")
+T.eq(#KARTTEST.timers, timersReload, "switch off arms no timer")
+
+_G.KART_Settings = { kartCouncilActive = true }
+_G.KART_LCSession = { schemaVersion = 9, leftover = true }
+local badState, badQueue = LCSession.Load()
+T.is_nil(badState, "an unknown shape loads nothing")
+T.is_nil(badQueue, "an unknown shape loads no queue")
+T.eq(_G.KART_LCSession.schemaVersion, 9, "load leaves an unknown shape")
+T.eq(_G.KART_LCSession.leftover, true, "load leaves the old key")
+
+local reloadState = LCSession.Blank()
+apply(reloadState, opened(1, "sess-reload"))
+apply(reloadState, lotsEvent(2, lots))
+apply(reloadState, heldEvent(3, KEY1, HOLDER, KILL + 50))
+apply(reloadState, givenEvent(4, KEY1, WINNER, HOLDER, "bis", 1))
+apply(reloadState, { kind = "CL_ENDED", logNo = 5, generation = 1, sessionId = "sess-reload" })
+local answerOk = LCSession.TakeLoose(reloadState, {
+    kind = "CL_ANSWER", dropKey = KEY1, playerGUID = RAIDER, senderGUID = RAIDER,
+    index = 2, note = "bis", senderNo = 4,
+}, COUNCIL_LIST)
+T.eq(answerOk, true, "the reload answer is stored")
+local ballotOk = LCSession.TakeLoose(reloadState, {
+    kind = "CL_BALLOT", dropKey = KEY1, senderGUID = COUNCIL, candidate = WINNER, senderNo = 1,
+}, COUNCIL_LIST)
+T.eq(ballotOk, true, "the reload ballot is stored")
+local reloadQueue = {
+    {
+        encounterID = ENC,
+        killedAt = KILL,
+        drops = {
+            { key = KEY2, itemID = ITEM, copy = 2, playerGUID = HOLDER, lootListID = 2 },
+        },
+        raid = { HOLDER, WRITER, RAIDER },
+    },
+}
+-- KILL sits outside the four-hour window and the three-hour queue window.
+-- The stored stamp is what Load measures. The drop keys stay on KILL.
+local stamp = GetServerTime()
+reloadState.killedAt = stamp
+reloadQueue[1].killedAt = stamp
+LCSession.Write(reloadState, reloadQueue)
+local fresh = LCSession.Blank()
+T.is_nil(fresh.sessionId, "a fresh blank has no session")
+T.eq(fresh.logNo, 0, "a fresh blank has no log number")
+T.eq(fresh.closed, false, "a fresh blank is not closed")
+local loaded, loadedQueue = LCSession.Load()
+T.is_nil(fresh.sessionId, "the fresh blank stays empty after load")
+T.eq(fresh.logNo, 0, "the fresh blank stays at log number 0")
+T.eq(loaded.sessionId, reloadState.sessionId, "load restores the session id")
+T.eq(loaded.logNo, reloadState.logNo, "load restores the log number")
+T.eq(loaded.generation, reloadState.generation, "load restores the generation")
+T.eq(loaded.writer, WRITER, "load restores the writer")
+T.eq(loaded.closed, true, "load restores the closed flag")
+T.deep_eq(loaded.drops, reloadState.drops, "load restores the drops")
+T.deep_eq(loaded.raid, reloadState.raid, "load restores the raid")
+T.deep_eq(LCSession.Lots(loaded), LCSession.Lots(reloadState), "load restores the lots")
+T.deep_eq(LCSession.Award(loaded, KEY1), LCSession.Award(reloadState, KEY1), "load restores the award")
+T.deep_eq(loaded.answers, reloadState.answers, "load restores the answers")
+T.deep_eq(loaded.ballots, reloadState.ballots, "load restores the ballots")
+T.deep_eq(loadedQueue, reloadQueue, "load restores the queue under the same character")
+T.eq(_G.KART_LCSession.schemaVersion, 1, "the first write replaces an unknown shape")
+T.is_nil(_G.KART_LCSession.leftover, "the unknown key is not kept as a second store")
+reloadState.logNo = 999
+local copied = LCSession.Load()
+T.eq(copied.logNo, 5, "a later edit of the live table is not the saved copy")
+reloadState.logNo = 5
+
+KARTTEST.SetUnit("player", { name = "Other", realm = "TarrenMill", guid = OTHER })
+local otherState, otherQueue = LCSession.Load()
+T.is_nil(otherState, "another character has no session")
+T.is_nil(otherQueue, "another character has no queue")
+T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "sess-reload", "the writer's row stays")
+
+KARTTEST.SetUnit("player", { name = "Writer", realm = "TarrenMill", guid = WRITER })
+LCSession.Write(LCSession.Blank(), {})
+T.is_nil(_G.KART_LCSession.byGuid[WRITER], "an empty session leaves no row")
+_G.KART_LCSession = nil
+local noneState, noneQueue = LCSession.Load()
+T.is_nil(noneState, "a login without a table stays empty")
+T.is_nil(noneQueue, "a login without a table has no queue")
+T.is_nil(_G.KART_LCSession, "a login without a table creates nothing")
+
+local function bury(root)
+    local node = root
+    local depth = 0
+    while depth < 9 do
+        node.nest = {}
+        node = node.nest
+        depth = depth + 1
+    end
+end
+
+local function ageRound()
+    local now = GetServerTime()
+    LCSession.Write({ sessionId = "hour", killedAt = now - 3600, closed = true }, nil)
+    local hourState = LCSession.Load()
+    T.eq(hourState and hourState.sessionId, "hour", "a closed session one hour old stays")
+    T.eq(hourState and hourState.closed, true, "a closed session inside four hours stays closed")
+
+    LCSession.Write({ sessionId = "stale", killedAt = now - 14401, closed = true }, nil)
+    local staleState, staleQueue = LCSession.Load()
+    T.is_nil(staleState, "a closed session four hours and one second old is gone")
+    T.is_nil(staleQueue, "that load has no queue")
+    T.is_nil(_G.KART_LCSession.byGuid[WRITER], "that row is deleted")
+
+    LCSession.Write({ sessionId = "edge", killedAt = now - 14400, closed = true }, nil)
+    T.is_nil(LCSession.Load(), "a session exactly four hours old is gone")
+    T.is_nil(_G.KART_LCSession.byGuid[WRITER], "the four-hour row is deleted")
+
+    LCSession.Write({ sessionId = "notime", closed = false }, nil)
+    T.is_nil(LCSession.Load(), "a session without a kill time is dropped")
+    T.is_nil(_G.KART_LCSession.byGuid[WRITER], "a session without a kill time leaves no row")
+
+    LCSession.Write({ sessionId = "stay", killedAt = now, closed = true }, {
+        { encounterID = 1, killedAt = now - 10801, drops = {}, raid = {} },
+        { encounterID = 2, killedAt = now, drops = {}, raid = {} },
+        { encounterID = 3, drops = {}, raid = {} },
+    })
+    local stayState, stayQueue = LCSession.Load()
+    T.eq(stayState and stayState.sessionId, "stay", "a fresh closed session stays beside an old kill")
+    T.eq(stayQueue and #stayQueue, 1, "a waiting kill older than three hours is dropped on load")
+    T.eq(stayQueue and stayQueue[1].encounterID, 2, "the fresh waiting kill stays")
+
+    LCSession.Write({ sessionId = "keep", killedAt = now }, nil)
+    local before = LCSession.diag.abandoned
+    local chain = { sessionId = "deep", killedAt = now }
+    bury(chain)
+    LCSession.Write(chain, nil)
+    T.eq(LCSession.diag.abandoned, before + 1, "a save past the depth limit is counted")
+    T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "keep",
+        "the aborted save leaves the previous row")
+    local still = LCSession.Load()
+    T.eq(still and still.sessionId, "keep", "the stored session still loads")
+
+    local deep = { sessionId = "hole" }
+    bury(deep)
+    local counted = LCSession.diag.abandoned
+    _G.KART_LCSession.byGuid[WRITER] = { session = deep }
+    T.is_nil(LCSession.Load(), "a saved row past the depth limit is not installed")
+    T.eq(LCSession.diag.abandoned, counted, "loading a deep row is not an abandoned save")
+    T.eq(_G.KART_LCSession.byGuid[WRITER].session.sessionId, "hole", "the deep row stays")
+
+    -- The decoder accepts a table at depth 8. The envelope is depth 1, its
+    -- body is depth 2, and gear is depth 3, so five nested tables sit on the
+    -- bound. The saved state is one level deeper and still has to round-trip.
+    local function fitsDecoder(value, depth)
+        if type(value) ~= "table" then return true end
+        if depth > 8 then return false end
+        for k, v in pairs(value) do
+            if not fitsDecoder(k, depth + 1) or not fitsDecoder(v, depth + 1) then
+                return false
+            end
+        end
+        return true
+    end
+    local gear = {}
+    local leaf = gear
+    local level = 0
+    while level < 5 do
+        leaf.nest = {}
+        leaf = leaf.nest
+        level = level + 1
+    end
+    leaf.mark = "edge"
+    local gearState = LCSession.Blank()
+    apply(gearState, opened(1, "sess-gear"))
+    gearState.killedAt = now
+    local body = {
+        kind = "CL_GEAR", playerGUID = RAIDER, senderGUID = RAIDER, senderNo = 1, gear = gear,
+    }
+    local envelope = { proto = 1, kind = "CL_GEAR", body = body }
+    T.eq(fitsDecoder(envelope, 1), true, "the gear body sits on the decoder bound")
+    leaf.extra = {}
+    T.eq(fitsDecoder(envelope, 1), false, "one table past the decoder bound is rejected")
+    leaf.extra = nil
+    local gearOk = LCSession.TakeLoose(gearState, body, nil)
+    T.eq(gearOk, true, "gear at the decoder bound is stored")
+    local marked = LCSession.diag.abandoned
+    LCSession.Write(gearState, nil)
+    T.eq(LCSession.diag.abandoned, marked, "a gear row at the decoder bound is saved")
+    local loadedGear = LCSession.Load()
+    local gearRow = loadedGear and loadedGear.loadouts and loadedGear.loadouts[RAIDER]
+    local gearNode = gearRow and gearRow.gear
+    local gearLevel = 0
+    while gearNode and gearLevel < 5 do
+        gearNode = gearNode.nest
+        gearLevel = gearLevel + 1
+    end
+    T.eq(gearLevel, 5, "the saved gear keeps five nested tables")
+    T.eq(gearNode and gearNode.mark, "edge", "the saved gear keeps the table at the decoder bound")
+end
+ageRound()
+
+T.eq(#KARTTEST.sent, sentReload, "write and load send nothing")
+T.eq(#KARTTEST.timers, timersReload, "write and load schedule nothing")
+
+_G.KART_Settings = savedSettings
+_G.KART_LCSession = savedVariable
+KARTTEST.RestoreRoster(savedRoster)
+KARTTEST.activeUnit = savedActive
+end
+reloadRound()
+
 T.eq(#KARTTEST.sent, sentBefore, "the session log sends nothing")
 T.eq(#KARTTEST.timers, timersBefore, "the session log schedules nothing")

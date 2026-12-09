@@ -8,7 +8,7 @@
 ## Author: Kandera
 ## Version: 5.0.0
 ## IconTexture: Interface\AddOns\KeineAhnungRaidTools\KAimg.png
-## SavedVariables: KART_Settings, KART_Profiles, KART_PlayerCache, KART_LootHistory, KART_LootHistoryEpoch, KART_LootHistoryDeleted
+## SavedVariables: KART_Settings, KART_Profiles, KART_PlayerCache, KART_LootHistory, KART_LootHistoryEpoch, KART_LootHistoryDeleted, KART_LCSession
 ## SavedVariablesPerCharacter: KART_RCOwed
 ## OptionalDeps: NorthernSkyRaidTools, RCLootCouncil, wowutils, BigWigs, DBM-Core
 ## X-Curse-Project-ID: 1603461

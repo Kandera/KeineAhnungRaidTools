@@ -57,6 +57,7 @@ globals = {
     -- SavedVariables
     "KART_Settings", "KART_Profiles", "KART_PlayerCache", "KART_RCOwed",
     "KART_LootHistory", "KART_LootHistoryEpoch", "KART_LootHistoryDeleted",
+    "KART_LCSession",
     "KART_CLIENT_FOREVER",
     -- Named frames created by the addon and reached through _G
     "KART_GearScanTooltip",

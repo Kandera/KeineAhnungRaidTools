@@ -135,6 +135,8 @@ local function Boot(client)
     client.env.KART_LootHistory = {}
     client.env.KART_LootHistoryEpoch = 1
     client.env.KART_LootHistoryDeleted = {}
+    -- Account session, per client. A nil here would fall through to _G.
+    client.env.KART_LCSession = { schemaVersion = 1, byGuid = {} }
     -- Blizzard's dialog registry is a global table, and every client registers its own handlers
     -- into it under the same names. Shared, the last client to load would own every confirm
     -- dialog in the raid -- accepting a reassign would run somebody else's assignment.
