@@ -51,7 +51,7 @@ end
 
 local function build(client)
     RaidSim.As(client, function()
-        client.KART.SettingsPanel = CreateFrame("Frame", nil, UIParent)
+        client.KART.LootPanel = CreateFrame("Frame", nil, UIParent)
         client.KART.RC.BuildSettingsCard()
     end)
 end

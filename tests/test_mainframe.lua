@@ -33,15 +33,12 @@ T.truthy(KART.CbBreakShowImages, "break pictures checkbox is on Settings")
 T.eq(KART.CbBreakShowImages:GetParent():GetParent(), KART.SettingsPanel,
     "break pictures sit on Settings, not Raidlead")
 do
-    -- RC.SettingsCard is created on Enable, after BreakTimer.lua already anchored
-    -- under AddonVersionCard. Re-place must sit below the RC card, not on top of it.
-    KART.RC = KART.RC or {}
-    KART.RC.SettingsCard = CreateFrame("Frame", nil, KART.SettingsPanel)
-    KART.RC.SettingsCard:SetPoint("TOPLEFT", KART.AddonVersionCard, "BOTTOMLEFT", 0, -20)
-    KART.RC.SettingsCard:SetSize(500, 210)
+    -- Break pictures stay on Settings, under the addon-version card.
     KART.BT.PlaceSettingsCard()
     local _, rel = KART.BT.SettingsCard:GetPoint(1)
-    T.eq(rel, KART.RC.SettingsCard, "break pictures card sits under the RC card")
+    T.eq(rel, KART.AddonVersionCard, "break pictures sit under the addon-version card")
+    T.eq(KART.BT.SettingsCard:GetParent(), KART.SettingsPanel,
+        "break pictures stay on Settings")
 end
 -- The real sheet card, on this one client. The raid sim does not load it.
 RaidSim.As(me, function()
@@ -52,7 +49,18 @@ RaidSim.As(me, function()
     end
     KART.RC.BuildSettingsCard()
 end)
-T.truthy(KART.RC.CbPath, "the sheet controls are on the real settings card")
+T.truthy(KART.RC.CbPath, "the sheet controls are on the loot card")
+T.eq(KART.RC.SettingsCard:GetParent(), KART.LootPanel, "the loot card hangs on the Loot panel")
+T.eq(KART.RC.CbPath:GetParent():GetParent(), KART.LootPanel,
+    "the sheet controls hang on the Loot panel")
+T.eq(KART.RC.SettingsCard:GetParent() == KART.SettingsPanel, false,
+    "Settings no longer holds the loot card")
+local cardPoint, cardRel, cardRelPoint, cardX, cardY = KART.RC.SettingsCard:GetPoint(1)
+T.eq(cardPoint, "TOPLEFT", "the loot card anchors from its top left")
+T.eq(cardRel, KART.LootPanel, "the loot card anchors on the Loot panel")
+T.eq(cardRelPoint, "TOPLEFT", "the loot card anchors to the Loot panel's top left")
+T.eq(cardX, 20, "the loot card is 20px from the left")
+T.eq(cardY, -12, "the loot card is 12px from the top")
 T.truthy(KART.SldCtSwapDuration, "Taunt Swap duration lives on the Co-Tank tab")
 T.truthy(KART.SldCtAlertFontSize, "Taunt Alert icon size lives on the Co-Tank tab")
 T.truthy(KART.CbCtAlertHideOwn, "Taunt Alert hide-own lives on the Co-Tank tab")
@@ -85,11 +93,34 @@ do
     As(function() KART.ShowTab(4) end)
     T.eq(KART.CurrentTab, 4, "and switching updates it")
     As(function() KART.ShowTab(5) end)
-    T.eq(KART.CurrentTab, 5, "ShowTab 5 is unused (former WoWUtils)")
+    T.eq(KART.CurrentTab, 5, "the Loot tab is ShowTab index 5")
+    T.truthy(KART.BtnLoot, "the Loot sidebar button exists")
+    T.eq(KART.BtnLoot.text:GetText(), KART.L.TAB_LOOT, "the Loot tab label is TAB_LOOT")
+    local savedLoot = KART.L.TAB_LOOT
+    KART.L.TAB_LOOT = "LootProbe"
+    local okLoot, errLoot = pcall(function() As(function() KART.UI:ApplyLocaleRefreshers() end) end)
+    T.truthy(okLoot, "the locale refresher runs for the Loot tab: " .. tostring(errLoot))
+    T.eq(KART.BtnLoot.text:GetText(), "LootProbe", "the Loot tab label follows the locale refresher")
+    KART.L.TAB_LOOT = savedLoot
+    local okBack, errBack = pcall(function() As(function() KART.UI:ApplyLocaleRefreshers() end) end)
+    T.truthy(okBack, "the locale refresher restores the Loot tab: " .. tostring(errBack))
+    T.eq(KART.BtnLoot.text:GetText(), savedLoot, "the Loot tab label is restored after the refresher")
+    local iconPath = KART.BtnLoot.icon and KART.BtnLoot.icon:GetTexture() or ""
+    T.eq(type(iconPath) == "string" and iconPath:find("tab-loot.png", 1, true) ~= nil, true,
+        "the Loot tab uses tab-loot.png")
+    T.is_nil(KART.BtnLoot.chip, "the Loot tab has no module chip")
     T.is_nil(KART.BtnWoWUtils, "there is no WoWUtils sidebar tab")
     T.is_nil(KART.WoWUtilsPanel, "and no WoWUtils panel")
-    T.eq(KART.NotesPanel:IsShown(), false, "ShowTab 5 does not show Notes")
+    T.truthy(KART.LootPanel and KART.LootPanel:IsShown(), "ShowTab 5 shows the Loot panel")
+    T.eq(KART.NotesPanel:IsShown(), false, "not stacked on Notes")
+    T.eq(KART.SettingsPanel:IsShown(), false, "not stacked on Settings")
     T.eq(KART.PromotePanel:IsShown(), false, "not stacked on Automation")
+    local _, lootRel = KART.BtnLoot:GetPoint(1)
+    T.eq(lootRel, KART.BtnNotes, "Loot sits directly under Notes")
+    local _, sysRel = KART.SidebarSystemHeader:GetPoint(1)
+    T.eq(sysRel, KART.BtnLoot, "the System header follows the Loot tab")
+    local _, setRel = KART.BtnSettings:GetPoint(1)
+    T.eq(setRel, KART.SidebarSystemHeader, "Settings stays the last sidebar entry")
 
     As(function() KART.ShowTab(6) end)
     T.eq(KART.CurrentTab, 6, "the Co-Tank tab is ShowTab index 6")
@@ -104,7 +135,7 @@ do
     -- Exactly one content panel visible at a time. Two showing at once is the shape of every
     -- "settings are drawn over the loot council tab" report.
     local visible = 0
-    for _, panel in pairs({ KART.PromotePanel, KART.RaidleadPanel, KART.BuffCheckPanel, KART.SettingsPanel, KART.CoTankPanel, KART.NotesPanel }) do
+    for _, panel in pairs({ KART.PromotePanel, KART.RaidleadPanel, KART.BuffCheckPanel, KART.SettingsPanel, KART.LootPanel, KART.CoTankPanel, KART.NotesPanel }) do
         if panel and panel:IsShown() then visible = visible + 1 end
     end
     T.eq(visible, 1, "exactly one tab's panel is shown")
@@ -143,7 +174,7 @@ do
         end
         return above - (y or 0) + (frame:GetHeight() or 0)
     end
-    local function fit(size, previous)
+    local function fit(size)
         As(function()
             KART.ShowTab(4)
             KART.UI:ApplyStyle({
@@ -153,15 +184,12 @@ do
         end)
         local breakBottom = bottom(KART.BT.SettingsCard)
         local h = child:GetHeight()
-        T.eq(h >= breakBottom, true,
-            "the break card sits inside the settings scroll at content size " .. size)
-        if previous then
-            T.eq(h > previous, true, "a larger content font grows the settings scroll")
-        end
+        T.eq(h, math.max(breakBottom + 24, scroll:GetHeight()),
+            "the settings scroll is the break card plus its tail, with no loot-card share, at content size " .. size)
         return h
     end
-    local h13 = fit(13)
-    local h20 = fit(20, h13)
+    fit(13)
+    local h20 = fit(20)
     local col = KART.SettingsColorCard
     local oldCol = col:GetHeight()
     col:SetHeight(oldCol + 40)
@@ -169,6 +197,46 @@ do
     T.eq(child:GetHeight(), h20 + 40, "the settings scroll uses the colour card's measured height")
     col:SetHeight(oldCol)
     As(function() KART.UpdateScrollRange() end)
+    local rcCard = KART.RC.SettingsCard
+    local oldRc = rcCard:GetHeight()
+    rcCard:SetHeight(oldRc + 210)
+    As(function()
+        KART.ShowTab(4)
+        KART.UpdateScrollRange()
+    end)
+    T.eq(child:GetHeight(), h20, "a taller loot card does not stretch the settings scroll")
+    rcCard:SetHeight(oldRc)
+    As(function() KART.UpdateScrollRange() end)
+    As(function()
+        KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
+        })
+    end)
+end
+
+-- Loot scroll: the council card has to stay inside the child at both font sizes.
+do
+    local scroll = _G.KART_ContentScrollFrame
+    local child = scroll and scroll:GetScrollChild()
+    local function fit(size, previous)
+        As(function()
+            KART.ShowTab(5)
+            KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size,
+            })
+            KART.RC.LayoutSettingsCard()
+        end)
+        local cardH = KART.RC.SettingsCard:GetHeight()
+        local h = child:GetHeight()
+        T.eq(h >= 12 + cardH, true,
+            "the loot card sits inside the loot scroll at content size " .. size)
+        if previous then
+            T.eq(h > previous, true, "a larger content font grows the loot scroll")
+        end
+        return h
+    end
+    local h13 = fit(13)
+    fit(20, h13)
     As(function()
         KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
@@ -280,6 +348,17 @@ do
         As(function() KART.ShowTab(1) end)
         As(function() KART.JumpToSearchResult(target) end)
         T.eq(KART.CurrentTab, target.tabIndex, "a search result switches to the tab it belongs to")
+    end
+
+    local lootHit
+    for _, e in ipairs(index) do
+        if e.tabIndex == 5 then lootHit = e break end
+    end
+    T.truthy(lootHit, "a loot option is in the search index")
+    if lootHit then
+        As(function() KART.ShowTab(4) end)
+        As(function() KART.JumpToSearchResult(lootHit) end)
+        T.eq(KART.CurrentTab, 5, "a loot search hit switches to the Loot tab")
     end
 end
 

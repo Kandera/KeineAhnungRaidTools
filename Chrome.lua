@@ -200,6 +200,7 @@ KART.InGameChangelog = {
             "**Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode.",
+            "**Loot settings sit on their own tab.** Under Notes and above Settings.",
         },
     },
     {
@@ -337,7 +338,7 @@ KART.InGameChangelog = {
             "**The Co-Tank companion window can be dragged.**",
             "**The Taunt Swap line can be dragged in Edit Mode.**",
             "**NSRT nicknames in RC stay plain text.**",
-            "**Winning an item opens a trade reminder** so you can walk to the raid leader; switch it off in Settings.",
+            "**Winning an item opens a trade reminder** so you can walk to the raid leader; switch it off on the Loot tab.",
         },
     },
     {
@@ -477,14 +478,15 @@ function KART.UpdateMinimapButton()
 end
 
 -- Maps each main-window tab-content panel to its ShowTab index. Index 5 is
--- unused (former WoWUtils). Used by KART.BuildSearchIndex to figure out which
--- tab a given label belongs to, by walking up the label's parent chain until
--- one of these panels is found.
+-- the Loot tab. Used by KART.BuildSearchIndex to figure out which tab a
+-- given label belongs to, by walking up the label's parent chain until one
+-- of these panels is found.
 local SEARCH_TAB_PANELS = {
     { panel = "PromotePanel", tabIndex = 1 },
     { panel = "RaidleadPanel", tabIndex = 2 },
     { panel = "BuffCheckPanel", tabIndex = 3 },
     { panel = "SettingsPanel", tabIndex = 4 },
+    { panel = "LootPanel", tabIndex = 5 },
     { panel = "CoTankPanel", tabIndex = 6 },
     { panel = "NotesPanel", tabIndex = 7 },
 }

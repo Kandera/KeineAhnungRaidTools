@@ -750,8 +750,7 @@ KART.BtnLang:SetScript("OnClick", function(self)
 end)
 
 -- Card: accent, reset, and profiles on two filled rows. A full-width empty colour
--- card plus a tall profiles card wasted the middle of this tab; RC.BuildSettingsCard
--- still anchors under BtnProfile:GetParent(), so this stays that parent.
+-- card plus a tall profiles card wasted the middle of this tab.
 local colCard = KART.UI:CreateCard(KART.SettingsPanel)
 colCard:SetPoint("TOPLEFT", ifCard, "BOTTOMLEFT", 0, -20)
 colCard:SetSize(500, 88)

@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.
 - **Co-Tank can blink "NO AGGRO".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode; the text size is on the Co-Tank tab.
 - **The distributor can switch the raid to KART's loot council.** The choice, the distributor's name, the answer buttons, the transmog mark, and the council list travel on the raid sheet. Passing items you cannot use stays personal.
+- **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the distributor, the answer buttons, and the trade reminder.
 
 ### Fixed
 - **A secret boss name from RC is not stored.** A name the client will not let an addon read, or a boss field that is not text, is left out. RC's own table is not changed.
@@ -115,7 +116,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **In-game changelog panel** and footer links for CurseForge, Wago and GitHub.
 - **Raidlead bar look settings** for scale, button size and bar opacity; the live bar is the preview.
 - **Raidlead bar layer** is its own slider, with a switch to sit under the world map.
-- **Winning an item opens a trade reminder** so you can walk to the raid leader; switch it off in Settings.
+- **Winning an item opens a trade reminder** so you can walk to the raid leader; switch it off on the Loot tab.
 - **Buff Check Advanced shows RC, NSRT and WowUtils** as current, outdated, or not installed.
 - **Check Addon Versions on Settings** sends a window to raiders whose RC, NSRT or WowUtils is behind.
 

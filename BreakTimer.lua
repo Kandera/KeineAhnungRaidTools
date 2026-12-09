@@ -346,16 +346,16 @@ KASC:RegisterMessage("BRK", { payload = true, group = true }, function(payload, 
     BT.OnStart(seconds, img)
 end)
 
--- RC.SettingsCard is built later in RC.Enable, after this file loads. Place
--- again from RC.BuildSettingsCard so the two cards do not share AddonVersionCard.
+-- Break pictures stay on Settings, under the addon-version card. The loot
+-- card lives on the Loot tab and is not this card's anchor.
 function BT.PlaceSettingsCard()
     local card = BT.SettingsCard
     if not card then return end
     card:ClearAllPoints()
-    local above = (KART.RC and KART.RC.SettingsCard) or KART.AddonVersionCard
+    local above = KART.AddonVersionCard
     if above then
         card:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -20)
-    else
+    elseif KART.SettingsPanel then
         card:SetPoint("TOPLEFT", KART.SettingsPanel, "TOPLEFT", 20, -12)
     end
 end
