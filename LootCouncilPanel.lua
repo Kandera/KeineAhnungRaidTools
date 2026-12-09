@@ -272,10 +272,10 @@ local function HoldText(state, dropKey, guid)
     return shown
 end
 
--- Eight visible characters until the cut moves to the column width.
 -- FontString:SetJustifyH is FontString.lua:182.
 -- Widths sum to 394 on the 400-wide row. Gear holds two short links.
-local NOTE_CAP = 8
+-- The note cap is the column width at 6px per character.
+-- math.floor is Core/Lua/math.lua:134.
 local COL_W = { name = 70, answer = 64, vote = 52, lot = 28, gear = 80, note = 60, hold = 40 }
 local COL_ORDER = { "name", "answer", "vote", "lot", "gear", "note", "hold" }
 local COL_X = {}
@@ -288,9 +288,35 @@ do
     end
 end
 
+-- Ten characters fit the note column. The cut counts UTF-8 characters
+-- before `|` is doubled. A cut that would end on one `|` drops it.
+-- There is no utf8 library. string.byte is Core/Lua/string.lua:26.
+-- string.sub is string.lua:169. string.gsub is string.lua:104.
+local NOTE_CAP = math.floor(COL_W.note / 6)
+
+local function Utf8Prefix(text, cap)
+    local n, i, last = 0, 1, 0
+    while i <= #text and n < cap do
+        local b = text:byte(i)
+        local w = 1
+        if b >= 240 then w = 4
+        elseif b >= 224 then w = 3
+        elseif b >= 192 then w = 2
+        end
+        if i + w - 1 > #text then break end
+        last = i + w - 1
+        i = last + 1
+        n = n + 1
+    end
+    return text:sub(1, last), i <= #text
+end
+
 local function CutNote(text)
-    if #text <= NOTE_CAP then return text end
-    return text:sub(1, NOTE_CAP) .. "..."
+    if type(text) ~= "string" or text == "" then return "" end
+    local prefix, cut = Utf8Prefix(text, NOTE_CAP)
+    if not cut then return (prefix:gsub("|", "||")) end
+    if prefix:sub(-1) == "|" then prefix = prefix:sub(1, -2) end
+    return (prefix:gsub("|", "||")) .. "..."
 end
 
 -- Pass and a missing answer share one bucket, after every real answer.
@@ -321,8 +347,9 @@ end
 local function PaintRow(btn, state, dropKey, guid)
     local answers = state and state.answers and state.answers[dropKey]
     local mine = answers and answers[guid]
-    local note = NoteText(mine)
-    btn.fullNote = note
+    local raw = mine and mine.note
+    if type(raw) ~= "string" then raw = "" end
+    btn.fullNote = NoteText(mine)
     btn.label:SetText("")
     local cols = btn.cols
     cols.name:SetText(Person(guid))
@@ -330,7 +357,7 @@ local function PaintRow(btn, state, dropKey, guid)
     cols.vote:SetText(VoteText(state, dropKey, guid))
     cols.lot:SetText(LotText(state, dropKey, guid))
     cols.gear:SetText(GearText(state, dropKey, guid))
-    cols.note:SetText(CutNote(note))
+    cols.note:SetText(CutNote(raw))
     cols.hold:SetText(HoldText(state, dropKey, guid))
 end
 

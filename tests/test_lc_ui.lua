@@ -470,10 +470,11 @@ local ok, err = xpcall(function()
         T.eq(alricRow.cols.name:GetText():find(ALRIC, 1, true), nil, "the row hides the guid")
         local mine = st.answers[keyA][ALRIC]
         local keptNote = mine.note
-        mine.note = "abcdefghij"
+        mine.note = "Tierset für 4pc"
         alric.KART.LCPanel.Refresh()
         local noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
-        T.eq(noteCol:GetText(), "abcdefgh...", "a long note is cut")
+        T.eq(noteCol:GetText(), "Tierset fü...", "a long note is cut on a character")
+        T.truthy(noteCol:GetText():find("fü", 1, true), "the umlaut is not split")
         local noteRow = alric.KART.LCPanel.CandidateRow(ALRIC)
         local enterNote = noteRow:GetScript("OnEnter")
         if enterNote then enterNote(noteRow) end
@@ -483,7 +484,7 @@ local ok, err = xpcall(function()
         local tipOwner, tipAnchor = GameTooltip:GetOwner()
         T.eq(tipOwner, noteRow, "the tooltip is owned by the row")
         T.eq(tipAnchor, "ANCHOR_RIGHT", "the tooltip anchors to the right")
-        T.eq(GameTooltip:GetText(), "abcdefghij", "the note tooltip is the full text")
+        T.eq(GameTooltip:GetText(), "Tierset für 4pc", "the note tooltip is the full text")
         local leaveNote = noteRow:GetScript("OnLeave")
         if leaveNote then leaveNote(noteRow) end
         local leaveHooks = noteRow:GetScriptHooks("OnLeave")
@@ -491,6 +492,11 @@ local ok, err = xpcall(function()
             for i = 1, #leaveHooks do leaveHooks[i](noteRow) end
         end
         T.eq(GameTooltip:IsShown(), false, "leaving the note hides the tooltip")
+        mine.note = "123456789|abcdef"
+        alric.KART.LCPanel.Refresh()
+        noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
+        T.eq(noteCol:GetText(), "123456789...", "a cut does not end on a single pipe")
+        T.eq(noteCol:GetText():find("|", 1, true), nil, "the cut prefix has no pipe")
         mine.note = keptNote
         alric.KART.LCPanel.Refresh()
         T.eq(alric.KART.LCPanel.CandidateRow(ALRIC).cols.note:GetText(), "a||b",
