@@ -944,7 +944,10 @@ local ok, err = xpcall(function()
         T.eq(named, "Sinja-AzjolNerub", "the normalized realm drops the hyphen")
         bramor.env.GetNormalizedRealmName = function() return "" end
         named = bramor.KART.LC.ExportName(SINJA)
-        T.eq(named, "Sinja-Azjol-Nerub", "the raw realm keeps its hyphen")
+        T.eq(named, "Sinja-AzjolNerub", "the raw realm drops its hyphen")
+        bramor.env.GetRealmName = function() return "Mal'Ganis" end
+        named = bramor.KART.LC.ExportName(SINJA)
+        T.eq(named, "Sinja-MalGanis", "the raw realm drops its apostrophe")
         local prevUnit = bramor.env.UnitName
         bramor.env.UnitName = function() return "Sinja", "Outland" end
         bramor.env.UnitFullName = function() return "Sinja", "Blackhand" end

@@ -410,8 +410,10 @@ end
 -- CanonRealm is the comparison form and is not written here.
 -- UnitName omits the realm for a same-realm unit. An empty string from
 -- GetNormalizedRealmName is missing: `or` would keep it.
--- The fallback strips spaces only. A realm UnitName already returned stays,
--- and UnitFullName may replace that foreign realm without folding it.
+-- The fallback strips spaces, hyphens, and apostrophes, the same
+-- characters the normalized realm drops. A realm UnitName already
+-- returned stays, and UnitFullName may replace that foreign realm
+-- without folding it.
 -- GetNormalizedRealmName is PlayerScriptDocumentation.lua:242.
 -- GetRealmName is ConnectionDocumentation.lua:31.
 -- UnitName is UnitDocumentation.lua:864. UnitFullName is UnitDocumentation.lua:453.
@@ -423,7 +425,7 @@ local function OwnRealm()
     end
     local raw = GetRealmName and GetRealmName() or nil
     if KAUtil.IsSecret(raw) or type(raw) ~= "string" or raw == "" then return nil end
-    return (raw:gsub("%s", ""))
+    return (raw:gsub("[%s%-']", ""))
 end
 
 local function ForeignRealm(unit, realm)
