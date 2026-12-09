@@ -1,7 +1,8 @@
 -- Council window. Its own frame, not a MainFrame tab. It reads answers,
 -- ballots, loadouts and lots. A drop click picks the item. Each raider of
--- that drop is one row: name, answer text, note, votes, lot, worn links,
--- and the holder clock. A row click picks that person. Award, vote and
+-- that drop is one row of left-aligned columns: name, answer, votes, lot,
+-- worn links, a shortened note, and the holder clock. Rows sort by the
+-- answer, then by name. A row click picks that person. Award, vote and
 -- correct use that pair. Changing the drop clears the person. The pen is
 -- the same list, inside the scroll, not one button per raider on the frame.
 -- An award click asks state.writer. End session and the pen click are the
@@ -260,18 +261,56 @@ local function HoldText(state, dropKey, guid)
     return shown
 end
 
-local function RowLine(state, dropKey, guid)
+-- Eight visible characters fit the note column. The tooltip keeps the rest.
+-- FontString:SetJustifyH is FontString.lua:182.
+local NOTE_CAP = 8
+local COL_X = { name = 4, answer = 76, vote = 148, lot = 196, gear = 228, note = 300, hold = 352 }
+local COL_ORDER = { "name", "answer", "vote", "lot", "gear", "note", "hold" }
+
+local function CutNote(text)
+    if #text <= NOTE_CAP then return text end
+    return text:sub(1, NOTE_CAP) .. "..."
+end
+
+-- Pass and a missing answer share one bucket, after every real answer.
+local function AnswerRank(state, dropKey, guid)
+    local answers = state and state.answers and state.answers[dropKey]
+    local row = answers and answers[guid]
+    local index = type(row) == "table" and row.index or nil
+    if type(index) ~= "number" or index < 2 then return 1000 end
+    return index
+end
+
+local function CandidateOrder(state, dropKey)
+    local list = {}
+    local raid = state and state.raid or {}
+    for guid in pairs(raid) do
+        list[#list + 1] = guid
+    end
+    table.sort(list, function(a, b)
+        local ra, rb = AnswerRank(state, dropKey, a), AnswerRank(state, dropKey, b)
+        if ra ~= rb then return ra < rb end
+        local na, nb = Person(a), Person(b)
+        if na ~= nb then return na < nb end
+        return a < b
+    end)
+    return list
+end
+
+local function PaintRow(btn, state, dropKey, guid)
     local answers = state and state.answers and state.answers[dropKey]
     local mine = answers and answers[guid]
-    return table.concat({
-        Person(guid),
-        AnswerWord(state, mine and mine.index),
-        NoteText(mine),
-        VoteText(state, dropKey, guid),
-        LotText(state, dropKey, guid),
-        GearText(state, dropKey, guid),
-        HoldText(state, dropKey, guid),
-    }, " ")
+    local note = NoteText(mine)
+    btn.fullNote = note
+    btn.label:SetText("")
+    local cols = btn.cols
+    cols.name:SetText(Person(guid))
+    cols.answer:SetText(AnswerWord(state, mine and mine.index))
+    cols.vote:SetText(VoteText(state, dropKey, guid))
+    cols.lot:SetText(LotText(state, dropKey, guid))
+    cols.gear:SetText(GearText(state, dropKey, guid))
+    cols.note:SetText(CutNote(note))
+    cols.hold:SetText(HoldText(state, dropKey, guid))
 end
 
 local function PlaceIn(widget, y)
@@ -287,6 +326,30 @@ local function HideRest(pool, shown)
     end
 end
 
+local function BindColumns(btn)
+    local cols = {}
+    for i = 1, #COL_ORDER do
+        local key = COL_ORDER[i]
+        -- A bare FontString errors on GetStringHeight. SetPoint is
+        -- ScriptRegionResizing.lua:63. GameTooltip:SetText is GameTooltip.lua:190.
+        local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetJustifyH("LEFT")
+        fs:SetPoint("TOPLEFT", btn, "TOPLEFT", COL_X[key], -2)
+        cols[key] = fs
+    end
+    btn.cols = cols
+    btn.fullNote = ""
+    local note = cols.note
+    note:SetScript("OnEnter", function()
+        if btn.fullNote == "" then return end
+        GameTooltip:SetText(btn.fullNote)
+        GameTooltip:Show()
+    end)
+    note:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+end
+
 local function TakeRow(i)
     local btn = rowPool[i]
     if btn then return btn end
@@ -297,6 +360,7 @@ local function TakeRow(i)
         Panel.Select(btn.dropKey, btn.guid)
         Panel.Refresh()
     end)
+    BindColumns(btn)
     rowPool[i] = btn
     return btn
 end
@@ -430,14 +494,14 @@ local function PaintCandidates(state, dropKey)
         HideRest(rowPool, 0)
         return 0
     end
-    local raid = RaidList(state)
+    local raid = CandidateOrder(state, dropKey)
     for i = 1, #raid do
         local guid = raid[i]
         local btn = TakeRow(i)
         btn.guid = guid
         btn.dropKey = dropKey
         rowByGuid[guid] = btn
-        btn.label:SetText(RowLine(state, dropKey, guid))
+        PaintRow(btn, state, dropKey, guid)
         Mark(btn, pick and pick.dropKey == dropKey and pick.winnerGUID == guid)
         btn:Show()
         PlaceIn(btn, (i - 1) * ROW_H)

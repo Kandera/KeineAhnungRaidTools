@@ -372,6 +372,22 @@ local ok, err = xpcall(function()
     T.eq(view.loadouts, state.loadouts, "the panel reads the log's gear")
     T.eq(view.lots, alric.KART.LCSession.Lots(state), "the panel reads the log's lots")
 
+    RaidSim.As(corvin, function()
+        T.eq(corvin.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = keyA,
+            index = 2,
+            senderNo = 1,
+        }), true, "Corvin answers the first copy")
+    end)
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = keyA,
+            index = 3,
+            senderNo = 1,
+        }), true, "Merrit answers the first copy")
+    end)
     RaidSim.As(alric, function()
         alric.KART.LCPanel.Show()
         alric.KART.LCPanel.DropButton(keyC):Click()
@@ -406,16 +422,48 @@ local ok, err = xpcall(function()
         T.eq(alric.KART.LCPanel.CandidateRow(SINJA):IsHighlightLocked(), false,
             "a new drop clears the person mark")
         local sinjaRow = alric.KART.LCPanel.CandidateRow(SINJA)
-        T.truthy(sinjaRow.label:GetText():find(gearLink, 1, true), "the row shows the worn item")
-        T.truthy(sinjaRow.label:GetText():find("42", 1, true), "the row shows the lot")
-        T.truthy(alric.KART.LCPanel.CandidateRow(CORVIN).label:GetText():find("1 Alric", 1, true),
+        T.eq(sinjaRow.label:GetText(), "", "the row label stays empty")
+        local namePoint, _, nameRel, nameX, nameY = sinjaRow.cols.name:GetPoint(1)
+        T.eq(namePoint, "TOPLEFT", "the name column hangs on the left")
+        T.eq(nameRel, "TOPLEFT", "the name column hangs on the row")
+        T.eq(nameX, 4, "the name column starts inset")
+        T.eq(nameY, -2, "the name column sits on the row")
+        T.eq(sinjaRow.cols.name:GetJustifyH(), "LEFT", "the name column is left aligned")
+        T.eq(sinjaRow.cols.gear:GetText(), gearLink, "the row shows the worn item")
+        T.eq(sinjaRow.cols.lot:GetText(), "42", "the row shows the lot")
+        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "1 Alric",
             "the row names who voted")
+        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.answer:GetText(), "BIS",
+            "the row shows Corvin's answer")
         alric.KART.LCPanel.CandidateRow(ALRIC):Click()
         T.eq(alric.KART.LCPanel.SelectedWinner(), ALRIC, "the row selects Alric")
-        local text = alric.KART.LCPanel.CandidateRow(ALRIC).label:GetText()
-        T.truthy(text:find("Pass", 1, true), "the row shows the pass text")
-        T.truthy(text:find("a||b", 1, true), "the row escapes the note")
-        T.eq(text:find(ALRIC, 1, true), nil, "the row hides the guid")
+        local alricRow = alric.KART.LCPanel.CandidateRow(ALRIC)
+        T.eq(alricRow.cols.answer:GetText(), "Pass", "the row shows the pass text")
+        T.eq(alricRow.cols.note:GetText(), "a||b", "the row escapes the note")
+        T.eq(alricRow.cols.name:GetText():find(ALRIC, 1, true), nil, "the row hides the guid")
+        local mine = st.answers[keyA][ALRIC]
+        local keptNote = mine.note
+        mine.note = "abcdefghij"
+        alric.KART.LCPanel.Refresh()
+        local noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
+        T.eq(noteCol:GetText(), "abcdefgh...", "a long note is cut")
+        noteCol:GetScript("OnEnter")(noteCol)
+        T.eq(GameTooltip:GetText(), "abcdefghij", "the note tooltip is the full text")
+        noteCol:GetScript("OnLeave")(noteCol)
+        T.eq(GameTooltip:IsShown(), false, "leaving the note hides the tooltip")
+        mine.note = keptNote
+        alric.KART.LCPanel.Refresh()
+        T.eq(alric.KART.LCPanel.CandidateRow(ALRIC).cols.note:GetText(), "a||b",
+            "the short note stays whole")
+        local order = { CORVIN, MERRIT, ALRIC, BRAMOR, SINJA }
+        local prevY = 1
+        for i = 1, #order do
+            local _, _, _, _, rowY = alric.KART.LCPanel.CandidateRow(order[i]):GetPoint(1)
+            T.eq(rowY < prevY, true, "answer order places row " .. i)
+            prevY = rowY
+        end
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(CORVIN):GetPoint(1)), 0,
+            "the first answer is the first row")
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
         st.log[#st.log] = nil
@@ -518,7 +566,7 @@ local ok, err = xpcall(function()
         bramor.KART.LCPanel.Refresh()
         T.eq(bramor.KART.LCPanel.AwardedText(), "Schon vergeben an Sinja",
             "a German client reads the awarded line in German")
-        T.truthy(bramor.KART.LCPanel.CandidateRow(ALRIC).label:GetText():find("Passen", 1, true),
+        T.eq(bramor.KART.LCPanel.CandidateRow(ALRIC).cols.answer:GetText(), "Passen",
             "a German client reads the answer in German")
     end)
     given = #RaidSim.Sent(sim, "CL_GIVEN")
@@ -646,18 +694,18 @@ local ok, err = xpcall(function()
         bramor.KART.LCPanel.Show()
         bramor.KART.LCPanel.Select(keyA)
         bramor.KART.LCPanel.Refresh()
-        local text = bramor.KART.LCPanel.CandidateRow(BRAMOR).label:GetText()
-        T.truthy(text:find(clockText(clock - GetServerTime()), 1, true),
+        local hold = bramor.KART.LCPanel.CandidateRow(BRAMOR).cols.hold
+        T.eq(hold:GetText(), clockText(clock - GetServerTime()),
             "the holder row shows the trade clock")
         bramor.KART.LCPanel.Select(keyB)
         bramor.KART.LCPanel.Refresh()
-        text = bramor.KART.LCPanel.CandidateRow(BRAMOR).label:GetText()
-        T.truthy(text:find(bramor.KART.L.LC_TRADE_EXPIRED, 1, true),
+        hold = bramor.KART.LCPanel.CandidateRow(BRAMOR).cols.hold
+        T.eq(hold:GetText(), bramor.KART.L.LC_TRADE_EXPIRED,
             "a past deadline says the trade expired")
         bramor.KART.LCPanel.Select(keyC)
         bramor.KART.LCPanel.Refresh()
-        text = bramor.KART.LCPanel.CandidateRow(BRAMOR).label:GetText()
-        T.truthy(text:find(bramor.KART.L.LC_COL_HELD, 1, true),
+        hold = bramor.KART.LCPanel.CandidateRow(BRAMOR).cols.hold
+        T.eq(hold:GetText(), bramor.KART.L.LC_COL_HELD,
             "a hold without a clock says who holds it")
     end)
 

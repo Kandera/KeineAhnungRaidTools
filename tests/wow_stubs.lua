@@ -721,6 +721,12 @@ function _G.CreateFrame(_, name, parent, _)
     local text = ""
     function f:SetText(v) text = tostring(v or ""); return f end
     function f:GetText() return text end
+    -- FontString:SetJustifyH is FontString.lua:182. The catch-all would
+    -- return the frame, so a left-aligned column could not be told from
+    -- a centered label.
+    local justifyH = "CENTER"
+    function f:SetJustifyH(value) justifyH = value end
+    function f:GetJustifyH() return justifyH end
     -- Layout code sizes badges and columns from measured text, so this has to be a number. Roughly
     -- font-size-agnostic: enough that "wider text is wider" holds, which is all any caller asks.
     -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible
