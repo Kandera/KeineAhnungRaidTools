@@ -176,6 +176,22 @@ local ok, err = xpcall(function()
     end)
     T.eq(merrit.KART.LC.SheetHash(), "1:" .. MERRIT .. ":::" .. ALRIC,
         "the open carries the council list")
+    RaidSim.As(alric, function()
+        alric.KART.LCVote.Show()
+        alric.KART.LCPanel.Show()
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+        })
+        alric.KART.LCWindows.Layout()
+        local vote = alric.KART.LCVote.Window()
+        local panel = alric.env.KART_LCPanel
+        T.eq(vote.title:GetNumPoints() > 0, true, "an empty vote window places the title")
+        T.eq(vote:GetHeight() > vote.title:GetStringHeight(), true,
+            "an empty vote window is taller than its title")
+        T.eq(panel.title:GetNumPoints() > 0, true, "an empty panel places the title")
+        T.eq(panel:GetHeight() > panel.title:GetStringHeight(), true,
+            "an empty panel is taller than its title")
+    end)
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED",
@@ -229,6 +245,14 @@ local ok, err = xpcall(function()
         local bare = alric.env.UIParent:CreateFontString()
         local measured = pcall(function() bare:GetStringHeight() end)
         T.eq(measured, false, "a FontString without a font errors")
+        local vote = alric.KART.LCVote.Window()
+        local panel = alric.env.KART_LCPanel
+        T.eq(vote.title:GetNumPoints() > 0, true, "the vote window places the title")
+        T.eq(vote:GetHeight() > vote.title:GetStringHeight(), true,
+            "the vote window is taller than its title")
+        T.eq(panel.title:GetNumPoints() > 0, true, "the panel places the title")
+        T.eq(panel:GetHeight() > panel.title:GetStringHeight(), true,
+            "the panel is taller than its title")
     end)
 
     -- The harness click does not toggle a check button. The client would have
@@ -247,6 +271,7 @@ local ok, err = xpcall(function()
     end)
 
     RaidSim.As(corvin, function() corvin.KART.LCPanel.Show() end)
+    KARTTEST.AdvanceTime(0.3)
     local corvinBody = corvin.KART.LCPanel.BodyText()
     RaidSim.As(alric, function()
         alric.KART.LCVote.Show()
@@ -264,8 +289,16 @@ local ok, err = xpcall(function()
         before = #RaidSim.Sent(sim, "CL_ANSWER")
         alric.KART.LCVote.CardButton(1):Click()
     end)
+    passes = alric.KART.LCVote.layouts or 0
+    no = alric.KART.LCPanel.layouts or 0
+    n = corvin.KART.LCPanel.layouts or 0
+    after = alric.KART.LCTrade.paints or 0
     T.eq(#RaidSim.Sent(sim, "CL_ANSWER") - before, 2, "one card sends two answers")
     KARTTEST.AdvanceTime(0.3)
+    T.eq(alric.KART.LCVote.layouts or 0, passes + 1, "one burst lays the vote window out once")
+    T.eq(alric.KART.LCPanel.layouts or 0, no + 1, "one burst lays the open panel out once")
+    T.eq(corvin.KART.LCPanel.layouts or 0, n + 1, "one burst lays the other panel out once")
+    T.eq(alric.KART.LCTrade.paints or 0, after, "a hidden trade window stays still")
     T.eq(corvin.KART.LCPanel.BodyText() == corvinBody, false,
         "an answer refreshes the open panel without Show")
     state = alric.KART.LC.State()
@@ -324,6 +357,8 @@ local ok, err = xpcall(function()
     state = alric.KART.LC.State()
     T.eq(state.ballots[keyA][ALRIC].candidate, CORVIN, "the ballot button names the selected candidate")
     T.eq(state.ballots[keyA][ALRIC].senderNo, 2, "the ballot button sends the next number")
+    T.eq(merrit.KART.LC.State().ballots[keyA][ALRIC].candidate, CORVIN,
+        "the writer keeps the ballot")
     local view = alric.KART.LCPanel.View()
     T.eq(view.ballots, state.ballots, "the panel reads the log's ballots")
     T.eq(view.answers, state.answers, "the panel reads the log's answers")
@@ -380,7 +415,17 @@ local ok, err = xpcall(function()
         T.eq(btn:IsShown(), false, "a raider outside the council has no ballot button")
         btn:Click()
         T.eq(#RaidSim.Sent(sim, "CL_BALLOT"), beforeSent, "a hidden ballot button sends nothing")
+        btn:GetScript("OnClick")(btn)
+        T.eq(#RaidSim.Sent(sim, "CL_BALLOT"), beforeSent, "the ballot handler checks the list")
+        T.eq(sinja.KART.LC.SendFree({
+            kind = "CL_BALLOT",
+            dropKey = keyA,
+            candidate = SINJA,
+            senderNo = 1,
+        }), false, "a raider outside the list sends no ballot")
     end)
+    T.is_nil(merrit.KART.LC.State().ballots[keyA][SINJA],
+        "a raider outside the list leaves no ballot")
 
     given = #RaidSim.Sent(sim, "CL_GIVEN")
     RaidSim.As(sinja, function()
@@ -606,6 +651,14 @@ local ok, err = xpcall(function()
             id = "rc-bobby", winner = "Bobby", time = 1, epoch = epoch, item = "x",
             reason = "rc-only", exported = false,
         })
+        local reasons = bramor.KART.LH.GetUniqueReasons()
+        local liveBis, liveOnly = false, false
+        for i = 1, #reasons do
+            if reasons[i] == "BIS" then liveBis = true end
+            if reasons[i] == "rc-only" then liveOnly = true end
+        end
+        T.eq(liveOnly, false, "the live log hides the stored reason")
+        T.eq(liveBis, true, "the live log shows the answer text")
         local store = bramor.env.KART_LootHistory
         local kept
         for i = 1, #store do
@@ -1212,6 +1265,12 @@ local ok, err = xpcall(function()
     flag(false)
     RaidSim.As(bramor, function()
         rows = bramor.KART.LH.VisibleRows()
+        local reasons = bramor.KART.LH.GetUniqueReasons()
+        local stored = false
+        for i = 1, #reasons do
+            if reasons[i] == "rc-only" then stored = true end
+        end
+        T.eq(stored, true, "the store shows its own reason")
     end)
     T.eq(seen(rows, "Bobby"), true, "the RC row returns when the council is off")
     RaidSim.As(sinja, function()
