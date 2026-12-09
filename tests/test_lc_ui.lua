@@ -238,6 +238,7 @@ local ok, err = xpcall(function()
     T.eq(trade:IsMovable(), true, "the trade window moves")
     T.eq(trade:IsClampedToScreen(), true, "the trade window stays on screen")
     local note = alric.KART.LCVote.Note()
+    T.eq(note:GetMaxLetters(), 120, "the note box stops at 120 letters")
     T.eq(type(note:GetScript("OnEscapePressed")), "function", "escape leaves the note")
     T.eq(type(note:GetScript("OnEnterPressed")), "function", "enter leaves the note")
     trade.close:Click()
@@ -315,6 +316,33 @@ local ok, err = xpcall(function()
     T.eq(state.answers[keyB][ALRIC].index, 1, "the second copy is a pass")
     T.eq(state.answers[keyB][ALRIC].note, "a|b", "the second copy carries the note")
     T.eq(state.answers[keyB][ALRIC].senderNo, 1, "the second copy is its own sender 1")
+    RaidSim.As(alric, function()
+        local long = string.rep("a", 119) .. "ü" .. "ZZZZ"
+        T.eq(alric.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = keyA,
+            index = 1,
+            note = long,
+            senderNo = 2,
+        }), true, "a note past the cap is still an answer")
+        T.eq(alric.KART.LC.State().answers[keyA][ALRIC].note, string.rep("a", 119) .. "ü",
+            "the sender keeps 120 characters")
+        T.eq(merrit.KART.LC.State().answers[keyA][ALRIC].note, string.rep("a", 119) .. "ü",
+            "a peer keeps 120 characters")
+        T.eq(alric.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = keyA,
+            index = 1,
+            note = "a|b",
+            senderNo = 3,
+        }), true, "the short note replaces the capped one")
+        T.eq(alric.KART.LC.State().answers[keyA][ALRIC].note, "a|b",
+            "the short note is stored whole")
+        T.eq(merrit.KART.LC.State().answers[keyA][ALRIC].note, "a|b",
+            "a peer stores the short note whole")
+    end)
+    -- The two answers spend the burst the later asks still need.
+    refill()
     local cardText = alric.KART.LCVote.CardText(1)
     local _, noteCount = cardText:gsub("a||b", "")
     local _, passCount = cardText:gsub("Pass", "")

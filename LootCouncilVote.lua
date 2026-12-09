@@ -267,7 +267,7 @@ end
 -- There is no width loop and no utf8 library.
 -- string.byte is Core/Lua/string.lua:26. string.sub is string.lua:169.
 -- string.gsub is string.lua:104.
-local CARD_NOTE = 120
+local CARD_NOTE = (LCSession and LCSession.NOTE_MAX) or 120
 
 local function Utf8Prefix(text, cap)
     local n, i, last = 0, 1, 0
@@ -505,6 +505,10 @@ local function Build()
     frame.noteLabel = noteLabel
     noteBox = KART.UI:CreateStyledEditBox(frame)
     noteBox:SetSize(360, 18)
+    -- EditBox:SetMaxLetters is EditBox.lua:295. The receiver cuts to the same count.
+    if noteBox.SetMaxLetters then
+        noteBox:SetMaxLetters(LCSession and LCSession.NOTE_MAX or 120)
+    end
     noteBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     frame.note = noteBox
     -- KAUI stores GetChecked from OnClick. SetChecked during a refresh does not
