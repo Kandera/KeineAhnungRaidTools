@@ -915,6 +915,9 @@ end
 local MAX_BUTTONS = 6
 local MAX_LABEL = 24
 local DEFAULT_BUTTONS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
+local DEFAULT_KEYS = {
+    "LC_BTN_BIS", "LC_BTN_UPGRADE", "LC_BTN_OFFSPEC", "LC_BTN_OTHER", "LC_BTN_TRANSMOG",
+}
 local DEFAULT_MARK = 5
 
 local function CopyList(list)
@@ -925,6 +928,22 @@ end
 
 local function DefaultCopy()
     return CopyList(DEFAULT_BUTTONS), DEFAULT_MARK
+end
+
+function LC.DefaultButtonCount()
+    return #DEFAULT_BUTTONS
+end
+
+function LC.DefaultButtonText(i)
+    return DEFAULT_BUTTONS[i]
+end
+
+function LC.DefaultButtonKey(i)
+    return DEFAULT_KEYS[i]
+end
+
+function LC.UsingDefaultButtons()
+    return type(sheet.buttons) ~= "table"
 end
 
 local function SameDefault(list, mark)
@@ -1244,9 +1263,42 @@ local function SheetFrom(guid)
     return saved ~= nil and guid == saved
 end
 
+-- The sheet's council bit is the raid-wide path. The sender applies it here,
+-- because KASC drops the sender's own echo. OnSheet does the same for everyone
+-- else. SyncBound drops a live session when the path turns off and does not
+-- load one when it turns on. The default and the profile restore are the other
+-- writers. A refused sheet does not reach this.
+local function ApplyCouncilFlag(on)
+    if type(KART_Settings) ~= "table" then return end
+    KART_Settings.kartCouncilActive = on and true or false
+    LC.SyncBound()
+end
+
+local function RefreshSheetCard()
+    local rc = KART.RC
+    if rc and rc.RefreshSheetControls then rc.RefreshSheetControls() end
+end
+
+-- The settings control follows the distributor. The group leader may still
+-- publish through SheetFrom; that path is not this control.
+function LC.MayEditSheet()
+    local me = UnitGUID("player")
+    if type(me) ~= "string" or me == "" or SheetWriter() ~= me then return false end
+    return SheetFrom(me)
+end
+
+function LC.SheetDistributor()
+    return sheet.distributor
+end
+
+function LC.PublishAsDistributor(spec)
+    if not LC.MayEditSheet() then return false end
+    return LC.PublishSheet(spec)
+end
+
 -- KASC drops the sender's own echo, so the sheet is stored before the send.
 -- The same right is checked first: a sender who may not publish stores nothing
--- and sends nothing. kartCouncilActive is not written. Stufe 6c sets that flag.
+-- and sends nothing. An accepted sheet writes kartCouncilActive.
 function LC.PublishSheet(spec)
     if type(spec) ~= "table" then return false end
     if not SheetFrom(UnitGUID("player")) then return false end
@@ -1262,9 +1314,11 @@ function LC.PublishSheet(spec)
         councilList = SnapshotCouncil(),
     }
     if not StoreSheet(parsed) then return false end
+    ApplyCouncilFlag(parsed.council)
     sheetNonce = sheetNonce + 1
     KASC:Send("KA_SHEET:" .. SheetPayload(parsed) .. ":" .. sheetNonce,
         KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+    RefreshSheetCard()
     return true
 end
 
@@ -1334,7 +1388,9 @@ local function OnSheet(payload, ctx)
     local spec = ParseSheet(payload)
     if not spec then return end
     if not SheetAccepted(ctx and ctx.sender) then return end
-    StoreSheet(spec)
+    if not StoreSheet(spec) then return end
+    ApplyCouncilFlag(spec.council)
+    RefreshSheetCard()
 end
 
 -- Registered at load, including while the council is off. Otherwise a client

@@ -1704,13 +1704,19 @@ local ok, err = xpcall(function()
             T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
                 "the leader publishes the sheet")
         end)
-        T.eq(bramor.env.KART_Settings.kartCouncilActive, true, "publishing does not write the runtime flag")
+        T.eq(bramor.env.KART_Settings.kartCouncilActive, true, "the sender takes the sheet flag")
         T.eq(bramor.env.KART_Settings.lcSheet.council, true, "the sender stores the switch")
         T.eq(bramor.env.KART_Settings.lcSheet.distributor, MERRIT, "the sender stores the distributor")
         T.eq(merrit.env.KART_Settings.lcSheet.distributor, MERRIT, "a peer stores the distributor")
-        T.eq(bystander.env.KART_Settings.lcSheet.council, true, "a client who is off stores the switch")
-        T.eq(bystander.env.KART_Settings.lcSheet.distributor, MERRIT, "a client who is off stores the distributor")
-        T.eq(bystander.env.KART_Settings.kartCouncilActive, false, "hearing the sheet leaves that client off")
+        T.eq(bystander.env.KART_Settings.lcSheet.council, true, "a client who was off stores the switch")
+        T.eq(bystander.env.KART_Settings.lcSheet.distributor, MERRIT, "a client who was off stores the distributor")
+        T.eq(bystander.env.KART_Settings.kartCouncilActive, true, "hearing the sheet turns that client on")
+        T.eq(handlers(bystander, "KARTCL"), 1, "hearing the sheet registers the session prefix")
+        RaidSim.As(bystander, function()
+            bystander.env.KART_Settings.kartCouncilActive = false
+            bystander.KART.LC.SyncBound()
+        end)
+        T.eq(handlers(bystander, "KARTCL"), 0, "a client set back off has no session prefix")
 
         -- nil deletes the key, and the client env then reads _G. A non-table
         -- is the value StoreSheet refuses without replacing it.
@@ -1802,11 +1808,18 @@ local ok, err = xpcall(function()
         local hashBefore = namedState and namedState.sheetHash
         local writerBefore = namedState and namedState.writer
         RaidSim.As(merrit, function()
-            merrit.KART.LC.PublishSheet({ council = false, distributor = BRAMOR })
+            T.eq(merrit.KART.LC.PublishSheet({
+                council = true, distributor = MERRIT, buttons = { "Later" },
+            }), true, "the distributor republishes while the session is open")
         end)
         local laterState = merrit.KART.LC.State()
         T.eq(laterState and laterState.writer, writerBefore, "a later sheet does not retake the open session")
         T.eq(laterState and laterState.sheetHash, hashBefore, "a later sheet does not rewrite the stored hash")
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = false, distributor = MERRIT }), true,
+                "the leader publishes the path off")
+        end)
+        T.is_nil(merrit.KART.LC.State(), "turning the sheet off drops the open session")
         RaidSim.As(bramor, function()
             bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT })
         end)
