@@ -733,6 +733,14 @@ function _G.CreateFrame(_, name, parent, _)
     local wordWrap = true
     function f:SetWordWrap(on) wordWrap = on and true or false end
     function f:GetWordWrap() return wordWrap end
+    -- GameTooltip:SetOwner is GameTooltip.lua:171. The catch-all would
+    -- return the frame, so a test could not see who owns the tooltip.
+    local tipOwner, tipAnchor
+    function f:SetOwner(owner, anchor)
+        tipOwner, tipAnchor = owner, anchor
+        return f
+    end
+    function f:GetOwner() return tipOwner, tipAnchor end
     -- Layout code sizes badges and columns from measured text, so this has to be a number. Roughly
     -- font-size-agnostic: enough that "wider text is wider" holds, which is all any caller asks.
     -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible

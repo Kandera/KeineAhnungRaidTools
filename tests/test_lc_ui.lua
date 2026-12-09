@@ -474,9 +474,22 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.Refresh()
         local noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
         T.eq(noteCol:GetText(), "abcdefgh...", "a long note is cut")
-        noteCol:GetScript("OnEnter")(noteCol)
+        local noteRow = alric.KART.LCPanel.CandidateRow(ALRIC)
+        local enterNote = noteRow:GetScript("OnEnter")
+        if enterNote then enterNote(noteRow) end
+        local noteHooks = noteRow:GetScriptHooks("OnEnter")
+        T.truthy(noteHooks and noteHooks[1], "the note tooltip is a row hook")
+        for i = 1, #noteHooks do noteHooks[i](noteRow) end
+        local tipOwner, tipAnchor = GameTooltip:GetOwner()
+        T.eq(tipOwner, noteRow, "the tooltip is owned by the row")
+        T.eq(tipAnchor, "ANCHOR_RIGHT", "the tooltip anchors to the right")
         T.eq(GameTooltip:GetText(), "abcdefghij", "the note tooltip is the full text")
-        noteCol:GetScript("OnLeave")(noteCol)
+        local leaveNote = noteRow:GetScript("OnLeave")
+        if leaveNote then leaveNote(noteRow) end
+        local leaveHooks = noteRow:GetScriptHooks("OnLeave")
+        if leaveHooks then
+            for i = 1, #leaveHooks do leaveHooks[i](noteRow) end
+        end
         T.eq(GameTooltip:IsShown(), false, "leaving the note hides the tooltip")
         mine.note = keptNote
         alric.KART.LCPanel.Refresh()

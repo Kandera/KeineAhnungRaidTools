@@ -365,13 +365,17 @@ local function BindColumns(btn)
     end
     btn.cols = cols
     btn.fullNote = ""
-    local note = cols.note
-    note:SetScript("OnEnter", function()
-        if btn.fullNote == "" then return end
-        GameTooltip:SetText(btn.fullNote)
+    -- The note FontString does not receive the mouse. A hook on the row
+    -- runs after the chip's own enter, which only recolors.
+    -- HookScript is ScriptRegion.lua:117.
+    -- GameTooltip:SetOwner is GameTooltip.lua:171.
+    btn:HookScript("OnEnter", function(self)
+        if type(self.fullNote) ~= "string" or self.fullNote == "" then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.fullNote)
         GameTooltip:Show()
     end)
-    note:SetScript("OnLeave", function()
+    btn:HookScript("OnLeave", function()
         GameTooltip:Hide()
     end)
 end
