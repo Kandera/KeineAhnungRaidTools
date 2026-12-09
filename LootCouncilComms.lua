@@ -1472,6 +1472,11 @@ end
 -- shorter. The next raid day is always later. "Older than" is strict.
 local SHEET_MAX_AGE = 12 * 60 * 60
 
+-- IsInRaid was true at least once since this load. A roster update before
+-- that is the login gap, and it must not drop a sheet. Logging out in the
+-- raid, and the raid dissolving while offline, fall to the twelve-hour limit.
+local sawRaid = false
+
 -- time is Core/Lua/os.lua:148. A received sheet with no time is expired too:
 -- a row saved before this stamp existed, and nothing else.
 local function ReceivedExpired(saved)
@@ -1569,10 +1574,11 @@ local function ScheduleQuiet()
 end
 
 -- A received sheet belongs to the raid it arrived in. Leaving that raid drops
--- it. An own sheet stays, including through a reload outside the raid.
+-- it and returns this client to the RC path. An own sheet stays, and so does
+-- the path. The first roster update of a login is not a leave.
 -- IsInRaid is Wiki.lua:7280.
 local function DropForeignSheet()
-    if IsInRaid() then return end
+    if IsInRaid() or not sawRaid then return end
     if type(KART_Settings) ~= "table" then return end
     local saved = KART_Settings.lcSheet
     if type(saved) ~= "table" or saved.own == true then return end
@@ -1583,12 +1589,14 @@ local function DropForeignSheet()
     sheet.transmog = nil
     sheet.councilList = nil
     RefreshSheetCard()
+    ApplyCouncilFlag(false)
 end
 
 -- Raid form and a new lead send at once. A new guid waits five quiet seconds.
 -- Leaving the raid forgets the roster and a received sheet, so the next raid
 -- sends again from whatever this client actually saved.
 function LC.ConsiderAutoSend()
+    if IsInRaid() then sawRaid = true end
     if not IsInRaid() then
         sentRoster = {}
         quietEpoch = quietEpoch + 1
@@ -1901,9 +1909,13 @@ end
 function LC.AdoptSaved()
     -- Login and reload do not drop a sheet just because the roster is not in
     -- yet. A received sheet older than twelve hours, or one with no time, is
-    -- dropped here. Leaving the raid still drops a received sheet, on the
-    -- roster update.
-    DropExpiredSheet()
+    -- dropped here. The path flag is cleared directly, before SyncBound, so
+    -- the council does not bind for a sheet this load is dropping. A later
+    -- leave uses ApplyCouncilFlag instead.
+    if DropExpiredSheet() and type(KART_Settings) == "table" then
+        KART_Settings.kartCouncilActive = false
+        if KART.RefreshLootChip then KART.RefreshLootChip() end
+    end
     ApplySavedSheet()
     RefreshSheetCard()
 end

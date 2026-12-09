@@ -147,14 +147,16 @@ local function OnOwnAddonLoaded() -- luacheck: ignore 561
         KART.CT.MigrateProfile(KART_Settings.ct)
     end
     -- The file-load call runs before saved variables exist. Forever has no council files.
+    -- IsInRaid is Wiki.lua:7280. Recorded here, at ADDON_LOADED, before the
+    -- roster exists. /kart probe copies it later. An expired received sheet
+    -- clears the path in AdoptSaved, before SyncBound, so the council does
+    -- not bind for a sheet this load is dropping.
+    if KART.LCProbe and KART.LCProbe.NoteAddonLoaded then KART.LCProbe.NoteAddonLoaded() end
+    if KART.LC and KART.LC.AdoptSaved then KART.LC.AdoptSaved() end
     if KART.LC and KART.LC.SyncBound then KART.LC.SyncBound() end
     -- The settings card is built in RC.Enable. The saved sheet has to be in
     -- memory first, including while the council is off. The live session still
     -- loads from PLAYER_ENTERING_WORLD, and only while the path is on.
-    -- IsInRaid is Wiki.lua:7280. Recorded here, at ADDON_LOADED, before the
-    -- roster exists. /kart probe copies it later.
-    if KART.LCProbe and KART.LCProbe.NoteAddonLoaded then KART.LCProbe.NoteAddonLoaded() end
-    if KART.LC and KART.LC.AdoptSaved then KART.LC.AdoptSaved() end
 
     if KART.RC then KART.RC.Enable() end
     if KART.RegisterNeighborAddons then KART.RegisterNeighborAddons() end

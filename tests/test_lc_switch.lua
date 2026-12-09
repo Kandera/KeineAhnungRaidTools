@@ -70,6 +70,13 @@ local function heard(field)
     return saved and saved[field]
 end
 
+-- A missing sheet fails here, as an assertion, instead of a nil index below.
+local function mustSheet(client, what)
+    local saved = client.env.KART_Settings.lcSheet
+    assert(saved, what)
+    return saved
+end
+
 local function restore()
     if savedKeys and merrit and merrit.KART and merrit.KART.L then
         for i = 1, #KEYS do merrit.KART.L[KEYS[i]] = savedKeys[i] end
@@ -154,6 +161,35 @@ local ok, err = xpcall(function()
     everyFlag(false, "off starts")
     T.eq(rollRows("Merrit"), 0, "off registers no roll handler")
     T.eq(rollRows("Bramor"), 0, "the leader registers no roll handler while off")
+
+    -- This session has not seen the raid yet. A roster update outside it
+    -- keeps the sheet. Seeing the raid, then leaving, drops it and the path.
+    alric.env.KART_Settings.lcSheet = {
+        council = true, own = false, receivedAt = time(), councilList = { MERRIT },
+    }
+    alric.env.KART_Settings.kartCouncilActive = true
+    RaidSim.As(alric, function() alric.KART.LC.SyncBound() end)
+    T.eq(prefixes(alric, "KARTCL"), 1, "a saved path on binds the council prefix")
+    KARTTEST.solo[alric.unit] = true
+    RaidSim.As(alric, function() alric.KART.RC.OnRosterUpdate() end)
+    local early = mustSheet(alric, "a roster update before the first raid keeps the sheet")
+    T.eq(early.own, false, "a roster update before the first raid keeps the sheet")
+    T.eq(alric.env.KART_Settings.kartCouncilActive, true,
+        "that update leaves the path on")
+    KARTTEST.solo[alric.unit] = nil
+    RaidSim.As(alric, function() alric.KART.RC.OnRosterUpdate() end)
+    local joined = mustSheet(alric, "the first roster update inside the raid keeps the sheet")
+    T.eq(joined.own, false, "the first roster update inside the raid keeps the sheet")
+    KARTTEST.solo[alric.unit] = true
+    local leaveSend = sheets()
+    RaidSim.As(alric, function() alric.KART.RC.OnRosterUpdate() end)
+    T.is_nil(alric.env.KART_Settings.lcSheet, "leaving the raid drops the received sheet")
+    T.eq(alric.env.KART_Settings.kartCouncilActive, false, "leaving the raid turns the path off")
+    T.eq(alric.KART.RC.IsActive(), true, "leaving the raid turns the RC companion on")
+    T.eq(prefixes(alric, "KARTCL"), 0, "leaving the raid unbinds the council prefix")
+    T.eq(rollRows("Alric"), 0, "leaving the raid unbinds the loot roll")
+    T.eq(sheets(), leaveSend, "leaving the raid sends nothing")
+    KARTTEST.solo[alric.unit] = nil
 
     leader.CbPath:SetChecked(true)
     click(bramor, leader.CbPath)
@@ -658,10 +694,11 @@ local ok, err = xpcall(function()
 
         -- The same raid keeps a received sheet across a reload. Leaving drops it.
         RaidSim.As(merrit, function() merrit.KART.LC.Load() end)
-        T.eq(merrit.env.KART_Settings.lcSheet.own, false,
-            "a reload in the raid keeps the received sheet")
-        T.eq(#merrit.env.KART_Settings.lcSheet.councilList, 2,
-            "a reload in the raid keeps the council")
+        local reloaded = mustSheet(merrit, "a reload in the raid keeps the received sheet")
+        T.eq(reloaded.own, false, "a reload in the raid keeps the received sheet")
+        assert(reloaded.councilList, "a reload in the raid keeps the council")
+        T.eq(#reloaded.councilList, 2, "a reload in the raid keeps the council")
+        local ownPath = bramor.env.KART_Settings.kartCouncilActive
         KARTTEST.solo[bramor.unit] = true
         RaidSim.As(bramor, function()
             T.eq(bramor.KART.LC.SaveLocalSheet({ council = true }), true,
@@ -672,12 +709,17 @@ local ok, err = xpcall(function()
             "leaving the raid keeps his own sheet")
         T.eq(bramor.env.KART_Settings.lcSheet.council, true,
             "leaving the raid keeps his own path")
+        T.eq(bramor.env.KART_Settings.kartCouncilActive, ownPath,
+            "an own sheet outside the raid leaves the path")
         KARTTEST.solo[bramor.unit] = nil
         local dropBefore = sheets()
         KARTTEST.solo[merrit.unit] = true
         RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
         T.is_nil(merrit.env.KART_Settings.lcSheet,
             "leaving the raid drops a received sheet")
+        T.eq(merrit.env.KART_Settings.kartCouncilActive, false,
+            "leaving the raid turns his path off")
+        T.eq(merrit.KART.RC.IsActive(), true, "leaving the raid turns the RC companion on")
         T.eq(sheets(), dropBefore, "leaving the raid sends nothing")
         RaidSim.Promote(sim, "Merrit")
         KARTTEST.solo[merrit.unit] = nil
@@ -688,12 +730,12 @@ local ok, err = xpcall(function()
         T.eq(heard("council"), false, "the new raid sends council off")
         T.is_nil(heard("councilList"), "the old council list is not sent")
         RaidSim.As(sinja, function() sinja.KART.LC.Load() end)
-        T.eq(sinja.env.KART_Settings.lcSheet.own, false,
-            "a reload in the raid keeps the off sheet she received")
+        local inside = mustSheet(sinja, "a reload in the raid keeps the off sheet she received")
+        T.eq(inside.own, false, "a reload in the raid keeps the off sheet she received")
         KARTTEST.solo[sinja.unit] = true
         RaidSim.As(sinja, function() sinja.KART.LC.Load() end)
-        T.eq(sinja.env.KART_Settings.lcSheet.own, false,
-            "a reload outside the raid keeps a young received sheet")
+        local outside = mustSheet(sinja, "a reload outside the raid keeps a young received sheet")
+        T.eq(outside.own, false, "a reload outside the raid keeps a young received sheet")
         KARTTEST.solo[sinja.unit] = nil
         RaidSim.Promote(sim, "Bramor")
 
@@ -745,16 +787,16 @@ local ok, err = xpcall(function()
             T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
                 "the lead sends a sheet the reload will keep")
         end)
-        T.eq(merrit.env.KART_Settings.lcSheet.own, false, "Merrit received that sheet")
-        T.eq(type(merrit.env.KART_Settings.lcSheet.receivedAt), "number",
-            "a received sheet records the time")
+        local received = mustSheet(merrit, "Merrit received that sheet")
+        T.eq(received.own, false, "Merrit received that sheet")
+        T.eq(type(received.receivedAt), "number", "a received sheet records the time")
         T.is_nil(bramor.env.KART_Settings.lcSheet.receivedAt, "an own sheet records no time")
         KARTTEST.solo[merrit.unit] = true
         RaidSim.As(merrit, function() merrit.KART.LC.AdoptSaved() end)
-        T.eq(merrit.env.KART_Settings.lcSheet.own, false,
-            "ADDON_LOADED outside the raid keeps a young received sheet")
-        T.eq(#merrit.env.KART_Settings.lcSheet.councilList, 2,
-            "that load keeps the council")
+        local keptLoad = mustSheet(merrit, "ADDON_LOADED outside the raid keeps a young received sheet")
+        T.eq(keptLoad.own, false, "ADDON_LOADED outside the raid keeps a young received sheet")
+        assert(keptLoad.councilList, "that load keeps the council")
+        T.eq(#keptLoad.councilList, 2, "that load keeps the council")
         KARTTEST.solo[merrit.unit] = nil
         RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
         RaidSim.Promote(sim, "Merrit")
@@ -768,7 +810,8 @@ local ok, err = xpcall(function()
 
         -- Thirteen hours is past the limit. Eleven is not. No stamp is expired.
         RaidSim.Promote(sim, "Bramor")
-        merrit.env.KART_Settings.lcSheet.receivedAt = time() - 13 * 60 * 60
+        local aged = mustSheet(merrit, "a 13 hour sheet stays while he is still in the raid")
+        aged.receivedAt = time() - 13 * 60 * 60
         merrit.env.KART_Settings.rcCouncilMembers = ""
         RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
         T.eq(#(merrit.env.KART_Settings.lcSheet.councilList or {}), 2,
@@ -788,7 +831,8 @@ local ok, err = xpcall(function()
             T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
                 "the lead sends a sheet that is eleven hours old")
         end)
-        merrit.env.KART_Settings.lcSheet.receivedAt = time() - 11 * 60 * 60
+        local eleven = mustSheet(merrit, "an 11 hour sheet is forwarded")
+        eleven.receivedAt = time() - 11 * 60 * 60
         RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
         RaidSim.Promote(sim, "Merrit")
         local youngBefore = sheets()
@@ -804,7 +848,8 @@ local ok, err = xpcall(function()
             T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
                 "the lead sends a sheet with no recorded time")
         end)
-        merrit.env.KART_Settings.lcSheet.receivedAt = nil
+        local unstamped = mustSheet(merrit, "a sheet with no received time sends council off")
+        unstamped.receivedAt = nil
         merrit.env.KART_Settings.rcCouncilMembers = ""
         RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
         RaidSim.Promote(sim, "Merrit")
@@ -829,6 +874,23 @@ local ok, err = xpcall(function()
         T.is_nil(sinja.env.KART_Settings.lcSheet,
             "a received sheet with no time is dropped outside the raid")
         KARTTEST.solo[sinja.unit] = nil
+
+        sinja.env.KART_Settings.kartCouncilActive = true
+        sinja.env.KART_Settings.lcSheet = {
+            council = true, own = false, receivedAt = time() - 13 * 60 * 60,
+            councilList = { MERRIT },
+        }
+        RaidSim.As(sinja, function()
+            sinja.KART.LC.AdoptSaved()
+            sinja.KART.LC.SyncBound()
+            KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+        end)
+        T.is_nil(sinja.env.KART_Settings.lcSheet, "a 13 hour sheet is dropped on load")
+        T.eq(sinja.env.KART_Settings.kartCouncilActive, false,
+            "dropping it on load turns the path off")
+        T.eq(sinja.KART.RC.IsActive(), true, "the RC companion is on after that load")
+        T.eq(prefixes(sinja, "KARTCL"), 0, "an expired load binds no council prefix")
+        T.eq(rollRows("Sinja"), 0, "an expired load binds no loot roll")
 
         bramor.env.KART_Settings.lcSheet = { council = true, own = true }
         KARTTEST.solo[bramor.unit] = true

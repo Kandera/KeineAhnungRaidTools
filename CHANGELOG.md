@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **Dropping a received sheet turns council off.** The RC companion is the path again. A roster update before this session has seen the raid drops nothing. Leaving the raid still drops a received sheet.
 - **A reload keeps a sheet received in this raid, even before the roster is known.** A received sheet older than twelve hours is not passed on. A sheet you saved yourself stays.
 - **A sheet received from someone else lasts only for that raid.** Leaving the raid drops it. A sheet you saved yourself stays. The next raid you lead sends council off unless you saved your own.
 - **A raid leader with no saved sheet sends council off.** Raiders left on from an older raid turn off. A sheet received from someone else is passed on as it arrived. A lead change sends without waiting for the next roster event.

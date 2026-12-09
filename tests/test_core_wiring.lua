@@ -141,8 +141,8 @@ do
     T.truthy(merge and mig and bound and loc and sync and styles
         and merge < mig and mig < bound and bound < loc and loc < sync and sync < styles,
         "own ADDON_LOADED keeps MergeDefaults, schema migrate, council bind, locale, sync, then styles")
-    T.truthy(bound and adopt and enable and bound < adopt and adopt < enable,
-        "the saved sheet is adopted before the settings card is built")
+    T.truthy(adopt and bound and enable and adopt < bound and bound < enable,
+        "an expired sheet is dropped before the council binds, and the card is built after")
     local noted = at("KART.LCProbe.NoteAddonLoaded()")
     T.truthy(noted and adopt and noted < adopt,
         "ADDON_LOADED records IsInRaid before the saved sheet is adopted")
