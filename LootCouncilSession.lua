@@ -4,6 +4,10 @@ if KART.IS_FOREVER then return end
 KART.LCSession = KART.LCSession or {}
 local LCSession = KART.LCSession
 
+-- Letters, not bytes. The vote box stops here. A longer note on the wire
+-- is cut to the same count. EditBox:SetMaxLetters is EditBox.lua:297.
+LCSession.NOTE_MAX = 120
+
 -- Ordered session log, plus the free last-write rows.
 -- Write and Load use the account saved variable. No frames and no sends.
 -- Load drops a session four hours old or older, and a waiting kill three
@@ -154,8 +158,14 @@ function LCSession.Award(state, dropKey)
             elseif ev.kind == "CL_CORRECTED" and award then
                 local winner = Guid(ev.winnerGUID)
                 if winner then award.winnerGUID = winner end
-                local reason = Guid(ev.reason)
-                if reason then award.reason = reason end
+                -- A missing or empty reason clears the previous one.
+                -- A non-empty string replaces it. false never reaches here.
+                if ev.reason == nil or ev.reason == "" then
+                    award.reason = nil
+                else
+                    local reason = Guid(ev.reason)
+                    if reason then award.reason = reason end
+                end
             end
         end
     end
@@ -210,18 +220,21 @@ local function OpenIsValid(state, ev)
     return true
 end
 
--- Absent is allowed. A present reason is a non-empty string, for both events.
+-- CL_GIVEN only. Absent is allowed. A present reason is a non-empty string.
+-- A correction is CorrectionOk: "" clears, and only together with a winner.
 local function ReasonOk(reason)
     if reason == nil then return true end
     return Guid(reason) ~= nil
 end
 
--- A correction names a new winner, a new reason, or both. Anything else is rejected.
+-- A correction names a new winner, a new reason, or both. An empty reason
+-- is an explicit clear and still needs a winner. false is not that clear.
 local function CorrectionOk(ev)
     if not Guid(ev.dropKey) then return false end
     if ev.winnerGUID ~= nil and not Guid(ev.winnerGUID) then return false end
-    if not ReasonOk(ev.reason) then return false end
-    if not Guid(ev.winnerGUID) and not Guid(ev.reason) then return false end
+    local reason = ev.reason
+    if reason ~= nil and reason ~= "" and not Guid(reason) then return false end
+    if not Guid(ev.winnerGUID) and not Guid(reason) then return false end
     return true
 end
 
@@ -317,6 +330,7 @@ end
 -- An empty log has no writer yet: CL_OPENED is sent by the writer it names.
 -- A closed log takes no new CL_OPENED. Sequence rejects every new sessionId
 -- as "bad". The caller passes a fresh Blank() for the next session (Stufe 2).
+-- OnAsk is the same writer rule for a whisper. The pen-race test checks both.
 local function SenderOk(state, ev, senderGUID)
     local sender = Guid(senderGUID)
     if not sender then return false end
@@ -335,6 +349,9 @@ end
 -- R3. With no open session, every other kind is "bad" and leaves the log number.
 -- R4. "skipped" consumes a number only for CL_LOTS, CL_HELD, CL_GIVEN,
 --     CL_TAKEN_BACK, CL_CORRECTED and CL_ENDED, from that writer, while open.
+--     A CL_CORRECTED that names a winner and omits the reason, or sends "",
+--     is applied, and Award clears the previous reason. An empty reason
+--     with no winner is the skip.
 function LCSession.TakeOrdered(state, ev, senderGUID)
     if type(state) ~= "table" or not OrderedShape(ev) then return false, "bad" end
     local seq = Sequence(state, ev)
@@ -370,6 +387,29 @@ local function InCouncil(council, guid)
     return false
 end
 
+-- One pass over lead bytes. There is no utf8 library.
+-- string.byte is Core/Lua/string.lua:26. string.sub is string.lua:169.
+local function ClipNote(text)
+    local cap = LCSession.NOTE_MAX
+    if type(text) ~= "string" or text == "" then return text end
+    if type(cap) ~= "number" or cap < 1 then return text end
+    local n, i, last = 0, 1, 0
+    while i <= #text and n < cap do
+        local b = text:byte(i)
+        local w = 1
+        if b >= 240 then w = 4
+        elseif b >= 224 then w = 3
+        elseif b >= 192 then w = 2
+        end
+        if i + w - 1 > #text then break end
+        last = i + w - 1
+        i = last + 1
+        n = n + 1
+    end
+    if i > #text then return text end
+    return text:sub(1, last)
+end
+
 local function TakeAnswer(state, ev, council)
     local dropKey = Guid(ev.dropKey)
     local playerGUID = Guid(ev.playerGUID)
@@ -395,7 +435,7 @@ local function TakeAnswer(state, ev, council)
     end
     byDrop[playerGUID] = {
         index = ev.index,
-        note = ev.note,
+        note = ClipNote(ev.note),
         senderNo = senderNo,
         senderGUID = senderGUID,
         senderNos = seen,

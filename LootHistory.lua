@@ -168,7 +168,97 @@ function LH.Checksum()
     return h
 end
 
+local function CouncilOn()
+    return KART_Settings and KART_Settings.kartCouncilActive == true
+end
+
+local function DropKeyId(id)
+    return type(id) == "string" and id:match("^k%d+c%d+e%d+t%d+$") ~= nil
+end
+
+local function AwardFields(state, dropKey)
+    local at, item
+    local log = state.log or {}
+    for i = 1, #log do
+        local ev = log[i]
+        if not ev.skipped and ev.dropKey == dropKey and ev.kind == "CL_GIVEN" then
+            if type(ev.awardedAt) == "number" then at = ev.awardedAt end
+            if type(ev.item) == "string" and ev.item ~= "" then item = ev.item end
+        end
+    end
+    return at or 0, item
+end
+
+local function KeepWinner(row, want)
+    local winner = row.winner or ""
+    if not want then return true end
+    return string.find(KAUtil.CaseFold(winner), want, 1, true) ~= nil
+end
+
+local function ShownItem(drop, item)
+    if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+        return drop.link
+    end
+    return item or ""
+end
+
+local function ShownName(guid)
+    local lc = KART.LC
+    if lc and lc.PersonName then return lc.PersonName(guid) end
+    return guid or ""
+end
+
+local function ShownPlayer(guid)
+    local lc = KART.LC
+    if lc and lc.ExportName then return lc.ExportName(guid) end
+    return ShownName(guid)
+end
+
+local function LiveRow(epoch, key, drop, award, state)
+    local at, item = AwardFields(state, key)
+    return {
+        id = key,
+        epoch = epoch,
+        time = at,
+        item = ShownItem(drop, item),
+        winner = ShownName(award.winnerGUID),
+        player = ShownPlayer(award.winnerGUID),
+        reason = award.reason or "",
+    }
+end
+
+-- While the council path is on, the view reads that log. RC rows stay in the
+-- store and are not shown. A drop the live log no longer awards is hidden.
+local function CouncilRows(filter)
+    local _, epoch = LH.EnsureStore()
+    local want = filter and filter ~= "" and KAUtil.CaseFold(filter) or nil
+    local out, seen, hidden = {}, {}, {}
+    local session = KART.LCSession
+    local state = KART.LC and KART.LC.State and KART.LC.State()
+    if session and session.Award and type(state) == "table" and type(state.drops) == "table" then
+        for key, drop in pairs(state.drops) do
+            local award = session.Award(state, key)
+            if award then
+                seen[key] = true
+                local row = LiveRow(epoch, key, drop, award, state)
+                if KeepWinner(row, want) then out[#out + 1] = row end
+            else
+                hidden[key] = true
+            end
+        end
+    end
+    for _, row in ipairs(KART_LootHistory) do
+        if (row.epoch or 1) == epoch and DropKeyId(row.id) and not seen[row.id] and not hidden[row.id]
+            and KeepWinner(row, want) then
+            out[#out + 1] = row
+        end
+    end
+    table.sort(out, function(a, b) return (a.time or 0) > (b.time or 0) end)
+    return out
+end
+
 function LH.VisibleRows(filter)
+    if CouncilOn() then return CouncilRows(filter) end
     local _, epoch = LH.EnsureStore()
     local want = filter and filter ~= "" and KAUtil.CaseFold(filter) or nil
     local out = {}
@@ -275,12 +365,20 @@ local function GetItemNameFromLink(link)
     return link:match("%[(.-)%]") or link
 end
 
+-- The window, the player list, the reason list and the export read one list.
+-- While the council is on, that list is the live log. The store stays the
+-- source for the export bookkeeping, which is not this view.
+local function HistoryRows()
+    if CouncilOn() then return LH.VisibleRows() end
+    return KART_LootHistory or {}
+end
+
 -- Applies the window's current player/reason/search filters and returns the matching
 -- entries newest-first. Shared by the window renderer and the JSON export, which must
 -- always agree on what "currently visible" means.
 local function GetFilteredEntries()
     local filtered = {}
-    for _, e in ipairs(KART_LootHistory or {}) do
+    for _, e in ipairs(HistoryRows()) do
         -- filters.playerIds is the SET of identities one person is known by in this log: their
         -- winnerKey (GUID) for entries written since 2.6.0, and their plain display name for
         -- everything older. One person, several ids, because that is what a history spanning the
@@ -525,7 +623,7 @@ function LH.BuildRCLootCouncilJSON(entries) -- luacheck: ignore 561
         end
 
         local fields = {
-            JSONString("player", e.winner),
+            JSONString("player", e.player or e.winner),
             JSONString("date", e.dateStr or date("!%Y/%m/%d", e.time or 0)),
             JSONString("time", e.timeStr or date("!%H:%M:%S", e.time or 0)),
             JSONString("id", exportId),
@@ -752,7 +850,7 @@ end
 -- the history keeps at all.
 function LH.GetUniquePlayers()
     local byLabel, list = {}, {}
-    for _, e in ipairs(KART_LootHistory or {}) do
+    for _, e in ipairs(HistoryRows()) do
         local key = (e.winnerKey and e.winnerKey ~= "" and e.winnerKey) or nil
         local id = key or e.winner
         if id and id ~= "" then
@@ -785,7 +883,7 @@ end
 
 function LH.GetUniqueReasons()
     local seen, list = {}, {}
-    for _, e in ipairs(KART_LootHistory or {}) do
+    for _, e in ipairs(HistoryRows()) do
         local r = e.reason or ""
         if not seen[r] then
             seen[r] = true
@@ -1317,7 +1415,7 @@ function LH.Refresh()
 
     local filtered = GetFilteredEntries()
 
-    local total = #(KART_LootHistory or {})
+    local total = #HistoryRows()
     f.countText:SetText(string.format(KART.L.LH_COUNT_FORMAT, #filtered, total))
     f.emptyLabel:SetShown(#filtered == 0)
 

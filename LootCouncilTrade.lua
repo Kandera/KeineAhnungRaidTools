@@ -164,3 +164,198 @@ function LCTrade.TradeReading(bag, slot)
     if failed then return false end
     return nil
 end
+
+-- The window draws LCTrade.Rows. While it is visible it ticks once a second.
+-- It does not watch TRADE_*. A missing clock stays empty. Nothing here writes 7200.
+local tradeFrame, tradeTitle, tradeTicker
+local tradeLines = {}
+
+local function TradeText(key)
+    local pack = KART.L
+    local line = pack and pack[key]
+    if type(line) == "string" then return line end
+    return key
+end
+
+-- string.format is Core/Lua/string.lua:69. math.floor is Core/Lua/math.lua:134.
+-- An hour or more is h:mm. Under an hour is m:ss. A negative span says so.
+function LCTrade.FormatLeft(left)
+    if type(left) ~= "number" then return nil end
+    left = math.floor(left)
+    if left < 0 then return TradeText("LC_TRADE_EXPIRED") end
+    if left >= 3600 then
+        return string.format("%d:%02d", math.floor(left / 3600), math.floor((left % 3600) / 60))
+    end
+    return string.format("%d:%02d", math.floor(left / 60), left % 60)
+end
+
+-- math.floor is Core/Lua/math.lua:134. GetServerTime is
+-- SystemTimeDocumentation.lua:14. The line prints h:mm or m:ss.
+-- A missing clock stays empty. Nothing here writes 7200.
+local function Remaining(deadline)
+    if type(deadline) ~= "number" then return nil end
+    local now = GetServerTime()
+    if type(now) ~= "number" then return nil end
+    return math.floor(deadline - now)
+end
+
+local function ItemOf(state, dropKey)
+    local drop = state and state.drops and state.drops[dropKey]
+    local lc = KART.LC
+    if lc and lc.ItemText then return lc.ItemText(drop) end
+    return ""
+end
+
+local function NameOf(guid)
+    local lc = KART.LC
+    local name = lc and lc.PersonName and lc.PersonName(guid) or ""
+    if name == "" then name = type(guid) == "string" and guid or "" end
+    return (name:gsub("|", "||"))
+end
+
+local function LineFor(state, kind, row)
+    local item = ItemOf(state, row.dropKey)
+    if kind == "owed" then
+        return TradeText("LC_TRADE_OWED") .. " " .. NameOf(row.holderGUID) .. " " .. item
+    end
+    if kind == "notHeld" then
+        return TradeText("LC_TRADE_NOT_HELD") .. " " .. item
+    end
+    local left = Remaining(row.deadline)
+    local clock = ""
+    if type(left) == "number" then
+        local shown = LCTrade.FormatLeft(left)
+        if type(shown) == "string" and shown ~= "" then clock = " " .. shown end
+    end
+    return TradeText("LC_TRADE_REMIND") .. clock .. " " .. item
+end
+
+function LCTrade.Shown()
+    local LC = KART.LC
+    local state = LC and LC.State and LC.State() or nil
+    return LCTrade.Rows(state, UnitGUID("player"))
+end
+
+local function TakeTradeLine(i)
+    local line = tradeLines[i]
+    if line then return line end
+    line = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if KART.UI and KART.UI.RegisterLabel then KART.UI:RegisterLabel(line) end
+    tradeLines[i] = line
+    return line
+end
+
+function LCTrade.Refresh()
+    if not tradeFrame then return end
+    local lc = KART.LC
+    local state = lc and lc.State and lc.State() or nil
+    local rows = LCTrade.Shown()
+    local painted = {}
+    local function add(kind, list)
+        for i = 1, #list do
+            painted[#painted + 1] = LineFor(state, kind, list[i])
+        end
+    end
+    add("trade", rows.trade)
+    add("owed", rows.owed)
+    add("notHeld", rows.notHeld)
+    for i = 1, #painted do
+        local line = TakeTradeLine(i)
+        line:SetText(painted[i])
+        line:Show()
+    end
+    for i = #painted + 1, #tradeLines do
+        tradeLines[i]:Hide()
+        tradeLines[i]:SetText("")
+    end
+    LCTrade.Layout(LCTrade.token or 0)
+end
+
+function LCTrade.LineText(i)
+    local line = tradeLines[i]
+    if not line or not line:IsShown() then return nil end
+    return line:GetText()
+end
+
+local function TradeHeight(widget, fallback)
+    local h = widget and widget.GetStringHeight and widget:GetStringHeight()
+    if type(h) ~= "number" or h < 1 then return fallback end
+    return h
+end
+
+function LCTrade.Layout(token)
+    LCTrade.token = token
+    LCTrade.paints = (LCTrade.paints or 0) + 1
+    if not tradeFrame then return end
+    local y = 8
+    local base = TradeHeight(tradeTitle, 12)
+    tradeTitle:ClearAllPoints()
+    tradeTitle:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -y)
+    tradeTitle:SetHeight(base)
+    y = y + base + 4
+    for i = 1, #tradeLines do
+        local line = tradeLines[i]
+        if line:IsShown() then
+            local h = TradeHeight(line, base)
+            line:ClearAllPoints()
+            line:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -y)
+            line:SetHeight(h)
+            y = y + h + 4
+        end
+    end
+    tradeFrame:SetHeight(y + 8)
+end
+
+function LCTrade.IsShown()
+    return tradeFrame and tradeFrame:IsShown() or false
+end
+
+local function StopClock()
+    if not tradeTicker then return end
+    tradeTicker:Cancel()
+    tradeTicker = nil
+end
+
+local function StartClock()
+    StopClock()
+    if not tradeFrame or not tradeFrame:IsShown() then return end
+    -- C_Timer.NewTicker is UITimerDocumentation.lua:15. One second, and only
+    -- while this window is on screen. Hide cancels it.
+    tradeTicker = C_Timer.NewTicker(1, function()
+        if not tradeFrame or not tradeFrame:IsShown() then
+            StopClock()
+            return
+        end
+        LCTrade.Refresh()
+    end)
+end
+
+function LCTrade.Hide()
+    StopClock()
+    if tradeFrame then tradeFrame:Hide() end
+end
+
+function LCTrade.Show()
+    if not tradeFrame then
+        tradeFrame = CreateFrame("Frame", "KART_LCTrade", UIParent, "BackdropTemplate")
+        tradeFrame:SetSize(420, 80)
+        tradeFrame:SetPoint("CENTER", -40, -40)
+        if KART.LCWindows and KART.LCWindows.Dress then KART.LCWindows.Dress(tradeFrame) end
+        tradeTitle = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        tradeTitle:SetText(TradeText("LC_TRADE_TITLE"))
+        if KART.UI and KART.UI.RegisterHeading then
+            KART.UI:RegisterHeading(tradeTitle, "LC_TRADE_TITLE")
+        end
+        tradeFrame.title = tradeTitle
+        tradeFrame:SetScript("OnHide", function() StopClock() end)
+        tradeFrame:Hide()
+    end
+    LCTrade.Refresh()
+    tradeFrame:Show()
+    StartClock()
+    if KART.LCWindows and KART.LCWindows.Layout then
+        KART.LCWindows.Layout()
+    else
+        LCTrade.Layout(0)
+    end
+end

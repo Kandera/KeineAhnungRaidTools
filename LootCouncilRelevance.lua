@@ -274,7 +274,7 @@ local function SendPass(sessionId, dropKey)
         playerGUID = me,
         senderGUID = me,
         senderNo = 1,
-        index = 1,
+        index = KART.LCVote.PassIndex(),
     })
 end
 

@@ -100,7 +100,7 @@ read_globals = {
     "C_GuildInfo",
     "UISpecialFrames", "UIErrorsFrame", "ShoppingTooltip1", "ShoppingTooltip2",
     -- Unit / group API
-    "UnitName", "UnitGUID", "UnitExists", "UnitClass", "UnitIsPlayer", "UnitOwnerGUID",
+    "UnitName", "UnitFullName", "UnitGUID", "UnitExists", "UnitClass", "UnitIsPlayer", "UnitOwnerGUID",
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "UnitTokenFromGUID", "UnitPosition",
     "UnitIsUnit", "UnitIsConnected", "UnitIsDeadOrGhost", "UnitInRange", "UnitGroupRolesAssigned", "GetPartyAssignment",
     "UnitCanAttack", "UnitAffectingCombat", "UnitDetailedThreatSituation",

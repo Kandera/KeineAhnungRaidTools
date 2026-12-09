@@ -7,6 +7,7 @@ local LC = KART.LC
 local LCSession = KART.LCSession
 local Rel = KART.LCRelevance
 local KAUtil = LibStub("KAUtil-1.0")
+local KASC = LibStub("KASC-1.0")
 
 -- The kill's drop list, the queue, and the Blizzard roll.
 -- ENCOUNTER_END on a kill reads C_LootHistory. The distributor numbers council
@@ -41,6 +42,9 @@ local warned = false
 local pending = {}
 local rolledByMe = {}
 local reading
+-- Set only when CL_GEAR actually left this client. A restricted open still
+-- stores the snapshot locally and leaves this false, so the next click can send it.
+local gearWired = {}
 
 local function CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
@@ -546,6 +550,7 @@ function LCLoot.Reset()
     pending = {}
     rolledByMe = {}
     reading = nil
+    gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end
 
@@ -703,6 +708,16 @@ local EQUIP_SLOTS = {
     INVTYPE_RANGEDRIGHT = { 16 },
 }
 
+-- ItemDocumentation.lua:251. The fourth return is itemEquipLoc.
+-- The panel reads the worn links of these slots. It does not send them again.
+function LCLoot.EquipSlots(itemID)
+    if type(itemID) ~= "number" then return nil end
+    if not C_Item or not C_Item.GetItemInfoInstant then return nil end
+    local _, _, _, equipLoc = C_Item.GetItemInfoInstant(itemID)
+    if type(equipLoc) ~= "string" then return nil end
+    return EQUIP_SLOTS[equipLoc]
+end
+
 local function MarkSlots(seen, list)
     if not list then return end
     for i = 1, #list do seen[list[i]] = true end
@@ -754,20 +769,46 @@ local function ReadSpec()
     return specID
 end
 
+local function GearEvent(state, senderNo)
+    local gear = WornLinks(GearSlots(state))
+    return {
+        kind = "CL_GEAR",
+        senderNo = senderNo,
+        spec = ReadSpec(),
+        tier = TierLinks(gear),
+        gear = gear,
+    }
+end
+
 -- Once per open, from every client who applied it. Sim stays empty until a
 -- number is already on hand. No Droptimizer file and no extra channel.
+-- A restriction keeps the local row and does not count as sent.
 function LCLoot.SendGear()
     if not CouncilOn() then return false end
     local state = LC.State()
     if not state or state.closed or not state.sessionId then return false end
-    local gear = WornLinks(GearSlots(state))
-    return LC.SendFree({
-        kind = "CL_GEAR",
-        senderNo = 1,
-        spec = ReadSpec(),
-        tier = TierLinks(gear),
-        gear = gear,
-    })
+    local restricted = KASC.CommsRestricted()
+    local ok = LC.SendFree(GearEvent(state, 1))
+    if ok and not restricted then gearWired[state.sessionId] = true end
+    return ok
+end
+
+-- The writer who opened during a restriction. The click sends the snapshot
+-- that never left. A later senderNo wins over the local row from that open.
+function LCLoot.EnsureGear()
+    if not CouncilOn() or KASC.CommsRestricted() then return false end
+    local state = LC.State()
+    local me = UnitGUID("player")
+    if not state or state.closed or not state.sessionId or state.writer ~= me then return false end
+    if gearWired[state.sessionId] then return false end
+    local row = state.loadouts and state.loadouts[me]
+    local no = 1
+    if type(row) == "table" and type(row.senderNo) == "number" and row.senderNo >= 1 then
+        no = row.senderNo + 1
+    end
+    local ok = LC.SendFree(GearEvent(state, no))
+    if ok then gearWired[state.sessionId] = true end
+    return ok
 end
 
 -- Enum.BagIndex Backpack = 0 through Bag_4 = 4 (Enum.lua:633-637). The harness

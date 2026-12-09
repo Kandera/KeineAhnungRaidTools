@@ -638,10 +638,24 @@ function _G.CreateFrame(_, name, parent, _)
     local vScroll = 0
     function f:SetVerticalScroll(value) vScroll = tonumber(value) or 0 end
     function f:GetVerticalScroll() return vScroll end
+    -- The council list is a scroll child. The catch-all used to swallow
+    -- SetScrollChild, so a test could not tell the list from the viewport.
+    local scrollChild
+    function f:SetScrollChild(child)
+        scrollChild = child
+        if child and child.SetParent then child:SetParent(f) end
+        return f
+    end
+    function f:GetScrollChild() return scrollChild end
 
     local mouseEnabled, keyboardEnabled = true, true
     function f:EnableMouse(on) mouseEnabled = on ~= false end
     function f:IsMouseEnabled() return mouseEnabled end
+    local movable, clamped = false, false
+    function f:SetMovable(on) movable = on and true or false end
+    function f:IsMovable() return movable end
+    function f:SetClampedToScreen(on) clamped = on and true or false end
+    function f:IsClampedToScreen() return clamped end
     function f:EnableKeyboard(on) keyboardEnabled = on ~= false end
     function f:IsKeyboardEnabled() return keyboardEnabled end
 
@@ -652,6 +666,13 @@ function _G.CreateFrame(_, name, parent, _)
     function f:Enable() enabled = true end
     function f:Disable() enabled = false end
     function f:IsEnabled() return enabled end
+    -- Frame:LockHighlight is Frame.lua:338, UnlockHighlight is :547,
+    -- IsHighlightLocked is :288. The catch-all would answer every one of
+    -- these with the frame, so a selected row could not be told from the rest.
+    local highlightLocked = false
+    function f:LockHighlight() highlightLocked = true end
+    function f:UnlockHighlight() highlightLocked = false end
+    function f:IsHighlightLocked() return highlightLocked end
     -- Click() delivers a click the way the game does: a disabled button, a hidden one, or one with
     -- the mouse disabled never gets one, so calling it is no stronger an act than a player is capable
     -- of. Hidden counts, and not only for tidiness: the export dialog keeps its mark button off the
@@ -669,7 +690,7 @@ function _G.CreateFrame(_, name, parent, _)
     function f:GetName() return name end
     function f:GetObjectType() return "Frame" end
     function f:GetNumRegions() return 0 end
-    function f:GetNumPoints() return 0 end
+    function f:GetNumPoints() return #points end
     function f:GetRegions() return nil end
     function f:GetID() return 0 end
 
@@ -700,9 +721,45 @@ function _G.CreateFrame(_, name, parent, _)
     local text = ""
     function f:SetText(v) text = tostring(v or ""); return f end
     function f:GetText() return text end
+    -- EditBox:SetMaxLetters is EditBox.lua:297. The catch-all would return
+    -- the frame, so a note cap could not be read back.
+    local maxLetters
+    function f:SetMaxLetters(n) maxLetters = n end
+    function f:GetMaxLetters() return maxLetters end
+    -- FontString:SetJustifyH is FontString.lua:182. The catch-all would
+    -- return the frame, so a left-aligned column could not be told from
+    -- a centered label.
+    local justifyH = "CENTER"
+    function f:SetJustifyH(value) justifyH = value end
+    function f:GetJustifyH() return justifyH end
+    -- FontString:SetWordWrap is FontString.lua:245. The catch-all would
+    -- return the frame, so a clipped column could not be told from one
+    -- that still wraps.
+    local wordWrap = true
+    function f:SetWordWrap(on) wordWrap = on and true or false end
+    function f:GetWordWrap() return wordWrap end
+    -- GameTooltip:SetOwner is GameTooltip.lua:171. The catch-all would
+    -- return the frame, so a test could not see who owns the tooltip.
+    local tipOwner, tipAnchor
+    function f:SetOwner(who, anchor)
+        tipOwner, tipAnchor = who, anchor
+        return f
+    end
+    function f:GetOwner() return tipOwner, tipAnchor end
     -- Layout code sizes badges and columns from measured text, so this has to be a number. Roughly
     -- font-size-agnostic: enough that "wider text is wider" holds, which is all any caller asks.
-    function f:GetStringWidth() return #text * 6 end
+    -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible
+    -- text is what sits between the |h markers. GetStringWidth is FontString.lua:115.
+    local function visibleChars(value)
+        local plain = value or ""
+        plain = plain:gsub("|H.-|h(.-)|h", "%1")
+        plain = plain:gsub("|c%x%x%x%x%x%x%x%x", "")
+        plain = plain:gsub("|r", "")
+        plain = plain:gsub("|T.-|t", "")
+        plain = plain:gsub("||", "|")
+        return #plain
+    end
+    function f:GetStringWidth() return visibleChars(text) * 6 end
     function f:GetStringHeight() return 12 end
 
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
@@ -761,7 +818,24 @@ function _G.CreateFrame(_, name, parent, _)
     -- game's regions are not frames, but every method the addon calls on one is a method a frame
     -- here already has, and a second near-identical factory would drift.
     function f:CreateTexture() return _G.CreateFrame("Frame", nil, f) end
-    function f:CreateFontString() return _G.CreateFrame("Frame", nil, f) end
+    -- A template or a later SetFont is a font. Measuring without either is the
+    -- bug the council windows had: every height came back as 12.
+    function f:CreateFontString(_, _, template)
+        local fs = _G.CreateFrame("Frame", nil, f)
+        if type(template) == "string" and template ~= "" then fs._fontObject = template end
+        function fs.SetFont(_, path, size)
+            fs._font = path
+            fs._fontSize = size
+            return true
+        end
+        function fs.GetStringHeight()
+            if not fs._font and not fs._fontObject then
+                error("FontString has no font")
+            end
+            return fs._fontSize or 12
+        end
+        return fs
+    end
 
     if name == "KART_GearScanTooltip" then InstallScanTooltip(f) end
 

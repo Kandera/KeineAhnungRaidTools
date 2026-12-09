@@ -131,7 +131,7 @@ apply(state, {
 })
 local award2 = LCSession.Award(state, KEY2)
 T.eq(award2.winnerGUID, RAIDER, "a correction replaces the winner")
-T.eq(award2.reason, "bis", "a correction that omits the reason keeps it")
+T.is_nil(award2.reason, "a correction that omits the reason clears it")
 T.eq(award2.holderGUID, HOLDER, "a correction keeps the holder")
 apply(state, { kind = "CL_TAKEN_BACK", logNo = 7, generation = 1, dropKey = KEY2 })
 T.is_nil(LCSession.Award(state, KEY2), "taking the award back clears it")
@@ -528,8 +528,17 @@ T.eq(fixed.logNo, 4, "log number 4 follows the skipped one")
 T.eq(#fixed.log, 4, "log number 4 is appended")
 T.is_nil(fixed.log[4].skipped, "the applied correction is not marked skipped")
 T.eq(LCSession.Award(fixed, KEY1).winnerGUID, RAIDER, "log number 4 replaces the winner")
-T.eq(LCSession.Award(fixed, KEY1).reason, "bis", "log number 4 keeps the reason")
+T.is_nil(LCSession.Award(fixed, KEY1).reason, "log number 4 clears an omitted reason")
 T.eq(LCSession.Award(fixed, KEY1).holderGUID, HOLDER, "log number 4 keeps the holder")
+local emptyReason = openState()
+apply(emptyReason, givenEvent(2, KEY1, WINNER, HOLDER, "bis", 1))
+apply(emptyReason, {
+    kind = "CL_CORRECTED", logNo = 3, generation = 1, dropKey = KEY1,
+    winnerGUID = RAIDER, reason = "",
+})
+T.eq(LCSession.Award(emptyReason, KEY1).winnerGUID, RAIDER,
+    "an empty reason still names the winner")
+T.is_nil(LCSession.Award(emptyReason, KEY1).reason, "an empty reason clears the previous one")
 
 local peer = LCSession.Blank()
 local replay = LCSession.After(fixed, 0)
@@ -551,7 +560,7 @@ T.eq(peerFix, true, "the peer applies log number 4")
 T.is_nil(peerFixWhy, "log number 4 is a first delivery for the peer")
 T.eq(peer.logNo, 4, "the peer reaches log number 4")
 T.eq(LCSession.Award(peer, KEY1).winnerGUID, RAIDER, "the peer applies the corrected winner")
-T.eq(LCSession.Award(peer, KEY1).reason, "bis", "the peer keeps the reason")
+T.is_nil(LCSession.Award(peer, KEY1).reason, "the peer clears an omitted reason")
 T.eq(LCSession.Award(peer, KEY1).holderGUID, HOLDER, "the peer keeps the holder")
 
 local function skippedCorrection(fields, label)
@@ -672,7 +681,7 @@ apply(eaten, {
 })
 T.eq(eaten.logNo, 3, "the writer's next event takes log number 3")
 T.eq(LCSession.Award(eaten, KEY1).winnerGUID, RAIDER, "log number 3 replaces the winner")
-T.eq(LCSession.Award(eaten, KEY1).reason, "bis", "log number 3 keeps the reason")
+T.is_nil(LCSession.Award(eaten, KEY1).reason, "log number 3 clears an omitted reason")
 T.eq(LCSession.Award(eaten, KEY1).holderGUID, HOLDER, "log number 3 keeps the holder")
 
 local forged = openState()

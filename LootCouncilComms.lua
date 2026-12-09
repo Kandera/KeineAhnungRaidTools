@@ -35,6 +35,13 @@ local RETRY_AFTER = { 0.5, 1.5, 4 }
 -- Last write wins. Not ordered, not retried, and not held across a restriction.
 local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
 
+-- CL_REPORT and CL_ASK are not ordered and not stored. A failure does not
+-- retry them and a restriction does not queue them. CL_ASK is the council
+-- click. The writer turns it into CL_GIVEN, CL_CORRECTED, or CL_TAKEN_BACK.
+local function Ephemeral(kind)
+    return FREE[kind] or kind == "CL_REPORT" or kind == "CL_ASK"
+end
+
 local sheet = { council = false, distributor = nil }
 local geared = {}
 local hooksOn = false
@@ -231,7 +238,7 @@ end
 -- A free event and a self-report do not either, and they do not clear the ask lock.
 Dispatch = function(item)
     if not CouncilOn() then return end
-    if FREE[item.kind] or item.kind == "CL_REPORT" then return end
+    if Ephemeral(item.kind) then return end
     if KASC.CommsRestricted() then
         Hold(item)
         return
@@ -281,7 +288,7 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
                 ReleaseAsk(item.body)
                 return
             end
-            if FREE[item.kind] or item.kind == "CL_REPORT" then return end
+            if Ephemeral(item.kind) then return end
             ScheduleRetry(item)
             return
         end
@@ -380,6 +387,95 @@ local function AuthorOf(state, logNo)
     return nil
 end
 
+-- A nickname when this client can see one, otherwise the character's short
+-- name. The council list and the lootmaster field use the same pair
+-- (umbau:60). A GUID is only the last resort, when neither is known.
+function LC.PersonName(guid)
+    if type(guid) ~= "string" or guid == "" then return "" end
+    local unit = Identity.FindUnitForKey(guid)
+    if unit then
+        local _, nick = Identity.GetNickname(unit)
+        if type(nick) == "string" and nick ~= "" then return nick end
+        local name = UnitName(unit)
+        if type(name) == "string" and name ~= "" then
+            return Ambiguate(name, "short")
+        end
+    end
+    local shown = Identity.ResolveDisplayName(guid)
+    if type(shown) == "string" and shown ~= "" then return shown end
+    return guid
+end
+
+-- The export wants Name-Realm in the spelling RC and WoWUtils store.
+-- CanonRealm is the comparison form and is not written here.
+-- UnitName omits the realm for a same-realm unit. An empty string from
+-- GetNormalizedRealmName is missing: `or` would keep it.
+-- The fallback strips spaces, hyphens, and apostrophes, the same
+-- characters the normalized realm drops. A realm UnitName already
+-- returned stays, and UnitFullName may replace that foreign realm
+-- without folding it.
+-- GetNormalizedRealmName is PlayerScriptDocumentation.lua:242.
+-- GetRealmName is ConnectionDocumentation.lua:31.
+-- UnitName is UnitDocumentation.lua:864. UnitFullName is UnitDocumentation.lua:453.
+-- string.gsub is Core/Lua/string.lua:104.
+local function OwnRealm()
+    local norm = GetNormalizedRealmName and GetNormalizedRealmName() or nil
+    if not KAUtil.IsSecret(norm) and type(norm) == "string" and norm ~= "" then
+        return norm
+    end
+    local raw = GetRealmName and GetRealmName() or nil
+    if KAUtil.IsSecret(raw) or type(raw) ~= "string" or raw == "" then return nil end
+    return (raw:gsub("[%s%-']", ""))
+end
+
+local function ForeignRealm(unit, realm)
+    if UnitFullName then
+        local _, server = UnitFullName(unit)
+        if not KAUtil.IsSecret(server) and type(server) == "string" and server ~= "" then
+            return server
+        end
+    end
+    return realm
+end
+
+function LC.ExportName(guid)
+    if type(guid) ~= "string" or guid == "" then return "" end
+    local unit = Identity.FindUnitForKey(guid)
+    if not unit then return guid end
+    local name, realm = UnitName(unit)
+    if KAUtil.IsSecret(name) or type(name) ~= "string" or name == "" then return guid end
+    if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then
+        realm = OwnRealm()
+    else
+        realm = ForeignRealm(unit, realm)
+    end
+    if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then return name end
+    return name .. "-" .. realm
+end
+
+-- The drop's own link, colour codes intact. A missing link is the item id.
+-- The drop key is not something a person can read.
+function LC.ItemText(drop)
+    if type(drop) ~= "table" then return "" end
+    if type(drop.link) == "string" and drop.link ~= "" then return drop.link end
+    if type(drop.itemID) == "number" then return tostring(drop.itemID) end
+    return ""
+end
+
+local function HistoryStore()
+    local LH = KART.LH
+    if not LH or not LH.EnsureStore then return nil end
+    return LH.EnsureStore()
+end
+
+local function StoreAt(store, id)
+    if not store or not id then return nil end
+    for i = 1, #store do
+        if store[i].id == id then return i end
+    end
+    return nil
+end
+
 local function NoteAward(ev)
     local LH = KART.LH
     if not LH or not LH.Put or not Guid(ev.dropKey) then return end
@@ -390,9 +486,67 @@ local function NoteAward(ev)
         epoch = epoch,
         time = ev.awardedAt,
         item = ev.item or "",
-        winner = ev.winnerGUID or "",
+        winner = LC.PersonName(ev.winnerGUID),
+        player = LC.ExportName(ev.winnerGUID),
         reason = ev.reason or "",
+        exported = false,
     })
+end
+
+-- A correction rewrites the stored row. A later session reads the store, so
+-- leaving the old winner there would bring that person back. The live award
+-- is already updated, and its reason is the one the event carried.
+local function NoteCorrected(ev)
+    local id = Guid(ev.dropKey)
+    local state = Guid(ev.sessionId) and sessions[ev.sessionId]
+    local award = state and LCSession.Award(state, id)
+    if not id or not award or not Guid(award.winnerGUID) then return end
+    local store, epoch = HistoryStore()
+    if not store then return end
+    local winner = LC.PersonName(award.winnerGUID)
+    local player = LC.ExportName(award.winnerGUID)
+    local reason = award.reason or ""
+    local at = StoreAt(store, id)
+    if at then
+        local row = store[at]
+        row.winner = winner
+        row.player = player
+        row.reason = reason
+        row.exported = false
+        return
+    end
+    local LH = KART.LH
+    if not LH or not LH.Put then return end
+    local drop = state.drops and state.drops[id]
+    local item = type(drop) == "table" and type(drop.link) == "string" and drop.link or ""
+    LH.Put({
+        id = id,
+        epoch = epoch,
+        time = GetServerTime(),
+        item = item,
+        winner = winner,
+        player = player,
+        reason = reason,
+        exported = false,
+    })
+end
+
+-- A take-back leaves no row. Window, getters, JSON and the export bookkeeping
+-- all read this table once the drop is no longer in the open session.
+local function NoteTaken(ev)
+    local id = Guid(ev.dropKey)
+    local store = HistoryStore()
+    if not store or not id then return end
+    for i = #store, 1, -1 do
+        if store[i].id == id then table.remove(store, i) end
+    end
+end
+
+local function NoteLog(ev)
+    if ev.kind == "CL_GIVEN" then NoteAward(ev)
+    elseif ev.kind == "CL_CORRECTED" then NoteCorrected(ev)
+    elseif ev.kind == "CL_TAKEN_BACK" then NoteTaken(ev)
+    end
 end
 
 local function NoteCaught(state)
@@ -462,6 +616,36 @@ local function NoteSession(ev, ok, reason)
     if rel and rel.Consider and state then rel.Consider(state) end
 end
 
+-- One trailing refresh for a burst. An open in the burst still opens; an end
+-- still closes the vote window. A later answer does not cancel either.
+local pokeEpoch = 0
+local sawOpen, sawEnd = false, false
+
+local function FireWindows()
+    local open, ended = sawOpen, sawEnd
+    sawOpen, sawEnd = false, false
+    if not CouncilOn() then return end
+    local windows = KART.LCWindows
+    if not windows then return end
+    if open and windows.OnOpen then windows.OnOpen() end
+    if ended and windows.OnEnd then windows.OnEnd() end
+    if windows.RefreshShown then windows.RefreshShown() end
+end
+
+local function PokeWindows(kind)
+    if kind == "CL_OPENED" then
+        sawOpen = true
+    elseif kind == "CL_ENDED" then
+        sawEnd = true
+    end
+    pokeEpoch = pokeEpoch + 1
+    local token = pokeEpoch
+    C_Timer.After(0.3, function()
+        if token ~= pokeEpoch then return end
+        pcall(FireWindows)
+    end)
+end
+
 local function ApplyOrdered(ev, author)
     if type(ev) ~= "table" or type(ev.kind) ~= "string" then return false, "bad" end
     if ev.kind == "CL_OPENED" and not SheetAllows(ev) then return false, "sheet" end
@@ -482,9 +666,12 @@ local function ApplyOrdered(ev, author)
         sessions[id] = state
         currentId = id
     end
-    if ok and reason ~= "dup" and ev.kind == "CL_GIVEN" then NoteAward(ev) end
+    if ok and reason ~= "dup" then NoteLog(ev) end
     if reason == "gap" then Ask(state, ev.logNo) end
-    if ok and reason ~= "dup" then NoteCaught(state) end
+    if ok and reason ~= "dup" then
+        NoteCaught(state)
+        PokeWindows(ev.kind)
+    end
     return ok, reason
 end
 
@@ -520,7 +707,9 @@ local function ApplyLoose(ev, author)
     local copy = CopyEvent(ev)
     copy.senderGUID = author
     if not Guid(copy.playerGUID) then copy.playerGUID = author end
-    return LCSession.TakeLoose(state, copy, nil)
+    local ok, why = LCSession.TakeLoose(state, copy, LC.CouncilFromHash(state.sheetHash))
+    if ok then PokeWindows(copy.kind) end
+    return ok, why
 end
 
 -- Parsed seconds become an absolute server time (math.floor, math.lua:134).
@@ -567,6 +756,122 @@ local function OnReport(env, transport)
     LC.Broadcast(ev)
 end
 
+-- The session hash is the list. The local rcCouncilMembers field is not.
+local function InSessionList(state, guid)
+    if type(guid) ~= "string" or guid == "" or not state then return false end
+    local list = LC.CouncilFromHash(state.sheetHash)
+    for i = 1, #list do
+        if list[i] == guid then return true end
+    end
+    return false
+end
+
+-- The button text of this person's answer on this drop. Pass and a missing
+-- answer have none. The session hash is the list, not the live sheet.
+local function AnswerReason(state, dropKey, winner)
+    local answers = state and state.answers and state.answers[dropKey]
+    local row = answers and answers[winner]
+    if type(row) ~= "table" or type(row.index) ~= "number" or row.index < 2 then
+        return nil
+    end
+    if not LC.ButtonsFromHash then return nil end
+    local list = LC.ButtonsFromHash(state.sheetHash)
+    local label = type(list) == "table" and list[row.index - 1] or nil
+    if type(label) ~= "string" or label == "" then return nil end
+    return label
+end
+
+local function GivenFor(state, dropKey, winner, awardedBy)
+    local holder = LeaderGUID()
+    if not holder then return nil end
+    local ev = {
+        kind = "CL_GIVEN",
+        logNo = (state.logNo or 0) + 1,
+        generation = state.generation,
+        sessionId = state.sessionId,
+        dropKey = dropKey,
+        winnerGUID = winner,
+        holderGUID = holder,
+        awardedBy = awardedBy,
+    }
+    local drop = state.drops and state.drops[dropKey]
+    if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+        ev.item = drop.link
+    end
+    local answers = state.answers and state.answers[dropKey]
+    local row = answers and answers[winner]
+    if type(row) == "table" and type(row.index) == "number" then
+        ev.answer = row.index
+        -- Pass is not one of the session texts. Answer 2 is the first of them.
+        local why = AnswerReason(state, dropKey, winner)
+        if why then ev.reason = why end
+    end
+    return ev
+end
+
+-- A missing action is a give, and that whisper leaves the field off.
+-- correct and takeback name themselves. Anything else is dropped.
+local function AskKind(action)
+    if action == nil or action == "give" then return "give" end
+    if action == "correct" or action == "takeback" then return action end
+    return nil
+end
+
+local function WinnerFits(state, winner)
+    if not winner or not state.raid or not state.raid[winner] then return false end
+    return true
+end
+
+-- A give needs an open drop. A correction and a take-back need one that
+-- is already awarded. The writer checks this again when the whisper arrives.
+local function AskFits(state, kind, drop, winner)
+    if not drop or not state.drops or not state.drops[drop] then return false end
+    local award = LCSession.Award(state, drop)
+    if kind == "give" then return not award and WinnerFits(state, winner) end
+    if not award then return false end
+    if kind == "takeback" then return true end
+    if kind == "correct" then return WinnerFits(state, winner) end
+    return false
+end
+
+local function WriteAsked(state, kind, drop, winner, awardedBy)
+    if kind == "give" then return GivenFor(state, drop, winner, awardedBy) end
+    local ev = {
+        kind = kind == "correct" and "CL_CORRECTED" or "CL_TAKEN_BACK",
+        logNo = (state.logNo or 0) + 1,
+        generation = state.generation,
+        sessionId = state.sessionId,
+        dropKey = drop,
+    }
+    if kind == "correct" then
+        ev.winnerGUID = winner
+        -- One signal. A missing answer omits the field. Award clears that
+        -- and an explicit "". Sending both would say the clear twice.
+        local why = AnswerReason(state, drop, winner)
+        if why then ev.reason = why end
+    end
+    return ev
+end
+
+local function OnAsk(env, transport)
+    local body = env and env.body
+    if type(body) ~= "table" or not transport then return end
+    if env.dest ~= UnitGUID("player") then return end
+    local state = currentId and sessions[currentId]
+    if not state or state.closed or not state.sessionId then return end
+    -- Writer guard, paired with SenderOk. A whisper to the previous writer
+    -- stops here. SenderOk rejects an ordered event from anyone else. The
+    -- pen-race test checks that pair.
+    if state.writer ~= UnitGUID("player") then return end
+    if not InSessionList(state, transport) then return end
+    local kind = AskKind(body.action)
+    if not kind or body.sessionId ~= state.sessionId then return end
+    local dropKey = Guid(body.dropKey)
+    if not AskFits(state, kind, dropKey, Guid(body.winnerGUID)) then return end
+    local ev = WriteAsked(state, kind, dropKey, Guid(body.winnerGUID), transport)
+    if ev then LC.Broadcast(ev) end
+end
+
 local function OnComm(_, text, distribution, sender)
     if not KAUtil.IsFullNameInGroup(sender) then return end
     if not CouncilOn() or type(text) ~= "string" then return end
@@ -586,6 +891,10 @@ local function OnComm(_, text, distribution, sender)
         OnReport(env, transport)
         return
     end
+    if env.kind == "CL_ASK" then
+        OnAsk(env, transport)
+        return
+    end
     if type(env.body) ~= "table" or env.body.kind ~= env.kind then return end
     local author = AuthorFor(env.body, env, distribution, transport)
     if not author then return end
@@ -599,12 +908,151 @@ end
 
 -- ===== Public -------------------------------------------------------------------------
 
+-- Pass is answer 1 and is not one of these texts, so the index does not move
+-- when the list grows. The mark is an index into this list, or none. A missing
+-- list is the built-in five, with the last one marked. The same words on every
+-- client: a translated default would hash differently per locale.
+local MAX_BUTTONS = 6
+local MAX_LABEL = 24
+local DEFAULT_BUTTONS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
+local DEFAULT_MARK = 5
+
+local function CopyList(list)
+    local out = {}
+    for i = 1, #list do out[i] = list[i] end
+    return out
+end
+
+local function DefaultCopy()
+    return CopyList(DEFAULT_BUTTONS), DEFAULT_MARK
+end
+
+local function SameDefault(list, mark)
+    if mark ~= DEFAULT_MARK or #list ~= #DEFAULT_BUTTONS then return false end
+    for i = 1, #DEFAULT_BUTTONS do
+        if list[i] ~= DEFAULT_BUTTONS[i] then return false end
+    end
+    return true
+end
+
+local function HasControl(text)
+    for i = 1, #text do
+        if text:byte(i) < 32 then return true end
+    end
+    return false
+end
+
+-- Colon and comma are the field separators. Percent introduces an escape.
+-- A pipe stays as one character; the window doubles it when it paints.
+local function EncodeList(list)
+    local parts = {}
+    for i = 1, #list do
+        parts[i] = (list[i]:gsub("%%", "%%25"):gsub(":", "%%3A"):gsub(",", "%%2C"))
+    end
+    return table.concat(parts, ",")
+end
+
+local function Unescape(piece, limit)
+    if piece == "" then return nil end
+    local out = {}
+    local i = 1
+    while i <= #piece do
+        local c = piece:sub(i, i)
+        local b = c:byte()
+        if not b or b < 32 then return nil end
+        if c == "%" then
+            local key = piece:sub(i + 1, i + 2)
+            local ch = (key == "25" and "%") or (key == "3A" and ":") or (key == "2C" and ",")
+            if not ch then return nil end
+            out[#out + 1] = ch
+            i = i + 3
+        elseif c == ":" or c == "," then
+            return nil
+        else
+            out[#out + 1] = c
+            i = i + 1
+        end
+    end
+    local text = table.concat(out)
+    if #text < 1 or #text > limit or HasControl(text) then return nil end
+    return text
+end
+
+local function DecodeList(blob)
+    if type(blob) ~= "string" or blob == "" then return nil end
+    if blob:sub(-1) == "," then return nil end
+    local list, start = {}, 1
+    while start <= #blob do
+        local comma = blob:find(",", start, true)
+        local piece
+        if comma then
+            piece = blob:sub(start, comma - 1)
+            start = comma + 1
+        else
+            piece = blob:sub(start)
+            start = #blob + 1
+        end
+        local text = Unescape(piece, MAX_LABEL)
+        if not text then return nil end
+        list[#list + 1] = text
+        if #list > MAX_BUTTONS then return nil end
+    end
+    if #list < 1 then return nil end
+    return list
+end
+
+-- Empty mark is "none". Anything else must name one of the texts.
+local function ParseMark(field, n)
+    if field == "" then return nil, true end
+    if type(field) ~= "string" or not field:match("^%d+$") then return nil, false end
+    local mark = tonumber(field)
+    if not mark or mark < 1 or mark > n or mark ~= math.floor(mark) then
+        return nil, false
+    end
+    return mark, true
+end
+
+-- nil: the built-in list. false: refuse the whole publish. A table: use it.
+local function CleanButtons(list, mark)
+    if list == nil then return nil end
+    if type(list) ~= "table" then return false end
+    local n = #list
+    if n < 1 or n > MAX_BUTTONS then return false end
+    local out = {}
+    for i = 1, n do
+        if type(list[i]) ~= "string" then return false end
+        local text = KAUtil.TrimString(list[i])
+        if text == "" then return false end
+        if #text > MAX_LABEL then text = KAUtil.TrimString(text:sub(1, MAX_LABEL)) end
+        if text == "" or #text > MAX_LABEL or HasControl(text) then return false end
+        out[i] = text
+    end
+    local transmog
+    if mark ~= nil then
+        if type(mark) ~= "number" or mark ~= math.floor(mark) or mark < 1 or mark > n then
+            return false
+        end
+        transmog = mark
+    end
+    if SameDefault(out, transmog) then return nil end
+    return out, transmog
+end
+
 function LC.SetSheet(spec)
     sheet.distributor = spec and spec.distributor or nil
 end
 
 local function SheetPayload(spec)
-    return (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
+    local head = (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
+    local hasButtons = type(spec.buttons) == "table"
+    local council = spec.councilList
+    local hasCouncil = type(council) == "table" and #council > 0
+    if not hasButtons and not hasCouncil then return head end
+    local mark = spec.transmog
+    local markField = hasButtons and type(mark) == "number" and tostring(math.floor(mark)) or ""
+    local blob = hasButtons and EncodeList(spec.buttons) or ""
+    if not hasCouncil then return head .. ":" .. blob .. ":" .. markField end
+    return head .. ":" .. blob .. ":" .. markField .. ":" .. EncodeList(council)
 end
 
 -- KASC will not queue a second guaranteed send that is still waiting and
@@ -621,30 +1069,126 @@ local function PlayerToken(value)
     return value
 end
 
--- The third field is that rising number. It is not stored. A payload without
--- it is not a sheet this version sends.
+-- A council GUID is not a button label, so it is not cut at 24 bytes.
+-- Forty is the raid cap the plan already uses as the upper bound.
+local MAX_COUNCIL = 40
+local MAX_GUID = 80
+
+local function DecodeCouncil(blob)
+    if type(blob) ~= "string" or blob == "" then return nil end
+    if blob:sub(-1) == "," then return nil end
+    local list, start = {}, 1
+    while start <= #blob do
+        local comma = blob:find(",", start, true)
+        local piece
+        if comma then
+            piece = blob:sub(start, comma - 1)
+            start = comma + 1
+        else
+            piece = blob:sub(start)
+            start = #blob + 1
+        end
+        local guid = PlayerToken(Unescape(piece, MAX_GUID))
+        if not guid then return nil end
+        list[#list + 1] = guid
+        if #list > MAX_COUNCIL then return nil end
+    end
+    if #list < 1 then return nil end
+    return list
+end
+
+local function HeadOf(mark, guid)
+    if guid ~= "" and not PlayerToken(guid) then return nil end
+    return { council = mark == "1", distributor = PlayerToken(guid) }
+end
+
+local function ButtonsOf(blob, markField)
+    if blob == "" then
+        if markField ~= "" then return nil end
+        return nil, nil, true
+    end
+    local list = DecodeList(blob)
+    if not list then return nil end
+    local transmog, ok = ParseMark(markField, #list)
+    if not ok then return nil end
+    if SameDefault(list, transmog) then return nil, nil, true end
+    return list, transmog, true
+end
+
+-- The last field is that rising number. It is not stored. A payload without
+-- it is not a sheet this version sends. A button tail or a council tail that
+-- does not decode rejects the council bit and the distributor as well.
+-- Six fields carry both lists. Five fields are buttons only. Three are neither.
 local function ParseSheet(payload)
     if type(payload) ~= "string" then return nil end
-    local mark, guid = payload:match("^([01]):([^:]*):%d+$")
+    local mark, guid, blob, markField, councilBlob =
+        payload:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*):%d+$")
+    if mark then
+        local spec = HeadOf(mark, guid)
+        if not spec then return nil end
+        local buttons, transmog, ok = ButtonsOf(blob, markField)
+        if not ok then return nil end
+        local councilList = DecodeCouncil(councilBlob)
+        if not councilList then return nil end
+        spec.buttons = buttons
+        spec.transmog = transmog
+        spec.councilList = councilList
+        return spec
+    end
+    mark, guid = payload:match("^([01]):([^:]*):%d+$")
+    if mark then return HeadOf(mark, guid) end
+    mark, guid, blob, markField = payload:match("^([01]):([^:]*):([^:]*):([^:]*):%d+$")
     if not mark then return nil end
-    if guid ~= "" and not PlayerToken(guid) then return nil end
-    return {
-        council = mark == "1",
-        distributor = PlayerToken(guid),
-    }
+    local spec = HeadOf(mark, guid)
+    if not spec then return nil end
+    local buttons, transmog, ok = ButtonsOf(blob, markField)
+    if not ok then return nil end
+    spec.buttons = buttons
+    spec.transmog = transmog
+    return spec
 end
 
 -- The settings table is never created here. A missing table stays missing,
 -- which is the same rule as a client that has not logged the addon in.
 local function StoreSheet(spec)
     if type(KART_Settings) ~= "table" then return false end
-    KART_Settings.lcSheet = {
+    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    if buttons == false then return false end
+    local saved = {
         council = spec.council and true or false,
         distributor = spec.distributor,
     }
-    sheet.council = spec.council and true or false
+    if buttons then
+        saved.buttons = buttons
+        if transmog then saved.transmog = transmog end
+    end
+    if type(spec.councilList) == "table" and #spec.councilList > 0 then
+        saved.councilList = spec.councilList
+    end
+    KART_Settings.lcSheet = saved
+    sheet.council = saved.council
     sheet.distributor = spec.distributor
+    sheet.buttons = buttons
+    sheet.transmog = transmog
+    sheet.councilList = saved.councilList
     return true
+end
+
+-- SavedVariables are not the wire. A nested table, a number, or a name
+-- longer than MAX_GUID is dropped. The walk never concatenates the field.
+local function SavedCouncil(list)
+    if type(list) ~= "table" then return nil end
+    local out = {}
+    for i = 1, #list do
+        if #out >= MAX_COUNCIL then break end
+        local value = list[i]
+        if type(value) == "string" and #value <= MAX_GUID then
+            local guid = PlayerToken(value)
+            if guid then out[#out + 1] = guid end
+        end
+    end
+    if #out < 1 then return nil end
+    return out
 end
 
 local function ApplySavedSheet()
@@ -652,6 +1196,39 @@ local function ApplySavedSheet()
     if type(saved) ~= "table" then return end
     sheet.council = saved.council == true
     sheet.distributor = Guid(saved.distributor)
+    local buttons, transmog = CleanButtons(saved.buttons, saved.transmog)
+    if buttons == false or buttons == nil then
+        sheet.buttons = nil
+        sheet.transmog = nil
+    else
+        sheet.buttons = buttons
+        sheet.transmog = transmog
+    end
+    local councilList = SavedCouncil(saved.councilList)
+    -- A saved list that keeps nobody is dropped. The switch and the
+    -- distributor stay. An empty field is the same as no council.
+    if type(saved.councilList) == "table" and not councilList then
+        sheet.councilList = nil
+    else
+        sheet.councilList = councilList
+    end
+end
+
+-- The distributor's saved names, resolved on this client, travel with the sheet.
+-- The caller does not pass the list. An empty raid list is left off the wire.
+local function SnapshotCouncil()
+    local RC = KART.RC
+    if not RC or not RC.ResolvedCouncilGUIDs then return nil end
+    local list = RC.ResolvedCouncilGUIDs()
+    if type(list) ~= "table" then return nil end
+    local out = {}
+    for i = 1, #list do
+        local guid = PlayerToken(list[i])
+        if guid then out[#out + 1] = guid end
+        if #out >= MAX_COUNCIL then break end
+    end
+    if #out == 0 then return nil end
+    return out
 end
 
 -- The first sheet has to come from the group leader. After that, the leader or
@@ -675,9 +1252,14 @@ function LC.PublishSheet(spec)
     if not SheetFrom(UnitGUID("player")) then return false end
     local named = spec.distributor
     if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
+    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    if buttons == false then return false end
     local parsed = {
         council = spec.council == true,
         distributor = PlayerToken(named),
+        buttons = buttons,
+        transmog = transmog,
+        councilList = SnapshotCouncil(),
     }
     if not StoreSheet(parsed) then return false end
     sheetNonce = sheetNonce + 1
@@ -688,6 +1270,60 @@ end
 
 function LC.SheetHash()
     return SheetPayload(sheet)
+end
+
+-- Fixed. Configured texts start at 2. LC4's auto-pass and the vote window
+-- both call this, so a later change cannot leave one of them behind.
+function LC.PassIndex()
+    return 1
+end
+
+-- The vote file replaces this with the same call when it loads. The loot
+-- sim does not load that file, and the auto-pass still has to use this name.
+KART.LCVote = KART.LCVote or {}
+function KART.LCVote.PassIndex()
+    return LC.PassIndex()
+end
+
+-- The live sheet. A missing list is the built-in one, not an empty window.
+function LC.SheetButtons()
+    if type(sheet.buttons) ~= "table" then return DefaultCopy() end
+    return CopyList(sheet.buttons), sheet.transmog
+end
+
+-- The open event stores this hash and nothing else about the buttons. A short
+-- hash, or none, is the built-in list. A tail that does not decode is too.
+-- Five fields are flag, distributor, buttons, mark, council. Four are buttons
+-- only. The council field is not a button list.
+function LC.ButtonsFromHash(hash)
+    if type(hash) ~= "string" then return DefaultCopy() end
+    local head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*)$")
+    if head then
+        if type(guid) ~= "string" then return DefaultCopy() end
+        local list, mark, ok = ButtonsOf(blob, markField)
+        if not ok or not list then return DefaultCopy() end
+        return list, mark
+    end
+    head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*)$")
+    if not head or type(guid) ~= "string" or not blob then return DefaultCopy() end
+    local list = DecodeList(blob)
+    if not list then return DefaultCopy() end
+    local mark, ok = ParseMark(markField, #list)
+    if not ok then return DefaultCopy() end
+    return list, mark
+end
+
+-- Field five of the session hash. A short hash, or a blob that will not
+-- decode, is nobody: the local rcCouncilMembers field is not a fallback.
+function LC.CouncilFromHash(hash)
+    if type(hash) ~= "string" then return {} end
+    local blob = select(5, hash:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*)$"))
+    if type(blob) ~= "string" or blob == "" then return {} end
+    return DecodeCouncil(blob) or {}
+end
+
+function LC.InSessionCouncil(guid, state)
+    return InSessionList(state, guid)
 end
 
 local function SheetAccepted(sender)
@@ -718,6 +1354,8 @@ function LC.Reset()
     held = {}
     notedVersion = {}
     timerEpoch = timerEpoch + 1
+    pokeEpoch = pokeEpoch + 1
+    sawOpen, sawEnd = false, false
     nextSeq = 0
     geared = {}
     LC.diag.sent = 0
@@ -767,6 +1405,47 @@ function LC.Broadcast(ev)
     return ok, why
 end
 
+-- A window click after a restricted open. Ordered events leave first, then the
+-- writer's own gear snapshot if that open never put it on the wire.
+function LC.OnClick()
+    if not CouncilOn() or KASC.CommsRestricted() then return false end
+    FlushHeld()
+    local loot = KART.LCLoot
+    if loot and loot.EnsureGear then return loot.EnsureGear() end
+    return false
+end
+
+-- A click asks the writer to give, correct, or take an award back. A missing
+-- action is a give, and that whisper leaves the field off. The writer writes
+-- the ordered event. Anyone else whispers CL_ASK. A restriction sends neither.
+function LC.AskAward(dropKey, winnerGUID, action)
+    if not CouncilOn() or KASC.CommsRestricted() then return false end
+    local state = currentId and sessions[currentId]
+    local me = UnitGUID("player")
+    if not state or state.closed or not state.sessionId or not me then return false end
+    local kind = AskKind(action)
+    if not kind then return false end
+    local drop = Guid(dropKey)
+    local winner = Guid(winnerGUID)
+    if not AskFits(state, kind, drop, winner) then return false end
+    if me == state.writer then
+        local ev = WriteAsked(state, kind, drop, winner, me)
+        if not ev then return false end
+        return LC.Broadcast(ev)
+    end
+    local writer = Guid(state.writer)
+    local name = writer and WhisperDest(Identity.FindUnitForKey(writer))
+    if not name then return false end
+    local body = {
+        kind = "CL_ASK",
+        dropKey = drop,
+        sessionId = state.sessionId,
+    }
+    if winner then body.winnerGUID = winner end
+    if kind ~= "give" then body.action = kind end
+    return SendRaw("CL_ASK", body, me, writer, "WHISPER", name)
+end
+
 -- The player's own answer, ballot, or gear. Applied here first, then sent.
 -- A restriction keeps the local row and does not queue the message.
 function LC.SendFree(ev)
@@ -777,8 +1456,9 @@ function LC.SendFree(ev)
     local me = UnitGUID("player")
     if not Guid(ev.senderGUID) then ev.senderGUID = me end
     if not Guid(ev.playerGUID) then ev.playerGUID = me end
-    local ok, why = LCSession.TakeLoose(state, ev, nil)
+    local ok, why = LCSession.TakeLoose(state, ev, LC.CouncilFromHash(state.sheetHash))
     if not ok then return false, why end
+    PokeWindows(ev.kind)
     if KASC.CommsRestricted() then return true, why end
     SendRaw(ev.kind, ev, me, nil, nil, nil)
     return true
@@ -858,6 +1538,12 @@ local function DropLive()
     repliedAt = {}
     geared = {}
     timerEpoch = timerEpoch + 1
+    local vote = KART.LCVote
+    local panel = KART.LCPanel
+    local trade = KART.LCTrade
+    if vote and vote.Hide then vote.Hide() end
+    if panel and panel.Hide then panel.Hide() end
+    if trade and trade.Hide then trade.Hide() end
 end
 
 -- Idempotent. Turning off drops the live log and the waiting sends. It does
