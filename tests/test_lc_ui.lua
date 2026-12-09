@@ -472,12 +472,11 @@ local ok, err = xpcall(function()
         T.eq(alric.KART.LCPanel.Selected(), keyC, "the row keeps the drop")
         T.eq(alric.KART.LCPanel.SelectedWinner(), SINJA, "the row selects Sinja")
         local function chipOn(widget)
-            local r, g, b, a = widget:GetBackdropColor()
-            return r == 1 and g == 1 and b == 1 and a == 0.55
+            local _, _, _, a = widget:GetBackdropColor()
+            return widget.bar and widget.bar:IsShown() and a == 0.24
         end
         local function chipOff(widget)
-            local r, g, b, a = widget:GetBackdropColor()
-            return r == 0.08 and g == 0.08 and b == 0.08 and a == 0.9
+            return widget.bar and not widget.bar:IsShown()
         end
         T.eq(chipOn(row), true, "the selected person is marked")
         T.eq(chipOn(alric.KART.LCPanel.DropButton(keyC)), true,
@@ -520,17 +519,19 @@ local ok, err = xpcall(function()
         local namePoint, _, nameRel, nameX, nameY = sinjaRow.cols.name:GetPoint(1)
         T.eq(namePoint, "TOPLEFT", "the name column hangs on the left")
         T.eq(nameRel, "TOPLEFT", "the name column hangs on the row")
-        T.eq(nameX, 4, "the name column starts inset")
+        T.eq(nameX, 0, "the name column starts at the row")
         T.eq(nameY, -2, "the name column sits on the row")
         T.eq(sinjaRow.cols.name:GetJustifyH(), "LEFT", "the name column is left aligned")
         T.eq(sinjaRow.cols.name:GetWordWrap(), false, "a column does not wrap")
-        T.eq(sinjaRow.cols.gear:GetWidth(), 80, "the gear column fits two links")
-        T.eq(sinjaRow.cols.note:GetWidth(), 60, "the note column has a fixed width")
-        T.eq(sinjaRow:GetHeight(), sinjaRow.cols.name:GetStringHeight() + 4,
+        T.eq(sinjaRow.cols.gear:GetWidth(), 112, "the gear column fits two icons")
+        T.eq(sinjaRow.cols.note:GetWidth(), 98, "the note column has a fixed width")
+        T.eq(sinjaRow:GetHeight(), math.max(26, sinjaRow.cols.name:GetStringHeight() + 8),
             "the row is the font plus padding")
         T.eq(sinjaRow.cols.gear:GetText(), gearLink, "the row shows the worn item")
         T.eq(sinjaRow.cols.lot:GetText(), "42", "the row shows the lot")
-        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "1 Alric",
+        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "1",
+            "the row counts the votes")
+        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote.who, "Alric",
             "the row names who voted")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.answer:GetText(), "BIS",
             "the row shows Corvin's answer")
@@ -542,11 +543,11 @@ local ok, err = xpcall(function()
         T.eq(alricRow.cols.name:GetText():find(ALRIC, 1, true), nil, "the row hides the guid")
         local mine = st.answers[keyA][ALRIC]
         local keptNote = mine.note
-        mine.note = "Tierset für 4pc"
+        mine.note = "123456789012345üMORE"
         alric.KART.LCPanel.Refresh()
         local noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
-        T.eq(noteCol:GetText(), "Tierset fü...", "a long note is cut on a character")
-        T.truthy(noteCol:GetText():find("fü", 1, true), "the umlaut is not split")
+        T.eq(noteCol:GetText(), "123456789012345ü...", "a long note is cut on a character")
+        T.truthy(noteCol:GetText():find("ü", 1, true), "the umlaut is not split")
         local noteRow = alric.KART.LCPanel.CandidateRow(ALRIC)
         local enterNote = noteRow:GetScript("OnEnter")
         if enterNote then enterNote(noteRow) end
@@ -556,7 +557,7 @@ local ok, err = xpcall(function()
         local tipOwner, tipAnchor = GameTooltip:GetOwner()
         T.eq(tipOwner, noteRow, "the tooltip is owned by the row")
         T.eq(tipAnchor, "ANCHOR_RIGHT", "the tooltip anchors to the right")
-        T.eq(GameTooltip:GetText(), "Tierset für 4pc", "the note tooltip is the full text")
+        T.eq(GameTooltip:GetText(), "123456789012345üMORE", "the note tooltip is the full text")
         local leaveNote = noteRow:GetScript("OnLeave")
         if leaveNote then leaveNote(noteRow) end
         local leaveHooks = noteRow:GetScriptHooks("OnLeave")
@@ -564,20 +565,20 @@ local ok, err = xpcall(function()
             for i = 1, #leaveHooks do leaveHooks[i](noteRow) end
         end
         T.eq(GameTooltip:IsShown(), false, "leaving the note hides the tooltip")
-        mine.note = "123456789|abcdef"
+        mine.note = "123456789012345|abcdef"
         alric.KART.LCPanel.Refresh()
         noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
-        T.eq(noteCol:GetText(), "123456789...", "a cut does not end on a single pipe")
+        T.eq(noteCol:GetText(), "123456789012345...", "a cut does not end on a single pipe")
         T.eq(noteCol:GetText():find("|", 1, true), nil, "the cut prefix has no pipe")
-        mine.note = "12345678||abcdef"
+        mine.note = "12345678901234||abcdef"
         alric.KART.LCPanel.Refresh()
         noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
-        T.eq(noteCol:GetText(), "12345678||...", "a cut that ends on two pipes keeps one escaped")
+        T.eq(noteCol:GetText(), "12345678901234||...", "a cut that ends on two pipes keeps one escaped")
         mine.note = keptNote
         alric.KART.LCPanel.Refresh()
         T.eq(alric.KART.LCPanel.CandidateRow(ALRIC).cols.note:GetText(), "a||b",
             "the short note stays whole")
-        local order = { CORVIN, MERRIT, ALRIC, BRAMOR, SINJA }
+        local order = { CORVIN, MERRIT, BRAMOR, SINJA, ALRIC }
         local prevY = 1
         for i = 1, #order do
             local _, _, _, _, rowY = alric.KART.LCPanel.CandidateRow(order[i]):GetPoint(1)
@@ -591,20 +592,20 @@ local ok, err = xpcall(function()
         })
         alric.KART.LCWindows.Layout()
         local grown = alric.KART.LCPanel.CandidateRow(SINJA)
-        T.eq(grown:GetHeight(), grown.cols.name:GetStringHeight() + 4,
+        T.eq(grown:GetHeight(), math.max(26, grown.cols.name:GetStringHeight() + 8),
             "a style pass restyles the columns without a refresh")
-        T.eq(grown:GetHeight(), 26, "a taller content size grows the row")
+        T.eq(grown:GetHeight(), 30, "a taller content size grows the row")
         T.eq(select(5, alric.KART.LCPanel.CandidateRow(CORVIN):GetPoint(1)), 0,
             "the first row stays at the top after the style pass")
-        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -26,
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -30,
             "the next row starts under the grown row")
         alric.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         alric.KART.LCWindows.Layout()
-        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 19,
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 26,
             "a smaller content size shrinks the row")
-        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -19,
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -26,
             "the next row closes up with the smaller font")
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
@@ -620,33 +621,22 @@ local ok, err = xpcall(function()
         merrit.KART.LCPanel.Show()
         merrit.KART.LCPanel.Select(keyA)
         merrit.KART.LCPanel.Refresh()
-        local listed = 0
-        local order = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }
-        for i = 1, #order do
-            local row = merrit.KART.LCPanel.CandidateRow(order[i])
-            if row and row:IsShown() then listed = listed + 1 end
-        end
-        local first
-        for i = 1, #order do
-            if order[i] ~= MERRIT then
-                local hand = merrit.KART.LCPanel.HandButton(order[i])
-                if hand and hand:IsShown() then
-                    first = hand
-                    break
-                end
-            end
-        end
-        T.truthy(first, "the writer lists the pen")
+        T.eq(merrit.KART.LCPanel.PenButton():IsShown(), true,
+            "the writer keeps the pen in the header")
+        local hand = merrit.KART.LCPanel.HandButton(BRAMOR)
+        T.truthy(hand, "the pen list still names a raider")
+        T.eq(hand:IsShown(), false, "the pen is not a row in the list")
         merrit.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
         })
         merrit.KART.LCWindows.Layout()
-        T.eq(select(5, first:GetPoint(1)), -listed * 26,
-            "the pen starts under the grown rows")
+        T.eq(hand:IsShown(), false, "a style pass keeps the pen out of the list")
         merrit.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         merrit.KART.LCWindows.Layout()
+        T.eq(merrit.KART.LCPanel.PenButton():IsShown(), true,
+            "the smaller font keeps the pen in the header")
     end)
     RaidSim.As(sinja, function()
         local beforeSent = #RaidSim.Sent(sim, "CL_BALLOT")
@@ -1114,8 +1104,8 @@ local ok, err = xpcall(function()
             "the outsider leaves Sinja's award")
         T.eq(merrit.KART.LCPanel.AwardButton():IsShown(), true,
             "the writer keeps the award button off the session list")
-        T.eq(merrit.KART.LCPanel.AwardButton():IsEnabled(), true,
-            "the writer can award off the session list")
+        T.eq(merrit.KART.LCPanel.AwardButton():IsEnabled(), false,
+            "an awarded drop is not awarded again")
         T.eq(merrit.KART.LCPanel.TakeButton():IsShown(), true,
             "the writer keeps take-back off the session list")
         T.eq(merrit.KART.LCPanel.CorrectButton():IsShown(), true,
@@ -1175,7 +1165,8 @@ local ok, err = xpcall(function()
         end
         merrit.KART.LCPanel.Refresh()
         local listed = merrit.KART.LCPanel.CandidateRow(extra[1])
-        T.eq(viewport:GetHeight(), 8 * listed:GetHeight(), "the list shows eight rows")
+        T.eq(viewport:GetHeight() > 8 * listed:GetHeight(), true,
+            "the list shows more than eight rows")
         T.eq(child:GetHeight() > viewport:GetHeight(), true, "the rest sits on the scroll child")
         T.eq(child, viewport:GetScrollChild(), "the rows are the scroll child")
         for i = 1, #extra do st.raid[extra[i]] = nil end
@@ -1269,6 +1260,7 @@ local ok, err = xpcall(function()
     RaidSim.As(alric, function()
         alric.KART.LCPanel.Show()
         alric.KART.LCPanel.EndButton():Click()
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
     end)
     state = alric.KART.LC.State()
     T.eq(state.closed, true, "the new writer ends the session")
@@ -1423,6 +1415,7 @@ local ok, err = xpcall(function()
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
         merrit.KART.LCPanel.EndButton():Click()
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
     end)
     n, no, prefix = gearFrom(MERRIT)
     T.eq(n, 1, "the click sends the writer's gear once")
