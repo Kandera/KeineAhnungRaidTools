@@ -12,8 +12,8 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- ENCOUNTER_END on a kill reads C_LootHistory. The distributor numbers council
 -- drops and queues the kill. Nothing here opens a session by itself.
 -- START_LOOT_ROLL never opens one and never writes a council answer.
--- The item holder rolls Need, or Greed, or Transmog when both are refused,
--- and only inside a guild instance. The holder never Passes.
+-- The item holder rolls Need, then Transmog, then Greed, and only inside a
+-- guild instance. Transmog replaces the Greed button. The holder never Passes.
 -- Everyone else passes only when every safety check holds. One line names
 -- the reason, once per kill.
 -- No visible frame. The listener registers only while the switch is on.
@@ -339,18 +339,18 @@ function LCLoot.Decide(rollID)
         if not IsInGuildGroup() or not IsInInstance() then return end
         local _, _, _, _, _, canNeed, canGreed, _, _, _, _, _, canTransmog =
             GetLootRollItemInfo(rollID)
+        -- GroupLootFrame.lua:194-198. canTransmog hides Greed, so Greed is
+        -- the roll only when that button is the one on screen.
         local rollType
         if canNeed then
             rollType = LOOT_ROLL_TYPE_NEED
-        elseif canGreed then
-            rollType = LOOT_ROLL_TYPE_GREED
         elseif canTransmog then
             rollType = ROLL_TRANSMOG
+        elseif canGreed then
+            rollType = LOOT_ROLL_TYPE_GREED
         end
         if not rollType then return end
-        if rollType == LOOT_ROLL_TYPE_NEED or rollType == LOOT_ROLL_TYPE_GREED then
-            rolledByMe[rollID] = { roll = rollType, link = link }
-        end
+        rolledByMe[rollID] = { roll = rollType, link = link }
         RollOnLoot(rollID, rollType)
         return
     end
@@ -374,17 +374,20 @@ local function OnRoll(rollID, rollTime)
     LCLoot.Decide(rollID)
 end
 
--- Only a Need or Greed this client rolled on this same link. The entry goes
--- away once that confirm is done. CANCEL_LOOT_ROLL drops it too: Blizzard
--- reuses the roll id. The popup itself is unmeasured.
+-- Need, Greed, or Transmog that this client rolled on this same link. The
+-- entry goes away once that confirm is done. CANCEL_LOOT_ROLL drops it too:
+-- Blizzard reuses the roll id. The popup stays: hiding it from here taints
+-- StaticPopup_CollapseTable while another dialog is open (StaticPopup.lua:74-82).
 local function OnConfirm(rollID, rollType)
     local mine = rolledByMe[rollID]
     if type(mine) ~= "table" then return end
-    if mine.roll ~= LOOT_ROLL_TYPE_NEED and mine.roll ~= LOOT_ROLL_TYPE_GREED then return end
+    if mine.roll ~= LOOT_ROLL_TYPE_NEED and mine.roll ~= LOOT_ROLL_TYPE_GREED
+        and mine.roll ~= ROLL_TRANSMOG then return end
     if rollType ~= mine.roll then return end
     if type(mine.link) ~= "string" or GetLootRollItemLink(rollID) ~= mine.link then return end
     rolledByMe[rollID] = nil
-    ConfirmLootRoll(rollID, rollType)
+    -- ConfirmLootRoll is Wiki.lua:3567. pcall is Core/Lua/basic.lua:179.
+    pcall(ConfirmLootRoll, rollID, rollType)
 end
 
 local function OnCancel(rollID)

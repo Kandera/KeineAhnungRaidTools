@@ -1341,6 +1341,12 @@ function _G.ConfirmLootRoll(rollID, roll)
         rollID = rollID, roll = roll, by = KARTTEST.activeUnit,
     }
 end
+-- StaticPopup_Hide(which, data). StaticPopup.lua:418. data limits the hide
+-- to the dialog that stored this roll id.
+KARTTEST.popupHides = KARTTEST.popupHides or {}
+function _G.StaticPopup_Hide(which, data)
+    KARTTEST.popupHides[#KARTTEST.popupHides + 1] = { which = which, data = data }
+end
 
 -- Encounter loot history. Missing key is nil, same as an API that has no row yet.
 KARTTEST.encounterDrops = KARTTEST.encounterDrops or {}

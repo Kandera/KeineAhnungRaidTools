@@ -91,6 +91,7 @@ local function restore()
     KARTTEST.encounterDrops = {}
     KARTTEST.rolls = {}
     KARTTEST.lootRolls = {}
+    KARTTEST.popupHides = {}
     KARTTEST.secretValues = {}
     KARTTEST.inventory = {}
     KARTTEST.bags = {}
@@ -453,7 +454,9 @@ local ok, err = xpcall(function()
     RaidSim.As(bramor, function()
         KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", holderTransmog, TRANSMOG, "")
     end)
-    T.eq(#KARTTEST.confirmedRolls, confirms + 1, "a transmog roll is not confirmed")
+    T.eq(#KARTTEST.confirmedRolls, confirms + 2, "the holder confirms transmog")
+    T.eq(KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls].roll, TRANSMOG,
+        "the confirm repeats transmog")
     roll(bramor, holderRecipe)
     expect(holderRecipe, LOOT_ROLL_TYPE_NEED, bramor.unit, "the holder needs a recipe")
     held = #KARTTEST.lootRolls
@@ -1888,6 +1891,90 @@ local ok, err = xpcall(function()
         T.eq(elapsed < 0.10, true, "the sheet cases stay under 0.10 s")
     end
     proveSheet()
+
+    local function proveRoll()
+        local started = os.clock()
+        local withNeed = rollId()
+        arm(withNeed, plate.link, true, true)
+        KARTTEST.rolls[withNeed].canTransmog = true
+        roll(bramor, withNeed)
+        expect(withNeed, LOOT_ROLL_TYPE_NEED, bramor.unit, "need wins when transmog is also offered")
+
+        local both = rollId()
+        arm(both, plate.link, false, true)
+        KARTTEST.rolls[both].canTransmog = true
+        roll(bramor, both)
+        expect(both, TRANSMOG, bramor.unit, "transmog replaces greed when both are offered")
+        local confirmed = #KARTTEST.confirmedRolls
+        local hidden = #(KARTTEST.popupHides or {})
+        local confirmTimers = #KARTTEST.timers
+        RaidSim.As(bramor, function()
+            KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", both, TRANSMOG, "")
+        end)
+        T.eq(#KARTTEST.confirmedRolls, confirmed + 1, "the holder confirms the transmog roll")
+        T.eq(KARTTEST.confirmedRolls[#KARTTEST.confirmedRolls].roll, TRANSMOG,
+            "the transmog confirm repeats button 4")
+        T.eq(#(KARTTEST.popupHides or {}), hidden, "the confirm does not hide the popup")
+        T.eq(#KARTTEST.timers, confirmTimers, "the confirm arms no timer")
+
+        local foreign = rollId()
+        arm(foreign, plate.link, false, false)
+        KARTTEST.rolls[foreign].canTransmog = true
+        roll(bramor, foreign)
+        local foreignConfirms = #KARTTEST.confirmedRolls
+        local foreignHides = #KARTTEST.popupHides
+        RaidSim.As(alric, function()
+            KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", foreign, TRANSMOG, "")
+        end)
+        T.eq(#KARTTEST.confirmedRolls, foreignConfirms, "another client does not confirm transmog")
+        T.eq(#KARTTEST.popupHides, foreignHides, "another client does not hide the popup")
+
+        local swapped = rollId()
+        arm(swapped, plate.link, false, true)
+        KARTTEST.rolls[swapped].canTransmog = true
+        roll(bramor, swapped)
+        KARTTEST.rolls[swapped].link = weaponItem.link
+        local swappedConfirms = #KARTTEST.confirmedRolls
+        local swappedHides = #KARTTEST.popupHides
+        RaidSim.As(bramor, function()
+            KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", swapped, TRANSMOG, "")
+        end)
+        T.eq(#KARTTEST.confirmedRolls, swappedConfirms, "another link is not confirmed")
+        T.eq(#KARTTEST.popupHides, swappedHides, "another link does not hide a popup")
+
+        local dropped = rollId()
+        arm(dropped, plate.link, false, false)
+        KARTTEST.rolls[dropped].canTransmog = true
+        roll(bramor, dropped)
+        local droppedConfirms = #KARTTEST.confirmedRolls
+        local droppedHides = #KARTTEST.popupHides
+        RaidSim.As(bramor, function()
+            KARTTEST.FireEvent("CANCEL_LOOT_ROLL", dropped)
+            KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", dropped, TRANSMOG, "")
+        end)
+        T.eq(#KARTTEST.confirmedRolls, droppedConfirms, "a cancelled transmog roll is not confirmed")
+        T.eq(#KARTTEST.popupHides, droppedHides, "a cancelled transmog roll hides nothing")
+
+        local thrown = rollId()
+        arm(thrown, plate.link, true, true)
+        roll(bramor, thrown)
+        local thrownBefore = #KARTTEST.confirmedRolls
+        local realConfirm = _G.ConfirmLootRoll
+        _G.ConfirmLootRoll = function() error("confirm refused") end
+        local escaped = not pcall(function()
+            RaidSim.As(bramor, function()
+                KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", thrown, LOOT_ROLL_TYPE_NEED, "")
+            end)
+        end)
+        _G.ConfirmLootRoll = realConfirm
+        T.eq(escaped, false, "a confirm that throws does not escape")
+        T.eq(#KARTTEST.confirmedRolls, thrownBefore, "a confirm that throws records nothing")
+        T.eq(#(KARTTEST.popupHides or {}), 0, "no confirm hides a popup")
+
+        local elapsed = os.clock() - started
+        T.eq(elapsed < 0.02, true, "the roll cases stay under 0.02 s")
+    end
+    proveRoll()
 
     for i = 1, #KARTTEST.lootRolls do
         local row = KARTTEST.lootRolls[i]
