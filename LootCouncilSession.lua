@@ -154,8 +154,14 @@ function LCSession.Award(state, dropKey)
             elseif ev.kind == "CL_CORRECTED" and award then
                 local winner = Guid(ev.winnerGUID)
                 if winner then award.winnerGUID = winner end
-                local reason = Guid(ev.reason)
-                if reason then award.reason = reason end
+                -- A missing or empty reason clears the previous one.
+                -- A non-empty string replaces it. false never reaches here.
+                if ev.reason == nil or ev.reason == "" then
+                    award.reason = nil
+                else
+                    local reason = Guid(ev.reason)
+                    if reason then award.reason = reason end
+                end
             end
         end
     end
@@ -216,12 +222,14 @@ local function ReasonOk(reason)
     return Guid(reason) ~= nil
 end
 
--- A correction names a new winner, a new reason, or both. Anything else is rejected.
+-- A correction names a new winner, a new reason, or both. An empty reason
+-- is an explicit clear and still needs a winner. false is not that clear.
 local function CorrectionOk(ev)
     if not Guid(ev.dropKey) then return false end
     if ev.winnerGUID ~= nil and not Guid(ev.winnerGUID) then return false end
-    if not ReasonOk(ev.reason) then return false end
-    if not Guid(ev.winnerGUID) and not Guid(ev.reason) then return false end
+    local reason = ev.reason
+    if reason ~= nil and reason ~= "" and not Guid(reason) then return false end
+    if not Guid(ev.winnerGUID) and not Guid(reason) then return false end
     return true
 end
 

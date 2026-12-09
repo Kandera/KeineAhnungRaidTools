@@ -843,8 +843,9 @@ local function WriteAsked(state, kind, drop, winner, awardedBy)
     }
     if kind == "correct" then
         ev.winnerGUID = winner
-        local why = AnswerReason(state, drop, winner)
-        if why then ev.reason = why end
+        -- Pass and a missing answer carry an empty reason, which clears
+        -- the previous winner's text. Omitting the field would keep it.
+        ev.reason = AnswerReason(state, drop, winner) or ""
     end
     return ev
 end

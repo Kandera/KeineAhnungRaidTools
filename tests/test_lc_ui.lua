@@ -850,9 +850,31 @@ local ok, err = xpcall(function()
             senderNo = 1,
         }), true, "Corvin answers the drop that will be corrected")
     end)
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.AskAward(keyB, BRAMOR, "correct"), true,
+            "a correction onto a missing answer is written")
+        local cleared = merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyB)
+        T.eq(cleared.winnerGUID, BRAMOR, "the correction names Bramor")
+        T.is_nil(cleared.reason, "a missing answer clears the old reason")
+        local clearedRow
+        local clearedHistory = merrit.env.KART_LootHistory
+        for i = 1, #clearedHistory do
+            if clearedHistory[i].id == keyB then clearedRow = clearedHistory[i] end
+        end
+        T.eq(clearedRow and clearedRow.reason, "", "the stored row keeps no reason")
+    end)
     RaidSim.As(alric, function()
         local beforeAsk = #RaidSim.Sent(sim, "CL_ASK")
         local beforeCorrect = #RaidSim.Sent(sim, "CL_CORRECTED")
+        local keptTime, keptItem
+        local prior = alric.env.KART_LootHistory
+        for i = 1, #prior do
+            if prior[i].id == keyB then
+                prior[i].exported = true
+                keptTime, keptItem = prior[i].time, prior[i].item
+            end
+        end
+        T.eq(type(keptTime), "number", "the corrected row already has a time")
         alric.KART.LCPanel.Show()
         alric.KART.LCPanel.Select(keyB, CORVIN)
         alric.KART.LCPanel.CorrectButton():Click()
@@ -886,6 +908,8 @@ local ok, err = xpcall(function()
             "a correction rewrites the stored realm name")
         T.eq(stored and stored.reason, "Upgrade", "a correction rewrites the stored reason")
         T.eq(stored and stored.exported, false, "a correction waits for a new export")
+        T.eq(stored and stored.time, keptTime, "a correction keeps the row time")
+        T.eq(stored and stored.item, keptItem, "a correction keeps the row item")
     end)
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
