@@ -43,6 +43,16 @@ do
     local _, rel = KART.BT.SettingsCard:GetPoint(1)
     T.eq(rel, KART.RC.SettingsCard, "break pictures card sits under the RC card")
 end
+-- The real sheet card, on this one client. The raid sim does not load it.
+RaidSim.As(me, function()
+    for _, path in ipairs({ "LootCouncilSession.lua", "LootCouncilComms.lua", "LootCouncilLoot.lua" }) do
+        local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
+        setfenv(chunk, me.env)
+        chunk("KeineAhnungRaidTools", KART)
+    end
+    KART.RC.BuildSettingsCard()
+end)
+T.truthy(KART.RC.CbPath, "the sheet controls are on the real settings card")
 T.truthy(KART.SldCtSwapDuration, "Taunt Swap duration lives on the Co-Tank tab")
 T.truthy(KART.SldCtAlertFontSize, "Taunt Alert icon size lives on the Co-Tank tab")
 T.truthy(KART.CbCtAlertHideOwn, "Taunt Alert hide-own lives on the Co-Tank tab")
@@ -115,6 +125,48 @@ do
     T.eq(statusHits >= 1, true, "ShowTab(7) refreshes Notes status")
     KART.NT.RefreshBossList = origList
     KART.NT.RefreshStatus = origStatus
+end
+
+-- Settings scroll: the break card has to stay inside the child at both font sizes.
+do
+    local scroll = _G.KART_ContentScrollFrame
+    local child = scroll and scroll:GetScrollChild()
+    T.truthy(child, "the settings scroll child exists")
+    local function bottom(frame)
+        local _, rel, relPoint, _, y = frame:GetPoint(1)
+        local above = 0
+        if rel and rel ~= KART.SettingsPanel and rel.GetPoint and rel:GetPoint(1) then
+            above = bottom(rel)
+            if relPoint == "TOPLEFT" or relPoint == "TOP" or relPoint == "TOPRIGHT" then
+                above = above - (rel:GetHeight() or 0)
+            end
+        end
+        return above - (y or 0) + (frame:GetHeight() or 0)
+    end
+    local function fit(size, previous)
+        As(function()
+            KART.ShowTab(4)
+            KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size,
+            })
+            KART.RC.LayoutSettingsCard()
+        end)
+        local breakBottom = bottom(KART.BT.SettingsCard)
+        local h = child:GetHeight()
+        T.eq(h >= breakBottom, true,
+            "the break card sits inside the settings scroll at content size " .. size)
+        if previous then
+            T.eq(h > previous, true, "a larger content font grows the settings scroll")
+        end
+        return h
+    end
+    local h13 = fit(13)
+    fit(20, h13)
+    As(function()
+        KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
+        })
+    end)
 end
 
 -- Notes rows: invite count plus Invite/Remove, driven by WU.bosses.

@@ -514,3 +514,26 @@ T.eq(#lines, linesBefore, "an inactive companion does not redraw the voting tool
 KART_Settings.kartCouncilActive = nil
 T.eq(RC.IsActive(), true, "clearing the switch turns the RC companion back on")
 
+-- Enable while the council is on returns before the voting-frame hook.
+-- The off sheet kicks OnRosterUpdate once, which is what installs it.
+do
+    local hookCalls = 0
+    local orig = RC.HookVotingFrame
+    RC.HookVotingFrame = function(...)
+        hookCalls = hookCalls + 1
+        return orig(...)
+    end
+    KART_Settings.kartCouncilActive = true
+    RC.Enable()
+    T.eq(hookCalls, 0, "Enable while the council is on does not hook the voting frame")
+    KART_Settings.kartCouncilActive = false
+    hookCalls = 0
+    RC.OnRosterUpdate()
+    T.eq(hookCalls >= 1, true, "OnRosterUpdate hooks the voting frame once the companion is on")
+    local comms = assert(io.open("LootCouncilComms.lua", "r")):read("*a")
+    T.truthy(comms:find("rc.OnRosterUpdate()", 1, true),
+        "turning the sheet off kicks the companion without a roster event")
+    KART_Settings.kartCouncilActive = nil
+    RC.HookVotingFrame = orig
+end
+

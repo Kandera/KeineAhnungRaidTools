@@ -1548,9 +1548,16 @@ local function Adopt(state)
     timerEpoch = timerEpoch + 1
 end
 
-function LC.Load()
-    if not CouncilOn() then return end
+-- The card paints whatever is in memory. SavedVariables are adopted even while
+-- the path is off, and a live session is not loaded in that case.
+function LC.AdoptSaved()
     ApplySavedSheet()
+    RefreshSheetCard()
+end
+
+function LC.Load()
+    LC.AdoptSaved()
+    if not CouncilOn() then return end
     local state, waiting = LCSession.Load()
     if state == nil and waiting == nil then return end
     if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
@@ -1624,4 +1631,9 @@ function LC.SyncBound()
     entering:UnregisterEvent("PLAYER_LOGOUT")
     if loot and loot.Bind then loot.Bind(false) end
     DropLive()
+    -- The companion skipped its hooks while the council was on. One roster pass
+    -- installs them. No roster event has to arrive first, and RC_AWARD stays
+    -- registered only from RC.Enable.
+    local rc = KART.RC
+    if rc and rc.OnRosterUpdate then rc.OnRosterUpdate() end
 end

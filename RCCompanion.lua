@@ -500,13 +500,14 @@ function RC.ForcePushCouncil()
 end
 
 function RC.OnRosterUpdate()
+    -- Enablement first. While the council is on this used to return here, and
+    -- a solo login left every sheet control disabled until the next sheet.
+    if RC.RefreshSheetEnablement then RC.RefreshSheetEnablement() end
     if not RC.IsActive() then return end
     RC.PushCouncilToRC()
     if RC.IsRCLoaded() then
         RC.SyncAwardWrap()
-        if not votingFrameHooked then
-            RC.HookVotingFrame()
-        end
+        RC.HookVotingFrame()
         RC.RedirectRcHistory()
     end
 end
@@ -531,9 +532,12 @@ local SHEET_WIDTH = 460
 
 -- Button:Enable is Button.lua:53 and Button:Disable is Button.lua:50.
 -- EditBox:Enable is EditBox.lua:49 and EditBox:Disable is EditBox.lua:46.
+-- Frame:SetAlpha is Frame.lua:386. Enable and Disable block the click.
+-- The pill stays at full strength without the alpha.
 local function SetUsable(widget, on)
     if not widget then return end
     if on then widget:Enable() else widget:Disable() end
+    if widget.SetAlpha then widget:SetAlpha(on and 1 or 0.45) end
 end
 
 local function ShownDefault(texts, markOn)
@@ -577,6 +581,25 @@ function RC.ReadButtonDraft()
     return texts, markOn and #texts or nil, true
 end
 
+-- Identity.ResolvePlayer takes a nickname or a character name, the same way
+-- the council list does. An empty box is the raid leader. A name that does
+-- not resolve is an empty field too. The box may still be showing the saved
+-- guid when that person has no display name; that guid is kept.
+local function DraftDistributor()
+    local LC = KART.LC
+    local current = LC and LC.SheetDistributor and LC.SheetDistributor() or nil
+    local box = RC.DistributorBox
+    if not box then return current end
+    local text = KAUtil.TrimString(box:GetText() or "")
+    if text == "" then return nil end
+    local key = (Identity.ResolvePlayer(text))
+    if Identity.IsResolvedKey(key) then return key end
+    if type(current) == "string" and (text == current or text == Identity.ResolveDisplayName(current)) then
+        return current
+    end
+    return nil
+end
+
 function RC.PublishSheetDraft(councilOn)
     local LC = KART.LC
     if not LC or not LC.PublishAsDistributor then return false end
@@ -584,7 +607,7 @@ function RC.PublishSheetDraft(councilOn)
     if not ok then return false end
     return LC.PublishAsDistributor({
         council = councilOn and true or false,
-        distributor = LC.SheetDistributor(),
+        distributor = DraftDistributor(),
         buttons = buttons,
         transmog = transmog,
     })
@@ -602,6 +625,7 @@ function RC.RefreshSheetLabels()
     paint(RC.CbTransmog, L.LC_SET_TRANSMOG, L.LC_DESC_TRANSMOG)
     paint(RC.BtnResend, L.LC_BTN_RESEND, L.LC_DESC_RESEND)
     if RC.CouncilHint then RC.CouncilHint:SetText(L.LC_HINT_COUNCIL or "") end
+    if RC.DistributorLabel then RC.DistributorLabel:SetText(L.LC_SET_DISTRIBUTOR or "") end
     if RC.ButtonLabel then RC.ButtonLabel:SetText(L.LC_SET_BUTTONS or "") end
     if KART.UI and KART.UI.FitButtonToLabel and RC.BtnResend then
         KART.UI:FitButtonToLabel(RC.BtnResend)
@@ -630,19 +654,37 @@ function RC.FillButtonBoxes()
     if RC.CbTransmog then RC.CbTransmog:SetChecked(mark ~= nil) end
 end
 
-function RC.RefreshSheetControls()
+local function DistributorText()
+    local LC = KART.LC
+    local guid = LC and LC.SheetDistributor and LC.SheetDistributor()
+    if type(guid) ~= "string" or guid == "" then return "" end
+    local name = Identity.ResolveDisplayName(guid)
+    if type(name) ~= "string" then return "" end
+    return name
+end
+
+-- Roster and lead changes call this. It does not refill the boxes, so an
+-- unsent draft survives a group change.
+function RC.RefreshSheetEnablement()
     if not RC.CbPath then return end
-    local on = KART_Settings and KART_Settings.kartCouncilActive == true
-    RC.CbPath:SetChecked(on)
     local LC = KART.LC
     local may = LC and LC.MayEditSheet and LC.MayEditSheet() or false
     SetUsable(RC.CbPath, may)
-    RC.FillButtonBoxes()
     if RC.ButtonBoxes then
         for i = 1, #RC.ButtonBoxes do SetUsable(RC.ButtonBoxes[i], may) end
     end
     SetUsable(RC.CbTransmog, may)
     SetUsable(RC.BtnResend, may)
+    SetUsable(RC.DistributorBox, may)
+end
+
+function RC.RefreshSheetControls()
+    if not RC.CbPath then return end
+    local on = KART_Settings and KART_Settings.kartCouncilActive == true
+    RC.CbPath:SetChecked(on)
+    RC.RefreshSheetEnablement()
+    RC.FillButtonBoxes()
+    if RC.DistributorBox then RC.DistributorBox:SetText(DistributorText()) end
     if RC.CbAutoPass and KART_Settings then
         RC.CbAutoPass:SetChecked(KART_Settings.lcAutoPass ~= false)
     end
@@ -680,6 +722,8 @@ function RC.LayoutSettingsCard()
     placeCheck(RC.CbShowNickNames)
     placeCheck(RC.CbShowOwedReminder)
     placeCheck(RC.CbPath)
+    placeLabel(RC.DistributorLabel)
+    if RC.DistributorBox then place(RC.DistributorBox, 28) end
     placeCheck(RC.CbAutoPass)
     placeLabel(RC.CouncilLabel)
     if RC.CouncilMembersEditBox then
@@ -694,6 +738,17 @@ function RC.LayoutSettingsCard()
     if RC.BtnResend then place(RC.BtnResend, 28) end
     card:SetSize(500, y + 12)
     if KART.BT and KART.BT.PlaceSettingsCard then KART.BT.PlaceSettingsCard() end
+    if KART.UpdateScrollRange then KART.UpdateScrollRange() end
+end
+
+-- print is Core/Lua/basic.lua:189. One line, so a gap is not a silent no-op.
+-- The path checkbox snaps back to the saved flag. The answer boxes stay.
+function RC.NoteSheetRefused()
+    local L = KART.L or {}
+    print(L.LC_SHEET_REFUSED or "|cffff0000KART:|r The sheet was not sent.")
+    if not RC.CbPath then return end
+    local on = KART_Settings and KART_Settings.kartCouncilActive == true
+    RC.CbPath:SetChecked(on)
 end
 
 function RC.InstallSheetControls()
@@ -707,10 +762,19 @@ function RC.InstallSheetControls()
         store = sheetDraft, key = "path", y = 0,
         onChanged = function()
             if not RC.PublishSheetDraft(RC.CbPath:GetChecked()) then
-                RC.RefreshSheetControls()
+                RC.NoteSheetRefused()
             end
         end,
     })
+    -- FontString:SetJustifyH is FontString.lua:182. SetWordWrap is FontString.lua:245.
+    RC.DistributorLabel = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    RC.DistributorLabel:SetJustifyH("LEFT")
+    if RC.DistributorLabel.SetWordWrap then RC.DistributorLabel:SetWordWrap(true) end
+    KART.UI:RegisterLabel(RC.DistributorLabel)
+    RC.DistributorBox = KART.UI:CreateStyledEditBox(card, "KART_LCDistributor")
+    RC.DistributorBox:SetSize(SHEET_WIDTH, 28)
+    -- EditBox:SetMaxLetters is EditBox.lua:297.
+    RC.DistributorBox:SetMaxLetters(64)
     RC.CbAutoPass = KART.UI:CreateSettingsCheckbox(card, {
         name = "KART_LCAutoPass",
         label = L.LC_SET_AUTOPASS or "",
@@ -746,7 +810,7 @@ function RC.InstallSheetControls()
     RC.BtnResend:SetSize(220, 28)
     RC.BtnResend:SetScript("OnClick", function()
         local councilOn = KART_Settings and KART_Settings.kartCouncilActive == true
-        RC.PublishSheetDraft(councilOn)
+        if not RC.PublishSheetDraft(councilOn) then RC.NoteSheetRefused() end
     end)
     if KART.UI.RegisterLocaleRefresher then
         KART.UI:RegisterLocaleRefresher(function()

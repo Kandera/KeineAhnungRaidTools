@@ -443,6 +443,20 @@ local PANEL_CONTENT_HEIGHTS = {
     [6] = 1740, -- Co-Tank: preview + module + size + taunt/swap + alert + swap-line + no-aggro settings
     [7] = 558, -- Notes: enable (share+invite) + operator + import + boss list + share
 }
+-- Interface card, colour card, and version card, plus the gaps between them.
+-- The RC card and the break card under it (20px, BreakTimer.PlaceSettingsCard)
+-- are measured, the same way the Notes tab measures the boss list.
+local function SettingsTabHeight()
+    local rc = KART.RC and KART.RC.SettingsCard
+    local bt = KART.BT and KART.BT.SettingsCard
+    local rcH = rc and rc.GetHeight and rc:GetHeight() or nil
+    local btH = bt and bt.GetHeight and bt:GetHeight() or nil
+    if type(rcH) ~= "number" or rcH < 1 then rcH = 210 end
+    if type(btH) ~= "number" or btH < 1 then btH = 72 end
+    local above = 12 + 215 + 20 + 88 + 20 + 72 + 20
+    return above + rcH + 20 + btH + 24
+end
+
 function KART.UpdateScrollRange()
     local tab = KART.CurrentTab
     if not tab then return end
@@ -451,6 +465,8 @@ function KART.UpdateScrollRange()
         -- Enable + operator + import + share cards, and the boss card (grows with the list).
         local card = KART.NT and KART.NT.bossListCard
         h = 510 + ((card and card:GetHeight()) or 80)
+    elseif tab == 4 then
+        h = SettingsTabHeight()
     end
     scrollChild:SetHeight(math.max(h or 750, scrollFrame:GetHeight()))
     -- Clamp instead of hard-resetting, so restyles (font slider) don't yank the view to the top.

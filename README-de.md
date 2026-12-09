@@ -49,7 +49,7 @@ Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächs
 *   **Teilen jetzt** wartet, solange der Raid im Kampf ist, auch wenn du draußen bist. In der Stadt gilt die veröffentlichte Schwierigkeit des Leads, kein lokales Raten. Die Statuszeile zeigt, wer senden würde.
 
 ### 7. Loot
-Der Standardweg ist der RCLootCouncil-Begleiter. Der Verteiler kann den ganzen Raid auf KARTs Loot-Council umstellen. Dieser Schalter ist Teil des Raid-Blatts. Ein leeres Lootmaster-Feld, oder ein genannter Charakter, der nicht im Raid ist, bedeutet den Raidlead. Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Wer das Senden verpasst hat, behält den vorherigen Weg bis zur nächsten Änderung. Bis dahin Discord.
+Der Standardweg ist der RCLootCouncil-Begleiter. Der Verteiler kann den ganzen Raid auf KARTs Loot-Council umstellen. Dieser Schalter ist Teil des Raid-Blatts. Die Einstellungs-Karte nennt den Verteiler mit einem Spitznamen oder einem Charakternamen. Ein leeres Feld, oder ein genannter Charakter, der nicht im Raid ist, bedeutet den Raidlead. Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Wer das Senden verpasst hat, behält den vorherigen Weg bis zur nächsten Änderung. Bis dahin Discord.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.
 

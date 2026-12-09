@@ -13,7 +13,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 
 ### Hinzugefügt
 - **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
-- **Der Verteiler kann den Raid auf KARTs Loot-Council umstellen.** Die Wahl, die Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Items passen, die man nicht nutzen kann, bleibt persönlich.
+- **Der Verteiler kann den Raid auf KARTs Loot-Council umstellen.** Die Wahl, der Name des Verteilers, die Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Items passen, die man nicht nutzen kann, bleibt persönlich.
 
 ### Behoben
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
