@@ -985,6 +985,36 @@ local ok, err = xpcall(function()
     end)
     T.eq(#KARTTEST.confirmedRolls, reuseConfirms, "a cancelled roll is not confirmed")
 
+    -- ===== A reload keeps the queue, and the three hours still run from the kill. ----
+    reset()
+    local reloadEnc = 3187
+    KARTTEST.encounterDrops[reloadEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    local reloadAt = encounter(merrit, reloadEnc, 1)
+    local savedQueue = merrit.KART.LCLoot.Export()
+    T.eq(#savedQueue, 1, "the kill is waiting before the reload")
+    T.eq(savedQueue[1].killedAt, reloadAt, "the waiting kill keeps the kill clock")
+    local stored = merrit.env.KART_LCSession.byGuid[MERRIT]
+    T.truthy(stored and stored.queue, "the queue is stored under this character")
+    T.is_nil(merrit.env.KART_LCSession.byGuid[BRAMOR], "another character is not this row")
+    merrit.KART.LC.Reset()
+    merrit.KART.LCLoot.Reset()
+    T.eq(#merrit.KART.LCLoot.Export(), 0, "reset clears the queue in memory")
+    RaidSim.ClearLog(sim)
+    local timersReload = #KARTTEST.timers
+    RaidSim.As(merrit, function()
+        merrit.KART.LC.Load()
+    end)
+    T.eq(#KARTTEST.timers, timersReload, "load arms no read")
+    T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "load sends no gap question")
+    T.eq(#RaidSim.Sent(sim, "LC_ACTIVE"), 0, "load sends no LC_ACTIVE")
+    local restored = merrit.KART.LCLoot.Export()
+    T.deep_eq(restored, savedQueue, "load puts the same queue back")
+    T.truthy(queued(reloadEnc), "the restored kill is still inside three hours")
+    KARTTEST.AdvanceTime(10801)
+    T.is_nil(queued(reloadEnc), "three hours from the kill still drops it")
+
     for i = 1, #KARTTEST.lootRolls do
         local row = KARTTEST.lootRolls[i]
         if row.by == bramor.unit then

@@ -19,7 +19,8 @@ local AceComm = LibStub("AceComm-3.0")
 -- While comms are restricted, ordered broadcasts and a due retry wait in the order
 -- they were created and leave when KASC releases its hold. A gap question is not
 -- retried and is not queued. A send that does not leave clears the ask lock.
--- No frame, no ticker, no saved variables. Login and Load do not ask.
+-- A hidden frame restores the saved session on login and on a UI reload.
+-- That restore does not ask, does not send LC_ACTIVE, and does not answer HELLO.
 
 local PREFIX = "KARTCL"
 local BULK = "KARTCLB"
@@ -427,6 +428,19 @@ local function Ask(state, gapLogNo)
     openGaps[state.sessionId] = nil
 end
 
+local function Persist()
+    if not CouncilOn() then
+        LCSession.Forget()
+        return
+    end
+    local waiting
+    local loot = KART.LCLoot
+    if loot and loot.Export then waiting = loot.Export() end
+    LCSession.Write(LC.State(), waiting)
+end
+
+LC.Persist = Persist
+
 local function NoteSession(ev, ok, reason)
     if not ok or reason == "dup" then return end
     if type(ev) ~= "table" then return end
@@ -459,6 +473,8 @@ local function ApplyOrdered(ev, author)
     if ok and reason ~= "dup" and ev.kind == "CL_GIVEN" then NoteAward(ev) end
     if reason == "gap" then Ask(state, ev.logNo) end
     if ok and reason ~= "dup" then NoteCaught(state) end
+    -- A skipped event still consumes its log number. A reload has to expect the same next one.
+    if (ok and reason ~= "dup") or reason == "skipped" then Persist() end
     return ok, reason
 end
 
@@ -494,7 +510,9 @@ local function ApplyLoose(ev, author)
     local copy = CopyEvent(ev)
     copy.senderGUID = author
     if not Guid(copy.playerGUID) then copy.playerGUID = author end
-    return LCSession.TakeLoose(state, copy, nil)
+    local ok, why = LCSession.TakeLoose(state, copy, nil)
+    if ok then Persist() end
+    return ok, why
 end
 
 local function OnComm(_, text, distribution, sender)
@@ -607,14 +625,52 @@ function LC.SendFree(ev)
     if not Guid(ev.playerGUID) then ev.playerGUID = me end
     local ok, why = LCSession.TakeLoose(state, ev, nil)
     if not ok then return false, why end
+    Persist()
     if KASC.CommsRestricted() then return true, why end
     SendRaw(ev.kind, ev, me, nil, nil, nil)
     return true
 end
 
--- A login and a load do not ask the writer and do not send the sheet.
-function LC.OnLogin()
+-- Installs a saved row over the live log and drops anything that was in flight.
+-- No row leaves the live log where it is: a login without a table does not ask.
+local function Adopt(state)
+    sessions = {}
+    sessions[state.sessionId] = state
+    currentId = state.sessionId
+    askedAt = {}
+    openGaps = {}
+    repliedAt = {}
+    held = {}
+    timerEpoch = timerEpoch + 1
 end
 
 function LC.Load()
+    if not CouncilOn() then
+        LCSession.Forget()
+        return
+    end
+    local state, waiting = LCSession.Load()
+    if state == nil and waiting == nil then return end
+    if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
+        Adopt(state)
+    end
+    local loot = KART.LCLoot
+    if loot and loot.Install then loot.Install(waiting) end
 end
+
+function LC.OnLogin()
+    LC.Load()
+end
+
+-- Event.lua:1124. A zone change uses the same event and must not reload.
+local function OnEnteringWorld(_, _, isInitialLogin, isReloadingUi)
+    if not CouncilOn() then
+        LCSession.Forget()
+        return
+    end
+    if isInitialLogin or isReloadingUi then LC.Load() end
+end
+
+local entering = CreateFrame("Frame")
+entering:SetScript("OnEvent", OnEnteringWorld)
+entering:RegisterEvent("PLAYER_ENTERING_WORLD")

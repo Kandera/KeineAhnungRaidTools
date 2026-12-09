@@ -541,6 +541,118 @@ do
     sim.sendResult = nil
 end
 
+-- ===== A reload adopts the log and drops whatever was still held. --------------------
+
+local function relax(client)
+    if client.CTL then
+        client.CTL.HardThrottlingBeginTime = -math.huge
+        client.CTL.avail = client.CTL.BURST
+    end
+end
+
+do
+    reset()
+    sheet(MERRIT)
+    sim.failCallback = nil
+    sim.sendResult = nil
+    T.eq(broadcast(merrit, opened("zone")), true, "the zone session opens")
+    T.eq(broadcast(merrit, held("zone", 2)), true, "log number 2 is in the log")
+    local gapZone = merrit.KART.LC.diag.gapRequested
+    _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    T.eq(broadcast(merrit, held("zone", 3)), true, "log number 3 waits")
+    local sentZone = merrit.KART.LC.diag.sent
+    RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+    end)
+    T.eq(merrit.KART.LC.State("zone").logNo, 3, "a zone change leaves the log number")
+    T.eq(merrit.KART.LC.diag.sent, sentZone, "a zone change sends nothing")
+    T.eq(merrit.KART.LC.diag.gapRequested, gapZone, "a zone change does not ask")
+    relax(merrit)
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 0) end)
+    T.eq(merrit.KART.LC.diag.sent, sentZone + 1, "the held event is still waiting after a zone change")
+end
+
+do
+    reset()
+    sheet(MERRIT)
+    RaidSim.ClearLog(sim)
+    T.eq(broadcast(merrit, opened("reload")), true, "the reload session opens")
+    T.eq(broadcast(merrit, held("reload", 2)), true, "log number 2 is saved")
+    local gapReload = merrit.KART.LC.diag.gapRequested
+    _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+    T.eq(broadcast(merrit, held("reload", 3)), true, "log number 3 is held")
+    local sentReload = merrit.KART.LC.diag.sent
+    local timersReload = #KARTTEST.timers
+    RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    end)
+    relax(merrit)
+    T.eq(#KARTTEST.timers, timersReload, "login arms no timer")
+    T.eq(merrit.KART.LC.State().sessionId, "reload", "login adopts the saved session")
+    T.eq(merrit.KART.LC.State().logNo, 3, "login adopts the saved log number")
+    T.eq(merrit.KART.LC.diag.gapRequested, gapReload, "login does not ask")
+    T.eq(merrit.KART.LC.diag.sent, sentReload, "login sends nothing")
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    RaidSim.ClearLog(sim)
+    RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 0) end)
+    KARTTEST.AdvanceTime(6)
+    T.eq(merrit.KART.LC.diag.sent, sentReload, "the held event does not leave after login")
+    T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "login sends no gap question")
+    T.eq(#RaidSim.Sent(sim, "LC_ACTIVE"), 0, "login sends no LC_ACTIVE")
+    RaidSim.ClearLog(sim)
+    RaidSim.As(merrit, function()
+        merrit.KASC:Send("KA_HELLO:KART=4.7.0", nil, nil, { prio = "BULK" })
+    end)
+    T.eq(#RaidSim.Sent(sim, "CL_GEAR"), 0, "HELLO gets no sheet")
+    T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "HELLO asks nothing")
+    T.eq(#RaidSim.Sent(sim, "LC_ACTIVE"), 0, "HELLO sends no LC_ACTIVE")
+    local dupOk, dupWhy = broadcast(merrit, held("reload", 3))
+    T.eq(dupOk, true, "the loaded log number is already in the log")
+    T.eq(dupWhy, "dup", "a repeat of the loaded log is a duplicate")
+    T.eq(merrit.KART.LC.diag.gapRequested, gapReload, "the duplicate does not ask")
+    T.eq(merrit.KART.LC.State().logNo, 3, "the duplicate leaves the log number")
+    T.eq(broadcast(merrit, held("reload", 4)), true, "the next log number applies")
+    T.eq(merrit.KART.LC.State().logNo, 4, "the expectation was the loaded log number plus one")
+    _G.C_ChatInfo.InChatMessagingLockdown = nil
+end
+
+do
+    reset()
+    sheet(MERRIT)
+    merrit.env.KART_LCSession = nil
+    local gapEmpty = merrit.KART.LC.diag.gapRequested
+    local sentEmpty = merrit.KART.LC.diag.sent
+    RaidSim.As(merrit, function()
+        merrit.KART.LC.OnLogin()
+    end)
+    T.is_nil(merrit.KART.LC.State(), "a login without a table stays empty")
+    T.eq(merrit.KART.LC.diag.gapRequested, gapEmpty, "an empty login does not ask")
+    T.eq(merrit.KART.LC.diag.sent, sentEmpty, "an empty login sends nothing")
+    T.is_nil(merrit.env.KART_LCSession, "an empty login creates no table")
+end
+
+do
+    local row = {
+        schemaVersion = 1,
+        byGuid = {
+            [MERRIT] = { session = { sessionId = "off" } },
+            [BRAMOR] = { session = { sessionId = "kept" } },
+        },
+    }
+    merrit.env.KART_Settings.kartCouncilActive = false
+    merrit.env.KART_LCSession = row
+    local timersOff = #KARTTEST.timers
+    RaidSim.As(merrit, function()
+        KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+    end)
+    relax(merrit)
+    T.is_nil(row.byGuid[MERRIT], "switch off drops this character on login")
+    T.eq(row.byGuid[BRAMOR].session.sessionId, "kept", "switch off leaves another character")
+    T.eq(#KARTTEST.timers, timersOff, "switch off on login arms no timer")
+    merrit.env.KART_Settings.kartCouncilActive = true
+end
+
 sim.failCallback = nil
 _G.C_InstanceEncounter = nil
 _G.C_ChatInfo.InChatMessagingLockdown = nil

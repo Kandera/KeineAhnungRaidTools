@@ -5,7 +5,8 @@ KART.LCSession = KART.LCSession or {}
 local LCSession = KART.LCSession
 
 -- Ordered session log, plus the free last-write rows.
--- Pure: no frames, no sends, no saved variables. A gap is an outcome only.
+-- Write and Load use the account saved variable. No frames and no sends.
+-- A gap is an outcome only.
 
 local ORDERED = {
     CL_OPENED = true,
@@ -431,4 +432,87 @@ function LCSession.TakeLoose(state, ev, council)
     if ev.kind == "CL_BALLOT" then return TakeBallot(state, ev, council) end
     if ev.kind == "CL_GEAR" then return TakeGear(state, ev) end
     return false, "bad"
+end
+
+-- ===== Account saved variable --------------------------------------------------------
+-- KART_LCSession is account-wide. The character GUID is the key inside it.
+-- The global stays nil until the client fills it, so nothing here reads it at load.
+-- Schema 1 is the first shape. Load leaves an unknown shape where it is.
+
+local SCHEMA = 1
+
+local function CouncilOn()
+    return KART_Settings and KART_Settings.kartCouncilActive == true
+end
+
+local function PlayerGUID()
+    local guid = UnitGUID("player")
+    if type(guid) == "string" and guid ~= "" then return guid end
+    return nil
+end
+
+local function Saved()
+    if type(KART_LCSession) ~= "table" or KART_LCSession.schemaVersion ~= SCHEMA then return nil end
+    if type(KART_LCSession.byGuid) ~= "table" then return nil end
+    return KART_LCSession
+end
+
+local function HasSession(state)
+    return type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= ""
+end
+
+local function HasQueue(queue)
+    return type(queue) == "table" and #queue > 0
+end
+
+-- Drops only this character. An unknown shape is not ours to rewrite, and a
+-- missing table is not created: the off path must not leave a shell behind.
+function LCSession.Forget()
+    local saved = Saved()
+    if not saved then return end
+    local guid = PlayerGUID()
+    if not guid then return end
+    saved.byGuid[guid] = nil
+end
+
+local function Ensure()
+    local saved = KART_LCSession
+    if type(saved) ~= "table" or saved.schemaVersion ~= SCHEMA or type(saved.byGuid) ~= "table" then
+        KART_LCSession = { schemaVersion = SCHEMA, byGuid = {} }
+        return KART_LCSession
+    end
+    return saved
+end
+
+function LCSession.Write(state, queue)
+    if not CouncilOn() then
+        LCSession.Forget()
+        return
+    end
+    local guid = PlayerGUID()
+    if not guid then return end
+    if not HasSession(state) and not HasQueue(queue) then
+        LCSession.Forget()
+        return
+    end
+    local saved = Ensure()
+    saved.byGuid[guid] = {
+        session = HasSession(state) and CopyPlain(state, 1) or nil,
+        queue = HasQueue(queue) and CopyPlain(queue, 1) or nil,
+    }
+end
+
+function LCSession.Load()
+    if not CouncilOn() then
+        LCSession.Forget()
+        return nil
+    end
+    local saved = Saved()
+    if not saved then return nil end
+    local guid = PlayerGUID()
+    local row = guid and saved.byGuid[guid]
+    if type(row) ~= "table" then return nil end
+    local session = type(row.session) == "table" and CopyPlain(row.session, 1) or nil
+    local queue = type(row.queue) == "table" and CopyPlain(row.queue, 1) or nil
+    return session, queue
 end

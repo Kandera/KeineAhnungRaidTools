@@ -18,6 +18,7 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- the reason, once per kill.
 -- No visible frame. The listener is registered at load and returns while the
 -- council switch is off, before any roll, council event, or timer.
+-- Waiting kills are saved with the session. A reload does not arm the reads again.
 
 local TTL = 3 * 3600
 local READS = 8
@@ -208,6 +209,7 @@ local function Stage(encounterID, killedAt, rows)
     local drops = Numbered(rows, encounterID, killedAt)
     if existing then
         FillWinners(existing, drops)
+        if LC.Persist then LC.Persist() end
         return
     end
     if #drops == 0 then return end
@@ -217,6 +219,7 @@ local function Stage(encounterID, killedAt, rows)
         drops = drops,
         raid = RaidGUIDs(),
     }
+    if LC.Persist then LC.Persist() end
     for i = 1, #RESCAN do
         local delay = RESCAN[i]
         After(delay, function() Rescan(encounterID, killedAt) end)
@@ -462,6 +465,7 @@ function LCLoot.Start()
     if not ok then
         table.insert(queue, 1, kill)
         openKill = nil
+        if LC.Persist then LC.Persist() end
         return false
     end
     for i = 1, #kill.drops do EmitHeld(kill.drops[i]) end
@@ -477,4 +481,57 @@ function LCLoot.Reset()
     rolledByMe = {}
     reading = nil
     if Rel.Reset then Rel.Reset() end
+end
+
+local function CopyDrops(src)
+    local drops = {}
+    if type(src) ~= "table" then return drops end
+    for i = 1, #src do
+        local drop = src[i]
+        if type(drop) == "table" then
+            drops[#drops + 1] = {
+                key = drop.key,
+                itemID = drop.itemID,
+                copy = drop.copy,
+                playerGUID = drop.playerGUID,
+                lootListID = drop.lootListID,
+            }
+        end
+    end
+    return drops
+end
+
+local function CopyRaid(src)
+    local raid = {}
+    if type(src) ~= "table" then return raid end
+    for i = 1, #src do raid[i] = src[i] end
+    return raid
+end
+
+local function CopyKill(kill)
+    return {
+        encounterID = kill.encounterID,
+        killedAt = kill.killedAt,
+        drops = CopyDrops(kill.drops),
+        raid = CopyRaid(kill.raid),
+    }
+end
+
+-- The waiting kills only. The open session lives in the log, and this does not arm a read.
+function LCLoot.Export()
+    local out = {}
+    for i = 1, #queue do out[i] = CopyKill(queue[i]) end
+    return out
+end
+
+function LCLoot.Install(rows)
+    queue = {}
+    if type(rows) ~= "table" then return end
+    for i = 1, #rows do
+        local kill = rows[i]
+        if type(kill) == "table" and type(kill.killedAt) == "number"
+            and type(kill.encounterID) == "number" then
+            queue[#queue + 1] = CopyKill(kill)
+        end
+    end
 end
