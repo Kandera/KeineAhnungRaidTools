@@ -121,8 +121,8 @@ Wired("channels.OFFICER", "officer chat is gated by inviteChannels")
 
 do
     local roster = Handler("OnGroupRosterUpdate")
-    T.truthy(roster and roster:find("local function OnGroupRosterUpdate()\nlocal test = KART.LCTest\nif test and test.Abort then test.Abort() end\nKART.ForgetUnitStanding()", 1, true),
-        "a roster update ends a test before ForgetUnitStanding")
+    T.truthy(roster and roster:find("local function OnGroupRosterUpdate()\nif IsInGroup() then\nlocal test = KART.LCTest\nif test and test.Abort then test.Abort() end\nend\nKART.ForgetUnitStanding()", 1, true),
+        "a grouped roster update ends a test before ForgetUnitStanding")
     T.truthy(roster and roster:find('CallModuleHook("OnRosterUpdate")', 1, true),
         "the roster handler dispatches OnRosterUpdate")
 end

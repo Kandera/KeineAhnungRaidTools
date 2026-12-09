@@ -625,12 +625,24 @@ end
 -- The client writes SavedVariables on logout and on /reload. Both fire
 -- PLAYER_LOGOUT (Event.lua:1147, no payload). A crash loses the same span
 -- either way, so a single event does not copy the log.
+-- During a test the current session is the test. The row to keep is the
+-- parked real session, when there is one.
+local function SessionToSave()
+    local test = KART.LCTest
+    if test and test.Active and test.Active() then
+        local parked = test.ParkedId and test.ParkedId()
+        if type(parked) ~= "string" then return nil end
+        return LC.State(parked)
+    end
+    return LC.State()
+end
+
 local function Persist()
     if not FlagOn() then return end
     local waiting
     local loot = KART.LCLoot
     if loot and loot.Export then waiting = loot.Export() end
-    LCSession.Write(LC.State(), waiting)
+    LCSession.Write(SessionToSave(), waiting)
 end
 
 local function NoteSession(ev, ok, reason)

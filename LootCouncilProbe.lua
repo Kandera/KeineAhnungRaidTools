@@ -188,9 +188,12 @@ end
 
 -- SetMaxLetters is EditBox.lua:297. GetMaxLetters is EditBox.lua:110.
 -- Insert is EditBox.lua:181. GetText is EditBox.lua:142.
--- SetAutoFocus is EditBox.lua:236. SetFontObject is EditBox.lua:266.
--- Hide is Frame.lua:252. ClearFocus is EditBox.lua:37.
+-- SetText is EditBox.lua:347. SetAutoFocus is EditBox.lua:236.
+-- SetFontObject is EditBox.lua:266. Hide is Frame.lua:252.
+-- ClearFocus is EditBox.lua:37. The box is reused, so it starts empty.
 local function PrepareBox(box)
+    local setText = Method(box, "SetText")
+    if setText then pcall(setText, box, "") end
     local auto = Method(box, "SetAutoFocus")
     if auto then pcall(auto, box, false) end
     local font = Method(box, "SetFontObject")
@@ -244,34 +247,51 @@ local function Found(left, needle)
     return ok and at ~= nil
 end
 
+-- A secret line is counted and the scan continues. string.find is string.lua:58.
+-- It runs only inside pcall, and only to learn whether this secret line is the
+-- trade line. A throw means the search itself failed, so the line stays a count.
+local function NoteLine(out, left, needle, needleSecret)
+    if Secret(left) then
+        out.secrets = out.secrets + 1
+        if needleSecret or out.line ~= nil then return end
+        local ok, at = pcall(string.find, left, needle, 1, true)
+        if ok and at ~= nil then out.secret = true end
+        return
+    end
+    if needleSecret or out.line ~= nil then return end
+    if Found(left, needle) then
+        out.line = left
+        out.secret = false
+    end
+end
+
 local function ScanBag(out, needle)
+    out.secrets = 0
+    local needleSecret = Secret(needle) or type(needle) ~= "string"
+    if needleSecret then out.secret = true end
     for bag = 0, 4 do
         for slot = 1, 36 do
             local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
             local lines = ok and type(data) == "table" and data.lines
             if type(lines) == "table" then
                 for i = 1, #lines do
-                    local left = lines[i].leftText
-                    if Secret(left) then
-                        out.secret = true
-                        return true
-                    end
-                    if Found(left, needle) then
-                        out.line = left
-                        out.secret = false
-                        return true
-                    end
+                    NoteLine(out, lines[i].leftText, needle, needleSecret)
                 end
             end
         end
     end
-    return false
+    return out.line ~= nil
 end
 
 -- C_TooltipInfo.GetBagItem is TooltipInfoDocumentation.lua:51.
 -- BIND_TRADE_TIME_REMAINING is the trade line. A missing item stays absent.
 local function TradeLine()
     local out = {}
+    if Secret(BIND_TRADE_TIME_REMAINING) then
+        out.secret = true
+        out.secrets = 0
+        return out
+    end
     local needle = Needle(BIND_TRADE_TIME_REMAINING)
     if not needle or not C_TooltipInfo or type(C_TooltipInfo.GetBagItem) ~= "function" then
         return out

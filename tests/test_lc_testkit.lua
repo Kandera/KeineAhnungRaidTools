@@ -251,14 +251,44 @@ local ok, err = xpcall(function()
         return KARTTEST.secretValues[value] == true
     end
     slash("probe")
-    _G.issecretvalue = prevSecret
     local again = bramor.env.KART_Probe
     T.eq(again and again.schemaVersion, 1, "a secret tooltip still stores the row")
-    T.eq(again.trade and again.trade.secret, true, "a secret line is marked secret")
-    T.is_nil(again.trade.line, "a secret line is not searched")
+    T.eq(again.trade and again.trade.secret, true, "a secret trade line is marked secret")
+    T.is_nil(again.trade.line, "a secret trade line is not stored")
+    T.eq(again.trade.secrets, 1, "a secret trade line is counted")
     T.eq(again.cbor and again.cbor.ok, true, "the other measurements still ran")
     T.eq(again.confirmLootRoll, "raid-only", "a secret line still does not roll")
+
+    local otherSecret = "A secret item name"
+    KARTTEST.AddItem({
+        id = 99002, name = otherSecret, link = "item:99002", classID = 4, subclassID = 4,
+        equipLoc = "INVTYPE_HEAD", bind = 1, quality = 4, ilvl = 1,
+    })
+    KARTTEST.AddItem({
+        id = 99003, name = "Plain Helm", link = "item:99003", classID = 4, subclassID = 4,
+        equipLoc = "INVTYPE_HEAD", bind = 1, quality = 4, ilvl = 1,
+    })
+    KARTTEST.secretValues[otherSecret] = true
+    KARTTEST.bags = { [0] = { "item:99002", "item:99003" } }
+    KARTTEST.bagTradeTime["item:99003"] = 3661
+    slash("probe")
+    local kept = bramor.env.KART_Probe
+    T.eq(kept.trade and kept.trade.secret, false, "a secret name does not hide a later trade line")
+    T.eq(type(kept.trade.line) == "string" and kept.trade.line:find("You may trade", 1, true) ~= nil, true,
+        "the scan keeps looking after a secret line")
+    T.eq(kept.trade.secrets, 1, "the secret name is counted")
+
+    KARTTEST.bags = {}
+    KARTTEST.bagTradeTime["item:99003"] = nil
+    KARTTEST.secretValues[BIND_TRADE_TIME_REMAINING] = true
+    slash("probe")
+    local hidden = bramor.env.KART_Probe
+    T.eq(hidden.trade and hidden.trade.secret, true, "a secret trade pattern marks the search")
+    T.is_nil(hidden.trade.line, "a secret trade pattern is not searched")
+    _G.issecretvalue = prevSecret
     KARTTEST.secretValues[secret] = nil
+    KARTTEST.secretValues[otherSecret] = nil
+    KARTTEST.secretValues[BIND_TRADE_TIME_REMAINING] = nil
     KARTTEST.bags = {}
 
     capture()
@@ -364,6 +394,21 @@ local ok, err = xpcall(function()
     T.eq(prefixes("KARTCL"), 0, "a test with the switch off leaves no KARTCL handler")
     T.eq(prefixes("KARTCLB"), 0, "a test with the switch off leaves no KARTCLB handler")
 
+    bramor.env.KART_Settings.lcSheet = { council = false, distributor = bramor.guid }
+    slash("council test")
+    T.eq(bramor.KART.LCTest.Driving(), true, "the distributor test is driving")
+    T.eq(bramor.env.KART_Settings.kartCouncilActive, false, "the distributor test leaves the switch off")
+    local published
+    RaidSim.As(bramor, function()
+        published = bramor.KART.LC.PublishSheet({ council = false, distributor = bramor.guid })
+    end)
+    T.eq(published, true, "the saved distributor publishes an off sheet")
+    T.eq(bramor.KART.LCTest.Driving(), true, "the off sheet leaves the test running")
+    T.eq(prefixes("KARTCL"), 0, "an off sheet during a test registers no KARTCL handler")
+    T.eq(prefixes("KARTCLB"), 0, "an off sheet during a test registers no KARTCLB handler")
+    T.eq(bramor.env.KART_Settings.kartCouncilActive, false, "the off sheet leaves the switch off")
+    stop()
+
     bramor.env.KART_Settings.kartCouncilActive = true
     RaidSim.As(bramor, function() bramor.KART.LC.SyncBound() end)
     capture()
@@ -443,6 +488,23 @@ local ok, err = xpcall(function()
     KARTTEST.solo[bramor.unit] = true
     slash("council test trade")
     T.eq(bramor.KART.LC.State().test, true, "the trade view is the test")
+    local testSession = bramor.KART.LC.State().sessionId
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+    end)
+    local parked = savedRow()
+    T.eq(type(parked) == "table" and parked.session and parked.session.sessionId, realId,
+        "logout during a test saves the parked session")
+    T.is_nil(parked.session.test, "logout does not save the test mark")
+    T.eq(parked.session.sessionId == testSession, false, "logout does not save the test session")
+    bramor.KART.LC.Reset()
+    RaidSim.As(bramor, function()
+        bramor.KART.LC.Load()
+    end)
+    local loaded = bramor.KART.LC.State()
+    T.eq(loaded and loaded.sessionId, realId, "load restores the parked session")
+    T.eq(#bramor.KART.LCTrade.Rows(loaded, bramor.guid).trade, 1,
+        "the parked trade line survives the reload")
     stop()
     local back = bramor.KART.LC.State()
     T.eq(back and back.sessionId, realId, "stop restores the real session")
@@ -465,6 +527,7 @@ local ok, err = xpcall(function()
     local sentBefore = #RaidSim.Sent(sim, "CL_ENDED")
     local payloadsBefore = #bramor.KART.LCTest.Payloads()
     KARTTEST.solo[bramor.unit] = nil
+    capture()
     deliver("KARTCL", encode("CL_OPENED", {
         kind = "CL_OPENED",
         logNo = 1,
@@ -476,6 +539,8 @@ local ok, err = xpcall(function()
         drops = { { itemID = SKULL, copy = 1 } },
         raid = { bramor.guid },
     }), "Bramor-TarrenMill")
+    release()
+    T.truthy(saw("Testsession geschlossen."), "a real open says the test closed")
     T.eq(bramor.KART.LCTest.Driving(), false, "a real open ends the test")
     T.eq(bramor.KART.LC.State().sessionId, "real-during-test", "the real session is current")
     T.is_nil(bramor.KART.LC.State().test, "the real session is not a test")
@@ -505,9 +570,12 @@ local ok, err = xpcall(function()
         link = "|cnIQ4:|Hitem:268208::::::::90:250::6:3:6652:13335:12849::::::|h[Strongblood's Ceremonial Cleaver]|h|r",
         canNeed = true, canGreed = true, canTransmog = false,
     }
+    capture()
     RaidSim.As(bramor, function()
         KARTTEST.FireEvent("START_LOOT_ROLL", 268208, 0, nil)
     end)
+    release()
+    T.truthy(saw("Testsession geschlossen."), "a loot roll says the test closed")
     T.eq(bramor.KART.LCTest.Driving(), false, "a loot roll ends the test")
     T.eq(#KARTTEST.lootRolls, rollsBefore + 1, "the roll is a normal roll")
     T.eq(KARTTEST.lootRolls[#KARTTEST.lootRolls].rollType, LOOT_ROLL_TYPE_NEED,
@@ -516,6 +584,13 @@ local ok, err = xpcall(function()
     bramor.KART.LC.Reset()
     KARTTEST.solo[bramor.unit] = true
     slash("council test")
+    capture()
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("GROUP_ROSTER_UPDATE")
+    end)
+    release()
+    T.eq(bramor.KART.LCTest.Driving(), true, "a roster update outside a group leaves the test")
+    T.eq(saw("Testsession geschlossen."), false, "that update says nothing")
     local quietBefore = #bramor.KART.LCTest.Payloads()
     KARTTEST.solo[bramor.unit] = nil
     capture()
@@ -525,7 +600,7 @@ local ok, err = xpcall(function()
     release()
     T.eq(bramor.KART.LCTest.Driving(), false, "a roster update ends the test")
     T.eq(#bramor.KART.LCTest.Payloads(), quietBefore, "the roster end sends nothing")
-    T.eq(saw("Testsession geschlossen."), false, "the roster end is quiet")
+    T.truthy(saw("Testsession geschlossen."), "the roster end says the test closed")
 end, debug.traceback)
 
 restore()

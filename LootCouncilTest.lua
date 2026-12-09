@@ -55,6 +55,16 @@ function Test.Active()
     return driving
 end
 
+function Test.TestId()
+    if type(testId) ~= "string" or testId == "" then return nil end
+    return testId
+end
+
+function Test.ParkedId()
+    if type(parkedId) ~= "string" or parkedId == "" then return nil end
+    return parkedId
+end
+
 function Test.Quiet()
     return quiet
 end
@@ -296,6 +306,8 @@ function Test.Abort()
     if id and LC and LC.DropTest then LC.DropTest(id, prev) end
     HideWindows()
     HideHistory()
+    -- Local only. Every reason ends here, so the player sees why the windows closed.
+    Say(KART.L.LC_TEST_STOPPED)
 end
 
 function Test.Stop()
@@ -309,7 +321,6 @@ function Test.Stop()
         })
     end
     Test.Abort()
-    Say(KART.L.LC_TEST_STOPPED)
 end
 
 local function Awarded(state)
