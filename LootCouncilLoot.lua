@@ -688,8 +688,9 @@ local EQUIP_SLOTS = {
     INVTYPE_WEAPONOFFHAND = { 17 },
     INVTYPE_HOLDABLE = { 17 },
     INVTYPE_SHIELD = { 17 },
-    INVTYPE_RANGED = { 18 },
-    INVTYPE_RANGEDRIGHT = { 18 },
+    -- Slot 18 left in 6.0. KART 3.x already read bows, guns, crossbows and wands from 16.
+    INVTYPE_RANGED = { 16 },
+    INVTYPE_RANGEDRIGHT = { 16 },
 }
 
 local function MarkSlots(seen, list)
@@ -761,19 +762,48 @@ end
 
 -- Enum.BagIndex Backpack = 0 through Bag_4 = 4 (Enum.lua:633-637). The harness
 -- has no BagIndex table, so the numbers are used directly.
+local function LinkItemID(link)
+    if type(link) ~= "string" then return nil end
+    return tonumber(link:match("item:(%d+)"))
+end
+
+-- ItemDocumentation.lua:240. The second return is the item link.
+local function WantedLink(itemID)
+    if not C_Item or not C_Item.GetItemInfo then return nil end
+    local _, link = C_Item.GetItemInfo(itemID)
+    if type(link) ~= "string" or link == "" then return nil end
+    return link
+end
+
+-- A number is remaining seconds. false means the trade line was there and did not parse.
+local function TradePresent(bag, slot)
+    local trade = KART.LCTrade
+    if not trade or not trade.TradeReading then return false end
+    local clock = trade.TradeReading(bag, slot)
+    return type(clock) == "number" or clock == false
+end
+
+-- The copy with this item's full link wins. Otherwise a copy that still has a
+-- trade line. A bound older copy of the same item id is neither, and is left.
 local function FindBag(itemID)
     if not C_Container or not C_Container.GetContainerNumSlots then return nil end
+    local want = WantedLink(itemID)
+    local fallbackBag, fallbackSlot
     for bag = 0, 4 do
         local n = C_Container.GetContainerNumSlots(bag) -- ContainerDocumentation.lua:121
         if type(n) == "number" then
             for slot = 1, n do
                 local link = C_Container.GetContainerItemLink(bag, slot) -- :81
-                if type(link) == "string" and tonumber(link:match("item:(%d+)")) == itemID then
-                    return bag, slot
+                if LinkItemID(link) == itemID then
+                    if want and link == want then return bag, slot end
+                    if not fallbackBag and TradePresent(bag, slot) then
+                        fallbackBag, fallbackSlot = bag, slot
+                    end
                 end
             end
         end
     end
+    if fallbackBag then return fallbackBag, fallbackSlot end
     return nil
 end
 

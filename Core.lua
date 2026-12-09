@@ -142,6 +142,8 @@ local function OnOwnAddonLoaded() -- luacheck: ignore 561
     if KART.CT and KART.CT.MigrateProfile then
         KART.CT.MigrateProfile(KART_Settings.ct)
     end
+    -- The file-load call runs before saved variables exist. Forever has no council files.
+    if KART.LC and KART.LC.SyncBound then KART.LC.SyncBound() end
 
     if KART.RC then KART.RC.Enable() end
     if KART.RegisterNeighborAddons then KART.RegisterNeighborAddons() end

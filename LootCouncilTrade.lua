@@ -4,6 +4,7 @@ if KART.IS_FOREVER then return end
 KART.LCTrade = KART.LCTrade or {}
 local LCTrade = KART.LCTrade
 local LCSession = KART.LCSession
+local KAUtil = LibStub("KAUtil-1.0")
 
 -- Who still trades, who is owed, and who is holding the wrong copy.
 -- Pure read of CL_GIVEN, CL_HELD, and one bag tooltip. No frame, no timer,
@@ -107,18 +108,23 @@ local function DurationUnits()
 end
 
 -- string.gmatch is string.lua:90. string.lower is string.lua:124.
+-- A partial clock is not a sum of the pieces that did match. false means the
+-- whole clock did not parse, which the report stores as the kill plus four hours.
 local function ClockSeconds(text)
     if type(text) ~= "string" then return nil end
     local units = DurationUnits()
     local total, matched = 0, false
-    for count, word in text:gmatch("(%d+)%s*([^%d%s]+)") do
+    local rest = text
+    while rest ~= "" do
+        local count, word, tail = rest:match("^%s*(%d+)%s*([^%d%s]+)(.*)$")
+        if not count then break end
         local seconds = units[word:lower()]
-        if seconds then
-            total = total + tonumber(count) * seconds
-            matched = true
-        end
+        if not seconds then return false end
+        total = total + tonumber(count) * seconds
+        matched = true
+        rest = tail or ""
     end
-    if not matched then return nil end
+    if not matched or rest:find("%S") then return false end
     return total
 end
 
@@ -145,6 +151,7 @@ function LCTrade.TradeReading(bag, slot)
     for i = 1, #data.lines do
         local line = data.lines[i]
         local text = type(line) == "table" and line.leftText or nil
+        if KAUtil.IsSecret(text) then return nil end
         if type(text) == "string" then
             local clock = text:match(pattern)
             if clock then

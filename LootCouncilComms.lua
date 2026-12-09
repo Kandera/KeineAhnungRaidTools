@@ -296,7 +296,11 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
     end
     LC.diag.sent = LC.diag.sent + 1
     if isRetry then LC.diag.retried = LC.diag.retried + 1 end
-    AceComm:SendCommMessage(PREFIX, text, channel or Channel(), target, "NORMAL", onSent)
+    -- CL_GEAR shares the ordered prefix's throttle with CL_LOTS and CL_HELD unless it
+    -- rides the bulk token. Plan "Transport": KARTCLB, priority BULK.
+    local wire, prio = PREFIX, "NORMAL"
+    if kind == "CL_GEAR" then wire, prio = BULK, "BULK" end
+    AceComm:SendCommMessage(wire, text, channel or Channel(), target, prio, onSent)
     return true
 end
 
@@ -532,11 +536,11 @@ local function ReportDeadline(state, reading)
     return nil
 end
 
--- Only the current writer records a self-report, and only when the transport
--- sender is the character the report names. A later report does not replace
--- a GUID. A deadline fills in only while the held record still has none.
+-- Only the writer of the open session records a self-report, and only when the
+-- transport sender is the character the report names. The sheet may name
+-- someone else after the session opened. A later report does not replace a
+-- GUID. A deadline fills in only while the held record still has none.
 local function OnReport(env, transport)
-    if LC.Writer() ~= UnitGUID("player") then return end
     local body = env and env.body
     if type(body) ~= "table" then return end
     local who = Guid(body.playerGUID)
@@ -544,6 +548,7 @@ local function OnReport(env, transport)
     local dropKey = Guid(body.dropKey)
     local state = currentId and sessions[currentId]
     if not dropKey or not state or state.closed or not state.sessionId then return end
+    if state.writer ~= UnitGUID("player") then return end
     if not state.drops or not state.drops[dropKey] then return end
     local heldRow = LCSession.Held(state, dropKey)
     local deadline = ReportDeadline(state, body.reading)
@@ -602,14 +607,19 @@ local function SheetPayload(spec)
     return (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
 end
 
+local function PlayerToken(value)
+    if type(value) ~= "string" or not value:match("^Player%-") then return nil end
+    return value
+end
+
 local function ParseSheet(payload)
     if type(payload) ~= "string" then return nil end
     local mark, guid = payload:match("^([01]):(.*)$")
     if not mark then return nil end
-    if guid ~= "" and not guid:match("^Player%-") then return nil end
+    if guid ~= "" and not PlayerToken(guid) then return nil end
     return {
         council = mark == "1",
-        distributor = guid ~= "" and guid or nil,
+        distributor = PlayerToken(guid),
     }
 end
 
@@ -637,12 +647,15 @@ end
 -- kartCouncilActive is not written. Stufe 6c is the control that sets that flag.
 function LC.PublishSheet(spec)
     if type(spec) ~= "table" then return false end
+    local named = spec.distributor
+    if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
     local parsed = {
         council = spec.council == true,
-        distributor = Guid(spec.distributor),
+        distributor = PlayerToken(named),
     }
     if not StoreSheet(parsed) then return false end
-    KASC:Send("KA_SHEET:" .. SheetPayload(parsed), KASC:DefaultChannel(), nil, { prio = "NORMAL" })
+    KASC:Send("KA_SHEET:" .. SheetPayload(parsed), KASC:DefaultChannel(), nil,
+        { prio = "NORMAL", guaranteed = true })
     return true
 end
 
@@ -650,9 +663,24 @@ function LC.SheetHash()
     return SheetPayload(sheet)
 end
 
-local function OnSheet(payload)
+-- The first sheet has to come from the group leader. After that, the leader or
+-- the distributor already stored may replace it. Anyone else is an old or an
+-- accidental publish, and is ignored.
+local function SheetAccepted(sender)
+    local guid = TransportGUID(sender)
+    if not guid then return false end
+    if guid == LeaderGUID() then return true end
+    local saved
+    if type(KART_Settings) == "table" and type(KART_Settings.lcSheet) == "table" then
+        saved = Guid(KART_Settings.lcSheet.distributor)
+    end
+    return saved ~= nil and guid == saved
+end
+
+local function OnSheet(payload, ctx)
     local spec = ParseSheet(payload)
     if not spec then return end
+    if not SheetAccepted(ctx and ctx.sender) then return end
     StoreSheet(spec)
 end
 
@@ -825,7 +853,7 @@ function LC.SyncBound()
     local loot = KART.LCLoot
     if on then
         comm:RegisterComm(PREFIX, OnComm)
-        comm:RegisterComm(BULK, function() end)
+        comm:RegisterComm(BULK, OnComm)
         entering:RegisterEvent("PLAYER_ENTERING_WORLD")
         entering:RegisterEvent("PLAYER_LOGOUT")
         if loot and loot.Bind then loot.Bind(true) end

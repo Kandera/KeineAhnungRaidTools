@@ -3,7 +3,12 @@ local KAUtil = LibStub("KAUtil-1.0")
 
 -- Saves (or overwrites) a profile with the current KART_Settings and makes it the active one.
 function KART.SaveProfile(name)
-    KART_Profiles[name] = KAUtil.DeepCopy(KART_Settings)
+    -- The council switch and the sheet are raid state, like autoLogOwned is runtime state.
+    -- A profile must not carry either one onto another character.
+    local snapshot = KAUtil.DeepCopy(KART_Settings)
+    snapshot.kartCouncilActive = nil
+    snapshot.lcSheet = nil
+    KART_Profiles[name] = snapshot
     KART_Settings.activeProfile = name
 end
 
@@ -21,6 +26,10 @@ function KART.LoadProfile(name)
     -- switch it, so a profile that stored a different language needs the same reload to take effect.
     local prevLang = KART_Settings.language
     local prevOwned = KART_Settings.autoLogOwned -- runtime log ownership, restored below (not a preference)
+    -- Raid state, not a preference. An old profile may still contain both keys.
+    local prevCouncil = KART_Settings.kartCouncilActive
+    local prevSheet = KART_Settings.lcSheet
+    if type(prevSheet) == "table" then prevSheet = KAUtil.DeepCopy(prevSheet) end
     -- LibDBIcon holds a REFERENCE to the minimap sub-table it was registered with (Core.lua
     -- ADDON_LOADED) — keep that table's identity across profile loads, otherwise icon position
     -- changes are written into an orphaned table until the next reload.
@@ -47,6 +56,12 @@ function KART.LoadProfile(name)
     -- claim over a log this session never started (or over no log at all), and AutoLog.Evaluate
     -- would later stop a log the player started by hand. Re-derive it from what's actually running.
     KART_Settings.autoLogOwned = prevOwned and LoggingCombat() or false
+    KART_Settings.kartCouncilActive = prevCouncil and true or false
+    if type(prevSheet) == "table" then
+        KART_Settings.lcSheet = prevSheet
+    else
+        KART_Settings.lcSheet = nil
+    end
     if KART_Settings.language ~= prevLang then
         ReloadUI() -- language change needs a reload; the reload re-runs SyncSettingsToUI on load
         return
