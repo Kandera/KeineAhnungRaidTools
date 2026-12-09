@@ -269,6 +269,14 @@ local ok, err = xpcall(function()
             alric.KART.LCPanel.AwardButton():Click()
         end)
     end
+    asks = alric.KART.LC.Encode("CL_ASK", {
+        kind = "CL_ASK", dropKey = keyA, winnerGUID = SINJA,
+    }, ALRIC, MERRIT)
+    RaidSim.As(merrit, function()
+        local frame = merrit.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", asks, "WHISPER", "Alric-TarrenMill")
+    end)
+    T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given, "an ask without a session is dropped")
     award(keyA)
     asks = RaidSim.Sent(sim, "CL_ASK")
     env = alric.KART.LC.Decode(asks[#asks].msg)
@@ -282,6 +290,27 @@ local ok, err = xpcall(function()
     T.eq(#RaidSim.Sent(sim, "CL_GIVEN") - given, 3, "three asks become three awards")
     state = merrit.KART.LC.State()
     T.eq(merrit.KART.LCSession.Award(state, keyA).holderGUID, BRAMOR, "the award names the holder")
+    do
+        local logged
+        local log = state.log or {}
+        for i = 1, #log do
+            local ev = log[i]
+            if ev.kind == "CL_GIVEN" and ev.dropKey == keyA and not ev.skipped then
+                logged = ev
+            end
+        end
+        T.eq(logged and logged.item, LINK, "the award carries the item link")
+        T.is_nil(logged and logged.reason, "an award without an answer omits the button text")
+    end
+    given = #RaidSim.Sent(sim, "CL_GIVEN")
+    asks = alric.KART.LC.Encode("CL_ASK", {
+        kind = "CL_ASK", dropKey = keyA, winnerGUID = CORVIN, sessionId = "ui-win",
+    }, ALRIC, MERRIT)
+    RaidSim.As(merrit, function()
+        local frame = merrit.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", asks, "WHISPER", "Alric-TarrenMill")
+    end)
+    T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given, "the writer drops a second ask on an awarded drop")
     T.eq(merrit.KART.LCSession.Award(state, keyA).winnerGUID, SINJA, "the award names Sinja")
     T.eq(merrit.KART.LCSession.Award(state, keyA).awardedBy, ALRIC, "the award records who asked")
     T.eq(merrit.KART.LCSession.Award(state, keyC).holderGUID, BRAMOR, "the third award names the holder")
@@ -346,7 +375,7 @@ local ok, err = xpcall(function()
         rows = bramor.KART.LH.VisibleRows()
     end)
     T.eq(seen(rows, "Bobby"), false, "the council view hides the RC row")
-    T.eq(seen(rows, SINJA), true, "the council view shows the live winner")
+    T.eq(seen(rows, "Sinja"), true, "the council view shows the live winner")
     RaidSim.As(bramor, function()
         bramor.env.KART_Settings.rcCouncilMigrated = nil
         bramor.KART.RC.Enable()
@@ -359,6 +388,9 @@ local ok, err = xpcall(function()
     before = state.generation
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
+        T.eq(merrit.KART.LCPanel.Hand(MERRIT), false, "the pen does not go to the writer")
+        T.eq(merrit.KART.LCPanel.Hand("Player-1096-0FFFFFFF"), false,
+            "the pen stays inside the raid")
         T.eq(merrit.KART.LCPanel.Hand(ALRIC), true, "the writer hands the pen on")
         T.eq(merrit.KART.LCPanel.EndSession(), false, "the previous writer cannot end")
     end)
@@ -507,11 +539,24 @@ local ok, err = xpcall(function()
         state = alric.KART.LC.State()
         T.eq(state.answers[bkey][ALRIC].index, 2, "the first button is answer 2")
         T.eq(state.answers[bkey][ALRIC].senderNo, 1, "that click is sender 1")
+        T.is_nil(state.answers[bkey][ALRIC].note, "an empty note is nil")
         RaidSim.As(alric, function()
             alric.KART.LCVote.CardButton(1):Click()
         end)
         state = alric.KART.LC.State()
         T.eq(state.answers[bkey][ALRIC].index, 1, "the pass button sends the fixed index")
+        T.eq(state.answers[bkey][ALRIC].senderNo, 2, "the second click is sender 2")
+        RaidSim.As(alric, function()
+            alric.KART.LCSession.TakeLoose(alric.KART.LC.State(), {
+                kind = "CL_ANSWER", dropKey = bkey, playerGUID = ALRIC,
+                senderGUID = MERRIT, senderNo = 1, index = 3,
+            }, { [MERRIT] = true })
+            alric.KART.LCVote.CardButton(1):Click()
+        end)
+        state = alric.KART.LC.State()
+        T.eq(state.answers[bkey][ALRIC].index, 1, "a later click still lands after a council answer")
+        T.eq(state.answers[bkey][ALRIC].senderNos[ALRIC], 3,
+            "the next number follows this sender, not the last arrival")
         T.eq(state.sheetHash, hash, "the session keeps the hash it opened with")
 
         RaidSim.As(bramor, function()

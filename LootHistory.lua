@@ -202,6 +202,12 @@ local function ShownItem(drop, item)
     return item or ""
 end
 
+local function ShownName(guid)
+    local lc = KART.LC
+    if lc and lc.PersonName then return lc.PersonName(guid) end
+    return guid or ""
+end
+
 local function LiveRow(epoch, key, drop, award, state)
     local at, item = AwardFields(state, key)
     return {
@@ -209,7 +215,7 @@ local function LiveRow(epoch, key, drop, award, state)
         epoch = epoch,
         time = at,
         item = ShownItem(drop, item),
-        winner = award.winnerGUID or "",
+        winner = ShownName(award.winnerGUID),
         reason = award.reason or "",
     }
 end

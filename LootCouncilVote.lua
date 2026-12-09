@@ -27,8 +27,7 @@ local function Plain(value)
 end
 
 function Vote.PassIndex()
-    if LC and LC.PassIndex then return LC.PassIndex() end
-    return 1
+    return LC.PassIndex()
 end
 
 local function State()
@@ -109,11 +108,21 @@ function Vote.Cards(state)
     return out
 end
 
+-- senderNo on the row is whoever arrived last. The next number for this
+-- character is the one stored under their own GUID.
 local function NextNo(state, dropKey, me)
     local by = state.answers and state.answers[dropKey]
     local row = by and by[me]
-    local n = row and row.senderNo or 0
-    if type(n) ~= "number" or n < 0 then n = 0 end
+    local n = 0
+    if type(row) == "table" then
+        local mine = row.senderNos and row.senderNos[me]
+        if type(mine) == "number" then
+            n = mine
+        elseif row.senderGUID == me and type(row.senderNo) == "number" then
+            n = row.senderNo
+        end
+    end
+    if n < 0 then n = 0 end
     return n + 1
 end
 

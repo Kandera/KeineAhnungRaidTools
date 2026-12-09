@@ -387,6 +387,25 @@ local function AuthorOf(state, logNo)
     return nil
 end
 
+-- A nickname when this client can see one, otherwise the character's short
+-- name. The council list and the lootmaster field use the same pair
+-- (umbau:60). A GUID is only the last resort, when neither is known.
+function LC.PersonName(guid)
+    if type(guid) ~= "string" or guid == "" then return "" end
+    local unit = Identity.FindUnitForKey(guid)
+    if unit then
+        local _, nick = Identity.GetNickname(unit)
+        if type(nick) == "string" and nick ~= "" then return nick end
+        local name = UnitName(unit)
+        if type(name) == "string" and name ~= "" then
+            return Ambiguate(name, "short")
+        end
+    end
+    local shown = Identity.ResolveDisplayName(guid)
+    if type(shown) == "string" and shown ~= "" then return shown end
+    return guid
+end
+
 local function NoteAward(ev)
     local LH = KART.LH
     if not LH or not LH.Put or not Guid(ev.dropKey) then return end
@@ -397,7 +416,7 @@ local function NoteAward(ev)
         epoch = epoch,
         time = ev.awardedAt,
         item = ev.item or "",
-        winner = ev.winnerGUID or "",
+        winner = LC.PersonName(ev.winnerGUID),
         reason = ev.reason or "",
     })
 end
@@ -593,8 +612,7 @@ local function MemberOfCouncil(guid)
         end
         return false
     end
-    local field = KART_Settings and KART_Settings.rcCouncilMembers or ""
-    return type(field) == "string" and field:find(guid, 1, true) ~= nil
+    return false
 end
 
 local function GivenFor(state, dropKey, winner, awardedBy)
@@ -610,10 +628,20 @@ local function GivenFor(state, dropKey, winner, awardedBy)
         holderGUID = holder,
         awardedBy = awardedBy,
     }
+    local drop = state.drops and state.drops[dropKey]
+    if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+        ev.item = drop.link
+    end
     local answers = state.answers and state.answers[dropKey]
     local row = answers and answers[winner]
     if type(row) == "table" and type(row.index) == "number" then
         ev.answer = row.index
+        -- Pass is not one of the session texts. Answer 2 is the first of them.
+        if row.index >= 2 and LC.ButtonsFromHash then
+            local list = LC.ButtonsFromHash(state.sheetHash)
+            local label = list and list[row.index - 1]
+            if type(label) == "string" and label ~= "" then ev.reason = label end
+        end
     end
     return ev
 end
@@ -630,7 +658,9 @@ local function OnAsk(env, transport)
     local winner = Guid(body.winnerGUID)
     if not dropKey or not winner or not state.drops or not state.drops[dropKey] then return end
     if not state.raid or not state.raid[winner] then return end
-    if body.sessionId ~= nil and body.sessionId ~= state.sessionId then return end
+    if body.sessionId ~= state.sessionId then return end
+    -- A second award is a correction or a take-back, not another CL_GIVEN.
+    if LCSession.Award(state, dropKey) then return end
     local ev = GivenFor(state, dropKey, winner, transport)
     if ev then LC.Broadcast(ev) end
 end
@@ -944,6 +974,13 @@ function LC.PassIndex()
     return 1
 end
 
+-- The vote file replaces this with the same call when it loads. The loot
+-- sim does not load that file, and the auto-pass still has to use this name.
+KART.LCVote = KART.LCVote or {}
+function KART.LCVote.PassIndex()
+    return LC.PassIndex()
+end
+
 -- The live sheet. A missing list is the built-in one, not an empty window.
 function LC.SheetButtons()
     if type(sheet.buttons) ~= "table" then return DefaultCopy() end
@@ -1062,6 +1099,7 @@ function LC.AskAward(dropKey, winnerGUID)
     local winner = Guid(winnerGUID)
     if not drop or not winner or not state.drops or not state.drops[drop] then return false end
     if not state.raid or not state.raid[winner] then return false end
+    if LCSession.Award(state, drop) then return false end
     if me == state.writer then
         local ev = GivenFor(state, drop, winner, me)
         if not ev then return false end
