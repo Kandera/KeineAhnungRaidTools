@@ -29,13 +29,14 @@ end
 
 -- 1. Tab-Wechsel Logik (wird in KART Tabelle gespeichert)
 function KART.ShowTab(tabIndex)
-    -- Index 5 is unused (former WoWUtils). Numeric loops so a hole does not
-    -- stop ipairs at 4 and hide Co-Tank / Notes.
+    -- Index 5 is the Loot tab. Numeric loops so a missing entry does not
+    -- stop ipairs early and hide a later tab.
     local panels = {
         [1] = KART.PromotePanel,
         [2] = KART.RaidleadPanel,
         [3] = KART.BuffCheckPanel,
         [4] = KART.SettingsPanel,
+        [5] = KART.LootPanel,
         [6] = KART.CoTankPanel,
         [7] = KART.NotesPanel,
     }
@@ -49,6 +50,7 @@ function KART.ShowTab(tabIndex)
         [2] = KART.BtnRaidlead,
         [3] = KART.BtnBuffCheck,
         [4] = KART.BtnSettings,
+        [5] = KART.BtnLoot,
         [6] = KART.BtnCoTank,
         [7] = KART.BtnNotes,
     }
@@ -246,8 +248,16 @@ KART.BtnNotes = KART.UI:CreateTabButton(clickArea, L.TAB_NOTES, { moduleChip = t
 KART.BtnNotes:SetPoint("TOPLEFT", KART.BtnCoTank, "BOTTOMLEFT", 0, -5)
 KART.BtnNotes:SetScript("OnClick", function() KART.ShowTab(7) end)
 
+-- Directly under Notes, above the System header. Settings stays the last entry.
+-- Forever has no loot card (RCCompanion returns), so it keeps the old sidebar.
+if not KART.IS_FOREVER then
+    KART.BtnLoot = KART.UI:CreateTabButton(clickArea, L.TAB_LOOT, { icon = Media("tab-loot.png") })
+    KART.BtnLoot:SetPoint("TOPLEFT", KART.BtnNotes, "BOTTOMLEFT", 0, -5)
+    KART.BtnLoot:SetScript("OnClick", function() KART.ShowTab(5) end)
+end
+
 KART.SidebarSystemHeader = clickArea:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-KART.SidebarSystemHeader:SetPoint("TOPLEFT", KART.BtnNotes, "BOTTOMLEFT", 2, -10)
+KART.SidebarSystemHeader:SetPoint("TOPLEFT", KART.BtnLoot or KART.BtnNotes, "BOTTOMLEFT", 2, -10)
 KART.SidebarSystemHeader:SetText(L.LABEL_SYSTEM)
 KART.UI:RegisterLabel(KART.SidebarSystemHeader)
 
@@ -412,6 +422,13 @@ KART.NotesPanel:SetAllPoints()
 KART.NotesPanel:Hide()
 KART.CreateTabTitle(7, "TAB_NOTES")
 
+if not KART.IS_FOREVER then
+    KART.LootPanel = CreateFrame("Frame", nil, scrollChild)
+    KART.LootPanel:SetAllPoints()
+    KART.LootPanel:Hide()
+    KART.CreateTabTitle(5, "TAB_LOOT")
+end
+
 -- Scrollbar Thumb, accent-tinted via KART.UI's accent-texture registry
 local scrollThumb = KART.UI:StripScrollbarTextures(scrollFrame)
 if scrollThumb then scrollThumb:SetSize(8, 30) end
@@ -434,18 +451,18 @@ scrollFrame.scrollBarHideable = true
 -- tabs; Notes is measured live because the boss list (row count) varies. The child height
 -- is floored to the visible height so the scroll range collapses to zero when everything fits.
 -- Heights include headroom for large content fonts where a title's wrap height feeds into the
--- layout (Automation's AutoLog title). Index 5 is unused (former WoWUtils).
+-- layout (Automation's AutoLog title). Tabs 4 and 5 replace these with measured cards.
 local PANEL_CONTENT_HEIGHTS = {
     [1] = 750, -- Automation: enable + promote/invite + guild ranks + AutoLog
     [2] = 520, -- Raidlead: bar card + Keybinds heading + bind card
     [3] = 190, -- BuffCheck: one 160 card
-    [4] = 780, -- Settings: interface + accent/profiles + addon versions + RC companion + break pictures
+    [4] = 560, -- Settings fallback: interface + accent/profiles + addon versions + break pictures
+    [5] = 480, -- Loot fallback: the council card, replaced by LootTabHeight
     [6] = 1740, -- Co-Tank: preview + module + size + taunt/swap + alert + swap-line + no-aggro settings
     [7] = 558, -- Notes: enable (share+invite) + operator + import + boss list + share
 }
 -- A card that already has a height is measured. The fixed number is only the
--- fallback for a card that has not been sized yet. The RC card and the break
--- card under it (20px, BreakTimer.PlaceSettingsCard) follow the same rule.
+-- fallback for a card that has not been sized yet.
 local function MeasuredHeight(frame)
     local h = frame and frame.GetHeight and frame:GetHeight()
     if type(h) == "number" and h >= 1 then return h end
@@ -453,7 +470,6 @@ local function MeasuredHeight(frame)
 end
 
 local function SettingsTabHeight()
-    local rcH = MeasuredHeight(KART.RC and KART.RC.SettingsCard) or 210
     local btH = MeasuredHeight(KART.BT and KART.BT.SettingsCard) or 72
     local rowH = MeasuredHeight(KART.SettingsInterfaceCard) or 0
     local textH = MeasuredHeight(KART.SettingsTextCard) or 0
@@ -462,7 +478,13 @@ local function SettingsTabHeight()
     local colH = MeasuredHeight(KART.SettingsColorCard) or 88
     local verH = MeasuredHeight(KART.AddonVersionCard) or 72
     local above = 12 + rowH + 20 + colH + 20 + verH + 20
-    return above + rcH + 20 + btH + 24
+    return above + btH + 24
+end
+
+-- The loot card is the first row on its panel: 12px top inset, 24px under it.
+local function LootTabHeight()
+    local rcH = MeasuredHeight(KART.RC and KART.RC.SettingsCard) or 210
+    return 12 + rcH + 24
 end
 
 function KART.UpdateScrollRange()
@@ -475,6 +497,8 @@ function KART.UpdateScrollRange()
         h = 510 + ((card and card:GetHeight()) or 80)
     elseif tab == 4 then
         h = SettingsTabHeight()
+    elseif tab == 5 then
+        h = LootTabHeight()
     end
     scrollChild:SetHeight(math.max(h or 750, scrollFrame:GetHeight()))
     -- Clamp instead of hard-resetting, so restyles (font slider) don't yank the view to the top.
@@ -822,6 +846,7 @@ KART.UI:RegisterLocaleRefresher(function()
     KART.BtnBuffCheck.text:SetText(L.TAB_BUFFCHECK)
     KART.BtnCoTank.text:SetText(L.TAB_COTANK)
     if KART.BtnNotes then KART.BtnNotes.text:SetText(L.TAB_NOTES) end
+    if KART.BtnLoot then KART.BtnLoot.text:SetText(L.TAB_LOOT) end
     KART.BtnSettings.text:SetText(L.TAB_SETTINGS)
     if KART.SidebarModulesHeader then KART.SidebarModulesHeader:SetText(L.LABEL_MODULES) end
     if KART.SidebarSystemHeader then KART.SidebarSystemHeader:SetText(L.LABEL_SYSTEM) end

@@ -49,15 +49,16 @@ Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächs
 *   **Teilen jetzt** wartet, solange der Raid im Kampf ist, auch wenn du draußen bist. In der Stadt gilt die veröffentlichte Schwierigkeit des Leads, kein lokales Raten. Die Statuszeile zeigt, wer senden würde.
 
 ### 7. Loot
+Die Loot-Einstellungen sitzen im Reiter **Loot**, direkt unter Notizen und über Einstellungen.
 Der Standardweg ist der RCLootCouncil-Begleiter. Der Verteiler kann den ganzen Raid auf KARTs Loot-Council umstellen. Dieser Schalter ist Teil des Raid-Blatts. Die Einstellungs-Karte nennt den Verteiler mit einem Spitznamen oder einem Charakternamen. Ein leeres Feld bedeutet den Raidlead. Ein Name, der sich nicht finden lässt, sendet das Blatt nicht. Ein gespeicherter Charakter, der nicht im Raid ist, lässt den Raidlead weiter ändern. Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Wer das Senden verpasst hat, behält den vorherigen Weg bis zur nächsten Änderung. Bis dahin Discord.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.
 
 KART ergänzt drei Hooks auf dem RC-Weg:
 
-*   **Council per Nickname:** Unter Settings trägt der Raidlead Council als NSRT-Nicknames (oder Charakternamen) ein. KART schreibt nur die GUIDs von Mitgliedern, deren aktueller Alt im Raid steht, in RCs Council-Liste.
+*   **Council per Nickname:** Im Loot-Reiter trägt der Raidlead Council als NSRT-Nicknames (oder Charakternamen) ein. KART schreibt nur die GUIDs von Mitgliedern, deren aktueller Alt im Raid steht, in RCs Council-Liste.
 *   **Award-Weiterleitung:** Council klickt Award in RC; KART flüstert dem Raidlead, dessen Client RCs `Award()` aufruft, während der Lead weiter handelt.
-*   **Trade-Erinnerung für Gewinner:** Wenn du ein Item gewinnst, listet ein kleines Fenster, was dir noch zusteht, damit du zum Lead laufen kannst. Eine Zeile fällt weg, sobald du das Item im Trade wirklich bekommst. Der Lead nutzt weiter RCs Trade-UI. Schalter unter Settings (standardmäßig an); `/kart owed` öffnet die Liste erneut.
+*   **Trade-Erinnerung für Gewinner:** Wenn du ein Item gewinnst, listet ein kleines Fenster, was dir noch zusteht, damit du zum Lead laufen kannst. Eine Zeile fällt weg, sobald du das Item im Trade wirklich bekommst. Der Lead nutzt weiter RCs Trade-UI. Schalter im Loot-Reiter (standardmäßig an); `/kart owed` öffnet die Liste erneut.
 
 In dieser Gilde ist KART raidpflichtig. Auf dem Standardweg brauchen die anderen weiterhin RCLootCouncil und WowUtils (Addon + Bridge). Die alte Desktop-App **KART Companion** ist eingestellt; das ist nicht die WowUtils-Bridge.
 

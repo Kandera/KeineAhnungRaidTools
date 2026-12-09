@@ -858,21 +858,14 @@ function RC.InstallSheetControls()
 end
 
 function RC.BuildSettingsCard()
-    if RC.settingsBuilt or not KART.SettingsPanel or not KART.UI then return end
+    local host = KART.LootPanel
+    if RC.settingsBuilt or not host or not KART.UI then return end
     RC.settingsBuilt = true
     local L = KART.L or {}
     local CONTENT_WIDTH = 460
 
-    local card = KART.UI:CreateCard(KART.SettingsPanel)
-    local above = KART.AddonVersionCard
-    if not above and KART.BtnProfile then
-        above = KART.BtnProfile:GetParent()
-    end
-    if above then
-        card:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -20)
-    else
-        card:SetPoint("TOPLEFT", KART.SettingsPanel, "TOPLEFT", 20, -400)
-    end
+    local card = KART.UI:CreateCard(host)
+    card:SetPoint("TOPLEFT", host, "TOPLEFT", 20, -12)
     card:SetSize(500, 210)
     RC.SettingsCard = card
 

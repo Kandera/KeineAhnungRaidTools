@@ -15,6 +15,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **/kart council test, /kart council status und /kart probe.** Eine Session allein, eine Statuszeile und eine Client-Messung. Eine Testsession fasst eine echte nicht an.
 - **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
 - **Der Verteiler kann den Raid auf KARTs Loot-Council umstellen.** Die Wahl, der Name des Verteilers, die Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Items passen, die man nicht nutzen kann, bleibt persönlich.
+- **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, der Verteiler, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
 - **Ein geheimer Bossname aus RC wird nicht gespeichert.** Ein Name, den der Client einem Addon nicht zum Lesen gibt, oder ein Bossfeld, das kein Text ist, bleibt weg. RC's eigene Tabelle bleibt unverändert.
@@ -115,7 +116,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Changelog-Panel im Spiel** und Footer-Links für CurseForge, Wago und GitHub.
 - **Look-Einstellungen für die Raidlead-Leiste** für Skalierung, Button-Größe und Deckkraft; die Leiste im Spiel ist die Vorschau.
 - **Ebene der Raidlead-Leiste** hat einen eigenen Regler und einen Schalter, um unter der Weltkarte zu bleiben.
-- **Ein gewonnenes Item öffnet eine Trade-Erinnerung**, damit du zum Raidlead laufen kannst; unter Einstellungen abschaltbar.
+- **Ein gewonnenes Item öffnet eine Trade-Erinnerung**, damit du zum Raidlead laufen kannst; im Loot-Reiter abschaltbar.
 - **Buff-Check Advanced zeigt RC, NSRT und WowUtils** als aktuell, veraltet oder nicht installiert.
 - **Addon-Versionen prüfen unter Settings** schickt Raidern, deren RC, NSRT oder WowUtils hinterherhinkt, ein Fenster.
 

@@ -7,6 +7,7 @@ KART.L_enUS = {
     TAB_SETTINGS = "Settings",
     TAB_COTANK = "Co-Tank",
     TAB_NOTES = "Notes",
+    TAB_LOOT = "Loot",
     TAB_CT_LOOK = "Look",
     TAB_CT_TEXT = "Text",
     TAB_CT_AURAS = "Auras",

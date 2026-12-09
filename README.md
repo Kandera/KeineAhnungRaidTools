@@ -49,15 +49,16 @@ After a kill — and when the lead zones into the raid — KART loads and shares
 *   **Share now** waits while the raid is in combat, including when you are outside. In town, share uses the lead's published difficulty, not a local guess. The status line shows who would send.
 
 ### 7. Loot
+Loot settings sit on the **Loot** tab, directly under Notes and above Settings.
 The default path is the RCLootCouncil companion. The distributor can switch the whole raid to KART's loot council. That switch is part of the raid sheet. The settings card names the distributor with a nickname or a character name. An empty field means the raid leader. A name that cannot be found does not send the sheet. A saved character who is not in the raid leaves the raid leader able to edit. Answer buttons, the transmog mark, and the council list travel with the sheet. Council members have to be in the group when the sheet is sent, so their characters can be resolved. A raider who missed that send keeps the previous path until the next change. Until then, use Discord.
 
 On the RC path, **install [RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil)** for session, voting, trade UI and loot history. **WowUtils** (addon + Bridge) paints sim columns on RC's voting frame. The KART path does not need RCLootCouncil.
 
 KART adds three hooks on the RC path:
 
-*   **Council by nickname:** On Settings, the raid leader lists council as NSRT nicknames (or character names). KART pushes only GUIDs of members whose current alt is in the raid into RC's council list.
+*   **Council by nickname:** On the Loot tab, the raid leader lists council as NSRT nicknames (or character names). KART pushes only GUIDs of members whose current alt is in the raid into RC's council list.
 *   **Award relay:** Council clicks Award in RC; KART whispers the raid leader, whose client calls RC's `Award()` so the lead can keep trading.
-*   **Winner trade reminder:** When you win an item, a small window lists what you are owed so you can walk to the lead. A row drops when you actually receive that item in trade. The lead still uses RC's Trade UI. Toggle on Settings (on by default); `/kart owed` reopens it.
+*   **Winner trade reminder:** When you win an item, a small window lists what you are owed so you can walk to the lead. A row drops when you actually receive that item in trade. The lead still uses RC's Trade UI. Toggle on the Loot tab (on by default); `/kart owed` reopens it.
 
 This guild runs KART as a raid requirement. On the default path, other raiders still need RCLootCouncil and WowUtils (addon + Bridge). The old desktop **KART Companion** tray app is discontinued; it is not the WowUtils Bridge.
 

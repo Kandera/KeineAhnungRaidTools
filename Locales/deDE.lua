@@ -7,6 +7,7 @@ KART.L_deDE = {
     TAB_SETTINGS = "Einstellungen",
     TAB_COTANK = "Co-Tank",
     TAB_NOTES = "Notizen",
+    TAB_LOOT = "Loot",
     TAB_CT_LOOK = "Look",
     TAB_CT_TEXT = "Text",
     TAB_CT_AURAS = "Auras",
