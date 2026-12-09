@@ -188,7 +188,7 @@ local function NextNo(state, dropKey, me)
 end
 
 local function SendCard(card, index)
-    if not (KART_Settings and KART_Settings.kartCouncilActive == true) then return end
+    if not (KART.LC and KART.LC.ViewOn and KART.LC.ViewOn()) then return end
     if not LC or not LC.SendFree or type(card) ~= "table" then return end
     if LC.OnClick then LC.OnClick() end
     local state = State()

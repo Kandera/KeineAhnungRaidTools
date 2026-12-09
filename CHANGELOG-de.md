@@ -12,6 +12,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
 ### Hinzugefügt
+- **/kart council test, /kart council status und /kart probe.** Eine Session allein, eine Statuszeile und eine Client-Messung. Eine Testsession fasst eine echte nicht an.
 - **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
 - **Der Verteiler kann den Raid auf KARTs Loot-Council umstellen.** Die Wahl, der Name des Verteilers, die Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Items passen, die man nicht nutzen kann, bleibt persönlich.
 

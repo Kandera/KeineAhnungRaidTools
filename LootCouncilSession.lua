@@ -580,9 +580,13 @@ end
 function LCSession.Write(state, queue)
     tooDeep = false
     if not CouncilOn() then return end
+    local test = KART.LCTest
+    local testing = (test and test.Active and test.Active()) or (type(state) == "table" and state.test)
+    if testing then state = nil end
     local guid = PlayerGUID()
     if not guid then return end
     if not HasSession(state) and not HasQueue(queue) then
+        if testing then return end
         LCSession.Forget()
         return
     end

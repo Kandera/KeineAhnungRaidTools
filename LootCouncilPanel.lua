@@ -54,7 +54,7 @@ local function Text(key)
 end
 
 local function On()
-    return KART_Settings and KART_Settings.kartCouncilActive == true
+    return KART.LC and KART.LC.ViewOn and KART.LC.ViewOn() or false
 end
 
 local function State()
@@ -858,7 +858,7 @@ end
 KART.LCWindows = KART.LCWindows or {}
 
 function KART.LCWindows.OnOpen()
-    if not (KART_Settings and KART_Settings.kartCouncilActive == true) then return end
+    if not (KART.LC and KART.LC.ViewOn and KART.LC.ViewOn()) then return end
     if KART.LCVote and KART.LCVote.Show then KART.LCVote.Show() end
     local lc = KART.LC
     local state = lc and lc.State and lc.State()
@@ -888,7 +888,7 @@ end
 -- this: the trade window stays put, and the panel opens for the council and
 -- for the distributor even when that character is not on the list.
 function KART.LCWindows.Open()
-    if not (KART_Settings and KART_Settings.kartCouncilActive == true) then
+    if not (KART.LC and KART.LC.ViewOn and KART.LC.ViewOn()) then
         print(KART.L.LC_COUNCIL_OFF)
         return
     end
@@ -916,6 +916,17 @@ if SlashCmdList and not SlashCmdList.KART then
     SlashCmdList.KART = function(msg)
         local text = msg or ""
         if KAUtil and KAUtil.TrimString then text = KAUtil.TrimString(text) end
-        if text:lower() == "council" then KART.LCWindows.Open() end
+        local lower = text:lower()
+        if lower == "probe" then
+            if KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
+            return
+        end
+        if lower == "council" then
+            KART.LCWindows.Open()
+            return
+        end
+        if lower:sub(1, 8) == "council " and KART.LCTest and KART.LCTest.Command then
+            KART.LCTest.Command(lower:sub(9))
+        end
     end
 end

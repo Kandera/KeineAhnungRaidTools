@@ -91,6 +91,9 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 | `/kart version` (`/kart v`) | KART-Version von Gilden-/Raid-/Gruppenmitgliedern abfragen. |
 | `/kart owed` | Liste der dir noch zustehenden Items erneut öffnen. |
 | `/kart ench [raid]` | **Wartungswerkzeug.** Enchant-IDs für Tabellenpflege ausgeben. |
+| `/kart council test` | Öffnet allein eine Loot-Council-Session. `stop` beendet sie. Eine echte Session bleibt unberührt. |
+| `/kart council status` | Eine Zeile: Schalter, Test, Session, Vergaben, Schreiber, Blatt. |
+| `/kart probe` | Misst diesen Client und speichert die Messung. |
 | `/kart help` (`/kart h`) | Diese Befehlsliste. |
 | `/kartbreak <Minuten>` | Nur WoW Forever. Startet einen Pausentimer für den Raid; `0` beendet ihn. |
 

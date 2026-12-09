@@ -636,6 +636,25 @@ function KART.ShowReadyCheckReasonDialog()
     end)
 end
 
+-- Probe and the solo council commands. Kept out of the slash function so that
+-- function stays under the complexity ceiling. Returns true when it handled cmd.
+local function CouncilCommand(cmd)
+    if KART.IS_FOREVER then return false end
+    if cmd == "probe" then
+        if KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
+        return true
+    end
+    if cmd ~= "council" and cmd:sub(1, 8) ~= "council " then return false end
+    local rest = ""
+    if cmd ~= "council" then rest = cmd:sub(9) end
+    if rest == "" then
+        if KART.LCWindows and KART.LCWindows.Open then KART.LCWindows.Open() end
+    elseif KART.LCTest and KART.LCTest.Command then
+        KART.LCTest.Command(rest)
+    end
+    return true
+end
+
 SLASH_KART1 = "/kart"
 SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des Hauptfensters
     local rawMsg = (msg or ""):match("^%s*(.-)%s*$")
@@ -662,10 +681,8 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         if KART.RC and KART.RC.OpenOwedWindow then KART.RC.OpenOwedWindow() end
     elseif cmd == "history" then
         if KART.LH and KART.LH.Toggle then KART.LH.Toggle() end
-    elseif cmd == "council" then
-        if not KART.IS_FOREVER and KART.LCWindows and KART.LCWindows.Open then
-            KART.LCWindows.Open()
-        end
+    elseif CouncilCommand(cmd) then
+        return
     elseif cmd == "help" or cmd == "h" then
         print(KART.L.HELP_HEADER)
         print("  /kart - " .. KART.L.HELP_TOGGLE)
@@ -675,6 +692,9 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
             print("  /kart owed - " .. KART.L.HELP_OWED)
             print("  /kart history - " .. KART.L.HELP_HISTORY)
             print("  /kart council - " .. KART.L.HELP_COUNCIL)
+            print("  /kart council test - " .. KART.L.HELP_COUNCIL_TEST)
+            print("  /kart council status - " .. KART.L.HELP_COUNCIL_STATUS)
+            print("  /kart probe - " .. KART.L.HELP_PROBE)
         end
         print("  /kart help (h) - " .. KART.L.HELP_HELP)
     else
