@@ -268,6 +268,14 @@ function LCTrade.Layout(token)
     tradeFrame:SetHeight(y + 8)
 end
 
+function LCTrade.IsShown()
+    return tradeFrame and tradeFrame:IsShown() or false
+end
+
+function LCTrade.Hide()
+    if tradeFrame then tradeFrame:Hide() end
+end
+
 function LCTrade.Show()
     if not tradeFrame then
         tradeFrame = CreateFrame("Frame", "KART_LCTrade", UIParent, "BackdropTemplate")

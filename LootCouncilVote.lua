@@ -374,6 +374,14 @@ local function Build()
     frame:Hide()
 end
 
+function Vote.IsShown()
+    return frame and frame:IsShown() or false
+end
+
+function Vote.Hide()
+    if frame then frame:Hide() end
+end
+
 function Vote.Show()
     Build()
     Vote.Refresh()

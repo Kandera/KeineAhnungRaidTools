@@ -241,6 +241,14 @@ local function Build()
     frame:Hide()
 end
 
+function Panel.IsShown()
+    return frame and frame:IsShown() or false
+end
+
+function Panel.Hide()
+    if frame then frame:Hide() end
+end
+
 function Panel.Show()
     Build()
     Panel.Refresh()
@@ -254,6 +262,39 @@ end
 
 -- One pass for the vote, the panel and the trade window, after the font swap.
 KART.LCWindows = KART.LCWindows or {}
+
+function KART.LCWindows.OnOpen()
+    if not (KART_Settings and KART_Settings.kartCouncilActive == true) then return end
+    if KART.LCVote and KART.LCVote.Show then KART.LCVote.Show() end
+    local lc = KART.LC
+    local state = lc and lc.State and lc.State()
+    local me = UnitGUID("player")
+    if lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state) then
+        if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
+    end
+end
+
+function KART.LCWindows.OnEnd()
+    if KART.LCVote and KART.LCVote.Hide then KART.LCVote.Hide() end
+end
+
+function KART.LCWindows.RefreshShown()
+    local function kick(mod)
+        if mod and mod.IsShown and mod.IsShown() and mod.Refresh then mod.Refresh() end
+    end
+    kick(KART.LCVote)
+    kick(KART.LCPanel)
+    kick(KART.LCTrade)
+end
+
+-- The slash opens all three. Session open does not: the trade window stays put,
+-- and the panel opens only for the session council.
+function KART.LCWindows.Open()
+    if KART.LCVote and KART.LCVote.Show then KART.LCVote.Show() end
+    if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
+    if KART.LCTrade and KART.LCTrade.Show then KART.LCTrade.Show() end
+end
+
 function KART.LCWindows.Layout()
     local token = (KART.LCWindows.passes or 0) + 1
     KART.LCWindows.passes = token
@@ -264,4 +305,15 @@ end
 
 if KART.RegisterModule then
     KART.RegisterModule("council", { OnStyleUpdate = KART.LCWindows.Layout })
+end
+
+-- The sim does not load Core.lua, so the slash table has no handler yet.
+-- In the game Core owns it and the branch below is not installed.
+if SlashCmdList and not SlashCmdList.KART then
+    local KAUtil = LibStub("KAUtil-1.0")
+    SlashCmdList.KART = function(msg)
+        local text = msg or ""
+        if KAUtil and KAUtil.TrimString then text = KAUtil.TrimString(text) end
+        if text:lower() == "council" then KART.LCWindows.Open() end
+    end
 end

@@ -488,6 +488,36 @@ local function NoteSession(ev, ok, reason)
     if rel and rel.Consider and state then rel.Consider(state) end
 end
 
+-- One trailing refresh for a burst. An open in the burst still opens; an end
+-- still closes the vote window. A later answer does not cancel either.
+local pokeEpoch = 0
+local sawOpen, sawEnd = false, false
+
+local function FireWindows()
+    local open, ended = sawOpen, sawEnd
+    sawOpen, sawEnd = false, false
+    if not CouncilOn() then return end
+    local windows = KART.LCWindows
+    if not windows then return end
+    if open and windows.OnOpen then windows.OnOpen() end
+    if ended and windows.OnEnd then windows.OnEnd() end
+    if windows.RefreshShown then windows.RefreshShown() end
+end
+
+local function PokeWindows(kind)
+    if kind == "CL_OPENED" then
+        sawOpen, sawEnd = true, false
+    elseif kind == "CL_ENDED" then
+        sawEnd, sawOpen = true, false
+    end
+    pokeEpoch = pokeEpoch + 1
+    local token = pokeEpoch
+    C_Timer.After(0.3, function()
+        if token ~= pokeEpoch then return end
+        pcall(FireWindows)
+    end)
+end
+
 local function ApplyOrdered(ev, author)
     if type(ev) ~= "table" or type(ev.kind) ~= "string" then return false, "bad" end
     if ev.kind == "CL_OPENED" and not SheetAllows(ev) then return false, "sheet" end
@@ -510,7 +540,10 @@ local function ApplyOrdered(ev, author)
     end
     if ok and reason ~= "dup" and ev.kind == "CL_GIVEN" then NoteAward(ev) end
     if reason == "gap" then Ask(state, ev.logNo) end
-    if ok and reason ~= "dup" then NoteCaught(state) end
+    if ok and reason ~= "dup" then
+        NoteCaught(state)
+        PokeWindows(ev.kind)
+    end
     return ok, reason
 end
 
@@ -546,7 +579,9 @@ local function ApplyLoose(ev, author)
     local copy = CopyEvent(ev)
     copy.senderGUID = author
     if not Guid(copy.playerGUID) then copy.playerGUID = author end
-    return LCSession.TakeLoose(state, copy, LC.CouncilFromHash(state.sheetHash))
+    local ok, why = LCSession.TakeLoose(state, copy, LC.CouncilFromHash(state.sheetHash))
+    if ok then PokeWindows(copy.kind) end
+    return ok, why
 end
 
 -- Parsed seconds become an absolute server time (math.floor, math.lua:134).
@@ -1217,6 +1252,7 @@ function LC.SendFree(ev)
     if not Guid(ev.playerGUID) then ev.playerGUID = me end
     local ok, why = LCSession.TakeLoose(state, ev, LC.CouncilFromHash(state.sheetHash))
     if not ok then return false, why end
+    PokeWindows(ev.kind)
     if KASC.CommsRestricted() then return true, why end
     SendRaw(ev.kind, ev, me, nil, nil, nil)
     return true

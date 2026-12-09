@@ -306,6 +306,7 @@ KART.L_deDE = {
     HELP_ENCH    = "Enchant-IDs ausgeben — mit 'raid' die ganze Gruppe auszählen (hält die Enchant-Prüfung aktuell)",
     HELP_OWED    = "Liste der dir noch zustehenden Items erneut öffnen",
     HELP_HISTORY = "Loot-Historie öffnen",
+    HELP_COUNCIL = "Council-Fenster öffnen",
     LH_TITLE               = "Loot-Historie",
     LH_SEARCH_LABEL        = "Suche:",
     LH_SCALE               = "Skalierung",

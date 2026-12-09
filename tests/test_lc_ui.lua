@@ -31,6 +31,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootHistoryRC.lua",
 })
 local sinja = sim.byName.Sinja
+local corvin = sim.byName.Corvin
 
 local function key(itemID, copy, enc, at)
     return "k" .. itemID .. "c" .. copy .. "e" .. enc .. "t" .. at
@@ -236,6 +237,8 @@ local ok, err = xpcall(function()
         T.eq(alric.env.KART_Settings.kartCouncilActive, true, "the box still leaves the council switch")
     end)
 
+    RaidSim.As(corvin, function() corvin.KART.LCPanel.Show() end)
+    local corvinBody = corvin.KART.LCPanel.BodyText()
     RaidSim.As(alric, function()
         alric.KART.LCVote.Show()
         T.eq(alric.KART.LCVote.PassIndex(), 1, "pass stays index 1")
@@ -253,6 +256,9 @@ local ok, err = xpcall(function()
         alric.KART.LCVote.CardButton(1):Click()
     end)
     T.eq(#RaidSim.Sent(sim, "CL_ANSWER") - before, 2, "one card sends two answers")
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(corvin.KART.LCPanel.BodyText() == corvinBody, false,
+        "an answer refreshes the open panel without Show")
     state = alric.KART.LC.State()
     T.eq(state.answers[keyA][ALRIC].index, 1, "the first copy is a pass")
     T.eq(state.answers[keyA][ALRIC].note, "a|b", "the note is the typed text")
@@ -459,7 +465,16 @@ local ok, err = xpcall(function()
     T.eq(state.generation, before + 1, "the end uses the new generation")
     T.eq(alric.KART.LCSession.Award(state, keyA).holderGUID, BRAMOR,
         "ending does not change the holder")
+    T.eq(alric.KART.LCPanel.IsShown(), true, "the panel is open when the session ends")
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(alric.KART.LCVote.IsShown(), false, "the end hides the vote window")
+    T.eq(alric.KART.LCPanel.IsShown(), true, "the end leaves the panel open")
 
+    RaidSim.As(alric, function() alric.KART.LCPanel.Hide() end)
+    RaidSim.As(sinja, function()
+        sinja.KART.LCVote.Hide()
+        sinja.KART.LCPanel.Hide()
+    end)
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED",
@@ -473,6 +488,16 @@ local ok, err = xpcall(function()
             writer = MERRIT,
         }), true, "a session without a council hash opens")
     end)
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(sinja.KART.LCVote.IsShown(), true, "an open shows the vote window to every raider")
+    T.eq(sinja.KART.LCPanel.IsShown(), false, "an open does not show the panel outside the council")
+    T.eq(alric.KART.LCVote.IsShown(), true, "an open shows the vote window to a council member")
+    T.eq(alric.KART.LCPanel.IsShown(), false, "a session without a council does not open the panel")
+    RaidSim.As(sinja, function()
+        sinja.env.SlashCmdList.KART(" council ")
+    end)
+    T.eq(sinja.KART.LCPanel.IsShown(), true, "the slash opens the panel")
+    T.eq(sinja.KART.LCTrade.IsShown(), true, "the slash opens the trade window")
     T.eq(alric.env.KART_Settings.rcCouncilMembers, "Alric", "the local council field is still set")
     RaidSim.As(alric, function()
         local accepted = alric.KART.LC.SendFree({
@@ -708,6 +733,10 @@ local ok, err = xpcall(function()
         rows = bramor.KART.LH.VisibleRows()
     end)
     T.eq(seen(rows, "Bobby"), true, "the RC row returns when the council is off")
+
+    -- A burst schedules one trailing refresh. Drain it here so a later file's
+    -- clock does not run this session's windows.
+    KARTTEST.AdvanceTime(0.3)
 
     if os.getenv("KART_LC_UI_TIME") then
         print(string.format("lc-ui %.4fs", os.clock() - started))

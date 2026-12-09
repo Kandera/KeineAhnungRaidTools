@@ -306,6 +306,7 @@ KART.L_enUS = {
     HELP_ENCH    = "print enchant ids — add 'raid' to tally the whole group (keeps the enchant check current)",
     HELP_OWED    = "reopen the list of items you are still owed",
     HELP_HISTORY = "open the loot history",
+    HELP_COUNCIL = "open the council windows",
     LH_TITLE               = "Loot History",
     LH_SEARCH_LABEL        = "Search:",
     LH_SCALE               = "Scale",

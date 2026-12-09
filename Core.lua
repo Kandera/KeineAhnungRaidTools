@@ -648,6 +648,10 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         if KART.RC and KART.RC.OpenOwedWindow then KART.RC.OpenOwedWindow() end
     elseif cmd == "history" then
         if KART.LH and KART.LH.Toggle then KART.LH.Toggle() end
+    elseif cmd == "council" then
+        if not KART.IS_FOREVER and KART.LCWindows and KART.LCWindows.Open then
+            KART.LCWindows.Open()
+        end
     elseif cmd == "help" or cmd == "h" then
         print(KART.L.HELP_HEADER)
         print("  /kart - " .. KART.L.HELP_TOGGLE)
@@ -656,6 +660,7 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         if not KART.IS_FOREVER then
             print("  /kart owed - " .. KART.L.HELP_OWED)
             print("  /kart history - " .. KART.L.HELP_HISTORY)
+            print("  /kart council - " .. KART.L.HELP_COUNCIL)
         end
         print("  /kart help (h) - " .. KART.L.HELP_HELP)
     else
