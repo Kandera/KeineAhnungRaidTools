@@ -434,7 +434,7 @@ local function HistoryDataForRelay(addon, ml, session, winner)
         link = loot.link,
         equipLoc = loot.equipLoc,
         typeCode = loot.typeCode,
-        boss = loot.boss,
+        boss = KAUtil.ReadableString(loot.boss),
     }
 end
 

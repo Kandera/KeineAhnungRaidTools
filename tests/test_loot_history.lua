@@ -565,6 +565,51 @@ T.eq(KART_LootHistory[1].reason, "BONUSROLL", "a string response id is the reaso
 T.eq(KART_LootHistory[1].responseID, "BONUSROLL", "a string response id stays the response id")
 T.eq(KART_LootHistory[1].isAwardReason, false, "a string response id is not an award reason")
 
+-- A secret or non-string boss from RC is dropped. The source table is not rewritten.
+ResetLog()
+local secretBoss = "HiddenBoss"
+KARTTEST.secretValues[secretBoss] = true
+local secretHistory = { lootWon = "item:secret", boss = secretBoss }
+LH.OnHistorySend(secretHistory, "Ann", nil)
+T.eq(#KART_LootHistory, 1, "a secret boss still stores the history row")
+T.is_nil(KART_LootHistory[1].boss, "a secret boss is stored as nil")
+T.eq(secretHistory.boss, secretBoss, "OnHistorySend does not rewrite the RC history table")
+
+ResetLog()
+RCLootCouncilML.running = true
+LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Free")
+LH.OnTrackWithoutHistory("Ann", "item:1", 1, "Boss", nil, 1)
+LH.OnHistorySend({ lootWon = "item:1", boss = secretBoss }, "Ann", 1)
+KARTTEST.AdvanceTime(0)
+T.eq(KART_LootHistory[1].boss, "Boss", "a secret history boss does not clear a boss the stash already has")
+
+ResetLog()
+LH.OnTrackWithoutHistory("Ann", "item:tracksecret", 1, secretBoss, nil, nil)
+T.eq(#KART_LootHistory, 1, "a secret boss on a track without history still stores the row")
+T.is_nil(KART_LootHistory[1].boss, "a secret boss on a track without history is stored as nil")
+
+-- M4: RCMLAwardSuccess stashes a session with no boss. A secret boss on that track
+-- must stay nil when the stash is flushed, and must not become the stored name.
+ResetLog()
+RCLootCouncilML.running = true
+registered.RCMLAwardSuccess(nil, 9, "Ann", "normal", "item:m4", "Mainspec")
+T.eq(#KART_LootHistory, 0, "RCMLAwardSuccess leaves the award in the stash")
+LH.OnTrackWithoutHistory("Ann", "item:m4", 1, secretBoss, nil, 9)
+LH.Flush()
+T.eq(#KART_LootHistory, 1, "flushing the stashed award stores one row")
+T.is_nil(KART_LootHistory[1].boss, "a secret boss on a stash that had none stays nil")
+KARTTEST.AdvanceTime(0)
+T.eq(#KART_LootHistory, 1, "the award timer does not write a second row")
+KARTTEST.secretValues[secretBoss] = nil
+
+ResetLog()
+LH.OnHistorySend({ lootWon = "item:num", boss = 12 }, "Ann", nil)
+T.is_nil(KART_LootHistory[1].boss, "a non-string boss is stored as nil")
+
+ResetLog()
+LH.OnHistorySend({ lootWon = "item:empty", boss = "" }, "Ann", nil)
+T.eq(KART_LootHistory[1].boss, "", "an empty boss string is kept")
+
 -- LH.Refresh, characterized before the named-step split.
 KART.L = KART.L or {}
 KART.L.LH_COUNT_FORMAT = "%d of %d entries"
