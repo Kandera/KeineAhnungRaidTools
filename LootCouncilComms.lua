@@ -431,6 +431,20 @@ function LC.ItemText(drop)
     return ""
 end
 
+local function HistoryStore()
+    local LH = KART.LH
+    if not LH or not LH.EnsureStore then return nil end
+    return LH.EnsureStore()
+end
+
+local function StoreAt(store, id)
+    if not store or not id then return nil end
+    for i = 1, #store do
+        if store[i].id == id then return i end
+    end
+    return nil
+end
+
 local function NoteAward(ev)
     local LH = KART.LH
     if not LH or not LH.Put or not Guid(ev.dropKey) then return end
@@ -446,6 +460,62 @@ local function NoteAward(ev)
         reason = ev.reason or "",
         exported = false,
     })
+end
+
+-- A correction rewrites the stored row. A later session reads the store, so
+-- leaving the old winner there would bring that person back. The live award
+-- is already updated, and its reason is the one the event carried.
+local function NoteCorrected(ev)
+    local id = Guid(ev.dropKey)
+    local state = Guid(ev.sessionId) and sessions[ev.sessionId]
+    local award = state and LCSession.Award(state, id)
+    if not id or not award or not Guid(award.winnerGUID) then return end
+    local store, epoch = HistoryStore()
+    if not store then return end
+    local winner = LC.PersonName(award.winnerGUID)
+    local player = LC.ExportName(award.winnerGUID)
+    local reason = award.reason or ""
+    local at = StoreAt(store, id)
+    if at then
+        local row = store[at]
+        row.winner = winner
+        row.player = player
+        row.reason = reason
+        row.exported = false
+        return
+    end
+    local LH = KART.LH
+    if not LH or not LH.Put then return end
+    local drop = state.drops and state.drops[id]
+    local item = type(drop) == "table" and type(drop.link) == "string" and drop.link or ""
+    LH.Put({
+        id = id,
+        epoch = epoch,
+        time = GetServerTime(),
+        item = item,
+        winner = winner,
+        player = player,
+        reason = reason,
+        exported = false,
+    })
+end
+
+-- A take-back leaves no row. Window, getters, JSON and the export bookkeeping
+-- all read this table once the drop is no longer in the open session.
+local function NoteTaken(ev)
+    local id = Guid(ev.dropKey)
+    local store = HistoryStore()
+    if not store or not id then return end
+    for i = #store, 1, -1 do
+        if store[i].id == id then table.remove(store, i) end
+    end
+end
+
+local function NoteLog(ev)
+    if ev.kind == "CL_GIVEN" then NoteAward(ev)
+    elseif ev.kind == "CL_CORRECTED" then NoteCorrected(ev)
+    elseif ev.kind == "CL_TAKEN_BACK" then NoteTaken(ev)
+    end
 end
 
 local function NoteCaught(state)
@@ -565,7 +635,7 @@ local function ApplyOrdered(ev, author)
         sessions[id] = state
         currentId = id
     end
-    if ok and reason ~= "dup" and ev.kind == "CL_GIVEN" then NoteAward(ev) end
+    if ok and reason ~= "dup" then NoteLog(ev) end
     if reason == "gap" then Ask(state, ev.logNo) end
     if ok and reason ~= "dup" then
         NoteCaught(state)
@@ -665,6 +735,21 @@ local function InSessionList(state, guid)
     return false
 end
 
+-- The button text of this person's answer on this drop. Pass and a missing
+-- answer have none. The session hash is the list, not the live sheet.
+local function AnswerReason(state, dropKey, winner)
+    local answers = state and state.answers and state.answers[dropKey]
+    local row = answers and answers[winner]
+    if type(row) ~= "table" or type(row.index) ~= "number" or row.index < 2 then
+        return nil
+    end
+    if not LC.ButtonsFromHash then return nil end
+    local list = LC.ButtonsFromHash(state.sheetHash)
+    local label = type(list) == "table" and list[row.index - 1] or nil
+    if type(label) ~= "string" or label == "" then return nil end
+    return label
+end
+
 local function GivenFor(state, dropKey, winner, awardedBy)
     local holder = LeaderGUID()
     if not holder then return nil end
@@ -687,11 +772,8 @@ local function GivenFor(state, dropKey, winner, awardedBy)
     if type(row) == "table" and type(row.index) == "number" then
         ev.answer = row.index
         -- Pass is not one of the session texts. Answer 2 is the first of them.
-        if row.index >= 2 and LC.ButtonsFromHash then
-            local list = LC.ButtonsFromHash(state.sheetHash)
-            local label = list and list[row.index - 1]
-            if type(label) == "string" and label ~= "" then ev.reason = label end
-        end
+        local why = AnswerReason(state, dropKey, winner)
+        if why then ev.reason = why end
     end
     return ev
 end
@@ -730,7 +812,11 @@ local function WriteAsked(state, kind, drop, winner, awardedBy)
         sessionId = state.sessionId,
         dropKey = drop,
     }
-    if kind == "correct" then ev.winnerGUID = winner end
+    if kind == "correct" then
+        ev.winnerGUID = winner
+        local why = AnswerReason(state, drop, winner)
+        if why then ev.reason = why end
+    end
     return ev
 end
 

@@ -136,6 +136,13 @@ local function seen(rows, winner)
     return false
 end
 
+local function hasId(list, id)
+    for i = 1, #list do
+        if list[i].id == id then return true end
+    end
+    return false
+end
+
 local function restore()
     if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = nil end
     KARTTEST.bags = {}
@@ -684,6 +691,14 @@ local ok, err = xpcall(function()
     state = merrit.KART.LC.State()
     before = state.generation
     refill()
+    RaidSim.As(corvin, function()
+        T.eq(corvin.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = keyB,
+            index = 3,
+            senderNo = 1,
+        }), true, "Corvin answers the drop that will be corrected")
+    end)
     RaidSim.As(alric, function()
         local beforeAsk = #RaidSim.Sent(sim, "CL_ASK")
         local beforeCorrect = #RaidSim.Sent(sim, "CL_CORRECTED")
@@ -703,8 +718,23 @@ local ok, err = xpcall(function()
         T.eq(decoded.body.winnerGUID, CORVIN, "the ask names the new winner")
         T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyB).winnerGUID, CORVIN,
             "the correction names Corvin")
+        T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyB).reason, "Upgrade",
+            "the award adopts the new winner's answer")
         T.eq(alric.KART.LCSession.Award(alric.KART.LC.State(), keyA).winnerGUID, SINJA,
             "the other award stays Sinja's")
+        local corrected = RaidSim.Sent(sim, "CL_CORRECTED")
+        local carried = alric.KART.LC.Decode(corrected[#corrected].msg)
+        T.eq(carried.body.reason, "Upgrade", "the correction carries the answer text")
+        local stored
+        local history = alric.env.KART_LootHistory
+        for i = 1, #history do
+            if history[i].id == keyB then stored = history[i] end
+        end
+        T.eq(stored and stored.winner, "Corvin", "a correction rewrites the stored winner")
+        T.eq(stored and stored.player, alric.KART.LC.ExportName(CORVIN),
+            "a correction rewrites the stored realm name")
+        T.eq(stored and stored.reason, "Upgrade", "a correction rewrites the stored reason")
+        T.eq(stored and stored.exported, false, "a correction waits for a new export")
     end)
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
@@ -724,6 +754,8 @@ local ok, err = xpcall(function()
             "the writer takes the award back")
         T.is_nil(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyC),
             "the take-back clears the award")
+        T.eq(hasId(merrit.env.KART_LootHistory, keyC), false,
+            "a take-back drops the stored row")
         local function inject(body)
             local msg = merrit.KART.LC.Encode("CL_ASK", body, SINJA, MERRIT)
             local frame = merrit.AceComm.frame
@@ -845,6 +877,8 @@ local ok, err = xpcall(function()
         local fresh = bramor.KART.LH.UnexportedEntries()
         T.eq(hasId(fresh, "rc-bobby"), true, "the export bookkeeping stays on the store")
         T.eq(hasId(fresh, keyA), true, "a panel award waits in the new export")
+        T.eq(hasId(fresh, keyC), false, "a taken-back award is not waiting to export")
+        T.eq(hasId(fresh, keyB), true, "a corrected award is still waiting to export")
         local cut = bramor.KART.LH.BuildRCLootCouncilJSON(fresh)
         T.truthy(cut:find('"player":"Sinja-TarrenMill"', 1, true),
             "the new export names the character and the realm")
@@ -878,6 +912,49 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(0.3)
     T.eq(alric.KART.LCVote.IsShown(), false, "the end hides the vote window")
     T.eq(alric.KART.LCPanel.IsShown(), true, "the end leaves the panel open")
+
+    local function laterSession()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_OPENED",
+                logNo = 1,
+                generation = 1,
+                sessionId = "ui-later",
+                encounter = 3211,
+                killedAt = 9300,
+                drops = { { itemID = 249309, copy = 1 } },
+                raid = { BRAMOR, MERRIT },
+                writer = MERRIT,
+            }), true, "a later session opens on its own drops")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        RaidSim.As(bramor, function()
+            local function rowFor(list, id)
+                for i = 1, #list do
+                    if list[i].id == id then return list[i] end
+                end
+            end
+            local live = bramor.KART.LH.VisibleRows()
+            local keptRow = rowFor(live, keyB)
+            T.eq(hasId(live, keyC), false, "a later session does not show a taken-back award")
+            T.eq(keptRow and keptRow.winner, "Corvin",
+                "a later session keeps the corrected winner")
+            T.eq(keptRow and keptRow.player, bramor.KART.LC.ExportName(CORVIN),
+                "a later session keeps the corrected realm name")
+            T.eq(keptRow and keptRow.reason, "Upgrade",
+                "a later session keeps the corrected reason")
+            local fresh = bramor.KART.LH.UnexportedEntries()
+            T.eq(hasId(fresh, keyC), false, "a taken-back award stays out of the export bookkeeping")
+            T.eq(hasId(fresh, keyB), true, "a corrected award stays in the export bookkeeping")
+            local filtered = bramor.KART.LH.FilteredEntries()
+            T.eq(hasId(filtered, keyC), false, "the history filter keeps a take-back")
+            local json = bramor.KART.LH.BuildRCLootCouncilJSON()
+            T.eq(json:find(keyC, 1, true), nil, "the export leaves a taken-back drop out")
+            T.truthy(json:find(bramor.KART.LC.ExportName(CORVIN), 1, true),
+                "the export names the corrected winner")
+        end)
+    end
+    laterSession()
 
     RaidSim.As(alric, function() alric.KART.LCPanel.Hide() end)
     RaidSim.As(sinja, function()
