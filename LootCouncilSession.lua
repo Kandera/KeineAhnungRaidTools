@@ -330,6 +330,7 @@ end
 -- An empty log has no writer yet: CL_OPENED is sent by the writer it names.
 -- A closed log takes no new CL_OPENED. Sequence rejects every new sessionId
 -- as "bad". The caller passes a fresh Blank() for the next session (Stufe 2).
+-- OnAsk is the same writer rule for a whisper. The pen-race test checks both.
 local function SenderOk(state, ev, senderGUID)
     local sender = Guid(senderGUID)
     if not sender then return false end

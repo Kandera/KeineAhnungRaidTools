@@ -859,6 +859,9 @@ local function OnAsk(env, transport)
     if env.dest ~= UnitGUID("player") then return end
     local state = currentId and sessions[currentId]
     if not state or state.closed or not state.sessionId then return end
+    -- Writer guard, paired with SenderOk. A whisper to the previous writer
+    -- stops here. SenderOk rejects an ordered event from anyone else. The
+    -- pen-race test checks that pair.
     if state.writer ~= UnitGUID("player") then return end
     if not InSessionList(state, transport) then return end
     local kind = AskKind(body.action)

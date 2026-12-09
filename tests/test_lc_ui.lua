@@ -595,6 +595,38 @@ local ok, err = xpcall(function()
         "a council member can ask for an award")
     T.eq(alric.KART.LCPanel.EndButton():IsEnabled(), false, "a raider cannot end the session")
     T.eq(alric.KART.LCPanel.HandButton(MERRIT):IsShown(), false, "a raider cannot hand the pen")
+    RaidSim.As(merrit, function()
+        merrit.KART.LCPanel.Show()
+        merrit.KART.LCPanel.Select(keyA)
+        merrit.KART.LCPanel.Refresh()
+        local rows = 0
+        local order = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }
+        for i = 1, #order do
+            local row = merrit.KART.LCPanel.CandidateRow(order[i])
+            if row and row:IsShown() then rows = rows + 1 end
+        end
+        local first
+        for i = 1, #order do
+            if order[i] ~= MERRIT then
+                local hand = merrit.KART.LCPanel.HandButton(order[i])
+                if hand and hand:IsShown() then
+                    first = hand
+                    break
+                end
+            end
+        end
+        T.truthy(first, "the writer lists the pen")
+        merrit.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
+        })
+        merrit.KART.LCWindows.Layout()
+        T.eq(select(5, first:GetPoint(1)), -rows * 24,
+            "the pen starts under the grown rows")
+        merrit.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+        })
+        merrit.KART.LCWindows.Layout()
+    end)
     RaidSim.As(sinja, function()
         local beforeSent = #RaidSim.Sent(sim, "CL_BALLOT")
         sinja.KART.LCPanel.Show()
