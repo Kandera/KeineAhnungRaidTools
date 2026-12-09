@@ -407,7 +407,10 @@ function LC.PersonName(guid)
 end
 
 -- The export wants Name-Realm, the same shape RC rows already store.
--- UnitName omits the realm for a same-realm unit. GetRealmName fills it.
+-- UnitName omits the realm for a same-realm unit. That gap is filled with
+-- the canonical own realm, the same spelling the rest of KART stores.
+-- A realm UnitName already returned is left as it arrived.
+-- GetNormalizedRealmName is PlayerScriptDocumentation.lua:242.
 -- GetRealmName is ConnectionDocumentation.lua:31.
 function LC.ExportName(guid)
     if type(guid) ~= "string" or guid == "" then return "" end
@@ -416,7 +419,7 @@ function LC.ExportName(guid)
     local name, realm = UnitName(unit)
     if KAUtil.IsSecret(name) or type(name) ~= "string" or name == "" then return guid end
     if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then
-        realm = GetRealmName()
+        realm = KAUtil.CanonRealm(GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName())
     end
     if KAUtil.IsSecret(realm) or type(realm) ~= "string" or realm == "" then return name end
     return name .. "-" .. realm

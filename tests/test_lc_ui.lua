@@ -729,7 +729,7 @@ local ok, err = xpcall(function()
             if store[i].id == keyA then kept = store[i] end
         end
         T.eq(kept and kept.winner, "Sinja", "the stored winner is the nickname")
-        T.eq(kept and kept.player, "Sinja-TarrenMill", "the stored export name is Name-Realm")
+        T.eq(kept and kept.player, "Sinja-tarrenmill", "the stored export name is the canonical realm")
         T.eq(kept and kept.exported, false, "a panel award starts unexported")
         T.eq(kept.winner:find("Player-", 1, true), nil, "the stored winner is not a guid")
         rows = bramor.KART.LH.VisibleRows()
@@ -737,6 +737,17 @@ local ok, err = xpcall(function()
     T.eq(seen(rows, "Bobby"), false, "the council view hides the RC row")
     T.eq(seen(rows, "Sinja"), true, "the council view shows the live winner")
     T.eq(seen(rows, "Sinja-TarrenMill"), false, "the window keeps the nickname")
+    RaidSim.As(bramor, function()
+        local prevNorm = bramor.env.GetNormalizedRealmName
+        local prevRealm = bramor.env.GetRealmName
+        bramor.env.GetNormalizedRealmName = function() return "TarrenMill" end
+        bramor.env.GetRealmName = function() return "Die Aldor" end
+        local named = bramor.KART.LC.ExportName(SINJA)
+        bramor.env.GetNormalizedRealmName = prevNorm
+        bramor.env.GetRealmName = prevRealm
+        T.eq(named, "Sinja-tarrenmill",
+            "the own realm is the canonical normalized name")
+    end)
     RaidSim.As(bramor, function()
         bramor.env.KART_Settings.rcCouncilMigrated = nil
         bramor.KART.RC.Enable()
@@ -928,7 +939,7 @@ local ok, err = xpcall(function()
         T.eq(named, true, "the player list names the live winner")
         local json = bramor.KART.LH.BuildRCLootCouncilJSON()
         T.truthy(json:find("Sinja", 1, true), "the export reads the live log")
-        T.truthy(json:find('"player":"Sinja-TarrenMill"', 1, true),
+        T.truthy(json:find('"player":"Sinja-tarrenmill"', 1, true),
             "the full export names the character and the realm")
         T.eq(json:find("Bobby", 1, true), nil, "the export skips the RC row")
         local fresh = bramor.KART.LH.UnexportedEntries()
@@ -937,7 +948,7 @@ local ok, err = xpcall(function()
         T.eq(hasId(fresh, keyC), false, "a taken-back award is not waiting to export")
         T.eq(hasId(fresh, keyB), true, "a corrected award is still waiting to export")
         local cut = bramor.KART.LH.BuildRCLootCouncilJSON(fresh)
-        T.truthy(cut:find('"player":"Sinja-TarrenMill"', 1, true),
+        T.truthy(cut:find('"player":"Sinja-tarrenmill"', 1, true),
             "the new export names the character and the realm")
         T.eq(cut:find(SINJA, 1, true), nil, "the new export does not use the guid")
         local window = {
