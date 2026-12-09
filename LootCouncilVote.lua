@@ -251,6 +251,7 @@ local function TakeRow(i)
     -- and must not sit under a vertically centered line.
     -- SetPoint is ScriptRegionResizing.lua:63.
     row.text:SetPoint("TOPLEFT", 4, -2)
+    if row.text.SetWordWrap then row.text:SetWordWrap(false) end
     KART.UI:RegisterLabel(row.text)
     row.btn = Button(row, Text("LC_BTN_PASS"), function()
         SendCard(row.card, Vote.PassIndex())
@@ -259,6 +260,37 @@ local function TakeRow(i)
     row.btn:SetPoint("RIGHT", -4, 0)
     cardPool[i] = row
     return row
+end
+
+-- Drop one UTF-8 character from the end. A cut must not finish on a
+-- single `|`. There is no utf8 library. string.byte is Core/Lua/string.lua:26.
+-- string.sub is string.lua:169. FontString:SetWordWrap is FontString.lua:245.
+local function DropChar(text)
+    local n = #text
+    if n == 0 then return "" end
+    local i = n
+    while i > 1 do
+        local b = text:byte(i)
+        if b < 128 or b >= 192 then break end
+        i = i - 1
+    end
+    local prefix = text:sub(1, i - 1)
+    if prefix:sub(-1) == "|" then prefix = prefix:sub(1, -2) end
+    return prefix
+end
+
+local function FitCard(fs, cap)
+    if not fs then return end
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    local guard = 0
+    while fs.GetStringWidth and fs:GetStringWidth() > cap and guard < 400 do
+        guard = guard + 1
+        local text = fs:GetText() or ""
+        local shorter = DropChar(text)
+        if shorter == text then break end
+        fs:SetText(shorter)
+        if shorter == "" then break end
+    end
 end
 
 local function MarkOf(mine, labels)
@@ -285,6 +317,28 @@ local function CardHead(state, card)
     return fallback
 end
 
+-- The first copy that has an answer. Two copies of one item are one card,
+-- so the answer and the note are drawn once.
+local function FirstAnswer(state, card, me)
+    local keys = card and card.keys or {}
+    for i = 1, #keys do
+        local answers = state and state.answers and state.answers[keys[i]]
+        local mine = answers and me and answers[me]
+        if type(mine) == "table" and type(mine.index) == "number" then return mine end
+    end
+    return nil
+end
+
+local function CardLine(state, card, labels, me)
+    local text = CardHead(state, card)
+    if text ~= "" then text = text .. " " end
+    local mine = FirstAnswer(state, card, me)
+    text = text .. MarkOf(mine, labels)
+    local note = mine and mine.note or ""
+    if type(note) == "string" and note ~= "" then text = text .. " " .. Plain(note) end
+    return text
+end
+
 function Vote.Refresh()
     if not frame then return end
     local state = State()
@@ -295,18 +349,7 @@ function Vote.Refresh()
         local row = TakeRow(i)
         local card = shown[i]
         row.card = card
-        local bits = {}
-        for k = 1, #card.keys do
-            local key = card.keys[k]
-            local answers = state and state.answers and state.answers[key]
-            local mine = answers and me and answers[me]
-            local note = mine and mine.note or ""
-            bits[k] = MarkOf(mine, labels)
-            if note ~= "" then bits[k] = bits[k] .. " " .. Plain(note) end
-        end
-        local head = CardHead(state, card)
-        if head ~= "" then head = head .. " " end
-        row.text:SetText(head .. table.concat(bits, " "))
+        row.text:SetText(CardLine(state, card, labels, me))
         row.linkWidth = row.text:GetStringWidth() or 0
         row.btn.label:SetText(Text("LC_BTN_PASS"))
         PaintAnswers(row, labels)
@@ -419,6 +462,9 @@ function Vote.Layout(token)
         local row = cardPool[i]
         if row:IsShown() then
             row:SetWidth(inner)
+            -- rowW - 48 still holds a 54-character link plus the answer
+            -- at 6px, so the cap sits a button further in.
+            FitCard(row.text, inner - 64)
             local buttons = PlaceButtons(row)
             local textH = LineHeight(row.text, base)
             if textH > buttons then buttons = textH end
