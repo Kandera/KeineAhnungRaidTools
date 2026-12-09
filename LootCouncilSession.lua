@@ -5,7 +5,7 @@ KART.LCSession = KART.LCSession or {}
 local LCSession = KART.LCSession
 
 -- Letters, not bytes. The vote box stops here. A longer note on the wire
--- is cut to the same count. EditBox:SetMaxLetters is EditBox.lua:295.
+-- is cut to the same count. EditBox:SetMaxLetters is EditBox.lua:297.
 LCSession.NOTE_MAX = 120
 
 -- Ordered session log, plus the free last-write rows.

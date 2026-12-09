@@ -721,7 +721,7 @@ function _G.CreateFrame(_, name, parent, _)
     local text = ""
     function f:SetText(v) text = tostring(v or ""); return f end
     function f:GetText() return text end
-    -- EditBox:SetMaxLetters is EditBox.lua:295. The catch-all would return
+    -- EditBox:SetMaxLetters is EditBox.lua:297. The catch-all would return
     -- the frame, so a note cap could not be read back.
     local maxLetters
     function f:SetMaxLetters(n) maxLetters = n end

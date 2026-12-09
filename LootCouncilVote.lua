@@ -505,7 +505,7 @@ local function Build()
     frame.noteLabel = noteLabel
     noteBox = KART.UI:CreateStyledEditBox(frame)
     noteBox:SetSize(360, 18)
-    -- EditBox:SetMaxLetters is EditBox.lua:295. The receiver cuts to the same count.
+    -- EditBox:SetMaxLetters is EditBox.lua:297. The receiver cuts to the same count.
     if noteBox.SetMaxLetters then
         noteBox:SetMaxLetters(LCSession and LCSession.NOTE_MAX or 120)
     end
