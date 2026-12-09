@@ -759,7 +759,6 @@ function RC.LayoutSettingsCard()
     placeCheck(RC.CbTransmog)
     if RC.BtnResend then place(RC.BtnResend, 28) end
     card:SetSize(500, y + 12)
-    if KART.BT and KART.BT.PlaceSettingsCard then KART.BT.PlaceSettingsCard() end
     if KART.UpdateScrollRange then KART.UpdateScrollRange() end
 end
 

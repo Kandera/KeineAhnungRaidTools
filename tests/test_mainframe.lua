@@ -55,6 +55,12 @@ T.eq(KART.RC.CbPath:GetParent():GetParent(), KART.LootPanel,
     "the sheet controls hang on the Loot panel")
 T.eq(KART.RC.SettingsCard:GetParent() == KART.SettingsPanel, false,
     "Settings no longer holds the loot card")
+local cardPoint, cardRel, cardRelPoint, cardX, cardY = KART.RC.SettingsCard:GetPoint(1)
+T.eq(cardPoint, "TOPLEFT", "the loot card anchors from its top left")
+T.eq(cardRel, KART.LootPanel, "the loot card anchors on the Loot panel")
+T.eq(cardRelPoint, "TOPLEFT", "the loot card anchors to the Loot panel's top left")
+T.eq(cardX, 20, "the loot card is 20px from the left")
+T.eq(cardY, -12, "the loot card is 12px from the top")
 T.truthy(KART.SldCtSwapDuration, "Taunt Swap duration lives on the Co-Tank tab")
 T.truthy(KART.SldCtAlertFontSize, "Taunt Alert icon size lives on the Co-Tank tab")
 T.truthy(KART.CbCtAlertHideOwn, "Taunt Alert hide-own lives on the Co-Tank tab")
@@ -90,6 +96,15 @@ do
     T.eq(KART.CurrentTab, 5, "the Loot tab is ShowTab index 5")
     T.truthy(KART.BtnLoot, "the Loot sidebar button exists")
     T.eq(KART.BtnLoot.text:GetText(), KART.L.TAB_LOOT, "the Loot tab label is TAB_LOOT")
+    local savedLoot = KART.L.TAB_LOOT
+    KART.L.TAB_LOOT = "LootProbe"
+    local okLoot, errLoot = pcall(function() As(function() KART.UI:ApplyLocaleRefreshers() end) end)
+    T.truthy(okLoot, "the locale refresher runs for the Loot tab: " .. tostring(errLoot))
+    T.eq(KART.BtnLoot.text:GetText(), "LootProbe", "the Loot tab label follows the locale refresher")
+    KART.L.TAB_LOOT = savedLoot
+    local okBack, errBack = pcall(function() As(function() KART.UI:ApplyLocaleRefreshers() end) end)
+    T.truthy(okBack, "the locale refresher restores the Loot tab: " .. tostring(errBack))
+    T.eq(KART.BtnLoot.text:GetText(), savedLoot, "the Loot tab label is restored after the refresher")
     local iconPath = KART.BtnLoot.icon and KART.BtnLoot.icon:GetTexture() or ""
     T.eq(type(iconPath) == "string" and iconPath:find("tab-loot.png", 1, true) ~= nil, true,
         "the Loot tab uses tab-loot.png")
@@ -159,7 +174,7 @@ do
         end
         return above - (y or 0) + (frame:GetHeight() or 0)
     end
-    local function fit(size, previous)
+    local function fit(size)
         As(function()
             KART.ShowTab(4)
             KART.UI:ApplyStyle({
@@ -169,21 +184,28 @@ do
         end)
         local breakBottom = bottom(KART.BT.SettingsCard)
         local h = child:GetHeight()
-        T.eq(h >= breakBottom, true,
-            "the break card sits inside the settings scroll at content size " .. size)
-        if previous then
-            T.eq(h >= breakBottom, true, "a larger content font still fits the break card")
-        end
+        T.eq(h, math.max(breakBottom + 24, scroll:GetHeight()),
+            "the settings scroll is the break card plus its tail, with no loot-card share, at content size " .. size)
         return h
     end
-    local h13 = fit(13)
-    local h20 = fit(20, h13)
+    fit(13)
+    local h20 = fit(20)
     local col = KART.SettingsColorCard
     local oldCol = col:GetHeight()
     col:SetHeight(oldCol + 40)
     As(function() KART.UpdateScrollRange() end)
     T.eq(child:GetHeight(), h20 + 40, "the settings scroll uses the colour card's measured height")
     col:SetHeight(oldCol)
+    As(function() KART.UpdateScrollRange() end)
+    local rcCard = KART.RC.SettingsCard
+    local oldRc = rcCard:GetHeight()
+    rcCard:SetHeight(oldRc + 210)
+    As(function()
+        KART.ShowTab(4)
+        KART.UpdateScrollRange()
+    end)
+    T.eq(child:GetHeight(), h20, "a taller loot card does not stretch the settings scroll")
+    rcCard:SetHeight(oldRc)
     As(function() KART.UpdateScrollRange() end)
     As(function()
         KART.UI:ApplyStyle({
