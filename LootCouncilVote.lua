@@ -225,15 +225,11 @@ local function TakeAnswer(row, i)
 end
 
 local function PaintAnswers(row, labels)
-    local anchor = row.btn
-    for i = #labels, 1, -1 do
+    for i = 1, #labels do
         local btn = TakeAnswer(row, i)
         btn.index = i + 1
         btn.label:SetText(labels[i])
-        btn:ClearAllPoints()
-        btn:SetPoint("RIGHT", anchor, "LEFT", -4, 0)
         btn:Show()
-        anchor = btn
     end
     local answers = row.answers
     if answers then
@@ -258,6 +254,14 @@ local function TakeRow(i)
     row.btn:SetPoint("RIGHT", -4, 0)
     cardPool[i] = row
     return row
+end
+
+local function MarkOf(mine, labels)
+    if type(mine) ~= "table" or type(mine.index) ~= "number" then return "-" end
+    if mine.index == Vote.PassIndex() then return Text("LC_BTN_PASS") end
+    local word = type(labels) == "table" and labels[mine.index - 1] or nil
+    if type(word) == "string" and word ~= "" then return word end
+    return "-"
 end
 
 local function CardHead(state, card)
@@ -291,12 +295,13 @@ function Vote.Refresh()
             local key = card.keys[k]
             local answers = state and state.answers and state.answers[key]
             local mine = answers and me and answers[me]
-            local mark = mine and mine.index or "-"
             local note = mine and mine.note or ""
-            bits[k] = tostring(mark)
+            bits[k] = MarkOf(mine, labels)
             if note ~= "" then bits[k] = bits[k] .. " " .. Plain(note) end
         end
         local head = CardHead(state, card)
+        row.text:SetText(head)
+        row.linkWidth = row.text:GetStringWidth() or 0
         if head ~= "" then head = head .. " " end
         row.text:SetText(head .. table.concat(bits, " "))
         row.btn.label:SetText(Text("LC_BTN_PASS"))
@@ -343,9 +348,58 @@ local function LineHeight(widget, fallback)
     return h
 end
 
+local function ButtonWidth(btn)
+    local label = btn and btn.label
+    local w = label and label.GetStringWidth and label:GetStringWidth() or 0
+    if type(w) ~= "number" or w < 1 then w = 24 end
+    return w + 16
+end
+
+local function ShownButtons(row)
+    local list = {}
+    if row.btn and row.btn:IsShown() then list[#list + 1] = row.btn end
+    local answers = row.answers
+    if type(answers) ~= "table" then return list end
+    for i = 1, #answers do
+        if answers[i]:IsShown() then list[#list + 1] = answers[i] end
+    end
+    return list
+end
+
+-- The first line starts to the right of the item link. A button that would
+-- pass the row wraps to the next line, at the left edge, for as many lines
+-- as the labels need. GetStringWidth is the measure.
+local function PlaceButtons(row)
+    local rowW = row:GetWidth()
+    if rowW < 40 then rowW = 360 end
+    local buttons = ShownButtons(row)
+    local x0 = 4 + (row.linkWidth or 0) + 4
+    local line, x = 0, x0
+    if x0 > rowW - 40 then
+        line, x = 1, 4
+    end
+    local origin = x
+    for i = 1, #buttons do
+        local btn = buttons[i]
+        local w = ButtonWidth(btn)
+        if w > rowW - 8 then w = rowW - 8 end
+        if x ~= origin and x + w > rowW - 4 then
+            line = line + 1
+            x, origin = 4, 4
+        end
+        btn:ClearAllPoints()
+        btn:SetSize(w, 18)
+        btn:SetPoint("TOPLEFT", row, "TOPLEFT", x, -line * 18)
+        x = x + w + 4
+    end
+    if #buttons == 0 then return 0 end
+    return (line + 1) * 18
+end
+
 -- Measure every text height, then place the whole column, in this one call.
 function Vote.Layout(token)
     Vote.token = token
+    Vote.layouts = (Vote.layouts or 0) + 1
     if not frame then return end
     local y = 8
     local base = LineHeight(title, 12)
@@ -354,10 +408,16 @@ function Vote.Layout(token)
     -- The edit box has no GetStringHeight. The label above it is the measure.
     y = Place(noteBox, y, LineHeight(noteLabel, base))
     y = Place(autoBox, y, LineHeight(autoBox.text, base))
+    local inner = frame:GetWidth() - 16
+    if inner < 40 then inner = 360 end
     for i = 1, #cardPool do
         local row = cardPool[i]
         if row:IsShown() then
-            y = Place(row, y, LineHeight(row.text, base))
+            row:SetWidth(inner)
+            local buttons = PlaceButtons(row)
+            local textH = LineHeight(row.text, base)
+            if textH > buttons then buttons = textH end
+            y = Place(row, y, buttons)
         end
     end
     frame:SetHeight(y + 8)
@@ -436,4 +496,8 @@ end
 function Vote.CardText(i)
     local row = cardPool[i]
     return row and row.text and row.text:GetText() or nil
+end
+
+function Vote.Window()
+    return frame
 end

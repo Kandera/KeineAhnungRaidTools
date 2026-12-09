@@ -276,6 +276,7 @@ local ok, err = xpcall(function()
     T.eq(state.answers[keyB][ALRIC].note, "a|b", "the second copy carries the note")
     T.eq(state.answers[keyB][ALRIC].senderNo, 1, "the second copy is its own sender 1")
     T.truthy(alric.KART.LCVote.CardText(1):find("a||b", 1, true), "the window escapes the pipe")
+    T.truthy(alric.KART.LCVote.CardText(1):find("Pass", 1, true), "the card shows the pass text")
     T.truthy(alric.KART.LCVote.CardText(1):find(LINK, 1, true), "the card shows the item link")
     T.eq(alric.KART.LCVote.CardText(1):find(keyA, 1, true), nil, "the card hides the drop key")
     T.truthy(alric.KART.LCVote.CardText(2):find(tostring(OTHER), 1, true),
@@ -998,6 +999,48 @@ local ok, err = xpcall(function()
             labels = alric.KART.LCVote.Labels()
         end)
         T.eq(labels[1], "Main", "the held sheet does not repaint the open session")
+
+        local wrapLink = "|cff0070dd|Hitem:9|h[A]|h|r"
+        RaidSim.As(merrit, function()
+            local sheetHash = merrit.KART.LC.SheetHash()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_OPENED",
+                logNo = 1,
+                generation = 1,
+                sessionId = "ui-wrap",
+                encounter = 3209,
+                killedAt = 9100,
+                drops = { { itemID = 249307, copy = 1, link = wrapLink } },
+                raid = { BRAMOR, MERRIT, ALRIC },
+                writer = MERRIT,
+                sheetHash = sheetHash,
+            }), true, "the long buttons open on their own session")
+        end)
+        RaidSim.As(alric, function()
+            alric.KART.LCVote.Show()
+            local window = alric.KART.LCVote.Window()
+            local pass = alric.KART.LCVote.AnswerButton(1, 1)
+            local row = pass:GetParent()
+            local linkW = #wrapLink * 6
+            local function fits(btn, label)
+                T.truthy(btn and btn:IsShown(), label .. " is shown")
+                local _, _, _, x, y = btn:GetPoint(1)
+                x, y = x or 0, y or 0
+                local right = x + btn:GetWidth()
+                T.eq(right <= row:GetWidth(), true, label .. " stays inside the row")
+                T.eq(right + 8 <= window:GetWidth(), true, label .. " stays inside the window")
+                if y == 0 then
+                    T.eq(x >= linkW, true, label .. " does not cover the link")
+                else
+                    T.eq(y < 0, true, label .. " wraps below the link")
+                end
+            end
+            fits(pass, "pass")
+            for i = 1, 6 do
+                fits(alric.KART.LCVote.AnswerButton(1, i + 1), "answer " .. i)
+            end
+            T.eq(row:GetHeight() > 18, true, "the long labels take more than one line")
+        end)
     end
     buttons()
 
