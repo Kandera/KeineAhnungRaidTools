@@ -197,6 +197,30 @@ local ok, err = xpcall(function()
     T.eq(alric.KART.LCPanel.token, alric.KART.LCWindows.passes, "the panel took that pass")
     T.eq(alric.KART.LCTrade.token, alric.KART.LCWindows.passes, "the trade window took that pass")
 
+    local trade = alric.env.KART_LCTrade
+    T.eq(trade.title:GetNumPoints() > 0, true, "an empty trade window places the title")
+    T.eq(trade:GetHeight(), trade.title:GetStringHeight() + 20,
+        "the empty frame follows the measured title")
+    T.truthy(trade:GetBackdrop(), "the trade window has a backdrop")
+    T.eq(trade:IsMovable(), true, "the trade window moves")
+    T.eq(trade:IsClampedToScreen(), true, "the trade window stays on screen")
+    local note = alric.KART.LCVote.Note()
+    T.eq(type(note:GetScript("OnEscapePressed")), "function", "escape leaves the note")
+    T.eq(type(note:GetScript("OnEnterPressed")), "function", "enter leaves the note")
+    trade.close:Click()
+    T.eq(trade:IsShown(), false, "the close button hides the trade window")
+    RaidSim.As(alric, function()
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+        })
+        alric.KART.LCWindows.Layout()
+        T.eq(alric.env.KART_LCVote.title:GetStringHeight(), 23, "the heading follows the menu size")
+        T.eq(alric.env.KART_LCVote.noteLabel:GetStringHeight(), 13, "a label follows the content size")
+        local bare = alric.env.UIParent:CreateFontString()
+        local measured = pcall(function() bare:GetStringHeight() end)
+        T.eq(measured, false, "a FontString without a font errors")
+    end)
+
     -- The harness click does not toggle a check button. The client would have
     -- flipped it already; the handler reads that state.
     RaidSim.As(alric, function()

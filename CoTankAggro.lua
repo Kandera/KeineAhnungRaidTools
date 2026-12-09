@@ -152,9 +152,9 @@ local function ReplayBlink(frame)
     if not anim:IsPlaying() then anim:Play() end
 end
 
--- The harness answers GetNumPoints with 0. GetNumPointsSet is the real count
--- there; the game only has GetNumPoints. The last anchor is the one a drag
--- just wrote, because SetPoint appends.
+-- GetNumPoints is the anchor count. GetNumPointsSet is the same count under
+-- the name the harness grew first. The last anchor is the one a drag just
+-- wrote, because SetPoint appends.
 local function LastAnchorIndex(frame)
     local n = 0
     if frame.GetNumPointsSet then

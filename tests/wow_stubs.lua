@@ -642,6 +642,11 @@ function _G.CreateFrame(_, name, parent, _)
     local mouseEnabled, keyboardEnabled = true, true
     function f:EnableMouse(on) mouseEnabled = on ~= false end
     function f:IsMouseEnabled() return mouseEnabled end
+    local movable, clamped = false, false
+    function f:SetMovable(on) movable = on and true or false end
+    function f:IsMovable() return movable end
+    function f:SetClampedToScreen(on) clamped = on and true or false end
+    function f:IsClampedToScreen() return clamped end
     function f:EnableKeyboard(on) keyboardEnabled = on ~= false end
     function f:IsKeyboardEnabled() return keyboardEnabled end
 
@@ -669,7 +674,7 @@ function _G.CreateFrame(_, name, parent, _)
     function f:GetName() return name end
     function f:GetObjectType() return "Frame" end
     function f:GetNumRegions() return 0 end
-    function f:GetNumPoints() return 0 end
+    function f:GetNumPoints() return #points end
     function f:GetRegions() return nil end
     function f:GetID() return 0 end
 
@@ -761,7 +766,24 @@ function _G.CreateFrame(_, name, parent, _)
     -- game's regions are not frames, but every method the addon calls on one is a method a frame
     -- here already has, and a second near-identical factory would drift.
     function f:CreateTexture() return _G.CreateFrame("Frame", nil, f) end
-    function f:CreateFontString() return _G.CreateFrame("Frame", nil, f) end
+    -- A template or a later SetFont is a font. Measuring without either is the
+    -- bug the council windows had: every height came back as 12.
+    function f:CreateFontString(_, _, template)
+        local fs = _G.CreateFrame("Frame", nil, f)
+        if type(template) == "string" and template ~= "" then fs._fontObject = template end
+        function fs.SetFont(_, path, size)
+            fs._font = path
+            fs._fontSize = size
+            return true
+        end
+        function fs.GetStringHeight()
+            if not fs._font and not fs._fontObject then
+                error("FontString has no font")
+            end
+            return fs._fontSize or 12
+        end
+        return fs
+    end
 
     if name == "KART_GearScanTooltip" then InstallScanTooltip(f) end
 

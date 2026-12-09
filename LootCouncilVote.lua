@@ -11,7 +11,7 @@ local Vote = KART.LCVote
 local LC = KART.LC
 local LCSession = KART.LCSession
 
-local frame, title, noteBox, noteLabel, autoBox, autoLabel
+local frame, title, noteBox, noteLabel, autoBox
 local cardPool = {}
 
 local function Text(key)
@@ -24,6 +24,42 @@ end
 local function Plain(value)
     if type(value) ~= "string" then return "" end
     return (value:gsub("|", "||"))
+end
+
+-- Same border the history export uses. Copied here rather than shared: the
+-- three council windows are the only callers, and the table is not logic.
+local WINDOW_BACKDROP = {
+    bgFile = "Interface\\Buttons\\WHITE8X8",
+    edgeFile = "Interface\\Buttons\\WHITE8X8",
+    edgeSize = 1,
+}
+
+KART.LCWindows = KART.LCWindows or {}
+
+function KART.LCWindows.Dress(window)
+    window:SetMovable(true)
+    window:EnableMouse(true)
+    window:SetClampedToScreen(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    local ui = KART.UI
+    if ui and ui.SetPixelBackdrop then
+        ui:SetPixelBackdrop(window, WINDOW_BACKDROP)
+        window:SetBackdropColor(0.05, 0.05, 0.05, 0.92)
+        window:SetBackdropBorderColor(0, 0, 0, 1)
+    end
+    if ui and ui.CreateHeaderIconButton then
+        window.close = ui:CreateHeaderIconButton(window, "×", function() window:Hide() end)
+        window.close:SetPoint("TOPRIGHT", -4, -4)
+    end
+end
+
+local function Button(parent, text, onClick)
+    local btn = KART.UI:CreateModernButton(parent, text or "")
+    btn.label = btn.text
+    if onClick then btn:SetScript("OnClick", onClick) end
+    return btn
 end
 
 function Vote.PassIndex()
@@ -180,13 +216,10 @@ local function TakeAnswer(row, i)
     row.answers = row.answers or {}
     local btn = row.answers[i]
     if btn then return btn end
-    btn = CreateFrame("Button", nil, row)
-    btn:SetSize(64, 18)
-    btn.label = btn:CreateFontString()
-    btn.label:SetPoint("CENTER")
-    btn:SetScript("OnClick", function()
+    btn = Button(row, "", function()
         SendCard(row.card, btn.index)
     end)
+    btn:SetSize(64, 18)
     row.answers[i] = btn
     return btn
 end
@@ -215,16 +248,14 @@ local function TakeRow(i)
     if row then return row end
     row = CreateFrame("Button", nil, frame)
     row:SetSize(360, 18)
-    row.text = row:CreateFontString()
+    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.text:SetPoint("LEFT", 4, 0)
-    row.btn = CreateFrame("Button", nil, row)
-    row.btn:SetSize(72, 18)
-    row.btn:SetPoint("RIGHT", -4, 0)
-    row.btn.label = row.btn:CreateFontString()
-    row.btn.label:SetPoint("CENTER")
-    row.btn:SetScript("OnClick", function()
+    KART.UI:RegisterLabel(row.text)
+    row.btn = Button(row, Text("LC_BTN_PASS"), function()
         SendCard(row.card, Vote.PassIndex())
     end)
+    row.btn:SetSize(72, 18)
+    row.btn:SetPoint("RIGHT", -4, 0)
     cardPool[i] = row
     return row
 end
@@ -260,6 +291,7 @@ function Vote.Refresh()
     if autoBox then
         autoBox:SetChecked(not (KART_Settings and KART_Settings.lcAutoPass == false))
     end
+    Vote.Layout(Vote.token or 0)
 end
 
 function Vote.Shown()
@@ -301,8 +333,9 @@ function Vote.Layout(token)
     local base = LineHeight(title, 12)
     y = Place(title, y, base)
     y = Place(noteLabel, y, LineHeight(noteLabel, base))
-    y = Place(noteBox, y, LineHeight(noteBox, base))
-    y = Place(autoBox, y, LineHeight(autoLabel, base))
+    -- The edit box has no GetStringHeight. The label above it is the measure.
+    y = Place(noteBox, y, LineHeight(noteLabel, base))
+    y = Place(autoBox, y, LineHeight(autoBox.text, base))
     for i = 1, #cardPool do
         local row = cardPool[i]
         if row:IsShown() then
@@ -317,24 +350,27 @@ local function Build()
     frame = CreateFrame("Frame", "KART_LCVote", UIParent, "BackdropTemplate")
     frame:SetSize(400, 120)
     frame:SetPoint("CENTER", 0, 80)
-    title = frame:CreateFontString()
+    KART.LCWindows.Dress(frame)
+    title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     title:SetText(Text("LC_VOTE_TITLE"))
-    noteLabel = frame:CreateFontString()
+    KART.UI:RegisterHeading(title, "LC_VOTE_TITLE")
+    frame.title = title
+    noteLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     noteLabel:SetText(Text("LC_LBL_NOTE"))
-    noteBox = CreateFrame("EditBox", nil, frame)
+    KART.UI:RegisterLabel(noteLabel, "LC_LBL_NOTE")
+    frame.noteLabel = noteLabel
+    noteBox = KART.UI:CreateStyledEditBox(frame)
     noteBox:SetSize(360, 18)
-    noteBox:SetAutoFocus(false)
-    autoBox = CreateFrame("CheckButton", nil, frame)
-    autoBox:SetSize(18, 18)
-    autoLabel = autoBox:CreateFontString()
-    autoLabel:SetPoint("LEFT", autoBox, "RIGHT", 6, 0)
-    autoLabel:SetText(Text("LC_LBL_AUTOPASS"))
+    noteBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    frame.note = noteBox
     -- KAUI stores GetChecked from OnClick. SetChecked during a refresh does not
     -- fire this script, so the setting changes only on a click.
-    autoBox:SetScript("OnClick", function(self)
-        if not KART_Settings then return end
-        KART_Settings.lcAutoPass = self:GetChecked() and true or false
-    end)
+    autoBox = KART.UI:CreateSettingsCheckbox(frame, {
+        store = function() return KART_Settings end,
+        key = "lcAutoPass",
+        labelKey = "LC_LBL_AUTOPASS",
+        y = 0,
+    })
     frame:Hide()
 end
 

@@ -111,10 +111,9 @@ end
 local function TakeHand(i)
     local btn = handPool[i]
     if btn then return btn end
-    btn = CreateFrame("Button", nil, frame)
+    btn = KART.UI:CreateModernButton(frame, "")
+    btn.label = btn.text
     btn:SetSize(360, 18)
-    btn.label = btn:CreateFontString()
-    btn.label:SetPoint("LEFT", 4, 0)
     btn:SetScript("OnClick", function()
         Panel.Hand(btn.guid)
         Panel.Refresh()
@@ -165,6 +164,7 @@ function Panel.Refresh()
     for i = shown + 1, #handPool do
         handPool[i]:Hide()
     end
+    Panel.Layout(Panel.token or 0)
 end
 
 function Panel.BodyText()
@@ -219,18 +219,21 @@ local function Build()
     frame = CreateFrame("Frame", "KART_LCPanel", UIParent, "BackdropTemplate")
     frame:SetSize(420, 160)
     frame:SetPoint("CENTER", 40, 40)
-    title = frame:CreateFontString()
+    if KART.LCWindows and KART.LCWindows.Dress then KART.LCWindows.Dress(frame) end
+    title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     title:SetText(Text("LC_PANEL_TITLE"))
-    body = frame:CreateFontString()
-    awardBtn = CreateFrame("Button", nil, frame)
+    KART.UI:RegisterHeading(title, "LC_PANEL_TITLE")
+    frame.title = title
+    body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    KART.UI:RegisterLabel(body)
+    frame.body = body
+    awardBtn = KART.UI:CreateModernButton(frame, Text("LC_BTN_AWARD"))
+    awardBtn.label = awardBtn.text
     awardBtn:SetSize(120, 18)
-    awardBtn.label = awardBtn:CreateFontString()
-    awardBtn.label:SetPoint("LEFT", 4, 0)
     awardBtn:SetScript("OnClick", AskSelected)
-    endBtn = CreateFrame("Button", nil, frame)
+    endBtn = KART.UI:CreateModernButton(frame, Text("LC_BTN_END"))
+    endBtn.label = endBtn.text
     endBtn:SetSize(160, 18)
-    endBtn.label = endBtn:CreateFontString()
-    endBtn.label:SetPoint("LEFT", 4, 0)
     endBtn:SetScript("OnClick", function()
         Panel.EndSession()
         Panel.Refresh()

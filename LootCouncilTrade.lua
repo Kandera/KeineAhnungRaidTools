@@ -204,7 +204,8 @@ end
 local function TakeTradeLine(i)
     local line = tradeLines[i]
     if line then return line end
-    line = tradeFrame:CreateFontString()
+    line = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    if KART.UI and KART.UI.RegisterLabel then KART.UI:RegisterLabel(line) end
     tradeLines[i] = line
     return line
 end
@@ -230,6 +231,7 @@ function LCTrade.Refresh()
         tradeLines[i]:Hide()
         tradeLines[i]:SetText("")
     end
+    LCTrade.Layout(LCTrade.token or 0)
 end
 
 function LCTrade.LineText(i)
@@ -271,8 +273,13 @@ function LCTrade.Show()
         tradeFrame = CreateFrame("Frame", "KART_LCTrade", UIParent, "BackdropTemplate")
         tradeFrame:SetSize(420, 80)
         tradeFrame:SetPoint("CENTER", -40, -40)
-        tradeTitle = tradeFrame:CreateFontString()
+        if KART.LCWindows and KART.LCWindows.Dress then KART.LCWindows.Dress(tradeFrame) end
+        tradeTitle = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         tradeTitle:SetText(TradeText("LC_TRADE_TITLE"))
+        if KART.UI and KART.UI.RegisterHeading then
+            KART.UI:RegisterHeading(tradeTitle, "LC_TRADE_TITLE")
+        end
+        tradeFrame.title = tradeTitle
         tradeFrame:Hide()
     end
     LCTrade.Refresh()
