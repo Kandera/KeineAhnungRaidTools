@@ -782,12 +782,14 @@ local function TradePresent(bag, slot)
     return type(clock) == "number" or clock == false
 end
 
--- The copy whose link is the one this drop carried wins. GetItemInfo's base
--- link is not that string: a real drop's bonus ids never match it. Otherwise
--- a copy that still has a trade line. A bound older copy is neither.
+-- The copy whose item string is the one this drop carried wins. Colour and
+-- the displayed name are not part of that string (KAUtil.GetItemString,
+-- KAUtil-1.0.lua:175, BAUSTEINE "Compare two drops"). GetItemInfo's base link
+-- is not the drop: bonus ids differ. Otherwise a copy that still has a trade
+-- line. A bound older copy is neither.
 local function FindBag(itemID, want)
     if not C_Container or not C_Container.GetContainerNumSlots then return nil end
-    if type(want) ~= "string" or want == "" then want = nil end
+    local wantString = KAUtil.GetItemString(want)
     local fallbackBag, fallbackSlot
     for bag = 0, 4 do
         local n = C_Container.GetContainerNumSlots(bag) -- ContainerDocumentation.lua:121
@@ -795,7 +797,9 @@ local function FindBag(itemID, want)
             for slot = 1, n do
                 local link = C_Container.GetContainerItemLink(bag, slot) -- :81
                 if LinkItemID(link) == itemID then
-                    if want and link == want then return bag, slot end
+                    if wantString and KAUtil.GetItemString(link) == wantString then
+                        return bag, slot
+                    end
                     if not fallbackBag and TradePresent(bag, slot) then
                         fallbackBag, fallbackSlot = bag, slot
                     end

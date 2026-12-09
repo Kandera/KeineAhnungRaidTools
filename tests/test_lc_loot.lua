@@ -1555,6 +1555,33 @@ local ok, err = xpcall(function()
             KARTTEST.bags = {}
             KARTTEST.bagTradeTime = {}
 
+            -- Same item string, different colour and name. A raw link compare misses it.
+            reset()
+            local payload = "item:" .. TWIN .. "::::::::80:268::11:1:1:::::"
+            local dropLink = "|cffa335ee|H" .. payload .. "|h[Twin]|h|r"
+            local bagLink = "|cff0070dd|H" .. payload .. "|h[Renamed]|h|r"
+            local dyeEnc = 3202
+            KARTTEST.encounterDrops[dyeEnc] = {
+                { lootListID = 1, itemHyperlink = dropLink },
+            }
+            local dyeAt = encounter(merrit, dyeEnc, 1)
+            T.eq(start(), true, "a recoloured drop opens")
+            local dyeKey = key(TWIN, 1, dyeEnc, dyeAt)
+            local decoy = oldLink(TWIN)
+            KARTTEST.bags[0] = { decoy, bagLink }
+            KARTTEST.bagTradeTime[decoy] = 1000
+            KARTTEST.bagTradeTime[bagLink] = 5400
+            local dyeReported = GetServerTime()
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LCLoot.ReportSelf(dyeKey), true,
+                    "the holder reports the recoloured copy")
+            end)
+            local dyeHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), dyeKey)
+            T.eq(dyeHeld and dyeHeld.deadline, dyeReported + 5400,
+                "the same item string matches across colour and name")
+            KARTTEST.bags = {}
+            KARTTEST.bagTradeTime = {}
+
             reset()
             local fortEnc = 3201
             KARTTEST.encounterDrops[fortEnc] = {
@@ -1583,6 +1610,30 @@ local ok, err = xpcall(function()
             C_TooltipInfo.GetBagItem = realBagTip
             KARTTEST.bags = {}
             KARTTEST.bagTradeTime = {}
+
+            -- The waiting kill, not the open session. CopyDrops is what survives logout.
+            reset()
+            local keepEnc = 3203
+            KARTTEST.encounterDrops[keepEnc] = {
+                { lootListID = 1, itemHyperlink = plate.link },
+            }
+            local keepAt = encounter(merrit, keepEnc, 1)
+            local keepKey = key(PLATE, 1, keepEnc, keepAt)
+            RaidSim.As(merrit, function()
+                KARTTEST.FireEvent("PLAYER_LOGOUT")
+            end)
+            merrit.KART.LC.Reset()
+            merrit.KART.LCLoot.Reset()
+            RaidSim.ClearLog(sim)
+            RaidSim.As(merrit, function()
+                KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+            end)
+            refill()
+            T.eq(start(), true, "the reloaded kill opens")
+            local kept = merrit.KART.LC.State()
+            local keptDrop = kept and kept.drops and kept.drops[keepKey]
+            T.eq(keptDrop and keptDrop.link, plate.link,
+                "reload keeps the drop link on the open")
         end
         proveRound()
     end

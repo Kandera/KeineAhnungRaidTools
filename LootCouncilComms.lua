@@ -610,8 +610,10 @@ end
 -- KASC will not queue a second guaranteed send that is still waiting and
 -- identical. On, off, on inside one lockdown is two copies of the same text,
 -- and the raid would be left on off. A rising number makes each copy distinct.
--- SheetHash stays the payload without it. The number is not reset: a reset
--- must not make a later copy look like one that is still waiting.
+-- SheetHash stays the payload without it. The number is not reset while this
+-- client is running: a reset must not make a later copy look like one that is
+-- still waiting. A reload starts the counter at 0 again. That is enough,
+-- because the KASC queue does not survive the reload either.
 local sheetNonce = 0
 
 local function PlayerToken(value)
