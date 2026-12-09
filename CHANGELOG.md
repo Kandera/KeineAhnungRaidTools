@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The distributor can switch the raid to KART's loot council.** The choice, the distributor's name, the answer buttons, the transmog mark, and the council list travel on the raid sheet. Passing items you cannot use stays personal.
 
 ### Fixed
+- **A secret boss name from RC is not stored.** A name the client will not let an addon read, or a boss field that is not text, is left out. RC's own table is not changed.
 - **A distributor name that cannot be found does not send the sheet.** An empty field still means the raid leader. The chat line names the reason.
 - **Co-Tank: "Hide Long Duration" is translated.** German clients showed its label and tooltip in English.
 

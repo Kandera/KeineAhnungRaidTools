@@ -80,7 +80,8 @@ end
 -- RCMLLootHistorySend table so a later export matches that file.
 local function CopyHistoryFields(into, history)
     if type(history) ~= "table" then return end
-    if history.boss then into.boss = history.boss end
+    local boss = KAUtil.ReadableString(history.boss)
+    if boss then into.boss = boss end
     if history.class then into.class = history.class end
     local color = ColorOf(history.color)
     if color then into.color = color end
@@ -197,7 +198,7 @@ function LH.OnHistorySend(history, winner, session)
         item = item,
         winner = winner or "",
         reason = history.response or "",
-        boss = history.boss,
+        boss = KAUtil.ReadableString(history.boss),
         class = history.class,
         color = ColorOf(history.color),
         difficulty = difficulty or "",
@@ -230,7 +231,8 @@ end
 -- Everything else (bonus roll, personal loot, auto award) is written here from the
 -- arguments, before we care whether RC kept the row.
 local function ApplyTrackToStash(boss, reason, responseID, candData, owner)
-    if boss and not stash.boss then stash.boss = boss end
+    local plain = KAUtil.ReadableString(boss)
+    if plain and not stash.boss then stash.boss = plain end
     if type(reason) == "table" then
         if reason.text and reason.text ~= "" then stash.reason = reason.text end
         stash.isAwardReason = true
@@ -257,7 +259,7 @@ local function TrackHistoryArgs(item, boss, reason, responseID, candData, owner)
     end
     return {
         lootWon = item,
-        boss = boss,
+        boss = KAUtil.ReadableString(boss),
         response = responseText,
         responseID = responseId,
         isAwardReason = isReason,

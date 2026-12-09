@@ -1,6 +1,6 @@
 -- KAUtil-1.0: string, group, item-link and table helpers shared by every KA addon and by the
 -- other KA libraries. No dependencies, no user-visible strings, no state.
-local MAJOR, MINOR = "KAUtil-1.0", 6
+local MAJOR, MINOR = "KAUtil-1.0", 7
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -19,6 +19,14 @@ if not KAUtil then return end
 -- answering false is right.
 function KAUtil.IsSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) == true
+end
+
+-- A string an addon may read. A secret still answers type() "string" and throws
+-- on every string use, so IsSecret runs first. A non-string is nil. An empty
+-- string is kept. This does not write the caller's table.
+function KAUtil.ReadableString(value)
+    if KAUtil.IsSecret(value) or type(value) ~= "string" then return nil end
+    return value
 end
 
 function KAUtil.TrimString(s)

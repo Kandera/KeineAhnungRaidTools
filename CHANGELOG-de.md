@@ -16,6 +16,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Der Verteiler kann den Raid auf KARTs Loot-Council umstellen.** Die Wahl, der Name des Verteilers, die Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Items passen, die man nicht nutzen kann, bleibt persönlich.
 
 ### Behoben
+- **Ein geheimer Bossname aus RC wird nicht gespeichert.** Ein Name, den der Client einem Addon nicht zum Lesen gibt, oder ein Bossfeld, das kein Text ist, bleibt weg. RC's eigene Tabelle bleibt unverändert.
 - **Ein Verteilername, der sich nicht finden lässt, sendet das Blatt nicht.** Ein leeres Feld bedeutet weiter den Raidlead. Die Chatzeile nennt den Grund.
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
 

@@ -134,6 +134,24 @@ T.eq(KARTTEST.rcAwards[1].extra[3].responseID, 2, "history keeps the candidate r
 T.eq(KARTTEST.rcAwards[1].extra[3].link, "item:9", "history keeps the session item")
 T.eq(KARTTEST.rcAwards[1].extra[3].votes, 3, "history keeps the vote count")
 T.eq(KARTTEST.rcAwards[1].extra[3].note, "bis", "history keeps the council note")
+T.eq(KARTTEST.rcAwards[1].extra[3].boss, "Sentinels", "history keeps a plain boss name")
+
+local secretBoss = "HiddenBoss"
+KARTTEST.secretValues[secretBoss] = true
+RCLootCouncilML.lootTable[1].boss = secretBoss
+KARTTEST.rcAwards = {}
+RC.HandleAwardRequest("1:Ann-TarrenMill:Upgrade", ctx)
+T.eq(#KARTTEST.rcAwards, 1, "a secret boss still relays the award")
+T.is_nil(KARTTEST.rcAwards[1].extra[3].boss, "a secret boss is left out of the history callback")
+T.eq(RCLootCouncilML.lootTable[1].boss, secretBoss, "the relay does not rewrite RC's loot table")
+KARTTEST.secretValues[secretBoss] = nil
+
+RCLootCouncilML.lootTable[1].boss = 7
+KARTTEST.rcAwards = {}
+RC.HandleAwardRequest("1:Ann-TarrenMill:Upgrade", ctx)
+T.is_nil(KARTTEST.rcAwards[1].extra[3].boss, "a non-string boss is left out of the history callback")
+T.eq(RCLootCouncilML.lootTable[1].boss, 7, "a number boss stays on RC's loot table")
+
 RCLootCouncil.GetActiveModule = prevModule
 RCLootCouncilML.lootTable = nil
 RCLootCouncilML.AwardPopupOnClickYesCallback = nil

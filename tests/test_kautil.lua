@@ -100,6 +100,21 @@ T.eq(KAUtil.IsFullNameInGroup(""), false, "empty input is rejected")
 T.eq(KAUtil.IsFullNameInGroup(nil), false, "nil input is rejected")
 T.truthy(KAUtil.IsFullNameInGroup("ANN-tarrenmill"), "matching is case-insensitive on both parts")
 
+-- ReadableString ----------------------------------------------------------------------
+T.eq(KAUtil.ReadableString("Vorasius"), "Vorasius", "ReadableString keeps a plain string")
+T.eq(KAUtil.ReadableString(""), "", "ReadableString keeps an empty string")
+T.is_nil(KAUtil.ReadableString(12), "ReadableString drops a number")
+T.is_nil(KAUtil.ReadableString(nil), "ReadableString drops nil")
+T.is_nil(KAUtil.ReadableString(true), "ReadableString drops a boolean")
+do
+    local secret = "HiddenBoss"
+    KARTTEST.secretValues[secret] = true
+    T.is_nil(KAUtil.ReadableString(secret), "ReadableString drops a secret string")
+    T.eq(secret, "HiddenBoss", "ReadableString does not rewrite the value it was given")
+    KARTTEST.secretValues[secret] = nil
+    T.eq(KAUtil.ReadableString(secret), "HiddenBoss", "the same string is readable once it is not secret")
+end
+
 -- DeepCopy / MergeDefaults -----------------------------------------------------------
 local src = { a = 1, nested = { b = 2 } }
 local copy = KAUtil.DeepCopy(src)
