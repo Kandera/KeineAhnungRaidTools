@@ -198,7 +198,19 @@ local ok, err = xpcall(function()
         T.eq(panel.title:GetNumPoints() > 0, true, "an empty panel places the title")
         T.eq(panel:GetHeight() > panel.title:GetStringHeight(), true,
             "an empty panel is taller than its title")
+        local tip = alric.KART.LCVote.AutoBox().tooltipText or ""
+        T.is_nil(tip:find(alric.KART.L.LC_AUTOPASS_LEAD, 1, true),
+            "a raider's vote tooltip does not add the lead line")
     end)
+    RaidSim.As(bramor, function()
+        bramor.KART.LCVote.Show()
+        local tip = bramor.KART.LCVote.AutoBox().tooltipText or ""
+        T.truthy(tip:find(bramor.KART.L.LC_AUTOPASS_LEAD, 1, true),
+            "the raid lead's vote tooltip names the exception")
+        bramor.KART.LCVote.Hide()
+    end)
+    -- Named frames share one global. Put Alric's window back.
+    _G.KART_LCVote = alric.KART.LCVote.Window()
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED",

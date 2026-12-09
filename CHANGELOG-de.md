@@ -18,6 +18,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Ein Raidlead ohne gespeichertes Blatt sendet Council aus.** Raider, die von einem älteren Raid noch an sind, gehen aus. Ein empfangenes Blatt wird so weitergegeben, wie es ankam. Ein Leitungswechsel sendet, ohne auf das nächste Roster-Event zu warten.
 - **Ein geheimer Bossname aus RC wird nicht gespeichert.** Ein Name, den der Client einem Addon nicht zum Lesen gibt, oder ein Bossfeld, das kein Text ist, bleibt weg. RC's eigene Tabelle bleibt unverändert.
 - **Ein älterer gespeicherter Verteilername fällt beim Laden weg.** Die Karte sendet keinen. Der Stift wandert weiter nur aus dem Panel.
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.

@@ -106,6 +106,10 @@ local ok, err = xpcall(function()
         "the send button uses the locale")
     T.eq(leader.PathReason:GetText(), bramor.KART.L.LC_REASON_SEND,
         "the raid lead sees the send line")
+    T.eq(leader.AutoPassLead:GetText(), bramor.KART.L.LC_AUTOPASS_LEAD,
+        "the raid lead sees the pass exception")
+    T.eq(editor.AutoPassLead:GetText(), "",
+        "a raider's pass line stays empty")
     T.eq(leader.PathExplain:GetText(), bramor.KART.L.LC_DESC_PATH,
         "the card explains that council members award from the panel")
     T.eq(editor.PathReason:GetText(), string.format(merrit.KART.L.LC_REASON_LEAD, "Bramor"),
@@ -538,6 +542,115 @@ local ok, err = xpcall(function()
         RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
         T.eq(sheets(), offBefore, "automatic send off sends nothing")
         bramor.env.KART_Settings.lcAutoSendSheet = true
+        KARTTEST.solo = {}
+        KARTTEST.inCombat = false
+        KARTTEST.SetGroupIsRaid(true)
+
+        local SINJA = sinja.guid
+        local function forgetRoster()
+            KARTTEST.solo[bramor.unit] = true
+            RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+            KARTTEST.solo[bramor.unit] = nil
+        end
+
+        -- A locked card shows the live path. An editable card keeps its tick.
+        KARTTEST.solo[bramor.unit] = true
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.SaveLocalSheet({ council = true }), true,
+                "solo stores an on draft")
+        end)
+        T.eq(bramor.env.KART_Settings.lcSheet.own, true, "a solo draft is his own sheet")
+        bramor.env.KART_Settings.kartCouncilActive = false
+        KARTTEST.solo[bramor.unit] = nil
+        leader.CbPath:SetChecked(true)
+        RaidSim.As(bramor, function() leader.RefreshSheetEnablement() end)
+        T.eq(leader.CbPath:GetChecked(), true, "an editable card keeps the draft tick")
+        T.eq(bramor.env.KART_Settings.lcSheet.council, true, "the draft keeps the path")
+        RaidSim.Promote(sim, "Merrit")
+        RaidSim.As(bramor, function() leader.RefreshSheetEnablement() end)
+        T.eq(leader.CbPath:GetChecked(), false, "a locked card shows the live path")
+        T.eq(bramor.env.KART_Settings.lcSheet.council, true,
+            "locking the card keeps the saved draft")
+        T.eq(bramor.env.KART_Settings.kartCouncilActive == true, false,
+            "the live path stays off")
+        RaidSim.Promote(sim, "Bramor")
+
+        -- Combat catch-up must not send once the group is a party.
+        KARTTEST.SetGroupIsRaid(true)
+        forgetRoster()
+        KARTTEST.inCombat = true
+        local held = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), held, "combat holds a fresh roster")
+        KARTTEST.SetGroupIsRaid(false)
+        KARTTEST.inCombat = false
+        RaidSim.As(bramor, regen)
+        T.eq(sheets(), held, "leaving combat in a party sends nothing")
+        KARTTEST.SetGroupIsRaid(true)
+
+        bramor.env.KART_Settings.lcSheet = nil
+        bramor.env.KART_Settings.rcCouncilMembers = ""
+        sinja.env.KART_Settings.kartCouncilActive = true
+        forgetRoster()
+        local bare = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), bare + 1, "a lead with no saved sheet sends council off")
+        T.eq(sinja.env.KART_Settings.kartCouncilActive, false,
+            "that sheet turns a raider off")
+        T.eq(sinja.env.KART_Settings.lcSheet.council, false,
+            "the raider stores council off")
+        T.is_nil(sinja.env.KART_Settings.lcSheet.buttons,
+            "default buttons stay off the wire")
+
+        bramor.env.KART_Settings.lcSheet = { council = false, own = true }
+        sinja.env.KART_Settings.kartCouncilActive = true
+        forgetRoster()
+        local storedOff = sheets()
+        RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(sheets(), storedOff + 1, "council off with the default buttons is sent")
+        T.eq(sinja.env.KART_Settings.kartCouncilActive, false,
+            "a raider left on turns off")
+        T.eq(sinja.env.KART_Settings.lcSheet.council, false,
+            "the stored off sheet is what the raider keeps")
+        T.is_nil(sinja.env.KART_Settings.lcSheet.buttons,
+            "the stored off sheet keeps the default buttons off the wire")
+
+        -- A received sheet must not be published again by the lead who accepted it.
+        -- The raid already stores this distributor, the path is on, and the lead's
+        -- roster is empty, so an echo would be a second sheet.
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                "the lead names the distributor on the wire")
+        end)
+        forgetRoster()
+        local echoBefore = sheets()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.PublishSheet({ council = false, distributor = MERRIT }), true,
+                "the saved distributor still publishes")
+        end)
+        T.eq(sheets(), echoBefore + 1, "a received off sheet is not echoed")
+        T.eq(heard("distributor"), MERRIT, "the echo does not replace the distributor")
+
+        bramor.env.KART_Settings.rcCouncilMembers = "Merrit;Sinja"
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, own = true }), true,
+                "the lead sends the council he named")
+        end)
+        T.deep_eq(heard("councilList"), { MERRIT, SINJA }, "peers store both council names")
+        T.eq(merrit.env.KART_Settings.lcSheet.own, false, "a received sheet is not his")
+        merrit.env.KART_Settings.rcCouncilMembers = ""
+        T.eq(#(merrit.env.KART_Settings.lcSheet.councilList or {}), 2,
+            "Merrit kept the received council")
+        RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+        RaidSim.Promote(sim, "Merrit")
+        local forwardBefore = sheets()
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PARTY_LEADER_CHANGED")
+        end)
+        T.eq(sheets(), forwardBefore + 1, "a lead change sends without a roster event")
+        T.deep_eq(heard("councilList"), { MERRIT, SINJA },
+            "the new lead forwards the received council")
+        RaidSim.Promote(sim, "Bramor")
         KARTTEST.solo = {}
         KARTTEST.inCombat = false
         KARTTEST.SetGroupIsRaid(true)

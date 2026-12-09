@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **A raid leader with no saved sheet sends council off.** Raiders left on from an older raid turn off. A sheet received from someone else is passed on as it arrived. A lead change sends without waiting for the next roster event.
 - **A secret boss name from RC is not stored.** A name the client will not let an addon read, or a boss field that is not text, is left out. RC's own table is not changed.
 - **An older saved distributor name is dropped when the sheet loads.** The settings card never sends one. The pen still moves from the panel.
 - **Co-Tank: "Hide Long Duration" is translated.** German clients showed its label and tooltip in English.

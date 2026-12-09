@@ -1243,6 +1243,9 @@ local function StoreSheet(spec)
     local saved = {
         council = spec.council and true or false,
         distributor = spec.distributor,
+        -- True when this client wrote the sheet. A received sheet stays false
+        -- so a later lead forwards the council list instead of rebuilding it.
+        own = spec.own == true,
     }
     if buttons then
         saved.buttons = buttons
@@ -1378,6 +1381,7 @@ function LC.SaveLocalSheet(spec)
         distributor = nil,
         buttons = buttons,
         transmog = transmog,
+        own = true,
     })
 end
 
@@ -1400,12 +1404,16 @@ function LC.PublishSheet(spec)
     if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
     local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
     if buttons == false then return false end
+    -- A received sheet is forwarded whole. An own sheet resolves the council
+    -- again, because members arrive after the list was first written.
+    local councilList = spec.keepCouncil and spec.councilList or SnapshotCouncil()
     local parsed = {
         council = spec.council == true,
         distributor = PlayerToken(named),
         buttons = buttons,
         transmog = transmog,
-        councilList = SnapshotCouncil(),
+        councilList = councilList,
+        own = spec.own == true,
     }
     if not StoreSheet(parsed) then return false end
     -- Record before the flag. Turning it off runs one roster pass, and that
@@ -1448,27 +1456,36 @@ local function PlayerFighting()
     return UnitAffectingCombat("player") == true
 end
 
--- A missing table must not broadcast a blank sheet and flip everyone off.
 -- Nil auto-send means on: the default is on, and an old profile has no key.
+-- No saved sheet still sends: council off, default buttons. That is the
+-- ground state, and it clears a raider who was left on from an older raid.
+-- IsInRaid is Wiki.lua:7280.
 local function AutoReady()
+    if not IsInRaid() then return false end
     if not LC.MayEditSheet() then return false end
     if type(KART_Settings) ~= "table" or KART_Settings.lcAutoSendSheet == false then return false end
-    local saved = KART_Settings.lcSheet
-    if type(saved) ~= "table" then return false end
-    if type(saved.council) ~= "boolean" and type(saved.buttons) ~= "table" then return false end
     return true
 end
 
 local function AutoSpec()
-    local saved = KART_Settings.lcSheet
+    local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
+    if type(saved) ~= "table" then
+        return { council = false, distributor = nil, own = true }
+    end
     local buttons, transmog = CleanButtons(saved.buttons, saved.transmog)
     if buttons == false then return nil end
-    return {
+    local spec = {
         council = saved.council == true,
         distributor = nil,
         buttons = buttons,
         transmog = transmog,
+        own = saved.own == true,
     }
+    if saved.own ~= true then
+        spec.keepCouncil = true
+        spec.councilList = saved.councilList
+    end
+    return spec
 end
 
 function LC.NoteSheetBroadcast()
@@ -1479,7 +1496,7 @@ end
 
 local sendingAuto = false
 local function DispatchAuto()
-    if sendingAuto or not AutoReady() then return end
+    if sendingAuto or not IsInRaid() or not AutoReady() then return end
     if PlayerFighting() then
         combatPending = true
         return
@@ -1532,6 +1549,10 @@ function LC.ConsiderAutoSend()
 end
 
 function LC.FlushAutoSend()
+    if not IsInRaid() then
+        combatPending = false
+        return
+    end
     if not combatPending or PlayerFighting() then return end
     combatPending = false
     DispatchAuto()
@@ -1622,7 +1643,11 @@ local function OnSheet(payload, ctx)
     local spec = ParseSheet(payload)
     if not spec then return end
     if not SheetAccepted(ctx and ctx.sender) then return end
+    spec.own = false
     if not StoreSheet(spec) then return end
+    -- The lead must not answer a sheet he just accepted. A raider does not
+    -- record the roster: becoming lead later still has to forward this sheet.
+    if LC.MayEditSheet() then LC.NoteSheetBroadcast() end
     ApplyCouncilFlag(spec.council)
     RefreshSheetCard()
 end
@@ -1832,6 +1857,13 @@ end
 -- Event.lua:1124. A zone change uses the same event and must not reload.
 -- Event.lua:1147. PLAYER_LOGOUT has no payload and also fires on /reload.
 local function OnFrameEvent(_, event, isInitialLogin, isReloadingUi)
+    -- Event.lua:1022. A lead change can arrive without GROUP_ROSTER_UPDATE.
+    -- Registered below even while the path is off, because the off sheet is
+    -- what a new lead sends.
+    if event == "PARTY_LEADER_CHANGED" then
+        LC.ConsiderAutoSend()
+        return
+    end
     if not FlagOn() then return end
     if event == "PLAYER_LOGOUT" then
         Persist()
@@ -1845,6 +1877,7 @@ end
 -- UnregisterComm(self) errors when self is the library (CallbackHandler-1.0.lua:144).
 local entering = CreateFrame("Frame")
 entering:SetScript("OnEvent", OnFrameEvent)
+entering:RegisterEvent("PARTY_LEADER_CHANGED")
 
 local comm = {}
 AceComm:Embed(comm)

@@ -15,8 +15,8 @@ frame:RegisterEvent("CHAT_MSG_WHISPER")
 frame:RegisterEvent("CHAT_MSG_BN_WHISPER")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 -- Event.lua:1022. A lead change can arrive without GROUP_ROSTER_UPDATE.
--- Only the sheet controls recompute here. The roster announces stay on the
--- roster event, which is what renumbers the unit tokens.
+-- The sheet controls recompute here, and the new lead sends the saved sheet.
+-- The roster announces stay on the roster event, which renumbers the unit tokens.
 frame:RegisterEvent("PARTY_LEADER_CHANGED")
 frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
 frame:RegisterEvent("READY_CHECK")
@@ -286,6 +286,8 @@ local function OnGroupRosterUpdate()
 end
 
 local function OnPartyLeaderChanged()
+    local lc = KART.LC
+    if lc and lc.ConsiderAutoSend then lc.ConsiderAutoSend() end
     local rc = KART.RC
     if rc and rc.RefreshSheetEnablement then rc.RefreshSheetEnablement() end
 end

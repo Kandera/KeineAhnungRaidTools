@@ -606,6 +606,7 @@ function RC.PublishSheetDraft(councilOn)
         distributor = nil,
         buttons = buttons,
         transmog = transmog,
+        own = true,
     }
     if not IsInGroup() then
         if LC.SaveLocalSheet and LC.SaveLocalSheet(spec) then return true end
@@ -670,12 +671,22 @@ function RC.FillButtonBoxes()
     if RC.CbTransmog then RC.CbTransmog:SetChecked(mark ~= nil) end
 end
 
+local function PathChecked()
+    if not IsInGroup() then
+        local saved = KART_Settings and KART_Settings.lcSheet
+        return type(saved) == "table" and saved.council == true
+    end
+    return KART_Settings and KART_Settings.kartCouncilActive == true
+end
+
 -- Solo, or the raid lead. Personal checkboxes stay on either way.
 -- IsInGroup is Wiki.lua:7267.
 function RC.RefreshSheetEnablement()
     if not RC.CbPath then return end
     local LC = KART.LC
     local may = not IsInGroup() or (LC and LC.MayEditSheet and LC.MayEditSheet()) or false
+    -- A locked card shows the live path. A solo draft must not stay ticked.
+    if not may then RC.CbPath:SetChecked(PathChecked()) end
     SetUsable(RC.CbPath, may)
     if RC.ButtonBoxes then
         for i = 1, #RC.ButtonBoxes do SetUsable(RC.ButtonBoxes[i], may) end
@@ -686,14 +697,6 @@ function RC.RefreshSheetEnablement()
     SetUsable(RC.CbAutoPass, true)
     SetUsable(RC.CbAutoSend, true)
     if RC.RefreshSheetReason then RC.RefreshSheetReason() end
-end
-
-local function PathChecked()
-    if not IsInGroup() then
-        local saved = KART_Settings and KART_Settings.lcSheet
-        return type(saved) == "table" and saved.council == true
-    end
-    return KART_Settings and KART_Settings.kartCouncilActive == true
 end
 
 function RC.RefreshSheetReason()
