@@ -557,11 +557,14 @@ local function ShowCouncilActions(writer, council, open)
     else
         ballotBtn:Hide()
     end
-    if open and (writer or council) then
+    local ask = open and (writer or council)
+    if ask then
+        awardBtn:Show()
         correctBtn:Show()
         takeBtn:Show()
         return
     end
+    awardBtn:Hide()
     correctBtn:Hide()
     takeBtn:Hide()
 end
@@ -580,7 +583,11 @@ function Panel.Refresh()
     body:SetText(BodyLine(state))
     local writer = AmWriter(state)
     local open = state and not state.closed
-    if open then awardBtn:Enable() else awardBtn:Disable() end
+    if open and (writer or InCouncil(state)) then
+        awardBtn:Enable()
+    else
+        awardBtn:Disable()
+    end
     if writer then endBtn:Enable() else endBtn:Disable() end
     awardBtn.label:SetText(Text("LC_BTN_AWARD"))
     endBtn.label:SetText(Text("LC_BTN_END"))
@@ -669,7 +676,7 @@ function Panel.Layout(token)
     end
     y = Place(body, y, LineHeight(body, base))
     if scroll and scroll:IsShown() then y = Place(scroll, y, scroll:GetHeight()) end
-    y = Place(awardBtn, y, LineHeight(awardBtn.label, base))
+    if awardBtn:IsShown() then y = Place(awardBtn, y, LineHeight(awardBtn.label, base)) end
     if ballotBtn:IsShown() then y = Place(ballotBtn, y, LineHeight(ballotBtn.label, base)) end
     if correctBtn:IsShown() then y = Place(correctBtn, y, LineHeight(correctBtn.label, base)) end
     if takeBtn:IsShown() then y = Place(takeBtn, y, LineHeight(takeBtn.label, base)) end

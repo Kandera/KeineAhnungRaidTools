@@ -468,7 +468,10 @@ local ok, err = xpcall(function()
         st.loadouts[SINJA] = nil
         st.log[#st.log] = nil
     end)
-    T.eq(alric.KART.LCPanel.AwardButton():IsEnabled(), true, "a raider can ask for an award")
+    T.eq(alric.KART.LCPanel.AwardButton():IsShown(), true,
+        "a council member sees the award button")
+    T.eq(alric.KART.LCPanel.AwardButton():IsEnabled(), true,
+        "a council member can ask for an award")
     T.eq(alric.KART.LCPanel.EndButton():IsEnabled(), false, "a raider cannot end the session")
     T.eq(alric.KART.LCPanel.HandButton(MERRIT):IsShown(), false, "a raider cannot hand the pen")
     RaidSim.As(sinja, function()
@@ -495,6 +498,8 @@ local ok, err = xpcall(function()
     RaidSim.As(sinja, function()
         sinja.KART.LCPanel.Show()
         sinja.KART.LCPanel.Select(keyA, SINJA)
+        T.eq(sinja.KART.LCPanel.AwardButton():IsShown(), false,
+            "a raider outside the council has no award button")
         sinja.KART.LCPanel.AwardButton():Click()
     end)
     T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given, "someone outside the council does not award")
@@ -806,6 +811,10 @@ local ok, err = xpcall(function()
     end)
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
+        T.eq(merrit.KART.LCPanel.AwardButton():IsShown(), true,
+            "the writer keeps the award button off the session list")
+        T.eq(merrit.KART.LCPanel.AwardButton():IsEnabled(), true,
+            "the writer can award off the session list")
         T.eq(merrit.KART.LCPanel.TakeButton():IsShown(), true,
             "the writer keeps take-back off the session list")
         T.eq(merrit.KART.LCPanel.CorrectButton():IsShown(), true,
@@ -980,6 +989,8 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(0.3)
     T.eq(alric.KART.LCVote.IsShown(), false, "the end hides the vote window")
     T.eq(alric.KART.LCPanel.IsShown(), true, "the end leaves the panel open")
+    T.eq(alric.KART.LCPanel.AwardButton():IsShown(), false,
+        "the end hides the award button")
 
     local function laterSession()
         RaidSim.As(merrit, function()
