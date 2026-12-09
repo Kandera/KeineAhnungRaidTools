@@ -348,6 +348,22 @@ local ok, err = xpcall(function()
     local _, passCount = cardText:gsub("Pass", "")
     T.eq(noteCount, 1, "two copies show the note once")
     T.eq(passCount, 1, "two copies show the answer once")
+    RaidSim.As(alric, function()
+        local answers = alric.KART.LC.State().answers
+        local keptA = answers[keyA][ALRIC]
+        local keptB = answers[keyB][ALRIC]
+        answers[keyA][ALRIC] = nil
+        answers[keyB][ALRIC] = { index = 2, note = "only-second" }
+        alric.KART.LCVote.Refresh()
+        local second = alric.KART.LCVote.CardText(1)
+        T.truthy(second:find("BIS", 1, true), "the second copy's answer is the card")
+        T.truthy(second:find("only-second", 1, true), "the second copy's note is the card")
+        T.eq(second:find(" -", 1, true), nil, "the unanswered first copy adds no dash")
+        T.eq(second:find("Pass", 1, true), nil, "the unanswered first copy is not the card")
+        answers[keyA][ALRIC] = keptA
+        answers[keyB][ALRIC] = keptB
+        alric.KART.LCVote.Refresh()
+    end)
     T.truthy(cardText:find("a||b", 1, true), "the window escapes the pipe")
     T.truthy(cardText:find("Pass", 1, true), "the card shows the pass text")
     T.truthy(alric.KART.LCVote.CardText(1):find(LINK, 1, true), "the card shows the item link")
@@ -530,6 +546,10 @@ local ok, err = xpcall(function()
         noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
         T.eq(noteCol:GetText(), "123456789...", "a cut does not end on a single pipe")
         T.eq(noteCol:GetText():find("|", 1, true), nil, "the cut prefix has no pipe")
+        mine.note = "12345678||abcdef"
+        alric.KART.LCPanel.Refresh()
+        noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
+        T.eq(noteCol:GetText(), "12345678||...", "a cut that ends on two pipes keeps one escaped")
         mine.note = keptNote
         alric.KART.LCPanel.Refresh()
         T.eq(alric.KART.LCPanel.CandidateRow(ALRIC).cols.note:GetText(), "a||b",
@@ -658,6 +678,27 @@ local ok, err = xpcall(function()
             "a listed council member who is not the writer does not award")
         T.is_nil(alric.KART.LCSession.Award(alric.KART.LC.State(), keyA),
             "that whisper leaves the listed session's drop open")
+    end)
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LCPanel.Hand(CORVIN), true, "the writer hands the pen to Corvin")
+    end)
+    RaidSim.As(merrit, function()
+        local beforeGiven = #RaidSim.Sent(sim, "CL_GIVEN")
+        T.eq(merrit.KART.LC.State().writer, CORVIN, "the pen is Corvin's before the late ask")
+        local raced = merrit.KART.LC.Encode("CL_ASK", {
+            kind = "CL_ASK", action = "give", dropKey = keyA, winnerGUID = SINJA,
+            sessionId = "ui-win",
+        }, ALRIC, MERRIT)
+        local frame = merrit.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", raced,
+            "WHISPER", "Alric-TarrenMill")
+        T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), beforeGiven,
+            "an ask to the previous writer does not award")
+        T.is_nil(merrit.KART.LCSession.Award(merrit.KART.LC.State(), keyA),
+            "the pen race leaves the drop open")
+    end)
+    RaidSim.As(corvin, function()
+        T.eq(corvin.KART.LCPanel.Hand(MERRIT), true, "Corvin hands the pen back")
     end)
     award(keyA)
     RaidSim.As(sinja, function()
@@ -897,6 +938,22 @@ local ok, err = xpcall(function()
         bramor.env.GetRealmName = prevRealm
         T.eq(named, "Sinja-TarrenMill",
             "an empty normalized realm drops the spaces from the raw name")
+        bramor.env.GetNormalizedRealmName = function() return "AzjolNerub" end
+        bramor.env.GetRealmName = function() return "Azjol-Nerub" end
+        named = bramor.KART.LC.ExportName(SINJA)
+        T.eq(named, "Sinja-AzjolNerub", "the normalized realm drops the hyphen")
+        bramor.env.GetNormalizedRealmName = function() return "" end
+        named = bramor.KART.LC.ExportName(SINJA)
+        T.eq(named, "Sinja-Azjol-Nerub", "the raw realm keeps its hyphen")
+        local prevUnit = bramor.env.UnitName
+        bramor.env.UnitName = function() return "Sinja", "Outland" end
+        bramor.env.UnitFullName = function() return "Sinja", "Blackhand" end
+        named = bramor.KART.LC.ExportName(SINJA)
+        T.eq(named, "Sinja-Blackhand", "a foreign name keeps UnitFullName's realm")
+        bramor.env.UnitName = prevUnit
+        bramor.env.UnitFullName = nil
+        bramor.env.GetNormalizedRealmName = prevNorm
+        bramor.env.GetRealmName = prevRealm
     end)
     RaidSim.As(bramor, function()
         bramor.env.KART_Settings.rcCouncilMigrated = nil
@@ -945,6 +1002,10 @@ local ok, err = xpcall(function()
             end
         end
         T.eq(type(keptTime), "number", "the corrected row already has a time")
+        local drop = alric.KART.LC.State().drops[keyB]
+        local realLink = drop.link
+        KARTTEST.AdvanceTime(60)
+        drop.link = "item:mutant"
         alric.KART.LCPanel.Show()
         alric.KART.LCPanel.Select(keyB, CORVIN)
         alric.KART.LCPanel.CorrectButton():Click()
@@ -980,6 +1041,9 @@ local ok, err = xpcall(function()
         T.eq(stored and stored.exported, false, "a correction waits for a new export")
         T.eq(stored and stored.time, keptTime, "a correction keeps the row time")
         T.eq(stored and stored.item, keptItem, "a correction keeps the row item")
+        T.eq(stored and stored.item == "item:mutant", false,
+            "a correction leaves the mutated link")
+        drop.link = realLink
     end)
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
