@@ -736,8 +736,8 @@ function _G.CreateFrame(_, name, parent, _)
     -- GameTooltip:SetOwner is GameTooltip.lua:171. The catch-all would
     -- return the frame, so a test could not see who owns the tooltip.
     local tipOwner, tipAnchor
-    function f:SetOwner(owner, anchor)
-        tipOwner, tipAnchor = owner, anchor
+    function f:SetOwner(who, anchor)
+        tipOwner, tipAnchor = who, anchor
         return f
     end
     function f:GetOwner() return tipOwner, tipAnchor end
