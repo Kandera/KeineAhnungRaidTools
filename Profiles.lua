@@ -56,6 +56,8 @@ function KART.LoadProfile(name)
     -- claim over a log this session never started (or over no log at all), and AutoLog.Evaluate
     -- would later stop a log the player started by hand. Re-derive it from what's actually running.
     KART_Settings.autoLogOwned = prevOwned and LoggingCombat() or false
+    -- Writes back the value this character already had. It does not turn the council on.
+    -- The merge rule forbids a setter that changes the switch.
     KART_Settings.kartCouncilActive = prevCouncil and true or false
     if type(prevSheet) == "table" then
         KART_Settings.lcSheet = prevSheet

@@ -607,14 +607,23 @@ local function SheetPayload(spec)
     return (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
 end
 
+-- KASC will not queue a second guaranteed send that is still waiting and
+-- identical. On, off, on inside one lockdown is two copies of the same text,
+-- and the raid would be left on off. A rising number makes each copy distinct.
+-- SheetHash stays the payload without it. The number is not reset: a reset
+-- must not make a later copy look like one that is still waiting.
+local sheetNonce = 0
+
 local function PlayerToken(value)
     if type(value) ~= "string" or not value:match("^Player%-") then return nil end
     return value
 end
 
+-- The third field is that rising number. It is not stored. A payload without
+-- it is not a sheet this version sends.
 local function ParseSheet(payload)
     if type(payload) ~= "string" then return nil end
-    local mark, guid = payload:match("^([01]):(.*)$")
+    local mark, guid = payload:match("^([01]):([^:]*):%d+$")
     if not mark then return nil end
     if guid ~= "" and not PlayerToken(guid) then return nil end
     return {
@@ -643,10 +652,25 @@ local function ApplySavedSheet()
     sheet.distributor = Guid(saved.distributor)
 end
 
+-- The first sheet has to come from the group leader. After that, the leader or
+-- the distributor already stored may replace it. A memory-only SetSheet does
+-- not count. Anyone else is an old or an accidental publish, and is ignored.
+local function SheetFrom(guid)
+    if type(guid) ~= "string" or guid == "" then return false end
+    if guid == LeaderGUID() then return true end
+    local saved
+    if type(KART_Settings) == "table" and type(KART_Settings.lcSheet) == "table" then
+        saved = Guid(KART_Settings.lcSheet.distributor)
+    end
+    return saved ~= nil and guid == saved
+end
+
 -- KASC drops the sender's own echo, so the sheet is stored before the send.
--- kartCouncilActive is not written. Stufe 6c is the control that sets that flag.
+-- The same right is checked first: a sender who may not publish stores nothing
+-- and sends nothing. kartCouncilActive is not written. Stufe 6c sets that flag.
 function LC.PublishSheet(spec)
     if type(spec) ~= "table" then return false end
+    if not SheetFrom(UnitGUID("player")) then return false end
     local named = spec.distributor
     if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
     local parsed = {
@@ -654,8 +678,9 @@ function LC.PublishSheet(spec)
         distributor = PlayerToken(named),
     }
     if not StoreSheet(parsed) then return false end
-    KASC:Send("KA_SHEET:" .. SheetPayload(parsed), KASC:DefaultChannel(), nil,
-        { prio = "NORMAL", guaranteed = true })
+    sheetNonce = sheetNonce + 1
+    KASC:Send("KA_SHEET:" .. SheetPayload(parsed) .. ":" .. sheetNonce,
+        KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
     return true
 end
 
@@ -663,18 +688,8 @@ function LC.SheetHash()
     return SheetPayload(sheet)
 end
 
--- The first sheet has to come from the group leader. After that, the leader or
--- the distributor already stored may replace it. Anyone else is an old or an
--- accidental publish, and is ignored.
 local function SheetAccepted(sender)
-    local guid = TransportGUID(sender)
-    if not guid then return false end
-    if guid == LeaderGUID() then return true end
-    local saved
-    if type(KART_Settings) == "table" and type(KART_Settings.lcSheet) == "table" then
-        saved = Guid(KART_Settings.lcSheet.distributor)
-    end
-    return saved ~= nil and guid == saved
+    return SheetFrom(TransportGUID(sender))
 end
 
 local function OnSheet(payload, ctx)

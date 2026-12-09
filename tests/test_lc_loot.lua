@@ -1345,7 +1345,7 @@ local ok, err = xpcall(function()
             keptDist, "a refused sheet is not stored")
         T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sheetBefore, "a refused sheet is not sent")
         RaidSim.As(bramor, function()
-            bramor.KASC:Send("KA_SHEET:1:Bramor", bramor.KASC:DefaultChannel(), nil,
+            bramor.KASC:Send("KA_SHEET:1:Bramor:1", bramor.KASC:DefaultChannel(), nil,
                 { prio = "NORMAL", guaranteed = true })
         end)
         T.eq(merrit.env.KART_Settings.lcSheet and merrit.env.KART_Settings.lcSheet.distributor,
@@ -1353,7 +1353,7 @@ local ok, err = xpcall(function()
         local strangerBefore = alric.env.KART_Settings.lcSheet
             and alric.env.KART_Settings.lcSheet.distributor
         RaidSim.As(alric, function()
-            alric.KASC:Send("KA_SHEET:1:" .. ALRIC, alric.KASC:DefaultChannel(), nil,
+            alric.KASC:Send("KA_SHEET:1:" .. ALRIC .. ":1", alric.KASC:DefaultChannel(), nil,
                 { prio = "NORMAL", guaranteed = true })
         end)
         T.eq(bramor.env.KART_Settings.lcSheet.distributor, MERRIT,
@@ -1460,6 +1460,131 @@ local ok, err = xpcall(function()
         }, MERRIT)
         T.truthy(#RaidSim.Sent(sim, "CL_GAP") > gapsMid, "off clears a pending gap question")
         sheet(MERRIT)
+
+        local function proveRound()
+            local savedAlric = alric.env.KART_Settings.lcSheet
+            alric.env.KART_Settings.lcSheet = nil
+            local sendsBefore = #RaidSim.Sent(sim, "KA_SHEET")
+            local refusedRights
+            RaidSim.As(alric, function()
+                refusedRights = alric.KART.LC.PublishSheet({ council = true, distributor = ALRIC })
+            end)
+            T.eq(refusedRights, false, "a non-leader with no saved distributor cannot publish")
+            T.is_nil(alric.env.KART_Settings.lcSheet, "that refusal stores nothing")
+            T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sendsBefore, "that refusal sends nothing")
+            T.eq(bramor.env.KART_Settings.lcSheet.distributor, MERRIT,
+                "that refusal leaves the raid's sheet")
+            alric.env.KART_Settings.lcSheet = savedAlric
+
+            -- Memory names the leader. The saved row still names Merrit, who is not the leader.
+            sheet(BRAMOR)
+            refill()
+            RaidSim.As(merrit, function()
+                T.eq(merrit.KART.LC.PublishSheet({ council = true, distributor = BRAMOR }), true,
+                    "the saved distributor can publish without being the leader")
+            end)
+            T.eq(bramor.env.KART_Settings.lcSheet.distributor, BRAMOR,
+                "a peer stores the saved distributor's sheet")
+            T.eq(alric.env.KART_Settings.lcSheet.distributor, BRAMOR,
+                "the raid stores the saved distributor's sheet")
+            refill()
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                    "the leader publishes the distributor back")
+            end)
+            sheet(MERRIT)
+
+            refill()
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LC.PublishSheet({ council = false, distributor = MERRIT }), true,
+                    "the leader turns the sheet off before the lockdown")
+            end)
+            T.eq(alric.env.KART_Settings.lcSheet.council, false, "the raid hears the sheet go off")
+            local queuedBefore = bramor.KASC.diag.sendHeldBack
+            _G.C_ChatInfo.InChatMessagingLockdown = function() return true end
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                    "on is queued during lockdown")
+                T.eq(bramor.KART.LC.PublishSheet({ council = false, distributor = MERRIT }), true,
+                    "off is queued during lockdown")
+                T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                    "on again is queued during lockdown")
+            end)
+            T.eq(alric.env.KART_Settings.lcSheet.council, false,
+                "the raid does not hear the three sheets during lockdown")
+            T.eq(bramor.env.KART_Settings.lcSheet.council, true,
+                "the sender keeps the last of the three")
+            T.eq(bramor.KASC.diag.sendHeldBack, queuedBefore + 3,
+                "three different sheets wait")
+            _G.C_ChatInfo.InChatMessagingLockdown = nil
+            refill()
+            RaidSim.As(bramor, function() bramor.KASC:OnRestrictionChanged(1, 0) end)
+            T.eq(alric.env.KART_Settings.lcSheet.council, true,
+                "the last queued sheet is on")
+            T.eq(alric.env.KART_Settings.lcSheet.distributor, MERRIT,
+                "the last queued sheet keeps the distributor")
+
+            reset()
+            local TWIN = 249222
+            KARTTEST.AddItem({
+                id = TWIN, name = "Twin", classID = 4, subclassID = 4,
+                bind = 1, equipLoc = "INVTYPE_HEAD", quality = 4, ilvl = 200,
+            })
+            local linkA = oldLink(TWIN)
+            local linkB = otherLink(TWIN)
+            local bonusEnc = 3200
+            KARTTEST.encounterDrops[bonusEnc] = {
+                { lootListID = 1, itemHyperlink = linkB },
+            }
+            local bonusAt = encounter(merrit, bonusEnc, 1)
+            T.eq(start(), true, "a bonus-id drop opens")
+            local bonusKey = key(TWIN, 1, bonusEnc, bonusAt)
+            local bonusDrop = merrit.KART.LC.State().drops[bonusKey]
+            T.eq(bonusDrop and bonusDrop.link, linkB, "the session keeps the drop's full link")
+            KARTTEST.bags[0] = { linkA, linkB }
+            KARTTEST.bagTradeTime[linkA] = 1000
+            KARTTEST.bagTradeTime[linkB] = 5400
+            local bonusReported = GetServerTime()
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LCLoot.ReportSelf(bonusKey), true,
+                    "the holder reports the bonus copy")
+            end)
+            local bonusHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), bonusKey)
+            T.eq(bonusHeld and bonusHeld.deadline, bonusReported + 5400,
+                "the drop's link picks that copy's trade time")
+            KARTTEST.bags = {}
+            KARTTEST.bagTradeTime = {}
+
+            reset()
+            local fortEnc = 3201
+            KARTTEST.encounterDrops[fortEnc] = {
+                { lootListID = 1, itemHyperlink = plate.link },
+            }
+            local fortAt = encounter(merrit, fortEnc, 1)
+            T.eq(start(), true, "the unknown-unit session opens")
+            local fortKey = key(PLATE, 1, fortEnc, fortAt)
+            KARTTEST.bags[0] = { plate.link }
+            C_TooltipInfo.GetBagItem = function(bag, slot)
+                local link = (KARTTEST.bags[bag] or {})[slot]
+                if link == plate.link then
+                    local line = (BIND_TRADE_TIME_REMAINING:gsub("%%%d+%$s", "%%s"))
+                        :gsub("%%s", "1 fortnight")
+                    return { lines = { { leftText = line } } }
+                end
+                return realBagTip(bag, slot)
+            end
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LCLoot.ReportSelf(fortKey), true,
+                    "the holder reports an unknown unit")
+            end)
+            local fortHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), fortKey)
+            T.eq(fortHeld and fortHeld.deadline, fortAt + 14400,
+                "an unknown unit is the kill plus four hours")
+            C_TooltipInfo.GetBagItem = realBagTip
+            KARTTEST.bags = {}
+            KARTTEST.bagTradeTime = {}
+        end
+        proveRound()
     end
 
     local function proveSheet()
@@ -1506,6 +1631,7 @@ local ok, err = xpcall(function()
         T.eq(eventRows("Merrit", "ENCOUNTER_END"), encounterOff, "off removes the encounter handler")
         T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 0, "off removes the roll handler")
         T.eq(handlers(merrit, "KARTCL"), 0, "off removes the session prefix")
+        T.eq(handlers(merrit, "KARTCLB"), 0, "off removes the bulk prefix")
         flag(true)
         T.eq(handlers(merrit, "KARTCL"), 1, "on off on keeps one session prefix")
         T.eq(handlers(merrit, "KARTCLB"), 1, "on off on keeps one bulk prefix")

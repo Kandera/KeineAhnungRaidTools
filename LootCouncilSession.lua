@@ -275,6 +275,9 @@ local function FillOpen(state, ev)
                 -- Optional. MatchDrop uses it after a reload; a missing id
                 -- falls back to the key, which is item, copy, and kill.
                 if type(drop.lootListID) == "number" then row.lootListID = drop.lootListID end
+                -- The full drop string, bonus ids included. FindBag matches this,
+                -- not the base link GetItemInfo returns for the item id.
+                if type(drop.link) == "string" and drop.link ~= "" then row.link = drop.link end
                 state.drops[key] = row
             end
         end

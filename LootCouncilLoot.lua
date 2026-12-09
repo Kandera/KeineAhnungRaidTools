@@ -112,12 +112,15 @@ local function Numbered(rows, encounterID, killedAt)
             local key = LCSession.DropKey(itemID, seen[itemID], encounterID, killedAt)
             if key then
                 local listID = rows[i].lootListID
+                local link = rows[i].itemHyperlink
+                if type(link) ~= "string" or link == "" then link = nil end
                 drops[#drops + 1] = {
                     key = key,
                     itemID = itemID,
                     copy = seen[itemID],
                     playerGUID = WinnerGUID(rows[i]),
                     lootListID = type(listID) == "number" and listID or nil,
+                    link = link,
                 }
             end
         end
@@ -504,6 +507,7 @@ function LCLoot.Start()
         local src = kill.drops[i]
         local row = { itemID = src.itemID, copy = src.copy }
         if type(src.lootListID) == "number" then row.lootListID = src.lootListID end
+        if type(src.link) == "string" and src.link ~= "" then row.link = src.link end
         drops[i] = row
     end
     local me = UnitGUID("player")
@@ -548,12 +552,15 @@ local function CopyDrops(src)
     for i = 1, #src do
         local drop = src[i]
         if type(drop) == "table" then
+            local link = drop.link
+            if type(link) ~= "string" or link == "" then link = nil end
             drops[#drops + 1] = {
                 key = drop.key,
                 itemID = drop.itemID,
                 copy = drop.copy,
                 playerGUID = drop.playerGUID,
                 lootListID = drop.lootListID,
+                link = link,
             }
         end
     end
@@ -767,14 +774,6 @@ local function LinkItemID(link)
     return tonumber(link:match("item:(%d+)"))
 end
 
--- ItemDocumentation.lua:240. The second return is the item link.
-local function WantedLink(itemID)
-    if not C_Item or not C_Item.GetItemInfo then return nil end
-    local _, link = C_Item.GetItemInfo(itemID)
-    if type(link) ~= "string" or link == "" then return nil end
-    return link
-end
-
 -- A number is remaining seconds. false means the trade line was there and did not parse.
 local function TradePresent(bag, slot)
     local trade = KART.LCTrade
@@ -783,11 +782,12 @@ local function TradePresent(bag, slot)
     return type(clock) == "number" or clock == false
 end
 
--- The copy with this item's full link wins. Otherwise a copy that still has a
--- trade line. A bound older copy of the same item id is neither, and is left.
-local function FindBag(itemID)
+-- The copy whose link is the one this drop carried wins. GetItemInfo's base
+-- link is not that string: a real drop's bonus ids never match it. Otherwise
+-- a copy that still has a trade line. A bound older copy is neither.
+local function FindBag(itemID, want)
     if not C_Container or not C_Container.GetContainerNumSlots then return nil end
-    local want = WantedLink(itemID)
+    if type(want) ~= "string" or want == "" then want = nil end
     local fallbackBag, fallbackSlot
     for bag = 0, 4 do
         local n = C_Container.GetContainerNumSlots(bag) -- ContainerDocumentation.lua:121
@@ -815,7 +815,7 @@ function LCLoot.ReportSelf(dropKey)
     local drop = state and state.drops and state.drops[dropKey]
     if type(drop) ~= "table" or type(drop.itemID) ~= "number" then return false end
     local clock
-    local bag, slot = FindBag(drop.itemID)
+    local bag, slot = FindBag(drop.itemID, drop.link)
     local trade = KART.LCTrade
     if bag and trade and trade.TradeReading then
         clock = trade.TradeReading(bag, slot)
