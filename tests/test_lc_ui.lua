@@ -599,11 +599,11 @@ local ok, err = xpcall(function()
         merrit.KART.LCPanel.Show()
         merrit.KART.LCPanel.Select(keyA)
         merrit.KART.LCPanel.Refresh()
-        local rows = 0
+        local listed = 0
         local order = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }
         for i = 1, #order do
             local row = merrit.KART.LCPanel.CandidateRow(order[i])
-            if row and row:IsShown() then rows = rows + 1 end
+            if row and row:IsShown() then listed = listed + 1 end
         end
         local first
         for i = 1, #order do
@@ -620,7 +620,7 @@ local ok, err = xpcall(function()
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
         })
         merrit.KART.LCWindows.Layout()
-        T.eq(select(5, first:GetPoint(1)), -rows * 24,
+        T.eq(select(5, first:GetPoint(1)), -listed * 24,
             "the pen starts under the grown rows")
         merrit.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
