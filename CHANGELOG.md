@@ -13,8 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Co-Tank can blink "NO AGGRO".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode; the text size is on the Co-Tank tab.
+- **The distributor can switch the raid to KART's loot council.** The choice, the distributor's name, the answer buttons, the transmog mark, and the council list travel on the raid sheet. Passing items you cannot use stays personal.
 
 ### Fixed
+- **A distributor name that cannot be found does not send the sheet.** An empty field still means the raid leader. The chat line names the reason.
 - **Co-Tank: "Hide Long Duration" is translated.** German clients showed its label and tooltip in English.
 
 ## [4.7.0] - 2026-12-02

@@ -14,6 +14,10 @@ frame:RegisterEvent("CHAT_MSG_OFFICER")
 frame:RegisterEvent("CHAT_MSG_WHISPER")
 frame:RegisterEvent("CHAT_MSG_BN_WHISPER")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+-- Event.lua:1022. A lead change can arrive without GROUP_ROSTER_UPDATE.
+-- Only the sheet controls recompute here. The roster announces stay on the
+-- roster event, which is what renumbers the unit tokens.
+frame:RegisterEvent("PARTY_LEADER_CHANGED")
 frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
 frame:RegisterEvent("READY_CHECK")
 frame:RegisterEvent("READY_CHECK_CONFIRM")
@@ -144,6 +148,10 @@ local function OnOwnAddonLoaded() -- luacheck: ignore 561
     end
     -- The file-load call runs before saved variables exist. Forever has no council files.
     if KART.LC and KART.LC.SyncBound then KART.LC.SyncBound() end
+    -- The settings card is built in RC.Enable. The saved sheet has to be in
+    -- memory first, including while the council is off. The live session still
+    -- loads from PLAYER_ENTERING_WORLD, and only while the path is on.
+    if KART.LC and KART.LC.AdoptSaved then KART.LC.AdoptSaved() end
 
     if KART.RC then KART.RC.Enable() end
     if KART.RegisterNeighborAddons then KART.RegisterNeighborAddons() end
@@ -270,6 +278,11 @@ local function OnGroupRosterUpdate()
     if IsInRaid() or not IsInGroup() then KART.pendingBulkRaidConvert = false end
     KART.HandleAutoPromoteThrottled()
     CallModuleHook("OnRosterUpdate")
+end
+
+local function OnPartyLeaderChanged()
+    local rc = KART.RC
+    if rc and rc.RefreshSheetEnablement then rc.RefreshSheetEnablement() end
 end
 
 local function OnPlayerRolesAssigned()
@@ -424,6 +437,7 @@ local eventHandlers = {
     CHAT_MSG_WHISPER = OnChatInvite,
     CHAT_MSG_BN_WHISPER = OnChatInvite,
     GROUP_ROSTER_UPDATE = OnGroupRosterUpdate,
+    PARTY_LEADER_CHANGED = OnPartyLeaderChanged,
     PLAYER_ROLES_ASSIGNED = OnPlayerRolesAssigned,
     READY_CHECK = OnReadyCheck,
     READY_CHECK_CONFIRM = OnReadyCheckConfirm,

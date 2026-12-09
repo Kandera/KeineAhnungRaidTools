@@ -111,6 +111,9 @@ T.truthy(toc:find("CoTankSettings%.lua"), "toc lists CoTankSettings.lua")
 T.truthy(toc:find("OptionalDeps:.*BigWigs", 1, false), "toc OptionalDeps lists BigWigs so it loads before KART")
 T.truthy(toc:find("DBM%-Core"), "toc OptionalDeps lists DBM-Core")
 
+Wired('frame:RegisterEvent("PARTY_LEADER_CHANGED")', "PARTY_LEADER_CHANGED is registered")
+Wired("PARTY_LEADER_CHANGED = OnPartyLeaderChanged", "and routed to the sheet enablement")
+Wired("rc.RefreshSheetEnablement", "a lead change recomputes sheet enablement")
 Wired('frame:RegisterEvent("CHAT_MSG_OFFICER")', "CHAT_MSG_OFFICER is registered for invite keywords")
 Wired("channels.OFFICER", "officer chat is gated by inviteChannels")
 
@@ -131,11 +134,15 @@ do
     local function at(needle) return own and own:find(needle, 1, true) end
     local merge, mig = at("KAUtil.MergeDefaults"), at("KART.CT.MigrateProfile")
     local bound = at("KART.LC.SyncBound()")
+    local adopt = at("KART.LC.AdoptSaved()")
+    local enable = at("KART.RC.Enable()")
     local loc, sync = at("KART.UI:ApplyLocaleRefreshers()"), at("KART.SyncSettingsToUI()")
     local styles = at("KART.UpdateStyles()")
     T.truthy(merge and mig and bound and loc and sync and styles
         and merge < mig and mig < bound and bound < loc and loc < sync and sync < styles,
         "own ADDON_LOADED keeps MergeDefaults, schema migrate, council bind, locale, sync, then styles")
+    T.truthy(bound and adopt and enable and bound < adopt and adopt < enable,
+        "the saved sheet is adopted before the settings card is built")
     local other = Handler("OnOtherAddonLoaded")
     T.truthy(other and other:find('arg1 == "RCLootCouncil"', 1, true)
         and other:find("KART.RC.Enable()", 1, true),

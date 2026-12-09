@@ -605,6 +605,23 @@ KART.L_enUS = {
     LC_TRADE_EXPIRED = "Expired",
     LC_COL_HELD = "Holds",
     LC_COUNCIL_OFF = "The council is switched off.",
+    LC_SET_PATH = "Use KART's loot council for this raid",
+    LC_DESC_PATH = "The distributor sets this for the whole raid. The name box takes a nickname or a character name, and empty means the raid leader. A name that is not found is not sent. Everyone else sees the choice and cannot change it.",
+    LC_SET_DISTRIBUTOR = "Distributor (empty means the raid leader)",
+    LC_SHEET_REFUSED = "|cffff0000KART:|r The sheet was not sent.",
+    LC_SHEET_GAP = "|cffff0000KART:|r The sheet was not sent: an empty answer box sits before a filled one.",
+    LC_SHEET_EMPTY = "|cffff0000KART:|r The sheet was not sent: every answer box is empty.",
+    LC_SHEET_BADCHAR = "|cffff0000KART:|r The sheet was not sent: an answer contains a character the sheet cannot carry.",
+    LC_SHEET_NORIGHT = "|cffff0000KART:|r The sheet was not sent: you cannot change this sheet.",
+    LC_DIST_UNKNOWN = "|cffff0000KART:|r Distributor \"%s\" was not found. The sheet was not sent.",
+    LC_SET_AUTOPASS = "Pass items I cannot use",
+    LC_DESC_AUTOPASS = "Personal. On by default. It does not travel with the raid sheet.",
+    LC_SET_BUTTONS = "Answer buttons. Pass stays the first answer.",
+    LC_SET_TRANSMOG = "Mark the last button as transmog",
+    LC_DESC_TRANSMOG = "On marks the last answer as the transmog button. Off marks none.",
+    LC_BTN_RESEND = "Resend the sheet",
+    LC_DESC_RESEND = "Sends the current path, the distributor, the buttons, the transmog mark, and the council list again.",
+    LC_HINT_COUNCIL = "Council members must be in the group when the sheet is sent, so their characters can be resolved.",
 }
 -- English is the master language.
 
