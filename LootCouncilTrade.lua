@@ -164,3 +164,122 @@ function LCTrade.TradeReading(bag, slot)
     if failed then return false end
     return nil
 end
+
+-- The window draws LCTrade.Rows. It does not time the rows down and it does
+-- not watch TRADE_*. A missing clock stays empty. Nothing here writes 7200.
+local tradeFrame, tradeTitle
+local tradeLines = {}
+
+local function TradeText(key)
+    local pack = KART.L
+    local line = pack and pack[key]
+    if type(line) == "string" then return line end
+    return key
+end
+
+local function PlainTrade(value)
+    if type(value) ~= "string" then return "" end
+    return (value:gsub("|", "||"))
+end
+
+local function LineFor(kind, row)
+    if kind == "owed" then
+        return TradeText("LC_TRADE_OWED") .. " " .. PlainTrade(row.holderGUID)
+            .. " " .. PlainTrade(row.dropKey)
+    end
+    if kind == "notHeld" then
+        return TradeText("LC_TRADE_NOT_HELD") .. " " .. PlainTrade(row.dropKey)
+    end
+    local clock = ""
+    if type(row.deadline) == "number" then clock = " " .. tostring(row.deadline) end
+    return TradeText("LC_TRADE_REMIND") .. clock .. " " .. PlainTrade(row.dropKey)
+end
+
+function LCTrade.Shown()
+    local LC = KART.LC
+    local state = LC and LC.State and LC.State() or nil
+    return LCTrade.Rows(state, UnitGUID("player"))
+end
+
+local function TakeTradeLine(i)
+    local line = tradeLines[i]
+    if line then return line end
+    line = tradeFrame:CreateFontString()
+    tradeLines[i] = line
+    return line
+end
+
+function LCTrade.Refresh()
+    if not tradeFrame then return end
+    local rows = LCTrade.Shown()
+    local painted = {}
+    local function add(kind, list)
+        for i = 1, #list do
+            painted[#painted + 1] = LineFor(kind, list[i])
+        end
+    end
+    add("trade", rows.trade)
+    add("owed", rows.owed)
+    add("notHeld", rows.notHeld)
+    for i = 1, #painted do
+        local line = TakeTradeLine(i)
+        line:SetText(painted[i])
+        line:Show()
+    end
+    for i = #painted + 1, #tradeLines do
+        tradeLines[i]:Hide()
+        tradeLines[i]:SetText("")
+    end
+end
+
+function LCTrade.LineText(i)
+    local line = tradeLines[i]
+    if not line or not line:IsShown() then return nil end
+    return line:GetText()
+end
+
+local function TradeHeight(widget, fallback)
+    local h = widget and widget.GetStringHeight and widget:GetStringHeight()
+    if type(h) ~= "number" or h < 1 then return fallback end
+    return h
+end
+
+function LCTrade.Layout(token)
+    LCTrade.token = token
+    if not tradeFrame then return end
+    local y = 8
+    local base = TradeHeight(tradeTitle, 12)
+    tradeTitle:ClearAllPoints()
+    tradeTitle:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -y)
+    tradeTitle:SetHeight(base)
+    y = y + base + 4
+    for i = 1, #tradeLines do
+        local line = tradeLines[i]
+        if line:IsShown() then
+            local h = TradeHeight(line, base)
+            line:ClearAllPoints()
+            line:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -y)
+            line:SetHeight(h)
+            y = y + h + 4
+        end
+    end
+    tradeFrame:SetHeight(y + 8)
+end
+
+function LCTrade.Show()
+    if not tradeFrame then
+        tradeFrame = CreateFrame("Frame", "KART_LCTrade", UIParent, "BackdropTemplate")
+        tradeFrame:SetSize(420, 80)
+        tradeFrame:SetPoint("CENTER", -40, -40)
+        tradeTitle = tradeFrame:CreateFontString()
+        tradeTitle:SetText(TradeText("LC_TRADE_TITLE"))
+        tradeFrame:Hide()
+    end
+    LCTrade.Refresh()
+    tradeFrame:Show()
+    if KART.LCWindows and KART.LCWindows.Layout then
+        KART.LCWindows.Layout()
+    else
+        LCTrade.Layout(0)
+    end
+end

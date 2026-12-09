@@ -35,6 +35,13 @@ local RETRY_AFTER = { 0.5, 1.5, 4 }
 -- Last write wins. Not ordered, not retried, and not held across a restriction.
 local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
 
+-- CL_REPORT and CL_ASK are not ordered and not stored. A failure does not
+-- retry them and a restriction does not queue them. CL_ASK is the council
+-- click: the writer turns it into CL_GIVEN. Same shape as the holder's report.
+local function Ephemeral(kind)
+    return FREE[kind] or kind == "CL_REPORT" or kind == "CL_ASK"
+end
+
 local sheet = { council = false, distributor = nil }
 local geared = {}
 local hooksOn = false
@@ -231,7 +238,7 @@ end
 -- A free event and a self-report do not either, and they do not clear the ask lock.
 Dispatch = function(item)
     if not CouncilOn() then return end
-    if FREE[item.kind] or item.kind == "CL_REPORT" then return end
+    if Ephemeral(item.kind) then return end
     if KASC.CommsRestricted() then
         Hold(item)
         return
@@ -281,7 +288,7 @@ SendRaw = function(kind, body, author, dest, channel, target, attempt, seq)
                 ReleaseAsk(item.body)
                 return
             end
-            if FREE[item.kind] or item.kind == "CL_REPORT" then return end
+            if Ephemeral(item.kind) then return end
             ScheduleRetry(item)
             return
         end
@@ -511,6 +518,13 @@ local function OnGap(env, fromName, transport)
     end
 end
 
+-- Resolved names, so a ballot from this client is the same list the writer checks.
+local function CouncilList()
+    local RC = KART.RC
+    if RC and RC.ResolvedCouncilGUIDs then return RC.ResolvedCouncilGUIDs() end
+    return nil
+end
+
 -- A free event lands on the open session. The transport author is the sender.
 -- Drop keys carry the kill, so a late answer cannot enter the next session.
 local function ApplyLoose(ev, author)
@@ -520,7 +534,7 @@ local function ApplyLoose(ev, author)
     local copy = CopyEvent(ev)
     copy.senderGUID = author
     if not Guid(copy.playerGUID) then copy.playerGUID = author end
-    return LCSession.TakeLoose(state, copy, nil)
+    return LCSession.TakeLoose(state, copy, CouncilList())
 end
 
 -- Parsed seconds become an absolute server time (math.floor, math.lua:134).
@@ -567,6 +581,60 @@ local function OnReport(env, transport)
     LC.Broadcast(ev)
 end
 
+-- The click names a winner. The writer checks the council list and writes
+-- CL_GIVEN. The holder in that event is the raid leader at this moment.
+local function MemberOfCouncil(guid)
+    if type(guid) ~= "string" or guid == "" then return false end
+    local RC = KART.RC
+    if RC and RC.ResolvedCouncilGUIDs then
+        local list = RC.ResolvedCouncilGUIDs()
+        for i = 1, #list do
+            if list[i] == guid then return true end
+        end
+        return false
+    end
+    local field = KART_Settings and KART_Settings.rcCouncilMembers or ""
+    return type(field) == "string" and field:find(guid, 1, true) ~= nil
+end
+
+local function GivenFor(state, dropKey, winner, awardedBy)
+    local holder = LeaderGUID()
+    if not holder then return nil end
+    local ev = {
+        kind = "CL_GIVEN",
+        logNo = (state.logNo or 0) + 1,
+        generation = state.generation,
+        sessionId = state.sessionId,
+        dropKey = dropKey,
+        winnerGUID = winner,
+        holderGUID = holder,
+        awardedBy = awardedBy,
+    }
+    local answers = state.answers and state.answers[dropKey]
+    local row = answers and answers[winner]
+    if type(row) == "table" and type(row.index) == "number" then
+        ev.answer = row.index
+    end
+    return ev
+end
+
+local function OnAsk(env, transport)
+    local body = env and env.body
+    if type(body) ~= "table" or not transport then return end
+    if env.dest ~= UnitGUID("player") then return end
+    local state = currentId and sessions[currentId]
+    if not state or state.closed or not state.sessionId then return end
+    if state.writer ~= UnitGUID("player") then return end
+    if not MemberOfCouncil(transport) then return end
+    local dropKey = Guid(body.dropKey)
+    local winner = Guid(body.winnerGUID)
+    if not dropKey or not winner or not state.drops or not state.drops[dropKey] then return end
+    if not state.raid or not state.raid[winner] then return end
+    if body.sessionId ~= nil and body.sessionId ~= state.sessionId then return end
+    local ev = GivenFor(state, dropKey, winner, transport)
+    if ev then LC.Broadcast(ev) end
+end
+
 local function OnComm(_, text, distribution, sender)
     if not KAUtil.IsFullNameInGroup(sender) then return end
     if not CouncilOn() or type(text) ~= "string" then return end
@@ -584,6 +652,10 @@ local function OnComm(_, text, distribution, sender)
     end
     if env.kind == "CL_REPORT" then
         OnReport(env, transport)
+        return
+    end
+    if env.kind == "CL_ASK" then
+        OnAsk(env, transport)
         return
     end
     if type(env.body) ~= "table" or env.body.kind ~= env.kind then return end
@@ -767,6 +839,43 @@ function LC.Broadcast(ev)
     return ok, why
 end
 
+-- A window click after a restricted open. Ordered events leave first, then the
+-- writer's own gear snapshot if that open never put it on the wire.
+function LC.OnClick()
+    if not CouncilOn() or KASC.CommsRestricted() then return false end
+    FlushHeld()
+    local loot = KART.LCLoot
+    if loot and loot.EnsureGear then return loot.EnsureGear() end
+    return false
+end
+
+-- A council member asks the writer to award. The writer writes CL_GIVEN
+-- directly. Anyone else whispers CL_ASK. A restriction sends neither.
+function LC.AskAward(dropKey, winnerGUID)
+    if not CouncilOn() or KASC.CommsRestricted() then return false end
+    local state = currentId and sessions[currentId]
+    local me = UnitGUID("player")
+    if not state or state.closed or not state.sessionId or not me then return false end
+    local drop = Guid(dropKey)
+    local winner = Guid(winnerGUID)
+    if not drop or not winner or not state.drops or not state.drops[drop] then return false end
+    if not state.raid or not state.raid[winner] then return false end
+    if me == state.writer then
+        local ev = GivenFor(state, drop, winner, me)
+        if not ev then return false end
+        return LC.Broadcast(ev)
+    end
+    local writer = Guid(state.writer)
+    local name = writer and WhisperDest(Identity.FindUnitForKey(writer))
+    if not name then return false end
+    return SendRaw("CL_ASK", {
+        kind = "CL_ASK",
+        dropKey = drop,
+        winnerGUID = winner,
+        sessionId = state.sessionId,
+    }, me, writer, "WHISPER", name)
+end
+
 -- The player's own answer, ballot, or gear. Applied here first, then sent.
 -- A restriction keeps the local row and does not queue the message.
 function LC.SendFree(ev)
@@ -777,7 +886,7 @@ function LC.SendFree(ev)
     local me = UnitGUID("player")
     if not Guid(ev.senderGUID) then ev.senderGUID = me end
     if not Guid(ev.playerGUID) then ev.playerGUID = me end
-    local ok, why = LCSession.TakeLoose(state, ev, nil)
+    local ok, why = LCSession.TakeLoose(state, ev, CouncilList())
     if not ok then return false, why end
     if KASC.CommsRestricted() then return true, why end
     SendRaw(ev.kind, ev, me, nil, nil, nil)

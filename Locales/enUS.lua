@@ -578,6 +578,20 @@ KART.L_enUS = {
     LC_PASS_NOT_INSTANCE = "you are not in the holder's instance",
     LC_PASS_HOLDER_UNKNOWN = "the item holder cannot be read",
     LC_UNCLEAR_DROPS = "Unclear drops were counted for this kill: %s",
+
+    -- Council windows. The pass index stays 1 until the sheet names its buttons.
+    LC_VOTE_TITLE = "Council vote",
+    LC_BTN_PASS = "Pass",
+    LC_LBL_NOTE = "Note",
+    LC_LBL_AUTOPASS = "Pass on items you cannot use",
+    LC_PANEL_TITLE = "Council",
+    LC_BTN_AWARD = "Award",
+    LC_BTN_END = "End session",
+    LC_BTN_HAND = "Hand the pen",
+    LC_TRADE_TITLE = "Trades",
+    LC_TRADE_REMIND = "Trade",
+    LC_TRADE_OWED = "Owed by",
+    LC_TRADE_NOT_HELD = "Not in your bags",
 }
 -- English is the master language.
 

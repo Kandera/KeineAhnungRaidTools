@@ -578,4 +578,18 @@ KART.L_deDE = {
     LC_PASS_NOT_INSTANCE = "du bist nicht in der Instanz des Halters",
     LC_PASS_HOLDER_UNKNOWN = "der Itemhalter ist nicht lesbar",
     LC_UNCLEAR_DROPS = "Unklare Drops wurden für diesen Kill mitgezählt: %s",
+
+    -- Council-Fenster. Der Pass-Index bleibt 1, bis das Blatt seine Buttons nennt.
+    LC_VOTE_TITLE = "Council-Antwort",
+    LC_BTN_PASS = "Passen",
+    LC_LBL_NOTE = "Notiz",
+    LC_LBL_AUTOPASS = "Passen, wenn du das Item nicht nutzen kannst",
+    LC_PANEL_TITLE = "Council",
+    LC_BTN_AWARD = "Vergeben",
+    LC_BTN_END = "Session beenden",
+    LC_BTN_HAND = "Stift abgeben",
+    LC_TRADE_TITLE = "Handel",
+    LC_TRADE_REMIND = "Handeln",
+    LC_TRADE_OWED = "Geschuldet von",
+    LC_TRADE_NOT_HELD = "Nicht in deinen Taschen",
 }
