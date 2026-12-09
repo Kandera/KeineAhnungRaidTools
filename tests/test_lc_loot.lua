@@ -45,6 +45,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootHistory.lua",
     "LootCouncilComms.lua",
     "LootCouncilRelevance.lua",
+    "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
     "LootHistoryRC.lua",
 })
@@ -65,6 +66,7 @@ print = function(...)
     return realPrint(...)
 end
 
+local realBagTip = C_TooltipInfo and C_TooltipInfo.GetBagItem
 local realToken = UnitTokenFromGUID
 local realConnected = UnitIsConnected
 local realPosition = UnitPosition
@@ -90,6 +92,10 @@ local function restore()
     KARTTEST.rolls = {}
     KARTTEST.lootRolls = {}
     KARTTEST.secretValues = {}
+    KARTTEST.inventory = {}
+    KARTTEST.bags = {}
+    KARTTEST.bagTradeTime = {}
+    if C_TooltipInfo and realBagTip then C_TooltipInfo.GetBagItem = realBagTip end
     if bramor and bramor.member then bramor.member.offline = false end
     if sim then
         for _, client in ipairs(sim.clients) do
@@ -100,8 +106,10 @@ local function restore()
     if late then late.cached = true end
     if sim then
         for _, client in ipairs(sim.clients) do
-            client.env.KART_Settings.kartCouncilActive = false
-            client.env.KART_Settings.lcAutoPass = nil
+            if client.env.KART_Settings then
+                client.env.KART_Settings.kartCouncilActive = false
+                client.env.KART_Settings.lcAutoPass = nil
+            end
             client.KART.LC.Reset()
             client.KART.LCLoot.Reset()
         end
@@ -115,6 +123,9 @@ end
 local function flag(on)
     for _, client in ipairs(sim.clients) do
         client.env.KART_Settings.kartCouncilActive = on and true or false
+        RaidSim.As(client, function()
+            client.KART.LC.SyncBound()
+        end)
     end
 end
 
@@ -683,7 +694,7 @@ local ok, err = xpcall(function()
     for i = 1, #winState.log do
         if winState.log[i].kind == "CL_HELD" then holdEv = winState.log[i] end
     end
-    T.eq(holdEv and holdEv.logNo, 2, "the hold is log 2")
+    T.eq(holdEv and holdEv.logNo, 3, "the hold is log 3")
     T.eq(holdEv and holdEv.generation, 1, "the hold stays on generation 1")
     T.eq(#RaidSim.Sent(sim, "CL_HELD"), 1, "one hold is on the wire")
     T.eq(bramor.KART.LCSession.Held(bramor.KART.LC.State(), winKey).playerGUID, BRAMOR,
@@ -1127,6 +1138,252 @@ local ok, err = xpcall(function()
     T.eq(countKind(flipState, "CL_HELD"), 2, "each copy is held once")
     end
     proveReload()
+
+    local function proveSheet()
+        local started = os.clock()
+        local bystander = sim.byName.Sinja
+        local shoulder = "item:shoulder:0"
+
+        local function handlers(client, prefix)
+            local events = client.AceComm.callbacks and client.AceComm.callbacks.events
+            local bucket = events and events[prefix]
+            local n = 0
+            if type(bucket) == "table" then
+                for _ in pairs(bucket) do n = n + 1 end
+            end
+            return n
+        end
+
+        local function eventRows(owner, event)
+            local n = 0
+            for i = 1, #KARTTEST.eventFrames do
+                local reg = KARTTEST.eventFrames[i]
+                if reg.owner == owner and reg.event == event then n = n + 1 end
+            end
+            return n
+        end
+
+        local function sentBy(name)
+            local n = 0
+            for _, entry in ipairs(sim.log) do
+                if entry.from == name then n = n + 1 end
+            end
+            return n
+        end
+
+        flag(false)
+        local encounterOff = eventRows("Merrit", "ENCOUNTER_END")
+        T.eq(bramor.KART.RC.IsActive(), true, "off leaves the companion active")
+        T.eq(handlers(merrit, "KARTCL"), 0, "off registers no session prefix")
+        T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 0, "off registers no roll handler")
+        flag(true)
+        T.eq(eventRows("Merrit", "ENCOUNTER_END"), encounterOff + 1, "on adds one encounter handler")
+        T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 1, "on registers one roll handler")
+        flag(false)
+        T.eq(eventRows("Merrit", "ENCOUNTER_END"), encounterOff, "off removes the encounter handler")
+        T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 0, "off removes the roll handler")
+        T.eq(handlers(merrit, "KARTCL"), 0, "off removes the session prefix")
+        flag(true)
+        T.eq(handlers(merrit, "KARTCL"), 1, "on off on keeps one session prefix")
+        T.eq(handlers(merrit, "KARTCLB"), 1, "on off on keeps one bulk prefix")
+        T.eq(eventRows("Merrit", "ENCOUNTER_END"), encounterOff + 1, "on off on adds one encounter handler")
+        T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 1, "on off on keeps one roll handler")
+        T.eq(handlers(bramor, "KARTCL"), 1, "the leader keeps one session prefix")
+
+        RaidSim.As(bystander, function()
+            bystander.env.KART_Settings.kartCouncilActive = false
+            bystander.KART.LC.SyncBound()
+        end)
+        T.eq(handlers(bystander, "KARTCL"), 0, "a client left off has no session prefix")
+        T.eq(eventRows("Sinja", "START_LOOT_ROLL"), 0, "a client left off has no roll handler")
+
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                "the distributor publishes the sheet")
+        end)
+        T.eq(merrit.env.KART_Settings.kartCouncilActive, true, "publishing does not write the runtime flag")
+        T.eq(merrit.env.KART_Settings.lcSheet.council, true, "the sender stores the switch")
+        T.eq(merrit.env.KART_Settings.lcSheet.distributor, MERRIT, "the sender stores the distributor")
+        T.eq(bramor.env.KART_Settings.lcSheet.distributor, MERRIT, "a peer stores the distributor")
+        T.eq(bystander.env.KART_Settings.lcSheet.council, true, "a client who is off stores the switch")
+        T.eq(bystander.env.KART_Settings.lcSheet.distributor, MERRIT, "a client who is off stores the distributor")
+        T.eq(bystander.env.KART_Settings.kartCouncilActive, false, "hearing the sheet leaves that client off")
+
+        -- nil deletes the key, and the client env then reads _G. A non-table
+        -- is the value StoreSheet refuses without replacing it.
+        local keptSettings = alric.env.KART_Settings
+        alric.env.KART_Settings = false
+        local refused
+        RaidSim.As(alric, function()
+            refused = alric.KART.LC.PublishSheet({ council = true, distributor = ALRIC })
+        end)
+        T.eq(refused, false, "a non-table settings value is not replaced")
+        T.eq(alric.env.KART_Settings, false, "publish leaves a non-table settings value unchanged")
+        alric.env.KART_Settings = keptSettings
+
+        reset()
+        local deafEnc = 3192
+        KARTTEST.encounterDrops[deafEnc] = {
+            { lootListID = 1, itemHyperlink = plate.link },
+        }
+        encounter(merrit, deafEnc, 1)
+        RaidSim.ClearLog(sim)
+        T.eq(start(), true, "the registered clients still open")
+        T.is_nil(bystander.KART.LC.State(), "a client who never registered applies no open")
+        T.eq(sentBy("Sinja"), 0, "that client sends no council traffic")
+
+        flag(true)
+        reset()
+        local namedEnc = 3191
+        KARTTEST.encounterDrops[namedEnc] = {
+            { lootListID = 1, itemHyperlink = plate.link },
+        }
+        local namedAt = encounter(merrit, namedEnc, 1)
+        KARTTEST.inventory[1] = plate.link
+        KARTTEST.inventory[3] = shoulder
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PLAYER_LOGOUT")
+        end)
+        merrit.KART.LC.SetSheet(nil)
+        reset()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.Writer(), BRAMOR, "a wiped sheet falls back to the leader")
+            merrit.KART.LC.Load()
+            T.eq(merrit.KART.LC.Writer(), MERRIT, "load restores the named distributor")
+        end)
+        RaidSim.ClearLog(sim)
+        T.eq(start(), true, "the reloaded named distributor can start")
+        local namedKey = key(PLATE, 1, namedEnc, namedAt)
+        local namedState = merrit.KART.LC.State()
+        T.eq(namedState and namedState.sheetHash, "1:" .. MERRIT, "the open stores the sheet hash")
+        T.eq(namedState and namedState.writer, MERRIT, "the open writer is the named distributor")
+        local lots = namedState and merrit.KART.LCSession.Lots(namedState)
+        local lotRow = lots and lots[namedKey]
+        local leaderLot = lotRow and lotRow[BRAMOR]
+        T.eq(type(leaderLot), "number", "the leader has a lot")
+        T.eq(leaderLot ~= nil and leaderLot >= 1 and leaderLot <= 100, true, "a lot is from 1 to 100")
+        T.eq(type(lotRow and lotRow[MERRIT]), "number", "the distributor has a lot")
+        T.is_nil(lotRow and lotRow[BENCH], "a player outside the kill has no lot")
+        local peerState = bramor.KART.LC.State()
+        T.deep_eq(peerState and bramor.KART.LCSession.Lots(peerState), lots, "peers share the lots")
+        local openedEv = namedState and namedState.log and namedState.log[1]
+        if openedEv and openedEv.lots then
+            T.eq(countKind(namedState, "CL_LOTS"), 0, "a short open carries the lots")
+        else
+            T.eq(namedState and namedState.log and namedState.log[2] and namedState.log[2].kind,
+                "CL_LOTS", "a long open is followed by lots")
+        end
+        T.eq(#RaidSim.Sent(sim, "CL_GEAR"), 5, "every client sends one gear snapshot")
+        local outfit = namedState and namedState.loadouts and namedState.loadouts[MERRIT]
+        T.eq(type(outfit and outfit.spec), "number", "the snapshot names a spec")
+        T.is_nil(outfit and outfit.sim, "the snapshot has no sim number")
+        T.eq(outfit and outfit.gear and outfit.gear[1], plate.link, "head is in the snapshot")
+        T.eq(outfit and outfit.gear and outfit.gear[3], shoulder, "the shoulder tier slot is in the snapshot")
+        T.is_nil(outfit and outfit.gear and outfit.gear[5], "an empty chest slot is left out")
+        T.eq(outfit and outfit.tier and outfit.tier[1], plate.link, "head is stored with the tier slots")
+        local peerOutfit = peerState and peerState.loadouts and peerState.loadouts[BRAMOR]
+        T.deep_eq(namedState and namedState.loadouts and namedState.loadouts[BRAMOR]
+            and namedState.loadouts[BRAMOR].gear,
+            peerOutfit and peerOutfit.gear, "the raid stores the same gear")
+        RaidSim.As(merrit, function()
+            KARTTEST.FireEvent("PLAYER_LOGOUT")
+        end)
+        local saved = merrit.env.KART_LCSession.byGuid[MERRIT]
+        local savedGear = saved and saved.session and saved.session.loadouts
+            and saved.session.loadouts[MERRIT] and saved.session.loadouts[MERRIT].gear
+        T.deep_eq(savedGear, outfit and outfit.gear, "the saved gear matches the snapshot")
+        T.eq(merrit.KART.LCSession.diag.abandoned, 0, "the snapshot does not abandon the save")
+        local hashBefore = namedState and namedState.sheetHash
+        local writerBefore = namedState and namedState.writer
+        RaidSim.As(merrit, function()
+            merrit.KART.LC.PublishSheet({ council = false, distributor = BRAMOR })
+        end)
+        local laterState = merrit.KART.LC.State()
+        T.eq(laterState and laterState.writer, writerBefore, "a later sheet does not retake the open session")
+        T.eq(laterState and laterState.sheetHash, hashBefore, "a later sheet does not rewrite the stored hash")
+        RaidSim.As(merrit, function()
+            merrit.KART.LC.PublishSheet({ council = true, distributor = MERRIT })
+        end)
+
+        reset()
+        local splitEnc = 3193
+        KARTTEST.encounterDrops[splitEnc] = {
+            { lootListID = 1, itemHyperlink = plate.link },
+        }
+        encounter(merrit, splitEnc, 1)
+        local realEncode = merrit.KART.LC.Encode
+        local encodes = 0
+        merrit.KART.LC.Encode = function(...)
+            encodes = encodes + 1
+            if encodes == 1 then return string.rep("x", 256) end
+            return realEncode(...)
+        end
+        RaidSim.ClearLog(sim)
+        local splitOk = start()
+        merrit.KART.LC.Encode = realEncode
+        T.eq(splitOk, true, "an open that does not fit in one chunk still starts")
+        local splitState = merrit.KART.LC.State()
+        T.is_nil(splitState and splitState.log[1] and splitState.log[1].lots, "the long open leaves the lots out")
+        T.eq(splitState and splitState.log[2] and splitState.log[2].kind, "CL_LOTS", "lots are the next event")
+        T.truthy(splitState and merrit.KART.LCSession.Lots(splitState), "the following event still supplies the lots")
+
+        reset()
+        KARTTEST.inventory = {}
+        local tradeEnc = 3194
+        KARTTEST.encounterDrops[tradeEnc] = {
+            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListID = 2, itemHyperlink = okayItem.link },
+            { lootListID = 3, itemHyperlink = weaponItem.link },
+        }
+        local tradeAt = encounter(merrit, tradeEnc, 1)
+        T.eq(start(), true, "the trade session opens")
+        local plateKey = key(PLATE, 1, tradeEnc, tradeAt)
+        local fingerKey = key(OKAY, 1, tradeEnc, tradeAt)
+        local axeKey = key(WEAPON, 1, tradeEnc, tradeAt)
+        KARTTEST.bags[0] = { plate.link, okayItem.link, weaponItem.link }
+        KARTTEST.bagTradeTime[plate.link] = 5400
+        local soon = (BIND_TRADE_TIME_REMAINING:gsub("%%%d+%$s", "%%s")):gsub("%%s", "soon")
+        C_TooltipInfo.GetBagItem = function(bag, slot)
+            local link = (KARTTEST.bags[bag] or {})[slot]
+            if link == okayItem.link then
+                return { lines = { { leftText = soon } } }
+            end
+            return realBagTip(bag, slot)
+        end
+        local reportedAt = GetServerTime()
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LCLoot.ReportSelf(plateKey), true, "the holder reports the plate")
+            T.eq(bramor.KART.LCLoot.ReportSelf(fingerKey), true, "the holder reports the ring")
+            T.eq(bramor.KART.LCLoot.ReportSelf(axeKey), true, "the holder reports the weapon")
+        end)
+        local tradeState = merrit.KART.LC.State()
+        local plateHeld = merrit.KART.LCSession.Held(tradeState, plateKey)
+        local ringHeld = merrit.KART.LCSession.Held(tradeState, fingerKey)
+        local axeHeld = merrit.KART.LCSession.Held(tradeState, axeKey)
+        T.eq(plateHeld and plateHeld.playerGUID, BRAMOR, "the plate hold is the reporter")
+        T.eq(plateHeld and plateHeld.deadline, reportedAt + 5400, "a parsed line is server time plus the seconds")
+        T.eq(ringHeld and ringHeld.playerGUID, BRAMOR, "the ring hold is the reporter")
+        T.eq(ringHeld and ringHeld.deadline, tradeAt + 14400, "an unparsed line is the kill plus four hours")
+        T.eq(axeHeld and axeHeld.playerGUID, BRAMOR, "the weapon hold is the reporter")
+        T.is_nil(axeHeld and axeHeld.deadline, "a missing trade line leaves the deadline empty")
+        RaidSim.As(alric, function()
+            T.eq(alric.KART.LC.SendReport({ dropKey = plateKey, playerGUID = BRAMOR }), false,
+                "a report cannot name another character")
+            T.eq(alric.KART.LC.SendReport({
+                dropKey = plateKey, playerGUID = ALRIC, reading = 10,
+            }), true, "a later report may still name its own sender")
+        end)
+        local stillHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), plateKey)
+        T.eq(stillHeld and stillHeld.playerGUID, BRAMOR, "a later report does not replace the holder")
+
+        KARTTEST.inventory = {}
+        KARTTEST.bags = {}
+        KARTTEST.bagTradeTime = {}
+        C_TooltipInfo.GetBagItem = realBagTip
+        local elapsed = os.clock() - started
+        T.eq(elapsed < 0.10, true, "the sheet cases stay under 0.10 s")
+    end
+    proveSheet()
 
     for i = 1, #KARTTEST.lootRolls do
         local row = KARTTEST.lootRolls[i]
