@@ -368,7 +368,7 @@ end
 
 -- The first line starts to the right of the item link. A button that would
 -- pass the row wraps to the next line, at the left edge, for as many lines
--- as the labels need. GetStringWidth is the measure.
+-- as the labels need. GetStringWidth is FontString.lua:115.
 local function PlaceButtons(row)
     local rowW = row:GetWidth()
     if rowW < 40 then rowW = 360 end
