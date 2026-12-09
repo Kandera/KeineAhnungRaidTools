@@ -975,6 +975,39 @@ local ok, err = xpcall(function()
         T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
             "a bad council blob drops the whole sheet")
         T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom, "a bad council blob keeps the buttons")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:0:" .. MERRIT .. ":BIS,:5:79",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, custom,
+            "a trailing comma drops the button sheet")
+        RaidSim.As(bramor, function()
+            bramor.KASC:Send("KA_SHEET:1:" .. MERRIT .. ":::" .. ALRIC .. ",:80",
+                bramor.KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
+        end)
+        T.deep_eq(alric.env.KART_Settings.lcSheet.councilList, { ALRIC },
+            "a trailing comma drops the council sheet")
+        RaidSim.As(alric, function()
+            local saved = alric.env.KART_Settings.lcSheet
+            local kept = saved.councilList
+            local beforeHash = alric.KART.LC.SheetHash()
+            local torn = { ALRIC, { nested = true }, 7, string.rep("P", 81), "not-a-player" }
+            for i = 1, 40 do
+                torn[#torn + 1] = string.format("Player-1096-%04X", i)
+            end
+            saved.councilList = torn
+            local loaded = pcall(function() alric.KART.LC.Load() end)
+            T.eq(loaded, true, "a torn council list does not throw")
+            local walked = alric.KART.LC.SheetHash()
+            T.truthy(walked:find(ALRIC, 1, true), "a torn council list keeps Alric")
+            T.truthy(walked:find("Player-1096-0027", 1, true),
+                "the fortieth name is kept")
+            T.eq(walked:find("Player-1096-0028", 1, true), nil,
+                "the council list stops at forty names")
+            saved.councilList = kept
+            alric.KART.LC.Load()
+            T.eq(alric.KART.LC.SheetHash(), beforeHash, "the saved sheet is restored")
+        end)
 
         refill()
         RaidSim.As(merrit, function()
@@ -1129,6 +1162,52 @@ local ok, err = xpcall(function()
         end)
     end
     buttons()
+
+    RaidSim.As(merrit, function()
+        merrit.KART.LCVote.Hide()
+        merrit.KART.LCPanel.Hide()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "ui-both",
+            encounter = 3208,
+            killedAt = 9000,
+            drops = { { itemID = 249306, copy = 1 } },
+            raid = { BRAMOR, MERRIT, ALRIC, SINJA },
+            writer = MERRIT,
+        }), true, "an open and an end share one burst")
+        local st = merrit.KART.LC.State()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_ENDED",
+            logNo = st.logNo + 1,
+            generation = st.generation,
+            sessionId = st.sessionId,
+        }), true, "the end rides in the same burst")
+    end)
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(merrit.KART.LCPanel.IsShown(), true, "the end does not erase the open")
+    T.eq(merrit.KART.LCVote.IsShown(), false, "the end still hides the vote window")
+
+    RaidSim.As(merrit, function()
+        merrit.KART.LCVote.Hide()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "ui-reset",
+            encounter = 3210,
+            killedAt = 9200,
+            drops = { { itemID = 249308, copy = 1 } },
+            raid = { BRAMOR, MERRIT },
+            writer = MERRIT,
+        }), true, "a reset can still see an open")
+    end)
+    RaidSim.As(merrit, function()
+        merrit.KART.LC.Reset()
+    end)
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(merrit.KART.LCVote.IsShown(), false, "a reset forgets the open")
 
     flag(false)
     RaidSim.As(bramor, function()

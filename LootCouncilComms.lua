@@ -533,9 +533,9 @@ end
 
 local function PokeWindows(kind)
     if kind == "CL_OPENED" then
-        sawOpen, sawEnd = true, false
+        sawOpen = true
     elseif kind == "CL_ENDED" then
-        sawEnd, sawOpen = true, false
+        sawEnd = true
     end
     pokeEpoch = pokeEpoch + 1
     local token = pokeEpoch
@@ -858,6 +858,7 @@ end
 
 local function DecodeList(blob)
     if type(blob) ~= "string" or blob == "" then return nil end
+    if blob:sub(-1) == "," then return nil end
     local list, start = {}, 1
     while start <= #blob do
         local comma = blob:find(",", start, true)
@@ -953,6 +954,7 @@ local MAX_GUID = 80
 
 local function DecodeCouncil(blob)
     if type(blob) ~= "string" or blob == "" then return nil end
+    if blob:sub(-1) == "," then return nil end
     local list, start = {}, 1
     while start <= #blob do
         local comma = blob:find(",", start, true)
@@ -1050,6 +1052,23 @@ local function StoreSheet(spec)
     return true
 end
 
+-- SavedVariables are not the wire. A nested table, a number, or a name
+-- longer than MAX_GUID is dropped. The walk never concatenates the field.
+local function SavedCouncil(list)
+    if type(list) ~= "table" then return nil end
+    local out = {}
+    for i = 1, #list do
+        if #out >= MAX_COUNCIL then break end
+        local value = list[i]
+        if type(value) == "string" and #value <= MAX_GUID then
+            local guid = PlayerToken(value)
+            if guid then out[#out + 1] = guid end
+        end
+    end
+    if #out < 1 then return nil end
+    return out
+end
+
 local function ApplySavedSheet()
     local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
     if type(saved) ~= "table" then return end
@@ -1063,9 +1082,8 @@ local function ApplySavedSheet()
         sheet.buttons = buttons
         sheet.transmog = transmog
     end
-    local councilList = DecodeCouncil(type(saved.councilList) == "table"
-        and table.concat(saved.councilList, ",") or "")
-    -- A saved list that will not decode is dropped. The switch and the
+    local councilList = SavedCouncil(saved.councilList)
+    -- A saved list that keeps nobody is dropped. The switch and the
     -- distributor stay. An empty field is the same as no council.
     if type(saved.councilList) == "table" and not councilList then
         sheet.councilList = nil
@@ -1214,6 +1232,8 @@ function LC.Reset()
     held = {}
     notedVersion = {}
     timerEpoch = timerEpoch + 1
+    pokeEpoch = pokeEpoch + 1
+    sawOpen, sawEnd = false, false
     nextSeq = 0
     geared = {}
     LC.diag.sent = 0
