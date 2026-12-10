@@ -56,6 +56,12 @@ Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt all
 
 Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
 
+#### Council-Fenster
+Auf dem KART-Weg nutzt das Council drei Fenster.
+Das Antwortfenster zeigt jeden Drop mit den Antwortknöpfen, und Escape lässt es offen.
+Das Council-Fenster zeigt die Drops und die Kandidaten, und Escape schließt es.
+Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ohne offene Übergabe steht dort, dass es wartet.
+
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.
 
 KART ergänzt drei Hooks auf dem RC-Weg:

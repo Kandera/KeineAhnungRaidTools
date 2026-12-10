@@ -1,6 +1,4 @@
--- LC6d geometry for the vote window and the council panel. Trade rules wait
--- until that frame sets _lcDesign. The panel block is marked so a rebase
--- onto the basis can keep it.
+-- LC6d geometry for the vote window, the council panel, and the trade window.
 
 local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
@@ -333,6 +331,262 @@ local function checkMin(client, label)
     end)
 end
 
+local savedBags = KARTTEST.bags
+local savedTimes = KARTTEST.bagTradeTime
+
+local function stockBags(drops)
+    local slots = {}
+    KARTTEST.bagTradeTime = {}
+    for n = 1, drops do
+        local link = "|cff0070dd|Hitem:" .. (249300 + n)
+            .. "::::::::80:250::11:1:1:::::|h[Item " .. n .. "]|h|r"
+        slots[n] = link
+        KARTTEST.bagTradeTime[link] = 3600
+    end
+    KARTTEST.bags = { [0] = slots }
+end
+
+local function drain()
+    if not KARTTEST.PumpComms then return end
+    for _ = 1, 80 do
+        KARTTEST.now = (KARTTEST.now or 0) + 0.1
+        if KARTTEST.PumpComms(0.1) then return end
+    end
+end
+
+local function emit(ev)
+    RaidSim.As(merrit, function()
+        local st = merrit.KART.LC.State()
+        ev.logNo = (st and st.logNo or 0) + 1
+        ev.generation = st and st.generation or 1
+        ev.sessionId = st and st.sessionId
+        local ok, why = merrit.KART.LC.Broadcast(ev)
+        T.eq(ok, true, ev.kind .. " applies (" .. tostring(why) .. ")")
+    end)
+end
+
+-- After the vote card count. One winner, so the holder sees one card.
+-- Bags are stocked first: a missing copy does not count toward the overflow hint.
+local function award(drops)
+    stockBags(drops)
+    for n = 1, drops do
+        local key = merrit.KART.LCSession.DropKey(249300 + n, 1, 3204, 5000)
+        emit({
+            kind = "CL_GIVEN",
+            dropKey = key,
+            winnerGUID = SINJA,
+            holderGUID = BRAMOR,
+            awardedBy = MERRIT,
+        })
+        emit({
+            kind = "CL_HELD",
+            dropKey = key,
+            playerGUID = BRAMOR,
+            deadline = GetServerTime() + 4000,
+        })
+    end
+    drain()
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        T.eq(bramor.KART.LCTrade.Cards(), 1, drops .. " trade drops stay one card")
+    end)
+end
+
+local function itemRows(card)
+    local rows = {}
+    local kids = { card:GetChildren() }
+    for n = 1, #kids do
+        local child = kids[n]
+        if child.icon and child.IsShown and child:IsShown() then
+            rows[#rows + 1] = child
+        end
+    end
+    table.sort(rows, function(a, b)
+        return (a:GetTop() or 0) > (b:GetTop() or 0)
+    end)
+    return rows
+end
+
+local function layTrade(client, menu, content)
+    RaidSim.As(client, function()
+        client.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = menu, contentSize = content,
+        })
+        local frame = client.KART.LCTrade.Frame()
+        if frame then
+            client.KART.LCWindows.PlaceDefault(frame)
+            client.KART.LCWindows.Layout()
+        end
+    end)
+end
+
+local function checkTrade(client, drops, scale, content, expectHint)
+    local tag = string.format("trade drops %d scale %s font %d", drops, tostring(scale), content)
+    RaidSim.As(client, function()
+        local windows = client.KART.LCWindows
+        local trade = client.KART.LCTrade
+        local vote = client.KART.LCVote
+        if not trade.Frame() then trade.Show() end
+        if vote and vote.Show then vote.Show() end
+        local window = trade.Frame()
+        local voteWin = vote and vote.Window()
+        windows.Layout()
+        if voteWin then windows.PlaceDefault(voteWin) end
+        windows.PlaceDefault(window)
+        T.eq(window._lcDesign, true, tag .. " opts into the design rules")
+        T.eq(window:IsShown(), true, tag .. " is shown")
+        local items = collect(window)
+        checkContain(window, items, tag)
+        checkGaps(items, tag)
+        checkText(items, tag)
+        checkButtons(items, tag)
+        T.eq(window:GetHeight() <= 236 + SLOP, true, tag .. " stays within 236")
+        local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+        local left, top = window:GetLeft(), window:GetTop()
+        T.eq(math.abs(left - (vw / 2 - 658)) <= 1, true, tag .. " uses the design left")
+        T.eq(math.abs(top - (vh / 2 - 116)) <= 1, true, tag .. " uses the design top")
+        T.eq(left >= -SLOP and window:GetRight() <= vw + SLOP, true, tag .. " stays inside the width")
+        T.eq(window:GetBottom() >= -SLOP and top <= vh + SLOP, true, tag .. " stays inside the height")
+        if voteWin and voteWin:IsShown() and voteWin._lcDesign then
+            local voteBottom = voteWin:GetBottom()
+            T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= top + 16, true,
+                tag .. " clears the vote window")
+        end
+        T.eq(trade.Cards(), 1, tag .. " keeps one card")
+        local card = trade.CardFrame(1)
+        T.truthy(card and card:IsShown(), tag .. " shows the card")
+        if not card then return end
+        local btn = card.tradeBtn
+        T.eq(btn and btn:IsShown() or false, true, tag .. " shows one trade button")
+        T.is_nil(trade.TradeButton(2), tag .. " does not open a second card")
+        local rows = itemRows(card)
+        T.eq(#rows, drops, tag .. " stacks one row per drop")
+        if #rows >= 2 then
+            local upper, lower = rows[1]:GetBottom(), rows[2]:GetTop()
+            T.eq(type(upper) == "number" and type(lower) == "number" and lower <= upper + SLOP, true,
+                tag .. " stacks the next row under the first")
+        end
+        local hintOn = card.hint and card.hint:IsShown() or false
+        T.eq(hintOn, expectHint, tag .. " overflow hint")
+        if hintOn then
+            local hint, box = boxOf(card.hint), boxOf(card)
+            T.truthy(hint and box, tag .. " hint has a rectangle")
+            if hint and box then
+                T.eq(fullyInside(hint, box), true, tag .. " keeps the hint inside the card")
+            end
+        end
+    end)
+end
+
+local function checkTradeMin(client, label)
+    RaidSim.As(client, function()
+        local windows = client.KART.LCWindows
+        local trade = client.KART.LCTrade
+        local frame = trade.Frame()
+        windows.PlaceDefault(frame)
+        local left, top = frame:GetLeft(), frame:GetTop()
+        -- A short title fits both widths, so the cap would hide a stale width.
+        local titleFs = frame.title
+        local keptTitle = titleFs and titleFs:GetText()
+        if titleFs then titleFs:SetText(("Council trades "):rep(12)) end
+        windows.SetMinimized(frame, true)
+        local metrics = windows.last
+        T.eq(math.abs((frame:GetLeft() or 0) - left) < SLOP, true, label .. " keeps the left edge")
+        T.eq(math.abs((frame:GetTop() or 0) - top) < SLOP, true, label .. " keeps the top edge")
+        T.eq(math.abs(frame:GetHeight() - metrics.headerH) < SLOP, true, label .. " header height")
+        T.eq(math.abs(frame:GetWidth() - windows.MinWidth(frame, metrics)) < SLOP, true,
+            label .. " min width")
+        T.eq(frame.scroll:IsShown(), false, label .. " hides the scroll")
+        T.eq(frame.headerLine:IsShown(), false, label .. " hides the header line")
+        T.eq(frame.emptyLabel:IsShown(), false, label .. " hides the empty note")
+        local pool = 1
+        while trade.CardFrame(pool) do
+            T.eq(trade.CardFrame(pool):IsShown(), false, label .. " hides card " .. pool)
+            pool = pool + 1
+        end
+        local title = frame.title
+        local badge = frame.countBadge or frame.progressBadge
+        local minBtn = frame.minBtn
+        local closeBtn = frame.closeBtn or frame.close
+        T.eq(title:GetRight() + 6 <= badge:GetLeft() + SLOP, true, label .. " title clears the badge")
+        T.eq(badge:GetRight() + 6 <= minBtn:GetLeft() + SLOP, true, label .. " badge clears minimize")
+        T.eq(minBtn:GetRight() + 2 <= closeBtn:GetLeft() + SLOP, true, label .. " minimize clears close")
+        T.eq(closeBtn:GetRight() <= frame:GetRight() - 4 + SLOP, true, label .. " close stays inset")
+        local items = collect(frame)
+        checkContain(frame, items, label)
+        checkGaps(items, label)
+        checkText(items, label)
+        trade.Show()
+        trade.Refresh()
+        trade.Layout(0)
+        T.eq(math.abs(frame:GetHeight() - metrics.headerH) < SLOP, true, label .. " stays minimized")
+        T.eq(client.env.KART_Settings.lcTradeMin, true, label .. " remembers minimize")
+        local narrowTitle = frame.title and frame.title:GetWidth() or 0
+        windows.SetMinimized(frame, false)
+        T.eq((frame.title and frame.title:GetWidth() or 0) > narrowTitle + 8, true,
+            label .. " title uses the open width")
+        if frame.title and keptTitle then frame.title:SetText(keptTitle) end
+        trade.Layout(0)
+        T.eq(math.abs((frame:GetLeft() or 0) - left) < SLOP, true, label .. " expand keeps the left edge")
+        T.eq(math.abs((frame:GetTop() or 0) - top) < SLOP, true, label .. " expand keeps the top edge")
+    end)
+end
+
+local hookSaved
+
+local function installTradeHooks()
+    hookSaved = {
+        info = _G.GetTradePlayerItemInfo,
+        click = _G.ClickTradeButton,
+        clear = _G.ClearCursor,
+        cursor = _G.CursorHasItem,
+        frame = _G.TradeFrame,
+        combat = KARTTEST.inCombat,
+        partner = KARTTEST.tradePartnerUnit,
+        pickupRestore = _G.C_Container.PickupContainerItem,
+    }
+    local filled, cursor = {}, false
+    local frame = { shown = true }
+    function frame:IsShown() return self.shown end
+    _G.TradeFrame = frame
+    _G.GetTradePlayerItemInfo = function(slot)
+        if filled[slot] then return "Item" end
+        return nil
+    end
+    _G.ClickTradeButton = function(slot)
+        hookSaved.clicks = (hookSaved.clicks or 0) + 1
+        if cursor then
+            filled[slot] = true
+            cursor = false
+        end
+    end
+    _G.CursorHasItem = function() return cursor end
+    _G.ClearCursor = function() cursor = false end
+    _G.C_Container.PickupContainerItem = function()
+        hookSaved.picks = (hookSaved.picks or 0) + 1
+        cursor = true
+    end
+    hookSaved.clicks, hookSaved.picks = 0, 0
+    hookSaved.filled = filled
+    KARTTEST.inCombat = false
+    KARTTEST.tradePartnerUnit = "raid5"
+end
+
+local function restoreTradeHooks()
+    if not hookSaved then return end
+    _G.GetTradePlayerItemInfo = hookSaved.info
+    _G.ClickTradeButton = hookSaved.click
+    _G.ClearCursor = hookSaved.clear
+    _G.CursorHasItem = hookSaved.cursor
+    _G.TradeFrame = hookSaved.frame
+    if hookSaved.pickupRestore then
+        _G.C_Container.PickupContainerItem = hookSaved.pickupRestore
+    end
+    KARTTEST.inCombat = hookSaved.combat
+    KARTTEST.tradePartnerUnit = hookSaved.partner
+    hookSaved = nil
+end
+
 local function prepare(drops, raiders)
     for _, client in ipairs(sim.clients) do
         client.KART.LC.Reset()
@@ -381,6 +635,7 @@ local function prepare(drops, raiders)
     end)
     RaidSim.As(alric, function() alric.KART.LCVote.Show() end)
     T.eq(#alric.KART.LCVote.Cards(alric.KART.LC.State()), drops, drops .. " cards are open")
+    award(drops)
 end
 
 -- ===== Panel geometry =====
@@ -618,6 +873,8 @@ local function matrix(drops)
             checkWindow(alric, drops, scale, font.content)
             placePanel(alric)
             checkPanel(alric, drops, scale, font.content)
+            layTrade(bramor, font.menu, font.content)
+            checkTrade(bramor, drops, scale, font.content, drops > 6)
         end
     end
 end
@@ -666,7 +923,7 @@ local ok, err = xpcall(function()
         T.eq(a, 1, "an item icon ground is opaque")
     end)
 
-    for _, drops in ipairs({ 1, 4, 8 }) do
+    for _, drops in ipairs({ 1, 2, 4, 8 }) do
         prepare(drops)
         matrix(drops)
     end
@@ -698,8 +955,12 @@ local ok, err = xpcall(function()
     KARTTEST.uiScale = 1
     lay(alric, 11, 13)
     checkMin(alric, "font 13")
+    layTrade(bramor, 11, 13)
+    checkTradeMin(bramor, "trade font 13")
     lay(alric, 20, 20)
     checkMin(alric, "font 20")
+    layTrade(bramor, 20, 20)
+    checkTradeMin(bramor, "trade font 20")
 
     KARTTEST.uiScale = 1
     RaidSim.As(sinja, function()
@@ -712,6 +973,7 @@ local ok, err = xpcall(function()
     end)
     checkWindow(sinja, 8, 1, 20)
     checkMin(sinja, "deDE font 20")
+    checkTrade(sinja, 8, 1, 20, false)
 
     lay(alric, 11, 13)
     local small = alric.KART.LCWindows.last
@@ -731,8 +993,11 @@ local ok, err = xpcall(function()
     lay(alric, 11, 13)
     T.eq(math.abs(panelRow:GetHeight() - rowH13) <= SLOP, true, "a candidate row shrinks with the font")
     T.eq(math.abs(takeBtn:GetWidth() - takeW13) <= SLOP, true, "the take button shrinks with the font")
+    layTrade(bramor, 11, 13)
     checkWindow(alric, 8, 1, 13)
+    checkTrade(bramor, 8, 1, 13, true)
     checkMin(alric, "font 13 after the style round trip")
+    checkTradeMin(bramor, "trade font 13 after the style round trip")
 
     KARTTEST.uiScale = 768 / 1080
     RaidSim.As(alric, function()
@@ -751,6 +1016,40 @@ local ok, err = xpcall(function()
         T.eq(math.abs(vote:GetTop() - (vh / 2 + 352)) <= 1, true, "resetpos restores the design top")
         T.eq(vote:GetHeight() > alric.KART.LCWindows.last.headerH, true, "resetpos expands the window")
     end)
+
+    installTradeHooks()
+    local key = bramor.KART.LCSession.DropKey(249301, 1, 3204, 5000)
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        KARTTEST.FireEvent("TRADE_SHOW")
+    end)
+    KARTTEST.AdvanceTime(0.8)
+    T.eq(hookSaved.clicks, 6, "eight ready items fill only slots 1 to 6")
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LCTrade.RowStatus(key), "trading", "a placed item reads as in trade")
+        T.truthy(bramor.KART.LCTrade.Active(), "the insert stays active while the trade is open")
+        KARTTEST.FireEvent("TRADE_CLOSED")
+        T.is_nil(bramor.KART.LCTrade.Active(), "closing the trade drops the active insert")
+        T.eq(bramor.KART.LCTrade.RowStatus(key), "ready", "a close before complete is ready again")
+        KARTTEST.FireEvent("TRADE_SHOW")
+        KARTTEST.FireEvent("TRADE_REQUEST_CANCEL")
+    end)
+    local picks = hookSaved.picks
+    KARTTEST.AdvanceTime(0.8)
+    T.eq(hookSaved.picks, picks, "a cancel drops the staggered insert")
+    RaidSim.As(bramor, function()
+        T.is_nil(bramor.KART.LCTrade.Active(), "a cancel clears the active insert")
+        T.eq(bramor.KART.LCTrade.RowStatus(key), "ready", "a cancel leaves the item ready")
+        bramor.env.KART_Settings.kartCouncilActive = false
+        bramor.KART.LC.SyncBound()
+        T.eq(bramor.KART.LCTrade.Listening(), false, "the council switch off drops the trade events")
+        KARTTEST.FireEvent("TRADE_SHOW")
+    end)
+    KARTTEST.AdvanceTime(0.8)
+    T.eq(hookSaved.picks, picks, "a trade while the council is off inserts nothing")
+    T.eq(escapeHas("KART_LCTrade"), true, "escape closes the trade window")
+    T.eq(escapeHas("KART_LCVote"), false, "escape still leaves the vote window")
+    restoreTradeHooks()
 
     T.eq(escapeHas("KART_LCPanel"), true, "escape closes the panel")
     T.eq(escapeHas("KART_LCVote"), false, "escape still leaves the vote window open")
@@ -876,4 +1175,7 @@ local ok, err = xpcall(function()
 end, debug.traceback)
 
 KARTTEST.uiScale = savedScale or (768 / 1080)
+restoreTradeHooks()
+KARTTEST.bags = savedBags
+KARTTEST.bagTradeTime = savedTimes
 if not ok then error(err, 0) end

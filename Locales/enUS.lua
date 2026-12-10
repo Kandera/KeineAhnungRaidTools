@@ -692,6 +692,25 @@ KART.L_enUS = {
     LC_MENU_TAKE = "Take the award back",
     LC_MENU_COUNCIL = "Council",
     LC_MENU_RAID = "Rest of the raid",
+    -- LC6d Trade
+    LC_TRADE_OPEN = "%d open",
+    LC_TRADE_DONE = "Done",
+    LC_TRADE_READY = "Ready",
+    LC_TRADE_IN = "In trade",
+    LC_TRADE_HANDED = "✓ Handed",
+    LC_TRADE_BOUND = "Not tradeable",
+    LC_TRADE_MISSING = "Missing",
+    LC_TRADE_MORE = "+%d more in the next trade",
+    LC_TRADE_FROM = "From %s",
+    LC_TRADE_HELD_BY = "Held by %s",
+    LC_TRADE_COUNT = "· %d items",
+    LC_TRADE_TIP_MISSING = "Not found in your bags.",
+    LC_TRADE_TIP_BOUND = "No trade timer on this copy.",
+    LC_TRADE_SHORT = "Exp.",
+    LC_TRADE_TIP_ALL = "All items handed over",
+    LC_TRADE_TIP_NONE = "No tradeable item in your bags",
+    LC_TRADE_EMPTY = "No open handoffs.",
+    LC_TRADE_WAITING = "Waiting for the handoff",
 }
 -- English is the master language.
 

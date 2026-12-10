@@ -12,6 +12,9 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
 ### Hinzugefügt
+- **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.
+- **Council-Fenster.** Das Council-Fenster ist ein eigenes Fenster mit den Drops, den Kandidaten und dem Stift im Kopf. Eine Session mit offenen Drops fragt vor dem Ende.
+- **Handelsfenster im Loot-Council.** Die Items eines Gewinners stehen auf einer Karte, und ein Handel mit ihm legt sie von allein ins Fenster. Ohne offene Übergabe steht dort, dass es auf die Übergabe wartet.
 - **/kart council test, /kart council status und /kart probe.** Eine Session allein, eine Statuszeile und eine Client-Messung. Eine Testsession fasst eine echte nicht an.
 - **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
 - **Der Loot-Reiter zeigt KART, RC oder OFF.** Der Raidlead bereitet das Blatt allein vor und sendet es im Raid, auch automatisch, wenn der Raid entsteht oder jemand Neues beitritt. Es gibt kein Verteiler-Feld. Council-Mitglieder vergeben im Panel; der Raidlead führt das Protokoll und kann den Stift dort weitergeben. Council-Loot passen bleibt persönlich: der Raidlead sammelt ihn ein, alle anderen passen.

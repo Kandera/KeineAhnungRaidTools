@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 
 ### Added
+- **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
+- **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.
+- **Loot council trade window.** Items for one winner sit on one card, and a trade with that winner fills the Blizzard window on its own. With nothing to hand over, the window says it is waiting.
 - **/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.
 - **Co-Tank can blink "NO AGGRO".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode; the text size is on the Co-Tank tab.
 - **The Loot tab chip shows KART, RC, or OFF.** The raid leader prepares the sheet alone and sends it in a raid, including automatically when the raid forms or someone new joins. There is no distributor name box. Council members award from the panel; the raid leader keeps the record and can hand the pen on there. Passing council loot stays personal: the raid leader collects it, and everyone else passes.

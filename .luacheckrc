@@ -116,9 +116,10 @@ read_globals = {
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
     "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
-    "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink", "ClickTradeButton",
-    "TradeFrame",
-    "LE_GAME_ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
+    "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
+    "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
+    "TradeFrame", "TradeFrameRecipientNameText", "ChatEdit_InsertLink",
+    "LE_GAME_ERR_TRADE_COMPLETE", "ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
     "GameFontNormal",
     -- Loot rolls
     "GetLootRollItemLink", "GetLootRollItemInfo", "RollOnLoot", "ConfirmLootRoll",
