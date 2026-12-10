@@ -1,9 +1,15 @@
 dofile("tests/rc_stub.lua")
 
+local savedKart = _G.KART
+local savedSettings = _G.KART_Settings
+local savedCouncil = _G.RCLootCouncil
+local savedMl = _G.RCLootCouncilML
+
 local env = setmetatable({}, { __index = _G })
 local KART = {}
 env.KART = KART
 _G.KART = KART
+_G.KART_Settings = {}
 local function LoadAddonFile(path)
     local chunk = assert(loadstring(assert(io.open(path, "r")):read("*a"), "@" .. path))
     setfenv(chunk, env)
@@ -179,3 +185,7 @@ KARTTEST.tradeTargetItems = { LINK }
 KARTTEST.FireEvent("TRADE_TARGET_ITEM_CHANGED", 1)
 T.eq(#RC.OwedItems(), 0, "an inactive companion ignores a trade snapshot")
 KART_Settings.kartCouncilActive = nil
+_G.KART_Settings = savedSettings
+_G.KART = savedKart
+_G.RCLootCouncil = savedCouncil
+_G.RCLootCouncilML = savedMl

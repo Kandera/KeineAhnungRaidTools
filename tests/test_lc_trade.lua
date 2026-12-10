@@ -12,6 +12,10 @@ local SINJA = "Player-1096-0A1B2C41"
 local ENC, AT, ITEM = 3204, 5000, 249301
 local LINK = "|cff0070dd|Hitem:249301::::::::80:250::11:1:1:::::|h[Plate]|h|r"
 
+-- tests/test_lc_loot.lua used to nil this stub and leave every later secret
+-- check false. The harness function has to still be here.
+T.eq(type(_G.issecretvalue), "function", "the loot file put issecretvalue back")
+
 local sim, bramor, merrit = F.NewRaid({
     "LootCouncilSession.lua",
     "LootCouncilTrade.lua",
@@ -752,7 +756,7 @@ local ok, err = xpcall(function()
     -- Warbound until equipped is not tradable, even when isBound is false.
     -- A recipe is not that, so a false answer stays ready. C_Item is
     -- ItemDocumentation.lua:434. ItemLocation:CreateFromBagAndSlot is
-    -- ItemLocation.lua:21.
+    -- Blizzard_ObjectAPI/Mainline/ItemLocation.lua.annotated.lua:9.
     local warWas = _G.C_Item.IsBoundToAccountUntilEquip
     local locWas = _G.ItemLocation
     local warAnswer = true

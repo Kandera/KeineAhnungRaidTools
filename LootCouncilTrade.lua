@@ -508,7 +508,8 @@ local function BoundFlag(bag, slot)
 end
 
 -- C_Item.IsBoundToAccountUntilEquip is ItemDocumentation.lua:434.
--- ItemLocation:CreateFromBagAndSlot is ItemLocation.lua:21.
+-- ItemLocation:CreateFromBagAndSlot is
+-- Blizzard_ObjectAPI/Mainline/ItemLocation.lua.annotated.lua:9.
 -- true is not tradable. false, a secret, a throw, or a missing API leaves
 -- the bind flag in charge, so a BoE recipe is not locked by this check.
 local function WarboundUntilEquip(bag, slot)

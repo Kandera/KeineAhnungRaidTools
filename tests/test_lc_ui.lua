@@ -141,8 +141,16 @@ local function hasId(list, id)
     return false
 end
 
+local savedTipSet = GameTooltip.SetText
+local savedTipAdd = GameTooltip.AddLine
+local savedTipLines = GameTooltip.TipLines
+local savedLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+
 local function restore()
-    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = nil end
+    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = savedLockdown end
+    GameTooltip.SetText = savedTipSet
+    GameTooltip.AddLine = savedTipAdd
+    GameTooltip.TipLines = savedTipLines
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime = {}
     if not sim then return end
@@ -1817,7 +1825,7 @@ local ok, err = xpcall(function()
     T.eq(state.loadouts[MERRIT].senderNo, 1, "the local gear row is sender 1")
     n = gearFrom(MERRIT)
     T.eq(n, 0, "lockdown sends no gear from the writer")
-    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    _G.C_ChatInfo.InChatMessagingLockdown = savedLockdown
     refill()
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
@@ -2063,7 +2071,7 @@ local ok, err = xpcall(function()
         T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sent, "lockdown does not send the long sheet")
         T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, { "Later" },
             "the peer still has the list from before the hold")
-        _G.C_ChatInfo.InChatMessagingLockdown = nil
+        _G.C_ChatInfo.InChatMessagingLockdown = savedLockdown
         refill()
         RaidSim.As(bramor, function()
             bramor.KASC:OnEncounterEnd()
