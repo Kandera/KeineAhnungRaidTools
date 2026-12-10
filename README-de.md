@@ -51,6 +51,7 @@ Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächs
 ### 7. Loot
 Die Loot-Einstellungen sitzen im Reiter **Loot**, direkt unter Notizen und über Einstellungen.
 Der Chip am Reiter zeigt **KART**, solange KARTs Loot-Council für diesen Raid an ist, **RC**, solange der Begleiter der Weg ist und RCLootCouncil geladen ist, und sonst **OFF**.
+Ein Knopf **Loot-Historie** unter der Statuszeile öffnet die Historie bei KART, bei RC und wenn der Weg aus ist.
 
 Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead führt das Protokoll und kann den Stift im Panel weitergeben.
 

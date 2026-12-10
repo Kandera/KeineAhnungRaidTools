@@ -21,6 +21,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Der Loot-Reiter öffnet die Loot-Historie.** Ein Knopf unter der Statuszeile öffnet sie, egal ob der Weg KART, RC oder aus ist.
 - **Allein zeigt der Loot-Schalter den nächsten Raid.** Die Zeile darunter nennt, was jetzt aktiv ist und was gespeichert ist, wenn das auseinanderfällt. Der Chip am Loot-Reiter bleibt der aktive Weg und sagt, was vorbereitet ist. Den Schalter umlegen speichert das Blatt.
 - **Ein Escape erledigt Council-Fenster und Handelsfenster.** Solange ein Drop offen ist, minimiert das Panel und das Handelsfenster schließt. Das nächste Escape erreicht das Spielmenü.
 - **Die Stift-Beschriftung bleibt im Knopf.** Ein langer Name zeichnet nicht mehr über den Minimieren-Knopf oder den Zähler. Abzeichen-Text behält zwei Pixel Luft, damit der letzte Buchstabe bei einem krummen UI-Maßstab nicht abgeschnitten wird.

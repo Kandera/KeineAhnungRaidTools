@@ -622,6 +622,12 @@ function RC.PublishSheetDraft(councilOn)
     return true
 end
 
+local function FitSheetButton(btn)
+    if KART.UI and KART.UI.FitButtonToLabel and btn then
+        KART.UI:FitButtonToLabel(btn)
+    end
+end
+
 function RC.RefreshSheetLabels()
     local L = KART.L or {}
     local function paint(widget, text, tip)
@@ -660,9 +666,9 @@ function RC.RefreshSheetLabels()
         if UnitIsGroupLeader("player") then leadNote = L.LC_AUTOPASS_LEAD or "" end
         RC.AutoPassLead:SetText(leadNote)
     end
-    if KART.UI and KART.UI.FitButtonToLabel and RC.BtnResend then
-        KART.UI:FitButtonToLabel(RC.BtnResend)
-    end
+    paint(RC.BtnHistory, L.LC_BTN_HISTORY, L.LC_DESC_HISTORY)
+    FitSheetButton(RC.BtnResend)
+    FitSheetButton(RC.BtnHistory)
 end
 
 function RC.FillButtonBoxes()
@@ -826,6 +832,7 @@ function RC.LayoutSettingsCard()
         place(fs, textH(fs))
     end
     placeLabel(RC.StatusLabel)
+    if RC.BtnHistory then place(RC.BtnHistory, 28) end
     placeCheck(RC.CbShowNickNames)
     placeCheck(RC.CbShowOwedReminder)
     placeCheck(RC.CbPath)
@@ -1024,6 +1031,15 @@ function RC.BuildSettingsCard()
     RC.StatusLabel:SetWidth(CONTENT_WIDTH)
     RC.StatusLabel:SetJustifyH("LEFT")
     KART.UI:RegisterLabel(RC.StatusLabel)
+
+    -- CreateModernButton is the settings button. The click opens history on
+    -- every path. It is not a sheet control, so a locked card leaves it on.
+    RC.BtnHistory = KART.UI:CreateModernButton(card,
+        L.LC_BTN_HISTORY or "", L.LC_DESC_HISTORY)
+    RC.BtnHistory:SetSize(220, 28)
+    RC.BtnHistory:SetScript("OnClick", function()
+        if KART.LH and KART.LH.Toggle then KART.LH.Toggle() end
+    end)
 
     RC.CbShowNickNames = KART.UI:CreateSettingsCheckbox(card, {
         name = "KART_RCShowNickNames", label = L.RC_SET_SHOW_NICKNAMES or "Show NSRT nicknames in RC voting frame",

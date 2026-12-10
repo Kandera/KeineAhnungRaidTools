@@ -111,6 +111,42 @@ local ok, err = xpcall(function()
     T.is_nil(leader.DistributorLabel, "the card has no distributor label")
     T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_RESEND,
         "the send button uses the locale")
+    T.eq(leader.BtnHistory.text:GetText(), bramor.KART.L.LC_BTN_HISTORY,
+        "the history button uses the locale")
+    T.eq(editor.BtnHistory.text:GetText(), merrit.KART.L.LC_BTN_HISTORY,
+        "a raider's history button uses the locale")
+    T.eq(leader.BtnHistory:IsEnabled(), true, "the history button stays available")
+    T.eq(editor.BtnHistory:IsEnabled(), true, "a locked card still opens history")
+    T.eq(leader.BtnHistory:IsShown(), true, "the history button stays shown")
+    local function topOff(widget)
+        local _, _, _, _, y = widget:GetPoint(1)
+        return y
+    end
+    T.eq(topOff(leader.BtnHistory) < topOff(leader.StatusLabel), true,
+        "the history button sits under the status line")
+    T.eq(topOff(leader.CbShowNickNames) < topOff(leader.BtnHistory), true,
+        "the history button takes a row on the card")
+    local prevLoaded = KARTTEST.rcLoaded
+    local prevAddon = _G.RCLootCouncil
+    KARTTEST.rcLoaded = nil
+    _G.RCLootCouncil = nil
+    RaidSim.As(bramor, function()
+        leader.UpdateStatusLabel()
+        leader.RefreshSheetEnablement()
+    end)
+    T.eq(leader.StatusLabel:GetText(), bramor.KART.L.RC_STATUS_MISSING,
+        "without RC the status line says to install it")
+    T.eq(leader.BtnHistory:IsEnabled(), true, "without RC the history button stays on")
+    T.eq(leader.BtnHistory:IsShown(), true, "without RC the history button stays shown")
+    local opened = 0
+    local prevLH = bramor.KART.LH
+    bramor.KART.LH = { Toggle = function() opened = opened + 1 end }
+    click(bramor, leader.BtnHistory)
+    bramor.KART.LH = prevLH
+    T.eq(opened, 1, "the history button toggles loot history")
+    KARTTEST.rcLoaded = prevLoaded
+    _G.RCLootCouncil = prevAddon
+    RaidSim.As(bramor, function() leader.UpdateStatusLabel() end)
     T.eq(leader.PathReason:GetText(), bramor.KART.L.LC_REASON_SEND,
         "the raid lead sees the send line")
     T.eq(leader.AutoPassLead:GetText(), bramor.KART.L.LC_AUTOPASS_LEAD,
@@ -521,8 +557,8 @@ local ok, err = xpcall(function()
             bramor.KART.L.LC_CHIP_KART, bramor.KART.L.LC_CHIP_RC),
             "solo names KART now and RC prepared")
 
-        local prevLoaded = KARTTEST.rcLoaded
-        local prevAddon = _G.RCLootCouncil
+        local keptLoaded = KARTTEST.rcLoaded
+        local keptAddon = _G.RCLootCouncil
         KARTTEST.rcLoaded = nil
         _G.RCLootCouncil = nil
         bramor.env.KART_Settings.kartCouncilActive = false
@@ -555,8 +591,8 @@ local ok, err = xpcall(function()
         T.eq(leader.PathReason:GetText(), string.format(bramor.KART.L.LC_REASON_SOLO_PLAN,
             bramor.KART.L.LC_CHIP_OFF, bramor.KART.L.LC_CHIP_KART),
             "a differing draft keeps the plan line when automatic send is off")
-        KARTTEST.rcLoaded = prevLoaded
-        _G.RCLootCouncil = prevAddon
+        KARTTEST.rcLoaded = keptLoaded
+        _G.RCLootCouncil = keptAddon
         bramor.env.KART_Settings.lcAutoSendSheet = true
         bramor.env.KART_Settings.kartCouncilActive = flagBefore
         RaidSim.As(bramor, function() leader.RefreshSheetReason() end)

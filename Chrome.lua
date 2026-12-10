@@ -212,6 +212,7 @@ KART.InGameChangelog = {
             "**The pen label stays inside its button.** A long name no longer covers the minimize button, and badge text keeps a little room so the last letter is not cut off.",
             "**One Escape handles the council panel and the trade window.** The panel minimizes, the trade window closes, and the next Escape reaches the game menu.",
             "**Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved, and the Loot tab says what is prepared.",
+            "**The Loot tab opens loot history.** The button under the status line opens it on KART, on RC, and while the path is off.",
         },
     },
     {

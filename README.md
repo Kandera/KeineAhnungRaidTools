@@ -51,6 +51,7 @@ After a kill — and when the lead zones into the raid — KART loads and shares
 ### 7. Loot
 Loot settings sit on the **Loot** tab, directly under Notes and above Settings.
 The tab's chip reads **KART** while KART's loot council is on for this raid, **RC** while the companion is the path and RCLootCouncil is loaded, and **OFF** otherwise.
+A **Loot history** button under the status line opens the history on KART, on RC, and while the path is off.
 
 The default path is the RCLootCouncil companion. The raid leader can prepare the sheet while solo. Nothing is sent, and the raid-wide switch stays as it was. In a raid the saved sheet goes out when that leader sends it, or automatically when they lead the raid and someone new arrives. That automatic send is a personal checkbox, on by default, and it does not run in a 5-player group. There is no distributor name box. All council members can award from the panel. The raid leader keeps the record and can hand the pen on from the panel.
 
