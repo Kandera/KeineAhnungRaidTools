@@ -118,7 +118,9 @@ read_globals = {
     "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
-    "TradeFrame", "TradeFrameRecipientNameText", "ChatEdit_InsertLink",
+    "TradeFrame", "TradeFrameRecipientNameText", "TradeFrameTradeButton",
+    "TradeFrameCancelButton", "issecurevariable", "RCLootCouncil",
+    "ChatEdit_InsertLink",
     "LE_GAME_ERR_TRADE_COMPLETE", "ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
     "GameFontNormal",
     -- Loot rolls
