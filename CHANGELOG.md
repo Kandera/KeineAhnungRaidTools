@@ -12,12 +12,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 
 ### Added
+- **The council panel opens loot history.** A History button in the footer stays after the session ends.
+- **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
+- **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.
+- **Loot council trade window.** Items for one winner sit on one card, and a trade with that winner fills the Blizzard window on its own. With nothing to hand over, the window says it is waiting.
 - **/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.
 - **Co-Tank can blink "NO AGGRO".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode; the text size is on the Co-Tank tab.
 - **The Loot tab chip shows KART, RC, or OFF.** The raid leader prepares the sheet alone and sends it in a raid, including automatically when the raid forms or someone new joins. There is no distributor name box. Council members award from the panel; the raid leader keeps the record and can hand the pen on there. Passing council loot stays personal: the raid leader collects it, and everyone else passes.
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.
+- **A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.
+- **A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman in the panel, the vote tip, and the trade window.
+- **A council test leaves your own history open.** Stopping the test still closes the test preview.
+- **The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.
+- **The Loot tab opens loot history.** A button under the status line opens it, whether the path is KART, RC, or off.
+- **Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved when those differ. The Loot tab keeps the active path and says what is prepared. Turning the switch saves the sheet.
+- **One Escape handles the council panel and the trade window.** While a drop is open the panel minimizes and the trade window closes, and the next Escape reaches the game menu.
+- **The pen label stays inside its button.** A long name no longer draws over the minimize button or the progress count. Badge text keeps two spare pixels, so the last letter is not cut off at an odd UI scale.
+- **Council badges show the full word.** The count and the answer, including the ready-check mark, are no longer cut off. Closing the vote window minimizes it while you still owe an answer.
+- **The sheet button confirms what it did.** Alone it says Save the sheet, and a green line under it stays until the card changes. In a raid it says the sheet was sent. A refusal stays on the card in red and does not fill the chat.
+- **Council marks use the ready-check icon.** A chosen answer and a handed item show that icon, and the minimize tip says Restore.
+- **Buttons and note boxes open at your font size.** A font of 20 is already applied the first time a council window opens.
 - **Dropping a received sheet turns council off.** The RC companion is the path again. A roster update before this session has seen the raid drops nothing. Leaving the raid still drops a received sheet.
 - **A reload keeps a sheet received in this raid, even before the roster is known.** A received sheet older than twelve hours is not passed on. A sheet you saved yourself stays.
 - **A sheet received from someone else lasts only for that raid.** Leaving the raid drops it. A sheet you saved yourself stays. The next raid you lead sends council off unless you saved your own.

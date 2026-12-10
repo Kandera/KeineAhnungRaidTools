@@ -51,10 +51,17 @@ Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächs
 ### 7. Loot
 Die Loot-Einstellungen sitzen im Reiter **Loot**, direkt unter Notizen und über Einstellungen.
 Der Chip am Reiter zeigt **KART**, solange KARTs Loot-Council für diesen Raid an ist, **RC**, solange der Begleiter der Weg ist und RCLootCouncil geladen ist, und sonst **OFF**.
+Ein Knopf **Loot-Historie** unter der Statuszeile öffnet die Historie bei KART, bei RC und wenn der Weg aus ist.
 
 Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead führt das Protokoll und kann den Stift im Panel weitergeben.
 
 Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
+
+#### Council-Fenster
+Auf dem KART-Weg nutzt das Council drei Fenster.
+Das Antwortfenster zeigt jeden Drop mit den Antwortknöpfen, und Escape lässt es offen.
+Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende.
+Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ohne offene Übergabe steht dort, dass es wartet.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.
 

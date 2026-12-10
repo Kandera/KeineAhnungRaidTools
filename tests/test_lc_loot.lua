@@ -1545,6 +1545,17 @@ local ok, err = xpcall(function()
             local bonusKey = key(TWIN, 1, bonusEnc, bonusAt)
             local bonusDrop = merrit.KART.LC.State().drops[bonusKey]
             T.eq(bonusDrop and bonusDrop.link, linkB, "the session keeps the drop's full link")
+            KARTTEST.bags[0] = { linkB, linkB }
+            KARTTEST.bagTradeTime[linkB] = 5400
+            RaidSim.As(bramor, function()
+                local used = {}
+                local _, slotOne = bramor.KART.LCLoot.FindBag(TWIN, linkB, used)
+                local _, slotTwo = bramor.KART.LCLoot.FindBag(TWIN, linkB, used)
+                T.eq(slotOne, 1, "the first identical copy is slot 1")
+                T.eq(slotTwo, 2, "the second identical copy skips the used slot")
+                T.eq(used[1], true, "slot 1 is marked used")
+                T.eq(used[2], true, "slot 2 is marked used")
+            end)
             KARTTEST.bags[0] = { linkA, linkB }
             KARTTEST.bagTradeTime[linkA] = 1000
             KARTTEST.bagTradeTime[linkB] = 5400

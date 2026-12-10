@@ -12,12 +12,29 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
 ### Hinzugefügt
+- **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
+- **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.
+- **Council-Fenster.** Das Council-Fenster ist ein eigenes Fenster mit den Drops, den Kandidaten und dem Stift im Kopf. Eine Session mit offenen Drops fragt vor dem Ende.
+- **Handelsfenster im Loot-Council.** Die Items eines Gewinners stehen auf einer Karte, und ein Handel mit ihm legt sie von allein ins Fenster. Ohne offene Übergabe steht dort, dass es auf die Übergabe wartet.
 - **/kart council test, /kart council status und /kart probe.** Eine Session allein, eine Statuszeile und eine Client-Messung. Eine Testsession fasst eine echte nicht an.
 - **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
 - **Der Loot-Reiter zeigt KART, RC oder OFF.** Der Raidlead bereitet das Blatt allein vor und sendet es im Raid, auch automatisch, wenn der Raid entsteht oder jemand Neues beitritt. Es gibt kein Verteiler-Feld. Council-Mitglieder vergeben im Panel; der Raidlead führt das Protokoll und kann den Stift dort weitergeben. Council-Loot passen bleibt persönlich: der Raidlead sammelt ihn ein, alle anderen passen.
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.
+- **Ein gezogenes Handelsfenster bleibt liegen.** Es rückt nur zurück, wenn es den Bildschirm verließe. Der 16-px-Abstand gilt nur für den Standardplatz.
+- **Ein Council-Test färbt die Platzhalter nach Klasse.** Die sechs Namen sind Todesritter, Magier, Priester, Paladin, Schurke und Schamane im Panel, im Stimmen-Tooltip und im Handel.
+- **Ein Council-Test lässt die eigene Historie offen.** Der Stopp schließt weiter nur die Testvorschau.
+- **Das Handelsfenster zeigt drei Gewinner.** Es wächst mit den Karten bis zum Bildschirm, und Name und Items stehen links in der Karte.
+- **Der Loot-Reiter öffnet die Loot-Historie.** Ein Knopf unter der Statuszeile öffnet sie, egal ob der Weg KART, RC oder aus ist.
+- **Allein zeigt der Loot-Schalter den nächsten Raid.** Die Zeile darunter nennt, was jetzt aktiv ist und was gespeichert ist, wenn das auseinanderfällt. Der Chip am Loot-Reiter bleibt der aktive Weg und sagt, was vorbereitet ist. Den Schalter umlegen speichert das Blatt.
+- **Ein Escape erledigt Council-Fenster und Handelsfenster.** Solange ein Drop offen ist, minimiert das Panel und das Handelsfenster schließt. Das nächste Escape erreicht das Spielmenü.
+- **Die Stift-Beschriftung bleibt im Knopf.** Ein langer Name zeichnet nicht mehr über den Minimieren-Knopf oder den Zähler. Abzeichen-Text behält zwei Pixel Luft, damit der letzte Buchstabe bei einem krummen UI-Maßstab nicht abgeschnitten wird.
+- **Council-Abzeichen zeigen das ganze Wort.** Zähler und Antwort, samt Bereitschafts-Häkchen, werden nicht mehr abgeschnitten. Das Kreuz am Abstimmfenster minimiert, solange noch eine eigene Antwort fehlt.
+- **Der Blatt-Knopf bestätigt, was er getan hat.** Allein heißt er Blatt speichern, und eine grüne Zeile darunter bleibt, bis die Karte sich ändert. Im Raid sagt sie, dass das Blatt gesendet wurde. Eine Ablehnung bleibt rot auf der Karte und füllt den Chat nicht.
+- **Council-Markierungen nutzen das Bereitschafts-Häkchen.** Eine gewählte Antwort und ein übergebenes Item zeigen dieses Icon.
+- **Knöpfe und Notizfelder öffnen in deiner Schriftgröße.** Schrift 20 gilt schon beim ersten Öffnen eines Council-Fensters.
 - **Ein verworfenes empfangenes Blatt schaltet Council aus.** Der RC-Begleiter ist wieder der Weg. Ein Roster-Update, bevor diese Sitzung den Raid gesehen hat, verwirft nichts. Wer den Raid verlässt, verliert das empfangene Blatt weiter.
 - **Ein Reload behält ein in diesem Raid empfangenes Blatt, auch bevor der Raid bekannt ist.** Ein empfangenes Blatt, das älter als zwölf Stunden ist, wird nicht weitergegeben. Ein selbst gespeichertes Blatt bleibt.
 - **Ein empfangenes Blatt gilt nur für diesen Raid.** Wer den Raid verlässt, verliert es. Ein selbst gespeichertes Blatt bleibt. Leitest du danach einen Raid, geht Council aus, außer du hast selbst eines gespeichert.

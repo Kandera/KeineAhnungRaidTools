@@ -1,0 +1,1687 @@
+-- LC6d geometry for the vote window, the council panel, and the trade window.
+
+local F = dofile("tests/raid_fixture.lua")
+local RaidSim = F.RaidSim
+
+local BRAMOR = "Player-1096-0A1B2C3D"
+local MERRIT = "Player-1096-0A1B2C3E"
+local CORVIN = "Player-1096-0A1B2C3F"
+local ALRIC = "Player-1096-0A1B2C40"
+local SINJA = "Player-1096-0A1B2C41"
+
+local sim, bramor, merrit, alric = F.NewRaid({
+    "LootCouncilSession.lua",
+    "LootHistory.lua",
+    "LootCouncilComms.lua",
+    "LootCouncilRelevance.lua",
+    "LootCouncilWindows.lua",
+    "LootCouncilTrade.lua",
+    "LootCouncilLoot.lua",
+    "LootCouncilVote.lua",
+    "LootCouncilPanel.lua",
+})
+local sinja = sim.byName.Sinja
+local lastRaid
+
+local SCALES = { 0.64, 0.711, 0.85, 1.0 }
+local FONTS = { { menu = 11, content = 13 }, { menu = 20, content = 20 } }
+local SLOP = 0.5
+local KINDS = { text = true, button = true, edit = true, icon = true, badge = true, thumb = true }
+
+local function refill()
+    for _, client in ipairs(sim.clients) do
+        local ctl = client.CTL
+        if ctl then
+            ctl.HardThrottlingBeginTime = -math.huge
+            ctl.avail = ctl.BURST
+            ctl.bQueueing = false
+            if ctl.Frame then ctl.Frame:Hide() end
+            if ctl.Prio then
+                for _, prio in pairs(ctl.Prio) do
+                    prio.ByName = {}
+                    prio.avail = 0
+                    if prio.Ring then prio.Ring.pos = nil end
+                    if prio.Blocked then prio.Blocked.pos = nil end
+                end
+            end
+        end
+    end
+end
+
+local function boxOf(widget)
+    if not widget or not widget.GetLeft then return nil end
+    local left, bottom = widget:GetLeft(), widget:GetBottom()
+    local right, top = widget:GetRight(), widget:GetTop()
+    if type(left) ~= "number" or type(bottom) ~= "number" then return nil end
+    if type(right) ~= "number" or type(top) ~= "number" then return nil end
+    return { l = left, b = bottom, r = right, t = top }
+end
+
+local function overlaps(a, b)
+    return a.l < b.r - SLOP and b.l < a.r - SLOP and a.b < b.t - SLOP and b.b < a.t - SLOP
+end
+
+local function ancestor(node, root)
+    local guard = 0
+    while node and guard < 30 do
+        if node == root then return true end
+        if not node.GetParent then return false end
+        node = node:GetParent()
+        guard = guard + 1
+    end
+    return false
+end
+
+local function scrollOf(widget)
+    local node = widget and widget.GetParent and widget:GetParent()
+    local guard = 0
+    while node and guard < 30 do
+        if node._lcKind == "scroll" then return node end
+        if not node.GetParent then return nil end
+        node = node:GetParent()
+        guard = guard + 1
+    end
+    return nil
+end
+
+local function fullyInside(inner, outer)
+    return inner.l >= outer.l - SLOP and inner.r <= outer.r + SLOP
+        and inner.t <= outer.t + SLOP and inner.b >= outer.b - SLOP
+end
+
+local function kindOf(widget)
+    local kind = widget._lcKind
+    if KINDS[kind] then return kind end
+    local ty = widget.GetObjectType and widget:GetObjectType()
+    -- A template or SetFont is what draws. A FontString with neither is not text.
+    if widget._font or widget._fontObject then return "text" end
+    if ty == "Button" or ty == "CheckButton" then return "button" end
+    if ty == "EditBox" then return "edit" end
+    return nil
+end
+
+local function clipped(widget)
+    local scroll = scrollOf(widget)
+    if not scroll then return false end
+    local inner, outer = boxOf(widget), boxOf(scroll)
+    if not inner or not outer then return true end
+    -- Only a row that has scrolled out of the viewport is cut. A widget
+    -- that sticks sideways into the track is still on screen.
+    if inner.t > outer.t + SLOP then return true end
+    if inner.b < outer.b - SLOP then return true end
+    return false
+end
+
+local function collect(root)
+    local out, seen = {}, {}
+    local function take(widget)
+        if not widget or seen[widget] then return end
+        seen[widget] = true
+        if not widget.IsVisible or not widget:IsVisible() then return end
+        local kind = kindOf(widget)
+        if not kind then return end
+        out[#out + 1] = { frame = widget, kind = kind, box = boxOf(widget), cut = clipped(widget) }
+    end
+    local function walk(frame)
+        if not frame then return end
+        local kids = { frame:GetChildren() }
+        for n = 1, #kids do
+            local child = kids[n]
+            take(child)
+            if child and child.GetChildren then walk(child) end
+        end
+        if frame.GetRegions then
+            local regions = { frame:GetRegions() }
+            for n = 1, #regions do take(regions[n]) end
+        end
+    end
+    walk(root)
+    return out
+end
+
+local function tagOf(item)
+    local frame = item.frame
+    local name = frame.GetName and frame:GetName()
+    if type(name) == "string" and name ~= "" then return item.kind .. " " .. name end
+    local text = frame.GetText and frame:GetText()
+    if type(text) == "string" and text ~= "" then
+        if #text > 24 then text = text:sub(1, 24) end
+        return item.kind .. " '" .. text .. "'"
+    end
+    return item.kind
+end
+
+local function checkContain(window, items, tag)
+    local outer = boxOf(window)
+    T.truthy(outer, tag .. " window has a rectangle")
+    if not outer then return end
+    for n = 1, #items do
+        local item = items[n]
+        local inner = item.box
+        T.truthy(inner, tag .. " " .. tagOf(item) .. " has a rectangle")
+        if inner then
+            T.eq(inner.l >= outer.l - SLOP, true, tag .. " " .. tagOf(item) .. " stays left of the window")
+            T.eq(inner.r <= outer.r + SLOP, true, tag .. " " .. tagOf(item) .. " stays right of the window")
+            if not item.cut then
+                T.eq(inner.t <= outer.t + SLOP, true, tag .. " " .. tagOf(item) .. " stays under the window top")
+                T.eq(inner.b >= outer.b - SLOP, true, tag .. " " .. tagOf(item) .. " stays above the window bottom")
+            end
+        end
+    end
+end
+
+local function interactive(kind)
+    return kind == "button" or kind == "edit"
+end
+
+local function checkGaps(items, tag)
+    for a = 1, #items do
+        local left = items[a]
+        if interactive(left.kind) and not left.cut and left.box then
+            for b = a + 1, #items do
+                local right = items[b]
+                if interactive(right.kind) and not right.cut and right.box
+                    and left.frame:GetParent() == right.frame:GetParent() then
+                    T.eq(overlaps(left.box, right.box), false,
+                        tag .. " " .. tagOf(left) .. " clears " .. tagOf(right))
+                end
+            end
+        end
+    end
+end
+
+local function hitsText(kind)
+    return kind == "button" or kind == "icon" or kind == "badge" or kind == "text"
+end
+
+local function checkText(items, tag)
+    for a = 1, #items do
+        local left = items[a]
+        if left.kind == "text" and not left.cut and left.box then
+            for b = 1, #items do
+                local right = items[b]
+                if a ~= b and hitsText(right.kind) and not right.cut and right.box
+                    and not ancestor(left.frame, right.frame)
+                    and not ancestor(right.frame, left.frame)
+                    and overlaps(left.box, right.box) then
+                    T.eq(false, true, tag .. " " .. tagOf(left) .. " hits " .. tagOf(right))
+                end
+            end
+        end
+    end
+end
+
+local function checkButtons(items, tag)
+    for n = 1, #items do
+        local item = items[n]
+        if item.kind == "button" then
+            local btn = item.frame
+            local label = btn.text or btn.label
+            if label and label.GetStringHeight and label.GetStringWidth then
+                local sh, sw = label:GetStringHeight(), label:GetStringWidth()
+                if type(sh) == "number" and type(sw) == "number" then
+                    T.eq(btn:GetHeight() + SLOP >= sh + 6, true, tag .. " " .. tagOf(item) .. " is tall enough")
+                    local parent = btn:GetParent()
+                    local pw = parent and parent.GetWidth and parent:GetWidth() or (sw + 12)
+                    local need = math.min(pw, sw + 12)
+                    local wrap = label.GetWordWrap and label:GetWordWrap()
+                    T.eq(btn:GetWidth() + SLOP >= need or wrap == false, true,
+                        tag .. " " .. tagOf(item) .. " is wide enough")
+                end
+            end
+        end
+    end
+end
+
+local function lowest(widgets)
+    local y = nil
+    for n = 1, #widgets do
+        local widget = widgets[n]
+        if widget and widget.IsShown and widget:IsShown() then
+            local bottom = widget:GetBottom()
+            if type(bottom) == "number" and (not y or bottom < y) then y = bottom end
+        end
+    end
+    return y
+end
+
+local function checkCards(client, tag)
+    local vote = client.KART.LCVote
+    local window = vote.Window()
+    local cards = vote.Cards(client.KART.LC.State())
+    for n = 1, #cards do
+        local card = vote.CardFrame(n)
+        T.truthy(card and card:IsShown(), tag .. " card " .. n .. " is shown")
+        if card and card:IsShown() and card.btnZone and card.noteBox then
+            local head = lowest({ card.icon, card.name, card.meta })
+            local zoneTop = card.btnZone:GetTop()
+            local zoneBottom = card.btnZone:GetBottom()
+            local noteTop = card.noteBox:GetTop()
+            T.eq(type(head) == "number" and head >= zoneTop + 4 - SLOP, true,
+                tag .. " card " .. n .. " keeps the buttons below the name")
+            T.eq(type(zoneBottom) == "number" and zoneBottom >= noteTop + 4 - SLOP, true,
+                tag .. " card " .. n .. " keeps the note below the buttons")
+            local nxt = vote.CardFrame(n + 1)
+            if nxt and nxt:IsShown() then
+                T.eq(nxt:GetTop() <= card:GetBottom() - 6 + SLOP, true,
+                    tag .. " card " .. (n + 1) .. " sits below card " .. n)
+            end
+        end
+    end
+    local scroll = window.scroll
+    if window.warnFooter and window.warnFooter:IsShown() then
+        local warn, btn = window.warnText, window.settingsBtn
+        T.eq(warn:GetRight() + 8 <= btn:GetLeft() + SLOP, true, tag .. " warning clears the settings button")
+        T.eq(scroll:GetBottom() >= window.warnFooter:GetTop() + 6 - SLOP, true,
+            tag .. " scroll clears the warning")
+    elseif #cards > 0 and scroll and scroll:IsShown() then
+        T.eq(scroll:GetBottom() >= window:GetBottom() + 8 - SLOP, true,
+            tag .. " scroll keeps the bottom inset")
+    end
+end
+
+local function checkWindow(client, drops, scale, content)
+    local tag = string.format("drops %d scale %s font %d", drops, tostring(scale), content)
+    local window = client.KART.LCVote.Window()
+    local items = collect(window)
+    checkContain(window, items, tag)
+    checkGaps(items, tag)
+    checkText(items, tag)
+    checkButtons(items, tag)
+    checkCards(client, tag)
+    T.eq(window:GetHeight() <= 452 + SLOP, true, tag .. " stays within 452")
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    local left, top = window:GetLeft(), window:GetTop()
+    T.eq(math.abs(left - (vw / 2 - 658)) <= 1, true, tag .. " uses the design left")
+    T.eq(math.abs(top - (vh / 2 + 352)) <= 1, true, tag .. " uses the design top")
+    T.eq(left >= -SLOP and window:GetRight() <= vw + SLOP, true, tag .. " stays inside the width")
+    T.eq(window:GetBottom() >= -SLOP and top <= vh + SLOP, true, tag .. " stays inside the height")
+    local track = window.scroll and window.scroll.track
+    if drops == 1 then
+        T.eq(track and track:IsShown(), false, tag .. " hides the scroll track")
+    elseif drops >= 4 then
+        T.eq(track and track:IsShown(), true, tag .. " shows the scroll track")
+    end
+end
+
+local function lay(client, menu, content)
+    RaidSim.As(client, function()
+        client.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = menu, contentSize = content,
+        })
+        local vote = client.KART.LCVote.Window()
+        client.KART.LCWindows.PlaceDefault(vote)
+        client.KART.LCWindows.Layout()
+    end)
+end
+
+local function checkMin(client, label)
+    RaidSim.As(client, function()
+        local windows = client.KART.LCWindows
+        local vote = client.KART.LCVote.Window()
+        local left, top = vote:GetLeft(), vote:GetTop()
+        windows.SetMinimized(vote, true)
+        local metrics = windows.last
+        T.eq(math.abs((vote:GetLeft() or 0) - left) < SLOP, true, label .. " keeps the left edge")
+        T.eq(math.abs((vote:GetTop() or 0) - top) < SLOP, true, label .. " keeps the top edge")
+        T.eq(math.abs(vote:GetHeight() - metrics.headerH) < SLOP, true, label .. " header height")
+        T.eq(math.abs(vote:GetWidth() - windows.MinWidth(vote, metrics)) < SLOP, true,
+            label .. " min width")
+        T.eq(vote.scroll:IsShown(), false, label .. " hides the scroll")
+        T.eq(vote.warnFooter:IsShown(), false, label .. " hides the footer")
+        T.eq(vote.headerLine:IsShown(), false, label .. " hides the header line")
+        T.eq(vote.penBtn ~= nil and vote.penBtn:IsShown() or false, false, label .. " hides the pen")
+        local pool = 1
+        while client.KART.LCVote.CardFrame(pool) do
+            T.eq(client.KART.LCVote.CardFrame(pool):IsShown(), false, label .. " hides card " .. pool)
+            pool = pool + 1
+        end
+        local title, badge = vote.title, vote.progressBadge
+        local minBtn, closeBtn = vote.minBtn, vote.closeBtn
+        T.eq(title:GetRight() + 6 <= badge:GetLeft() + SLOP, true, label .. " title clears the badge")
+        T.eq(badge:GetRight() + 6 <= minBtn:GetLeft() + SLOP, true, label .. " badge clears minimize")
+        T.eq(minBtn:GetRight() + 2 <= closeBtn:GetLeft() + SLOP, true, label .. " minimize clears close")
+        T.eq(closeBtn:GetRight() <= vote:GetRight() - 4 + SLOP, true, label .. " close stays inset")
+        client.KART.LCVote.Show()
+        client.KART.LCVote.Refresh()
+        client.KART.LCVote.Layout(0)
+        T.eq(math.abs(vote:GetHeight() - metrics.headerH) < SLOP, true, label .. " stays minimized")
+        T.eq(client.env.KART_Settings.lcVoteMin, true, label .. " remembers minimize")
+        windows.SetMinimized(vote, false)
+        T.eq(math.abs((vote:GetLeft() or 0) - left) < SLOP, true, label .. " expand keeps the left edge")
+        T.eq(math.abs((vote:GetTop() or 0) - top) < SLOP, true, label .. " expand keeps the top edge")
+        T.eq(vote.scroll.track:IsShown(), true, label .. " shows the track again")
+    end)
+end
+
+local savedBags = KARTTEST.bags
+local savedTimes = KARTTEST.bagTradeTime
+
+local function stockBags(drops)
+    local slots = {}
+    KARTTEST.bagTradeTime = {}
+    for n = 1, drops do
+        local link = "|cff0070dd|Hitem:" .. (249300 + n)
+            .. "::::::::80:250::11:1:1:::::|h[Item " .. n .. "]|h|r"
+        slots[n] = link
+        KARTTEST.bagTradeTime[link] = 3600
+    end
+    KARTTEST.bags = { [0] = slots }
+end
+
+local function drain()
+    if not KARTTEST.PumpComms then return end
+    for _ = 1, 80 do
+        KARTTEST.now = (KARTTEST.now or 0) + 0.1
+        if KARTTEST.PumpComms(0.1) then return end
+    end
+end
+
+local function emit(ev)
+    RaidSim.As(merrit, function()
+        local st = merrit.KART.LC.State()
+        ev.logNo = (st and st.logNo or 0) + 1
+        ev.generation = st and st.generation or 1
+        ev.sessionId = st and st.sessionId
+        local ok, why = merrit.KART.LC.Broadcast(ev)
+        T.eq(ok, true, ev.kind .. " applies (" .. tostring(why) .. ")")
+    end)
+end
+
+-- After the vote card count. One winner, so the holder sees one card.
+-- Bags are stocked first: a missing copy does not count toward the overflow hint.
+local function award(drops)
+    stockBags(drops)
+    for n = 1, drops do
+        local key = merrit.KART.LCSession.DropKey(249300 + n, 1, 3204, 5000)
+        emit({
+            kind = "CL_GIVEN",
+            dropKey = key,
+            winnerGUID = SINJA,
+            holderGUID = BRAMOR,
+            awardedBy = MERRIT,
+        })
+        emit({
+            kind = "CL_HELD",
+            dropKey = key,
+            playerGUID = BRAMOR,
+            deadline = GetServerTime() + 4000,
+        })
+    end
+    drain()
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        T.eq(bramor.KART.LCTrade.Cards(), 1, drops .. " trade drops stay one card")
+    end)
+end
+
+local function itemRows(card)
+    local rows = {}
+    local kids = { card:GetChildren() }
+    for n = 1, #kids do
+        local child = kids[n]
+        if child.icon and child.IsShown and child:IsShown() then
+            rows[#rows + 1] = child
+        end
+    end
+    table.sort(rows, function(a, b)
+        return (a:GetTop() or 0) > (b:GetTop() or 0)
+    end)
+    return rows
+end
+
+local function layTrade(client, menu, content)
+    RaidSim.As(client, function()
+        client.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = menu, contentSize = content,
+        })
+        local frame = client.KART.LCTrade.Frame()
+        if frame then
+            client.KART.LCWindows.PlaceDefault(frame)
+            client.KART.LCWindows.Layout()
+        end
+    end)
+end
+
+-- A centered line reports its anchor, which is the left of the box. The
+-- ink starts in the middle unless the line is left aligned, which is what
+-- the client draws and what the stub's default CENTER is there to catch.
+local function inkLeft(fs)
+    local left = fs and fs.GetLeft and fs:GetLeft()
+    if type(left) ~= "number" then return nil end
+    local justify = fs.GetJustifyH and fs:GetJustifyH() or "CENTER"
+    if justify == "LEFT" then return left end
+    local width = fs:GetWidth() or 0
+    local textW = fs.GetStringWidth and fs:GetStringWidth() or 0
+    if justify == "RIGHT" then return left + math.max(0, width - textW) end
+    return left + math.max(0, (width - textW) / 2)
+end
+
+local function expectCardHeight(m, rows, hintOn)
+    local head = math.max(26, m.lineH + 12)
+    local extra = hintOn and (4 + m.subH) or 0
+    return head + rows * m.rowH + 8 + extra
+end
+
+local function checkTrade(client, drops, scale, content, expectHint)
+    local tag = string.format("trade drops %d scale %s font %d", drops, tostring(scale), content)
+    RaidSim.As(client, function()
+        local windows = client.KART.LCWindows
+        local trade = client.KART.LCTrade
+        local vote = client.KART.LCVote
+        if not trade.Frame() then trade.Show() end
+        if vote and vote.Show then vote.Show() end
+        local window = trade.Frame()
+        local voteWin = vote and vote.Window()
+        if voteWin then windows.PlaceDefault(voteWin) end
+        windows.PlaceDefault(window)
+        windows.Layout()
+        T.eq(window._lcDesign, true, tag .. " opts into the design rules")
+        T.eq(window:IsShown(), true, tag .. " is shown")
+        local items = collect(window)
+        checkContain(window, items, tag)
+        checkGaps(items, tag)
+        checkText(items, tag)
+        checkButtons(items, tag)
+        local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+        T.eq(window:GetHeight() <= vh - 32 + SLOP, true, tag .. " stays within the screen")
+        local left, top = window:GetLeft(), window:GetTop()
+        T.eq(math.abs(left - (vw / 2 - 658)) <= 1, true, tag .. " uses the design left")
+        local designTop = vh / 2 - 116
+        if designTop - window:GetHeight() >= 16 - SLOP then
+            T.eq(math.abs(top - designTop) <= 1, true, tag .. " uses the design top")
+        else
+            T.eq(window:GetBottom() >= 16 - SLOP, true, tag .. " keeps the bottom margin")
+        end
+        T.eq(left >= -SLOP and window:GetRight() <= vw + SLOP, true, tag .. " stays inside the width")
+        T.eq(window:GetBottom() >= 16 - SLOP and top <= vh - 16 + SLOP, true,
+            tag .. " stays inside the height")
+        if voteWin and voteWin:IsShown() and voteWin._lcDesign then
+            local voteBottom = voteWin:GetBottom()
+            local slot = (voteBottom or 0) - 32
+            if window:GetHeight() <= slot + SLOP then
+                T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= top + 16, true,
+                    tag .. " clears the vote window")
+            else
+                T.eq(window:GetBottom() >= 16 - SLOP, true,
+                    tag .. " stays on screen over the vote window")
+            end
+        end
+        T.eq(trade.Cards(), 1, tag .. " keeps one card")
+        local card = trade.CardFrame(1)
+        T.truthy(card and card:IsShown(), tag .. " shows the card")
+        if not card then return end
+        local btn = card.tradeBtn
+        T.eq(btn and btn:IsShown() or false, true, tag .. " shows one trade button")
+        T.is_nil(trade.TradeButton(2), tag .. " does not open a second card")
+        local rows = itemRows(card)
+        T.eq(#rows, drops, tag .. " stacks one row per drop")
+        local metrics = windows.Metrics()
+        T.eq(math.abs(card:GetHeight() - expectCardHeight(metrics, #rows, expectHint)) <= SLOP, true,
+            tag .. " card height is the head, the rows, and the pad")
+        local nameInk = inkLeft(card.name)
+        T.eq(card.name:GetJustifyH(), "LEFT", tag .. " aligns the winner to the left")
+        T.eq(type(nameInk) == "number" and nameInk <= card:GetLeft() + 16 + SLOP, true,
+            tag .. " starts the winner on the left of the card")
+        if #rows >= 1 then
+            local row = rows[1]
+            local rowInk = inkLeft(row.name)
+            T.eq(row.name:GetJustifyH(), "LEFT", tag .. " aligns the item to the left")
+            T.eq(row.icon:GetLeft() <= card:GetLeft() + 16 + SLOP, true,
+                tag .. " starts the item row on the left of the card")
+            T.eq(type(rowInk) == "number" and rowInk <= row.icon:GetRight() + 6 + SLOP, true,
+                tag .. " starts the item name at the icon")
+            -- The holder paints a clock and a status. The winner's owed row
+            -- keeps the held line on the right and hides both.
+            if card.kind == "trade" then
+                T.eq(row.clock:IsShown(), true, tag .. " shows the clock")
+                T.eq(row.clock:GetJustifyH(), "RIGHT", tag .. " aligns the clock to the right")
+                T.eq(row.status:IsShown(), true, tag .. " shows the status")
+                local clockRight = row.clock:GetRight()
+                local statusLeft = row.status:GetLeft()
+                T.eq(type(clockRight) == "number" and type(statusLeft) == "number"
+                    and clockRight <= statusLeft + SLOP, true,
+                    tag .. " keeps the clock left of the status")
+            else
+                T.eq(row.held:IsShown(), true, tag .. " shows the held line")
+                T.eq(row.held:GetJustifyH(), "RIGHT", tag .. " aligns the held line to the right")
+                T.eq(row.clock:IsShown(), false, tag .. " hides the clock on a note row")
+                T.eq(row.status:IsShown(), false, tag .. " hides the status on a note row")
+            end
+        end
+        if #rows >= 2 then
+            local upper, lower = rows[1]:GetBottom(), rows[2]:GetTop()
+            T.eq(type(upper) == "number" and type(lower) == "number" and lower <= upper + SLOP, true,
+                tag .. " stacks the next row under the first")
+        end
+        local hintOn = card.hint and card.hint:IsShown() or false
+        T.eq(hintOn, expectHint, tag .. " overflow hint")
+        if hintOn then
+            local hint, box = boxOf(card.hint), boxOf(card)
+            T.truthy(hint and box, tag .. " hint has a rectangle")
+            if hint and box then
+                T.eq(fullyInside(hint, box), true, tag .. " keeps the hint inside the card")
+            end
+        end
+    end)
+end
+
+local function placeTop(window, top)
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    local left = window:GetLeft() or 0
+    window:ClearAllPoints()
+    window:SetPoint("TOPLEFT", UIParent, "CENTER", left - vw / 2, top - vh / 2)
+end
+
+local function releaseDrag(window)
+    local stop = window.GetScript and window:GetScript("OnDragStop")
+    if stop then stop(window) end
+end
+
+local function tickTrades()
+    local n = 0
+    for i = 1, #(KARTTEST.timers or {}) do
+        local entry = KARTTEST.timers[i]
+        if entry.every == 1 and entry.fn then
+            entry.fn()
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- A 2px gap is the player's choice. Only a window that has left the screen
+-- comes back, and it comes back to the edge rather than to the 16px slot.
+local function checkTradeEdge(scale)
+    local tag = "trade edge scale " .. tostring(scale)
+    KARTTEST.uiScale = scale
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        local windows = bramor.KART.LCWindows
+        local window = trade.Frame()
+        if not window:IsShown() then trade.Show() end
+        trade.Refresh()
+        local left = window:GetLeft()
+        local height = window:GetHeight()
+        bramor.env.KART_Settings.lcTradePos = nil
+        placeTop(window, 2 + height)
+        releaseDrag(window)
+        local parked = window:GetBottom()
+        trade.Refresh()
+        T.eq(math.abs((window:GetBottom() or -1) - parked) <= SLOP, true,
+            tag .. " keeps a 2px gap after refresh")
+        T.eq(tickTrades() >= 1, true, tag .. " has a trade ticker")
+        T.eq(math.abs((window:GetBottom() or -1) - parked) <= SLOP, true,
+            tag .. " keeps a 2px gap after the ticker")
+        T.eq(math.abs((window:GetLeft() or 0) - (left or 0)) <= SLOP, true,
+            tag .. " keeps the left edge")
+        placeTop(window, height - 40)
+        trade.Refresh()
+        local bottom = window:GetBottom()
+        T.eq(type(bottom) == "number" and bottom >= -SLOP and bottom < 8, true,
+            tag .. " pulls an off-screen window to the edge")
+        local _, vh = UIParent:GetWidth(), UIParent:GetHeight()
+        placeTop(window, vh + 40)
+        trade.Refresh()
+        local top = window:GetTop()
+        T.eq(type(top) == "number" and top <= vh + SLOP and top > vh - 8, true,
+            tag .. " pulls a window above the screen down to the edge")
+        bramor.env.KART_Settings.lcTradePos = nil
+        windows.PlaceDefault(window)
+        windows.Layout()
+    end)
+end
+
+local function checkTradeMin(client, label)
+    RaidSim.As(client, function()
+        local windows = client.KART.LCWindows
+        local trade = client.KART.LCTrade
+        local frame = trade.Frame()
+        windows.PlaceDefault(frame)
+        windows.Layout()
+        local left, top = frame:GetLeft(), frame:GetTop()
+        -- A short title fits both widths, so the cap would hide a stale width.
+        local titleFs = frame.title
+        local keptTitle = titleFs and titleFs:GetText()
+        if titleFs then titleFs:SetText(("Council trades "):rep(12)) end
+        windows.SetMinimized(frame, true)
+        local metrics = windows.last
+        T.eq(math.abs((frame:GetLeft() or 0) - left) < SLOP, true, label .. " keeps the left edge")
+        T.eq(math.abs((frame:GetTop() or 0) - top) < SLOP, true, label .. " keeps the top edge")
+        T.eq(math.abs(frame:GetHeight() - metrics.headerH) < SLOP, true, label .. " header height")
+        T.eq(math.abs(frame:GetWidth() - windows.MinWidth(frame, metrics)) < SLOP, true,
+            label .. " min width")
+        T.eq(frame.scroll:IsShown(), false, label .. " hides the scroll")
+        T.eq(frame.headerLine:IsShown(), false, label .. " hides the header line")
+        T.eq(frame.emptyLabel:IsShown(), false, label .. " hides the empty note")
+        local pool = 1
+        while trade.CardFrame(pool) do
+            T.eq(trade.CardFrame(pool):IsShown(), false, label .. " hides card " .. pool)
+            pool = pool + 1
+        end
+        local title = frame.title
+        local badge = frame.countBadge or frame.progressBadge
+        local minBtn = frame.minBtn
+        local closeBtn = frame.closeBtn or frame.close
+        T.eq(title:GetRight() + 6 <= badge:GetLeft() + SLOP, true, label .. " title clears the badge")
+        T.eq(badge:GetRight() + 6 <= minBtn:GetLeft() + SLOP, true, label .. " badge clears minimize")
+        T.eq(minBtn:GetRight() + 2 <= closeBtn:GetLeft() + SLOP, true, label .. " minimize clears close")
+        T.eq(closeBtn:GetRight() <= frame:GetRight() - 4 + SLOP, true, label .. " close stays inset")
+        local items = collect(frame)
+        checkContain(frame, items, label)
+        checkGaps(items, label)
+        checkText(items, label)
+        trade.Show()
+        trade.Refresh()
+        trade.Layout(0)
+        T.eq(math.abs(frame:GetHeight() - metrics.headerH) < SLOP, true, label .. " stays minimized")
+        T.eq(client.env.KART_Settings.lcTradeMin, true, label .. " remembers minimize")
+        local narrowTitle = frame.title and frame.title:GetWidth() or 0
+        windows.SetMinimized(frame, false)
+        T.eq((frame.title and frame.title:GetWidth() or 0) > narrowTitle + 8, true,
+            label .. " title uses the open width")
+        if frame.title and keptTitle then frame.title:SetText(keptTitle) end
+        trade.Layout(0)
+        T.eq(math.abs((frame:GetLeft() or 0) - left) < SLOP, true, label .. " expand keeps the left edge")
+        T.eq(math.abs((frame:GetTop() or 0) - top) < SLOP, true, label .. " expand keeps the top edge")
+    end)
+end
+
+local hookSaved
+
+local function installTradeHooks()
+    hookSaved = {
+        info = _G.GetTradePlayerItemInfo,
+        click = _G.ClickTradeButton,
+        clear = _G.ClearCursor,
+        cursor = _G.CursorHasItem,
+        frame = _G.TradeFrame,
+        combat = KARTTEST.inCombat,
+        partner = KARTTEST.tradePartnerUnit,
+        pickupRestore = _G.C_Container.PickupContainerItem,
+        link = _G.GetTradePlayerItemLink,
+    }
+    local filled, cursor, cursorLink = {}, false, nil
+    local frame = { shown = true }
+    function frame:IsShown() return self.shown end
+    _G.TradeFrame = frame
+    _G.GetTradePlayerItemInfo = function(slot)
+        if filled[slot] then return "Item" end
+        return nil
+    end
+    _G.GetTradePlayerItemLink = function(slot)
+        local value = filled[slot]
+        if type(value) == "string" then return value end
+        if value then return cursorLink end
+        return nil
+    end
+    _G.ClickTradeButton = function(slot)
+        hookSaved.clicks = (hookSaved.clicks or 0) + 1
+        if not cursor then return end
+        filled[slot] = cursorLink or true
+        cursor = false
+        -- The slot event is the handoff's confirmation. AdvanceTime does not
+        -- restore the frame owner, so name the client that scheduled the click.
+        local owner = KARTTEST.frameOwner
+        if RaidSim.active then KARTTEST.frameOwner = RaidSim.active.name end
+        KARTTEST.FireEvent("TRADE_PLAYER_ITEM_CHANGED", slot)
+        KARTTEST.frameOwner = owner
+    end
+    _G.CursorHasItem = function() return cursor end
+    _G.ClearCursor = function() cursor = false end
+    _G.C_Container.PickupContainerItem = function(bag, slot)
+        hookSaved.picks = (hookSaved.picks or 0) + 1
+        cursorLink = _G.C_Container.GetContainerItemLink(bag, slot)
+        cursor = true
+    end
+    hookSaved.clicks, hookSaved.picks = 0, 0
+    hookSaved.filled = filled
+    KARTTEST.inCombat = false
+    KARTTEST.tradePartnerUnit = "raid5"
+end
+
+local function restoreTradeHooks()
+    if not hookSaved then return end
+    _G.GetTradePlayerItemInfo = hookSaved.info
+    _G.ClickTradeButton = hookSaved.click
+    _G.ClearCursor = hookSaved.clear
+    _G.CursorHasItem = hookSaved.cursor
+    _G.TradeFrame = hookSaved.frame
+    _G.GetTradePlayerItemLink = hookSaved.link
+    if hookSaved.pickupRestore then
+        _G.C_Container.PickupContainerItem = hookSaved.pickupRestore
+    end
+    KARTTEST.inCombat = hookSaved.combat
+    KARTTEST.tradePartnerUnit = hookSaved.partner
+    hookSaved = nil
+end
+
+local function awardGroups()
+    stockBags(6)
+    local winners = { SINJA, CORVIN, ALRIC }
+    local n = 0
+    for w = 1, #winners do
+        for _ = 1, 2 do
+            n = n + 1
+            local key = merrit.KART.LCSession.DropKey(249300 + n, 1, 3204, 5000)
+            emit({
+                kind = "CL_GIVEN",
+                dropKey = key,
+                winnerGUID = winners[w],
+                holderGUID = BRAMOR,
+                awardedBy = MERRIT,
+            })
+            emit({
+                kind = "CL_HELD",
+                dropKey = key,
+                playerGUID = BRAMOR,
+                deadline = GetServerTime() + 4000,
+            })
+        end
+    end
+    drain()
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        T.eq(bramor.KART.LCTrade.Cards(), 3, "three winners are three cards")
+    end)
+end
+
+local function prepare(drops, raiders, grouped)
+    for _, client in ipairs(sim.clients) do
+        client.KART.LC.Reset()
+        client.env.KART_Settings.rcCouncilMembers = "Alric"
+        client.env.KART_Settings.lcAutoPass = true
+        client.env.KART_Settings.kartCouncilActive = true
+        RaidSim.As(client, function() client.KART.LC.SyncBound() end)
+        client.KART.LC.SetSheet({ distributor = MERRIT })
+    end
+    refill()
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+            drops .. " drops publish")
+    end)
+    local list = {}
+    for n = 1, drops do
+        local id = 249300 + n
+        list[n] = {
+            itemID = id,
+            copy = 1,
+            link = "|cff0070dd|Hitem:" .. id .. "::::::::80:250::11:1:1:::::|h[Item " .. n .. "]|h|r",
+        }
+    end
+    local raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }
+    local count = raiders or 5
+    if count < 5 then count = 5 end
+    for n = 6, count do
+        raid[n] = string.format("Player-1096-%08X", 0xA1B00000 + n)
+    end
+    lastRaid = raid
+    local sessionId = "geo-" .. drops
+    if #raid > 5 then sessionId = sessionId .. "-r" .. #raid end
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = sessionId,
+            encounter = 3204,
+            killedAt = 5000,
+            drops = list,
+            raid = raid,
+            writer = MERRIT,
+            sheetHash = merrit.KART.LC.SheetHash(),
+        }), true, drops .. " drops open")
+    end)
+    RaidSim.As(alric, function() alric.KART.LCVote.Show() end)
+    T.eq(#alric.KART.LCVote.Cards(alric.KART.LC.State()), drops, drops .. " cards are open")
+    if grouped then awardGroups() else award(drops) end
+end
+
+-- ===== Panel geometry =====
+-- Kept in one block so a rebase onto the basis can take this section whole.
+
+local function placePanel(client)
+    RaidSim.As(client, function()
+        local panel = client.KART.LCPanel
+        if not panel.IsShown() then
+            panel.Show()
+            return
+        end
+        client.KART.LCWindows.PlaceDefault(panel.Window())
+        -- A new session paints on the next tick. The matrix reads this client
+        -- immediately, so refresh here. The font round trip calls Layout only.
+        panel.Refresh()
+    end)
+end
+
+local function insideViewport(window, tag)
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    local left, top = window:GetLeft(), window:GetTop()
+    T.eq(type(left) == "number" and left >= -SLOP and window:GetRight() <= vw + SLOP, true,
+        tag .. " stays inside the width")
+    T.eq(type(top) == "number" and window:GetBottom() >= -SLOP and top <= vh + SLOP, true,
+        tag .. " stays inside the height")
+end
+
+local function checkGap(client, tag)
+    local vote = client.KART.LCVote.Window()
+    local panel = client.KART.LCPanel.Window()
+    if not vote or not panel or not vote:IsShown() or not panel:IsShown() then return end
+    if not vote._lcDesign or not panel._lcDesign then return end
+    T.eq(vote:GetRight() + 16 <= panel:GetLeft() + SLOP, true,
+        tag .. " keeps 16px between the vote window and the panel")
+    insideViewport(vote, tag .. " vote")
+    insideViewport(panel, tag .. " panel")
+end
+
+-- G5. One council member has all three windows at the design anchor.
+-- Minimizing only makes a window narrower or shorter, so the open trio is
+-- the tight gap. The eight combinations still have to hold.
+local function checkTrio(client, tag)
+    local vote = client.KART.LCVote.Window()
+    local panel = client.KART.LCPanel.Window()
+    local trade = client.KART.LCTrade.Frame()
+    T.eq(vote and vote:IsShown() and panel and panel:IsShown() and trade and trade:IsShown(),
+        true, tag .. " shows the vote window, the panel, and the trade window")
+    if not vote or not panel or not trade then return end
+    T.eq(vote:GetRight() + 16 <= panel:GetLeft() + SLOP, true,
+        tag .. " keeps 16px between the vote window and the panel")
+    T.eq(trade:GetRight() + 16 <= panel:GetLeft() + SLOP, true,
+        tag .. " keeps 16px between the trade window and the panel")
+    local voteBottom = vote:GetBottom()
+    local slot = (voteBottom or 0) - 32
+    if trade:GetHeight() <= slot + SLOP then
+        T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= trade:GetTop() + 16, true,
+            tag .. " keeps 16px between the vote window and the trade window")
+    else
+        T.eq(trade:GetBottom() >= 16 - SLOP, true,
+            tag .. " stays on screen when the trade window overlaps the vote window")
+    end
+    insideViewport(vote, tag .. " vote")
+    insideViewport(panel, tag .. " panel")
+    insideViewport(trade, tag .. " trade")
+end
+
+local function unionBox(widgets)
+    local box
+    for n = 1, #widgets do
+        local widget = widgets[n]
+        if widget and widget.IsShown and widget:IsShown() then
+            local nextBox = boxOf(widget)
+            if nextBox then
+                if not box then
+                    box = { l = nextBox.l, r = nextBox.r, b = nextBox.b, t = nextBox.t }
+                else
+                    if nextBox.l < box.l then box.l = nextBox.l end
+                    if nextBox.r > box.r then box.r = nextBox.r end
+                    if nextBox.b < box.b then box.b = nextBox.b end
+                    if nextBox.t > box.t then box.t = nextBox.t end
+                end
+            end
+        end
+    end
+    return box
+end
+
+local function checkColumns(row, tag)
+    local cols = row.cols
+    local gear = unionBox({
+        row.gearIcons[1], row.gearLevels[1], row.gearIcons[2], row.gearLevels[2], cols.gear,
+    })
+    local cells = {
+        boxOf(cols.name), boxOf(cols.answer), boxOf(cols.note), gear,
+        boxOf(cols.tier), boxOf(cols.lot), boxOf(cols.vote),
+    }
+    if row.mine and row.mine:IsShown() then cells[#cells + 1] = boxOf(row.mine) end
+    local prev
+    for n = 1, #cells do
+        local box = cells[n]
+        T.truthy(box, tag .. " column " .. n .. " has a rectangle")
+        if box and prev then
+            T.eq(box.l + SLOP >= prev, true, tag .. " column " .. n .. " starts after the previous")
+        end
+        if box then prev = box.r end
+    end
+    if prev then
+        T.eq(prev <= row:GetRight() + SLOP, true, tag .. " last column stays in the row")
+    end
+    if row.mine and row.mine:IsShown() then
+        T.eq(#cells, 8, tag .. " shows eight columns")
+    end
+end
+
+local function shownCandidateRows(panel)
+    local rows = {}
+    for n = 1, #(lastRaid or {}) do
+        local row = panel.CandidateRow(lastRaid[n])
+        if row and row:IsShown() then rows[#rows + 1] = row end
+    end
+    return rows
+end
+
+local function rowHitsScroll(row, scroll)
+    local inner, outer = boxOf(row), boxOf(scroll)
+    if not inner or not outer then return false end
+    return overlaps(inner, outer)
+end
+
+local function checkHands(client, window, tag)
+    local panel = client.KART.LCPanel
+    local child = panel.ScrollChild()
+    for n = 1, #(lastRaid or {}) do
+        local hand = panel.HandButton(lastRaid[n])
+        if hand then
+            T.eq(hand:GetParent() == child, false, tag .. " keeps a hand button out of the scroll child")
+            T.eq(ancestor(hand, window.tableScroll), false, tag .. " keeps a hand button out of the scroll")
+            T.eq(hand:IsShown(), false, tag .. " keeps a hand button hidden")
+        end
+    end
+    local line = window.headerLine
+    local bottom
+    if window.penBtn and window.penBtn:IsShown() then bottom = window.penBtn:GetBottom() end
+    if not bottom and window.penBadge and window.penBadge:IsShown() then
+        bottom = window.penBadge:GetBottom()
+    end
+    if bottom and line and line:IsShown() then
+        T.eq(bottom + SLOP >= line:GetTop(), true, tag .. " keeps the pen above the header line")
+    end
+end
+
+local function checkActions(client, window, tag)
+    local panel = client.KART.LCPanel
+    local buttons = {
+        panel.BallotButton(), panel.AwardButton(), panel.CorrectButton(),
+        panel.TakeButton(), panel.HistoryButton(), panel.EndButton(),
+    }
+    local shown, bottom = {}, nil
+    for n = 1, #buttons do
+        local btn = buttons[n]
+        if btn and btn:IsShown() then
+            shown[#shown + 1] = btn
+            local y = btn:GetBottom()
+            if not bottom then bottom = y end
+            T.eq(math.abs((y or 0) - (bottom or 0)) <= SLOP, true, tag .. " lines the action buttons up")
+        end
+    end
+    local div = window.actionDiv
+    local left, right = window:GetLeft(), window:GetRight()
+    for n = 1, #shown do
+        local btn = shown[n]
+        T.eq(btn:GetTop() <= div:GetBottom() + SLOP, true, tag .. " keeps an action under the divider")
+        T.eq(btn:GetLeft() >= left + 12 - SLOP, true, tag .. " keeps an action inside the left inset")
+        T.eq(btn:GetRight() <= right - 12 + SLOP, true, tag .. " keeps an action inside the right inset")
+        for m = n + 1, #shown do
+            local other = boxOf(shown[m])
+            local mine = boxOf(btn)
+            if mine and other then
+                T.eq(overlaps(mine, other), false, tag .. " keeps the action buttons apart")
+            end
+        end
+    end
+end
+
+local function checkPanel(client, drops, scale, content)
+    local tag = string.format("panel drops %d scale %s font %d", drops, tostring(scale), content)
+    local panel = client.KART.LCPanel
+    local window = panel.Window()
+    T.eq(window and window._lcDesign, true, tag .. " opts into the design rules")
+    if not window then return end
+    local items = collect(window)
+    checkContain(window, items, tag)
+    checkGaps(items, tag)
+    checkText(items, tag)
+    checkButtons(items, tag)
+    local metrics = client.KART.LCWindows.last
+    local wantH = metrics.headerH >= 40 and 600 or 560
+    T.eq(math.abs(window:GetWidth() - 840) <= 1, true, tag .. " is 840 wide")
+    T.eq(math.abs(window:GetHeight() - wantH) <= 1, true, tag .. " uses the formula height")
+    T.eq(window:GetHeight() <= 600 + SLOP, true, tag .. " stays within 600")
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    T.eq(math.abs(window:GetLeft() - (vw / 2 - 182)) <= 1, true, tag .. " uses the design left")
+    T.eq(math.abs(window:GetTop() - (vh / 2 + 352)) <= 1, true, tag .. " uses the design top")
+    insideViewport(window, tag)
+    local row = panel.CandidateRow(ALRIC)
+    if row and row:IsShown() then checkColumns(row, tag) end
+    checkHands(client, window, tag)
+    checkActions(client, window, tag)
+    checkGap(client, tag)
+    T.truthy(panel.Selected(), tag .. " selects a drop")
+    local rows = shownCandidateRows(panel)
+    local hit = false
+    for n = 1, #rows do
+        if rowHitsScroll(rows[n], window.tableScroll) then hit = true end
+    end
+    T.eq(hit, true, tag .. " shows a candidate in the table")
+    if #(lastRaid or {}) <= 6 then
+        T.eq(window.tableScroll.track:IsShown(), false, tag .. " hides the candidate track")
+    end
+    local dropShown = drops >= 8 and content >= 20
+    T.eq(window.dropScroll.track:IsShown(), dropShown, tag .. " drop track follows the drop count")
+    if row and row.tipLines and row.tipLines.tier then
+        T.eq(#row.tipLines.tier, 5, tag .. " lists five tier slots")
+    end
+end
+
+local function checkPanelMin(client, tag)
+    local panel = client.KART.LCPanel
+    local window = panel.Window()
+    local windows = client.KART.LCWindows
+    local metrics = windows.last
+    T.eq(math.abs(window:GetHeight() - metrics.headerH) <= SLOP, true, tag .. " uses the header height")
+    T.eq(math.abs(window:GetWidth() - windows.MinWidth(window, metrics)) <= SLOP, true,
+        tag .. " uses the min width")
+    T.eq(window.penBtn:IsShown(), false, tag .. " hides the pen")
+    T.eq(window.headerLine:IsShown(), false, tag .. " hides the header line")
+    T.eq(window.tableScroll:IsShown(), false, tag .. " hides the table")
+    local title, badge = window.title, window.progressBadge
+    local minBtn, closeBtn = window.minBtn, window.closeBtn
+    T.eq(title:GetRight() + 6 <= badge:GetLeft() + SLOP, true, tag .. " title clears the badge")
+    T.eq(badge:GetRight() + 6 <= minBtn:GetLeft() + SLOP, true, tag .. " badge clears minimize")
+    T.eq(minBtn:GetRight() + 2 <= closeBtn:GetLeft() + SLOP, true, tag .. " minimize clears close")
+    T.eq(closeBtn:GetRight() <= window:GetRight() - 4 + SLOP, true, tag .. " close stays inset")
+    local _, _, _, alpha = window:GetBackdropBorderColor()
+    T.eq(alpha, 0.8, tag .. " uses the accent border")
+    local text = badge.text and badge.text:GetText() or ""
+    T.eq(string.find(text, " / ", 1, true), nil, tag .. " uses the short count")
+    for n = 1, #(lastRaid or {}) do
+        local row = panel.CandidateRow(lastRaid[n])
+        if row then T.eq(row:IsShown(), false, tag .. " hides the candidate rows") end
+    end
+    checkGap(client, tag)
+end
+
+-- 0.64 and 1 keep the overlap walk. 0.711 and 0.85 still lay the three
+-- windows out, then only check the viewport. The walk at every scale is
+-- what pushed the suite toward 5s.
+local function edgeScale(scale)
+    return scale == 0.64 or scale == 1
+end
+
+local function checkViewport(drops, scale, content)
+    local tag = string.format("drops %d scale %s font %d", drops, tostring(scale), content)
+    local vote = alric.KART.LCVote.Window()
+    local panel = alric.KART.LCPanel.Window()
+    local trade = bramor.KART.LCTrade.Frame()
+    T.eq(vote and vote:IsShown() and panel and panel:IsShown() and trade and trade:IsShown(),
+        true, tag .. " shows the vote window, the panel, and the trade window")
+    if vote then insideViewport(vote, tag .. " vote") end
+    if panel then insideViewport(panel, tag .. " panel") end
+    if trade then insideViewport(trade, tag .. " trade") end
+end
+
+local function matrix(drops)
+    for s = 1, #SCALES do
+        local scale = SCALES[s]
+        KARTTEST.uiScale = scale
+        for f = 1, #FONTS do
+            local font = FONTS[f]
+            if edgeScale(scale) then
+                lay(alric, font.menu, font.content)
+                checkWindow(alric, drops, scale, font.content)
+                placePanel(alric)
+                checkPanel(alric, drops, scale, font.content)
+                layTrade(bramor, font.menu, font.content)
+                checkTrade(bramor, drops, scale, font.content, drops > 6)
+            else
+                lay(alric, font.menu, font.content)
+                placePanel(alric)
+                layTrade(bramor, font.menu, font.content)
+                checkViewport(drops, scale, font.content)
+            end
+        end
+    end
+end
+
+local function escapeHas(name)
+    local list = _G.UISpecialFrames or {}
+    for n = 1, #list do
+        if list[n] == name then return true end
+    end
+    return false
+end
+
+-- The three mutants from the review. Each one used to pass the old walker.
+local function proveWalker()
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(400, 80)
+    host:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -20)
+    local title = host:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+    title:SetText("Council")
+    title:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -10)
+    title:SetSize(80, 15)
+    local headerBtn = CreateFrame("Button", nil, host)
+    headerBtn:SetSize(26, 26)
+    headerBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", -8, -8)
+    headerBtn._lcKind = "button"
+    local stray = CreateFrame("Button", nil, host)
+    stray:SetSize(26, 26)
+    stray:SetPoint("TOPRIGHT", host, "TOPRIGHT", -8, -8)
+    local function buttonGaps(items)
+        local n = 0
+        for a = 1, #items do
+            local left = items[a]
+            if left.kind == "button" and left.box then
+                for b = a + 1, #items do
+                    local right = items[b]
+                    if right.kind == "button" and right.box
+                        and left.frame:GetParent() == right.frame:GetParent()
+                        and overlaps(left.box, right.box) then
+                        n = n + 1
+                    end
+                end
+            end
+        end
+        return n
+    end
+    local function textHits(items)
+        local n = 0
+        for a = 1, #items do
+            local left = items[a]
+            if left.kind == "text" and left.box then
+                for b = 1, #items do
+                    local right = items[b]
+                    if a ~= b and hitsText(right.kind) and right.box
+                        and not ancestor(left.frame, right.frame)
+                        and not ancestor(right.frame, left.frame)
+                        and overlaps(left.box, right.box) then
+                        n = n + 1
+                    end
+                end
+            end
+        end
+        return n
+    end
+    T.eq(buttonGaps(collect(host)) >= 1, true, "a button with no kind over the header is seen")
+    local loose = host:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    loose:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+    loose:SetText("Council")
+    loose:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -10)
+    T.eq(loose:GetWidth() > 20, true, "an unsized font string uses its text width")
+    T.eq(loose:GetHeight() > 10, true, "an unsized font string uses its line height")
+    T.eq(textHits(collect(host)) >= 1, true, "text with no size over the title is seen")
+    local row = CreateFrame("Frame", nil, host)
+    row:SetSize(400, 30)
+    row:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+    local cover = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    cover:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+    cover:SetText(string.rep("W", 80))
+    cover:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    local drawn = alric.KART.LCWindows.FitText(cover)
+    for i = 1, 12 do
+        local btn = CreateFrame("Button", nil, row)
+        btn:SetSize(16, 22)
+        btn:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * 18, -2)
+        btn._lcKind = "button"
+    end
+    T.eq(drawn > 200, true, "FitText without a height keeps the measured width (" .. tostring(drawn) .. ")")
+    T.eq(textHits(collect(row)), 12, "FitText without a size is caught on every button it covers")
+    host:Hide()
+end
+
+local savedScale = KARTTEST.uiScale
+local ok, err = xpcall(function()
+    local started = os.clock()
+
+    KARTTEST.uiScale = 768 / 1080
+    RaidSim.As(alric, function()
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+        })
+        alric.KART.LCVote.Show()
+        local vote = alric.KART.LCVote.Window()
+        T.eq(vote:GetHeight(), 150, "an empty vote window is 150 tall")
+        T.eq(vote.scroll:IsShown(), false, "an empty vote window hides the scroll")
+        T.eq(vote.noteLabel:IsShown(), true, "an empty vote window names the empty session")
+        T.eq(vote._lcDesign, true, "the vote window opts into the design rules")
+    end)
+    T.is_nil(alric.KART.LCVote.AutoBox, "the vote window has no auto-pass box")
+    T.eq(escapeHas("KART_LCVote"), false, "escape does not close the vote window")
+
+    -- BackdropTemplateMixin:SetBackdrop is Backdrop.lua:53. Without the
+    -- inherit the method is nil and the call errors, which is what the
+    -- client does. CreateItemIcon used to be that button.
+    local bare = CreateFrame("Button", nil, UIParent)
+    local bareOk, bareErr = pcall(function() bare:SetBackdrop({}) end)
+    T.eq(bareOk, false, "SetBackdrop without BackdropTemplate errors")
+    T.eq(type(bareErr) == "string" and bareErr:find("SetBackdrop", 1, true) ~= nil, true,
+        "the missing backdrop names SetBackdrop")
+    RaidSim.As(alric, function()
+        local icon = alric.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        local r, g, b, a = icon:GetBackdropColor()
+        T.eq(r, 0.06, "an item icon starts on a dark ground")
+        T.eq(g, 0.06, "an item icon ground stays neutral")
+        T.eq(b, 0.08, "an item icon ground is slightly blue")
+        T.eq(a, 1, "an item icon ground is opaque")
+    end)
+    proveWalker()
+
+    local fresh = UIParent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    T.eq(fresh:GetJustifyH(), "CENTER", "a font string starts centered, like the client")
+
+    prepare(6, nil, true)
+    local function checkThree(scale, content)
+        local tag = string.format("three winners scale %s font %d", tostring(scale), content)
+        KARTTEST.uiScale = scale
+        layTrade(bramor, content == 20 and 20 or 11, content)
+        RaidSim.As(bramor, function()
+            local windows = bramor.KART.LCWindows
+            local trade = bramor.KART.LCTrade
+            local window = trade.Frame()
+            local panel = bramor.KART.LCPanel
+            bramor.KART.LCVote.Show()
+            panel.Show()
+            local vote = bramor.KART.LCVote.Window()
+            windows.PlaceDefault(vote)
+            windows.PlaceDefault(panel.Window())
+            windows.PlaceDefault(window)
+            windows.Layout()
+            T.eq(trade.Cards(), 3, tag .. " shows three cards")
+            local vh = UIParent:GetHeight()
+            T.eq(window:GetHeight() <= vh - 32 + SLOP, true, tag .. " stays within the screen")
+            T.eq(window:GetBottom() >= 16 - SLOP, true, tag .. " keeps the bottom margin")
+            local count = string.format(bramor.KART.L.LC_TRADE_COUNT, 2)
+            local metrics = windows.Metrics()
+            local floorY = window:GetTop()
+            for i = 1, 3 do
+                local card = trade.CardFrame(i)
+                T.truthy(card and card:IsShown(), tag .. " shows card " .. i)
+                if not card then return end
+                T.eq(card.name:GetText():find(count, 1, true) ~= nil, true,
+                    tag .. " names the item count")
+                T.eq(math.abs(card:GetHeight() - expectCardHeight(metrics, 2, false)) <= SLOP, true,
+                    tag .. " sizes card " .. i)
+                local rows = itemRows(card)
+                T.eq(#rows, 2, tag .. " gives card " .. i .. " two items")
+                if card:GetBottom() < floorY then floorY = card:GetBottom() end
+            end
+            T.eq(floorY >= window:GetBottom() - SLOP, true, tag .. " shows all three cards")
+            T.eq(window:GetRight() + 16 <= panel.Window():GetLeft() + SLOP, true,
+                tag .. " keeps 16px clear of the panel")
+            local voteBottom = vote:GetBottom()
+            local slot = (voteBottom or 0) - 32
+            if window:GetHeight() <= slot + SLOP then
+                T.eq(voteBottom + SLOP >= window:GetTop() + 16, true, tag .. " clears the vote window")
+            end
+        end)
+    end
+    checkThree(0.64, 13)
+    checkThree(0.64, 20)
+    checkThree(1, 13)
+    checkThree(1, 20)
+
+    -- Font 13 lifts three winners off the design top. Font 20 grows that
+    -- same window. The 16px margin stays because nobody dragged it.
+    KARTTEST.uiScale = 1
+    bramor.env.KART_Settings.lcTradePos = nil
+    layTrade(bramor, 11, 13)
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        local window = trade.Frame()
+        local vh = UIParent:GetHeight()
+        local designTop = vh / 2 - 116
+        local height13 = window:GetHeight()
+        T.eq(trade.Cards(), 3, "three winners are open before the font grows")
+        T.eq(math.abs((window:GetTop() or 0) - designTop) > 1, true,
+            "font 13 lifts three winners off the design top")
+        T.eq(window:GetBottom() >= 16 - SLOP, true, "font 13 keeps the 16px bottom")
+        bramor.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+        })
+        bramor.KART.LCWindows.Layout()
+        local bottom = window:GetBottom()
+        T.eq(window:GetHeight() > height13 + 1, true, "font 20 grows the trade window")
+        T.eq(type(bottom) == "number" and math.abs(bottom - 16) <= SLOP, true,
+            "font 20 keeps the 16px bottom after the lift")
+        T.is_nil(bramor.env.KART_Settings.lcTradePos, "a lift does not store a player position")
+    end)
+
+    for _, drops in ipairs({ 1, 2, 4, 8 }) do
+        prepare(drops)
+        matrix(drops)
+    end
+
+    -- Eight drops at content 20 is the tall vote. Alric opens all three.
+    RaidSim.As(alric, function()
+        local windows = alric.KART.LCWindows
+        windows.Open()
+        windows.SetMinimized(alric.KART.LCVote.Window(), false)
+        windows.SetMinimized(alric.KART.LCPanel.Window(), false)
+        windows.SetMinimized(alric.KART.LCTrade.Frame(), false)
+    end)
+    checkTrio(alric, "eight drops")
+    RaidSim.As(alric, function() alric.KART.LCTrade.Hide() end)
+
+    KARTTEST.uiScale = 1
+    lay(merrit, 20, 20)
+    placePanel(merrit)
+    checkPanel(merrit, 8, 1, 20)
+
+    KARTTEST.uiScale = 1
+    lay(alric, 11, 13)
+    alric.env.KART_Settings.lcAutoPass = false
+    lay(alric, 11, 13)
+    checkWindow(alric, 8, 1, 13)
+    T.eq(alric.KART.LCVote.Window().warnFooter:IsShown(), true, "a raider sees the warning footer")
+    alric.env.KART_Settings.lcAutoPass = true
+    lay(alric, 11, 13)
+
+    RaidSim.As(bramor, function()
+        bramor.env.KART_Settings.lcAutoPass = false
+        bramor.KART.LCVote.Show()
+        bramor.KART.LCWindows.Layout()
+        T.eq(bramor.KART.LCVote.Window().warnFooter:IsShown(), false,
+            "the raid lead keeps the warning hidden")
+        bramor.env.KART_Settings.lcAutoPass = true
+        bramor.KART.LCVote.Hide()
+    end)
+
+    RaidSim.As(alric, function()
+        local card = alric.KART.LCVote.CardFrame(1)
+        local stripe = card and card.accent
+        T.truthy(stripe, "a vote card keeps an accent stripe")
+        if not stripe then return end
+        local ui = alric.KART.UI
+        local ar, ag, ab = ui:AccentColor()
+        ui:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            accent = { 0.2, 0.4, 0.8 },
+        })
+        local r, g, b, a = stripe:GetColorTexture()
+        T.eq(r, 0.2, "a vote accent follows a later style")
+        T.eq(g, 0.4, "a vote accent follows the green")
+        T.eq(b, 0.8, "a vote accent follows the blue")
+        T.eq(a, 1, "a vote accent stays opaque")
+        ui:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            accent = { ar, ag, ab },
+        })
+    end)
+
+    KARTTEST.uiScale = 1
+    lay(alric, 11, 13)
+    checkMin(alric, "font 13")
+    layTrade(bramor, 11, 13)
+    checkTradeMin(bramor, "trade font 13")
+    lay(alric, 20, 20)
+    checkMin(alric, "font 20")
+    layTrade(bramor, 20, 20)
+    checkTradeMin(bramor, "trade font 20")
+
+    KARTTEST.uiScale = 1
+    RaidSim.As(sinja, function()
+        sinja.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+        })
+        sinja.KART.LCVote.Show()
+        sinja.KART.LCWindows.PlaceDefault(sinja.KART.LCVote.Window())
+        sinja.KART.LCWindows.Layout()
+    end)
+    checkWindow(sinja, 8, 1, 20)
+    checkMin(sinja, "deDE font 20")
+    checkTrade(sinja, 8, 1, 20, false)
+
+    lay(alric, 11, 13)
+    local small = alric.KART.LCWindows.last
+    local panelRow = alric.KART.LCPanel.CandidateRow(ALRIC)
+    local takeBtn = alric.KART.LCPanel.TakeButton()
+    local rowH13 = panelRow:GetHeight()
+    local takeW13 = takeBtn:GetWidth()
+    T.eq(math.abs(rowH13 - small.rowH) <= SLOP, true, "a candidate row uses rowH at font 13")
+    lay(alric, 20, 20)
+    local grown = alric.KART.LCWindows.last
+    T.eq(grown.headerH > small.headerH, true, "headerH grows with the font")
+    T.eq(grown.btnH > small.btnH, true, "btnH grows with the font")
+    T.eq(grown.editH > small.editH, true, "editH grows with the font")
+    T.eq(grown.rowH > small.rowH, true, "rowH grows with the font")
+    T.eq(panelRow:GetHeight() > rowH13, true, "a candidate row grows with the font")
+    T.eq(takeBtn:GetWidth() > takeW13, true, "the take button grows with the font")
+    lay(alric, 11, 13)
+    T.eq(math.abs(panelRow:GetHeight() - rowH13) <= SLOP, true, "a candidate row shrinks with the font")
+    T.eq(math.abs(takeBtn:GetWidth() - takeW13) <= SLOP, true, "the take button shrinks with the font")
+    layTrade(bramor, 11, 13)
+    checkWindow(alric, 8, 1, 13)
+    checkTrade(bramor, 8, 1, 13, true)
+    checkMin(alric, "font 13 after the style round trip")
+    checkTradeMin(bramor, "trade font 13 after the style round trip")
+    checkTradeEdge(0.64)
+    checkTradeEdge(1)
+
+    KARTTEST.uiScale = 768 / 1080
+    RaidSim.As(alric, function()
+        local vote = alric.KART.LCVote.Window()
+        alric.env.KART_Settings.lcVotePos = { x = 80, y = 90 }
+        alric.env.KART_Settings.lcVoteMin = true
+        alric.KART.LCWindows.PlaceDefault(vote)
+        T.eq(math.abs(vote:GetLeft() - 80) < SLOP, true, "a saved point moves the window")
+        alric.env.SlashCmdList.KART("council resetpos")
+        T.is_nil(alric.env.KART_Settings.lcVotePos, "resetpos clears the vote point")
+        T.eq(alric.env.KART_Settings.lcVoteMin, false, "resetpos clears minimize")
+        T.eq(alric.env.KART_Settings.lcPanelMin, false, "resetpos clears the panel flag")
+        T.eq(alric.env.KART_Settings.lcTradeMin, false, "resetpos clears the trade flag")
+        local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+        T.eq(math.abs(vote:GetLeft() - (vw / 2 - 658)) <= 1, true, "resetpos restores the design left")
+        T.eq(math.abs(vote:GetTop() - (vh / 2 + 352)) <= 1, true, "resetpos restores the design top")
+        T.eq(vote:GetHeight() > alric.KART.LCWindows.last.headerH, true, "resetpos expands the window")
+    end)
+
+    installTradeHooks()
+    local key = bramor.KART.LCSession.DropKey(249301, 1, 3204, 5000)
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        KARTTEST.FireEvent("TRADE_SHOW")
+    end)
+    KARTTEST.AdvanceTime(0.8)
+    T.eq(hookSaved.clicks, 6, "eight ready items fill only slots 1 to 6")
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LCTrade.RowStatus(key), "trading", "a placed item reads as in trade")
+        T.truthy(bramor.KART.LCTrade.Active(), "the insert stays active while the trade is open")
+        KARTTEST.FireEvent("TRADE_CLOSED")
+        T.is_nil(bramor.KART.LCTrade.Active(), "closing the trade drops the active insert")
+        T.eq(bramor.KART.LCTrade.RowStatus(key), "ready", "a close before complete is ready again")
+        KARTTEST.FireEvent("TRADE_SHOW")
+        KARTTEST.FireEvent("TRADE_REQUEST_CANCEL")
+    end)
+    local picks = hookSaved.picks
+    KARTTEST.AdvanceTime(0.8)
+    T.eq(hookSaved.picks, picks, "a cancel drops the staggered insert")
+    RaidSim.As(bramor, function()
+        T.is_nil(bramor.KART.LCTrade.Active(), "a cancel clears the active insert")
+        T.eq(bramor.KART.LCTrade.RowStatus(key), "ready", "a cancel leaves the item ready")
+        bramor.env.KART_Settings.kartCouncilActive = false
+        bramor.KART.LC.SyncBound()
+        T.eq(bramor.KART.LCTrade.Listening(), false, "the council switch off drops the trade events")
+        KARTTEST.FireEvent("TRADE_SHOW")
+    end)
+    KARTTEST.AdvanceTime(0.8)
+    T.eq(hookSaved.picks, picks, "a trade while the council is off inserts nothing")
+    T.eq(escapeHas("KART_LCTrade"), true, "escape closes the trade window")
+    T.eq(escapeHas("KART_LCVote"), false, "escape still leaves the vote window")
+    restoreTradeHooks()
+
+    T.eq(escapeHas("KART_LCPanel"), true, "escape closes the panel")
+    T.eq(escapeHas("KART_LCVote"), false, "escape still leaves the vote window open")
+
+    RaidSim.As(merrit, function()
+        merrit.KART.LCPanel.Show()
+        local pen = merrit.KART.LCPanel.PenButton()
+        T.eq(pen:IsShown(), true, "the writer sees the pen")
+        pen:Click()
+        local entries = (KARTTEST.lastMenu or {}).entries or {}
+        T.eq(entries[1] and entries[1].kind, "title", "the pen menu titles the council")
+        T.eq(entries[1] and entries[1].text, merrit.KART.L.LC_MENU_COUNCIL,
+            "the council title is localized")
+        T.eq(entries[2] and entries[2].text, "Alric", "the council group lists Alric")
+        T.eq(entries[3] and entries[3].kind, "divider", "the pen menu splits the raid")
+        T.eq(entries[4] and entries[4].text, merrit.KART.L.LC_MENU_RAID, "the raid title is localized")
+        T.eq(entries[5] and entries[5].text, "Bramor", "the raid list starts with Bramor")
+        T.eq(entries[6] and entries[6].text, "Corvin", "the raid list includes Corvin")
+        T.eq(entries[7] and entries[7].text, "Sinja", "the raid list includes Sinja")
+    end)
+
+    prepare(1, 6)
+    KARTTEST.uiScale = 1
+    lay(alric, 11, 13)
+    placePanel(alric)
+    T.eq(alric.KART.LCPanel.Window().tableScroll.track:IsShown(), false,
+        "six candidates hide the candidate track")
+    local six = 0
+    for n = 1, #lastRaid do
+        local row = alric.KART.LCPanel.CandidateRow(lastRaid[n])
+        if row and row:IsShown() then six = six + 1 end
+    end
+    T.eq(six, 6, "six candidates are listed")
+
+    local ringA = KARTTEST.AddItem({ id = 249311, name = "Ring A", ilvl = 639 })
+    local ringB = KARTTEST.AddItem({ id = 249312, name = "Ring B", ilvl = 642 })
+    KARTTEST.equipLocs[249301] = "INVTYPE_FINGER"
+    RaidSim.As(alric, function()
+        local state = alric.KART.LC.State()
+        state.loadouts = state.loadouts or {}
+        state.loadouts[ALRIC] = { gear = { [11] = ringA.link, [12] = ringB.link } }
+        alric.KART.LCPanel.Refresh()
+        local row = alric.KART.LCPanel.CandidateRow(ALRIC)
+        local other = alric.KART.LCPanel.CandidateRow(SINJA)
+        local left = row:GetLeft()
+        T.eq(row.cols.gear:IsShown(), false, "known gear hides the text")
+        T.eq(row.gearIcons[1]:IsShown() and row.gearIcons[2]:IsShown(), true, "both gear slots show an icon")
+        T.eq(row.gearIcons[1]:GetWidth(), 20, "a gear icon is 20 wide")
+        T.eq(row.gearLevels[1]:GetText(), "639", "slot 1 shows its item level")
+        T.eq(row.gearLevels[2]:GetText(), "642", "slot 2 shows its item level")
+        T.eq(math.abs(row.gearIcons[1]:GetLeft() - (left + 312)) <= 1, true, "slot 1 starts at the gear column")
+        T.eq(math.abs(row.gearIcons[2]:GetLeft() - (left + 368)) <= 1, true, "slot 2 starts 56px later")
+        T.eq(math.abs(row.gearLevels[1]:GetLeft() - (left + 335)) <= 1, true, "the item level sits 3px after the icon")
+        T.eq(overlaps(boxOf(row.gearIcons[1]), boxOf(row.gearLevels[1])), false, "an icon clears its item level")
+        T.eq(overlaps(boxOf(row.gearLevels[1]), boxOf(row.gearIcons[2])), false, "slot 1 clears slot 2")
+        T.eq(other.cols.gear:IsShown(), true, "missing gear shows the dash")
+        T.eq(other.cols.gear:GetText(), alric.KART.L.LC_DASH, "missing gear is a dash")
+        T.eq(other.gearIcons[1]:IsShown(), false, "missing gear hides the icons")
+    end)
+    KARTTEST.equipLocs[249301] = nil
+    KARTTEST.items[249311] = nil
+    KARTTEST.items[249312] = nil
+
+    local function oneMin(voteOn, panelOn, tradeOn, tag)
+        RaidSim.As(alric, function()
+            local windows = alric.KART.LCWindows
+            local vote = alric.KART.LCVote.Window()
+            local window = alric.KART.LCPanel.Window()
+            local trade = alric.KART.LCTrade.Frame()
+            windows.PlaceDefault(vote)
+            windows.PlaceDefault(window)
+            windows.PlaceDefault(trade)
+            windows.SetMinimized(vote, voteOn)
+            windows.SetMinimized(window, panelOn)
+            windows.SetMinimized(trade, tradeOn)
+            -- The panel's own minimized checks stay on the two cases that
+            -- already covered them. The trio gap runs for every combination.
+            if panelOn and not tradeOn then
+                checkPanelMin(alric, tag)
+            elseif not panelOn and voteOn and not tradeOn then
+                local red, _, _, alpha = window:GetBackdropBorderColor()
+                T.eq(alpha, 1, tag .. " keeps the quiet border")
+                T.eq(red, 0.18, tag .. " keeps the quiet border color")
+            end
+            checkTrio(alric, tag)
+            windows.SetMinimized(vote, false)
+            windows.SetMinimized(window, false)
+            windows.SetMinimized(trade, false)
+        end)
+    end
+    RaidSim.As(alric, function() alric.KART.LCWindows.Open() end)
+    local onOff = { false, true }
+    for s = 1, #SCALES do
+        KARTTEST.uiScale = SCALES[s]
+        for f = 1, #FONTS do
+            local font = FONTS[f]
+            lay(alric, font.menu, font.content)
+            placePanel(alric)
+            local tag = string.format("min scale %s font %d", tostring(SCALES[s]), font.content)
+            -- All eight combinations at scale 1, both fonts. The other scales
+            -- keep the open trio and the panel checks. A full pass at every
+            -- scale lays the windows out often enough to push the suite over 5s.
+            local full = SCALES[s] == 1
+            for v = 1, 2 do
+                for p = 1, 2 do
+                    for t = 1, 2 do
+                        local voteOn, panelOn, tradeOn = onOff[v], onOff[p], onOff[t]
+                        local openCase = not voteOn and not panelOn and not tradeOn
+                        local panelCase = panelOn and not tradeOn
+                        local quietCase = voteOn and not panelOn and not tradeOn
+                        if full or openCase or panelCase or quietCase then
+                            local part = tag
+                            if voteOn then part = part .. " vote" end
+                            if panelOn then part = part .. " panel" end
+                            if tradeOn then part = part .. " trade" end
+                            if openCase then part = part .. " open" end
+                            oneMin(voteOn, panelOn, tradeOn, part)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    RaidSim.As(alric, function() alric.KART.LCTrade.Hide() end)
+
+    prepare(1, 25)
+    KARTTEST.uiScale = 1
+    lay(alric, 11, 13)
+    placePanel(alric)
+    local crowded = alric.KART.LCPanel.Window()
+    T.eq(crowded.tableScroll.track:IsShown(), true, "twenty five candidates show the candidate track")
+    T.eq(crowded.tableScroll.track:GetRight() <= crowded.tableScroll:GetRight() + SLOP, true,
+        "the candidate track stays inside the scroll")
+    T.eq(crowded.tableScroll.track:GetLeft() >= crowded.tableScroll:GetLeft() - SLOP, true,
+        "the candidate track stays inside on the left")
+    local listed, seen = 0, false
+    for n = 1, #lastRaid do
+        local row = alric.KART.LCPanel.CandidateRow(lastRaid[n])
+        if row and row:IsShown() then
+            listed = listed + 1
+            if rowHitsScroll(row, crowded.tableScroll) then seen = true end
+        end
+    end
+    T.eq(listed, 25, "twenty five candidates are listed")
+    T.eq(seen, true, "a candidate stays inside the scroll view")
+
+    -- Writer, large font. History sits immediately left of End session.
+    local function checkHistoryEnd(scale)
+        KARTTEST.uiScale = scale
+        local tag = string.format("history scale %s", tostring(scale))
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            local panel = merrit.KART.LCPanel
+            local window = panel.Window()
+            merrit.KART.LCWindows.SetMinimized(window, false)
+            panel.Show()
+            panel.Refresh()
+            local history, ending = panel.HistoryButton(), panel.EndButton()
+            T.eq(history and history:IsShown(), true, tag .. " shows history")
+            T.eq(ending and ending:IsShown(), true, tag .. " shows end session")
+            T.eq(history:GetRight() + 8 <= ending:GetLeft() + SLOP, true,
+                tag .. " keeps history clear of end session")
+            T.eq(ending:GetRight() <= window:GetRight() - 12 + SLOP, true,
+                tag .. " keeps end session inside the right inset")
+            T.eq(history:GetLeft() >= window:GetLeft() + 12 - SLOP, true,
+                tag .. " keeps history inside the left inset")
+            T.eq(math.abs((history:GetBottom() or 0) - (ending:GetBottom() or 0)) <= SLOP, true,
+                tag .. " lines history up with end session")
+        end)
+    end
+    checkHistoryEnd(0.64)
+    checkHistoryEnd(1)
+    KARTTEST.uiScale = 1
+
+    KARTTEST.AdvanceTime(0.3)
+    if os.getenv("KART_LC_UI_TIME") then
+        print(string.format("lc-geometry %.4fs", os.clock() - started))
+    end
+end, debug.traceback)
+
+KARTTEST.uiScale = savedScale or (768 / 1080)
+restoreTradeHooks()
+KARTTEST.bags = savedBags
+KARTTEST.bagTradeTime = savedTimes
+if not ok then error(err, 0) end

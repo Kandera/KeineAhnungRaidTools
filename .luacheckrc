@@ -35,7 +35,7 @@ files["tests/"] = {
                 "UnitIsGroupAssistant", "IsInRaid", "IsInGroup", "GetNumGroupMembers",
                 "Ambiguate", "GetRealmName", "GetNormalizedRealmName", "GetTime",
                 "GetInventoryItemLink", "GetWeaponEnchantInfo", "GetAverageItemLevel",
-                "CreateFrame", "time", "PixelUtil", "GetPhysicalScreenSize",
+                "CreateFrame", "time", "PixelUtil", "GetPhysicalScreenSize", "GameTooltip",
                 -- ChatThrottleLib is a plain global, not a LibStub library, and the harness both
                 -- reads and writes it: run.lua relaxes the start-up clamp on its own instance, and
                 -- raidsim.lua pre-seeds one per simulated client.
@@ -78,6 +78,7 @@ read_globals = {
     "CreateFrame", "UIParent", "GameTooltip", "GameFontHighlightSmall", "Item", "PixelUtil",
     "TooltipComparisonManager", "GameTooltip_SuppressAutomaticCompareItem",
     "InCombatLockdown", "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
+    "ChatEdit_InsertLink",
     -- Secret values (Midnight): data the client refuses to let an addon read. Absent on older
     -- clients, which is why KAUtil.IsSecret tests for it rather than calling it outright.
     "issecretvalue",
@@ -111,13 +112,14 @@ read_globals = {
     "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetDifficultyInfo",
     "IsEncounterInProgress",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GuildControlGetNumRanks", "GuildControlGetRankName",
-    "C_SpecializationInfo", "C_Spell", "SOUNDKIT", "PlaySound",
+    "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
     "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
-    "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink", "ClickTradeButton",
-    "TradeFrame",
-    "LE_GAME_ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
+    "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
+    "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
+    "TradeFrame", "TradeFrameRecipientNameText", "ChatEdit_InsertLink",
+    "LE_GAME_ERR_TRADE_COMPLETE", "ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
     "GameFontNormal",
     -- Loot rolls
     "GetLootRollItemLink", "GetLootRollItemInfo", "RollOnLoot", "ConfirmLootRoll",

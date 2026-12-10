@@ -722,6 +722,13 @@ local function ApplyOrdered(ev, author)
     if ok and reason ~= "dup" then
         NoteCaught(state)
         PokeWindows(ev.kind)
+        -- Consider only refreshes a window that is already open. A give, a
+        -- hold, or a correction opens one, after the log has the row. A
+        -- duplicate does not.
+        if (ev.kind == "CL_GIVEN" or ev.kind == "CL_HELD" or ev.kind == "CL_CORRECTED")
+            and KART.LCTrade and KART.LCTrade.OnAward then
+            KART.LCTrade.OnAward(ev)
+        end
     end
     return ok, reason
 end
@@ -1996,17 +2003,18 @@ function LC.SyncBound()
         entering:RegisterEvent("PLAYER_ENTERING_WORLD")
         entering:RegisterEvent("PLAYER_LOGOUT")
         if loot and loot.Bind then loot.Bind(true) end
-        return
+    else
+        comm:UnregisterComm(PREFIX)
+        comm:UnregisterComm(BULK)
+        entering:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        entering:UnregisterEvent("PLAYER_LOGOUT")
+        if loot and loot.Bind then loot.Bind(false) end
+        DropLive()
+        -- The companion skipped its hooks while the council was on. One roster pass
+        -- installs them. No roster event has to arrive first, and RC_AWARD stays
+        -- registered only from RC.Enable.
+        local rc = KART.RC
+        if rc and rc.OnRosterUpdate then rc.OnRosterUpdate() end
     end
-    comm:UnregisterComm(PREFIX)
-    comm:UnregisterComm(BULK)
-    entering:UnregisterEvent("PLAYER_ENTERING_WORLD")
-    entering:UnregisterEvent("PLAYER_LOGOUT")
-    if loot and loot.Bind then loot.Bind(false) end
-    DropLive()
-    -- The companion skipped its hooks while the council was on. One roster pass
-    -- installs them. No roster event has to arrive first, and RC_AWARD stays
-    -- registered only from RC.Enable.
-    local rc = KART.RC
-    if rc and rc.OnRosterUpdate then rc.OnRosterUpdate() end
+    if KART.LCTrade and KART.LCTrade.OnBound then KART.LCTrade.OnBound(on) end
 end

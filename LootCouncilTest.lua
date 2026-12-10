@@ -5,6 +5,7 @@ KART.LCTest = KART.LCTest or {}
 local Test = KART.LCTest
 local LC = KART.LC
 local LCSession = KART.LCSession
+local KAUtil = LibStub("KAUtil-1.0")
 
 -- A solo session through the one send site. Placeholder names stay in this
 -- file. Nothing here writes the saved history, the export, or KART_LCSession,
@@ -23,6 +24,8 @@ local preview
 local payloads = {}
 local seq = 0
 local historyOpen = false
+local fillToken = 0
+local copies = {}
 
 local DROPS = {
     { id = 268229, link = "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r" },
@@ -31,14 +34,27 @@ local DROPS = {
     { id = 268216, link = "|cnIQ4:|Hitem:268216::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Cursed Reliquary Cincture]|h|r" },
 }
 
-local RAIDERS = {
-    { name = "KartRaider01", guid = "Player-1096-0C0A7E01" },
-    { name = "KartRaider02", guid = "Player-1096-0C0A7E02" },
-    { name = "KartRaider03", guid = "Player-1096-0C0A7E03" },
-    { name = "KartRaider04", guid = "Player-1096-0C0A7E04" },
-    { name = "KartRaider05", guid = "Player-1096-0C0A7E05" },
-    { name = "KartRaider06", guid = "Player-1096-0C0A7E06" },
+-- Head and chest are tier slots. The cleaver fills both weapon slots.
+-- The cincture is the waist. A drop that is not open adds neither.
+local WORN = {
+    [DROPS[1].id] = { slots = { 1 }, tier = { 1 } },
+    [DROPS[2].id] = { slots = { 5 }, tier = { 5 } },
+    [DROPS[3].id] = { slots = { 16, 17 } },
+    [DROPS[4].id] = { slots = { 6 } },
 }
+
+-- Fixed stand-in classes. A live raider still comes from UnitClass.
+local RAIDERS = {
+    { name = "KartRaider01", guid = "Player-1096-0C0A7E01", class = "DEATHKNIGHT" },
+    { name = "KartRaider02", guid = "Player-1096-0C0A7E02", class = "MAGE" },
+    { name = "KartRaider03", guid = "Player-1096-0C0A7E03", class = "PRIEST" },
+    { name = "KartRaider04", guid = "Player-1096-0C0A7E04", class = "PALADIN" },
+    { name = "KartRaider05", guid = "Player-1096-0C0A7E05", class = "ROGUE" },
+    { name = "KartRaider06", guid = "Player-1096-0C0A7E06", class = "SHAMAN" },
+}
+
+-- The player plus the first three placeholders. The other three only answer.
+local COUNCIL_N = 3
 
 function Test.Driving()
     if not driving then return false end
@@ -76,6 +92,15 @@ function Test.NameOf(guid)
     return name
 end
 
+function Test.ClassFile(guid)
+    if not driving or type(guid) ~= "string" then return nil end
+    for i = 1, #RAIDERS do
+        local row = RAIDERS[i]
+        if row.guid == guid then return row.class end
+    end
+    return nil
+end
+
 function Test.PreviewRows()
     if not driving or type(preview) ~= "table" then return nil end
     return preview
@@ -101,11 +126,40 @@ local function Say(line)
     print(line)
 end
 
-local function Busy()
-    if driving then return true end
+-- A running or closed test is replaced. Only a real open session blocks.
+local function RealOpen()
+    if driving then return false end
     local state = LC and LC.State and LC.State()
     if type(state) ~= "table" or state.closed or state.test then return false end
     return type(state.sessionId) == "string" and state.sessionId ~= ""
+end
+
+-- FindBag and the trade tooltip read this while state.test is set. The
+-- container API stays the client's own. A row here is not a bag slot.
+function Test.Copies()
+    local state = LC and LC.State and LC.State()
+    if type(state) ~= "table" or state.test ~= true then return nil end
+    return copies
+end
+
+local function ClearCopies()
+    copies = {}
+end
+
+local function PlantCopies(state)
+    ClearCopies()
+    local drops = type(state) == "table" and state.drops or {}
+    local pattern = BIND_TRADE_TIME_REMAINING
+    local tradeLine = "2 hours"
+    if type(pattern) == "string" then
+        tradeLine = pattern:gsub("%%%d+%$s", "2 hours"):gsub("%%s", "2 hours")
+    end
+    local tip = { lines = { { leftText = tradeLine } } }
+    for _, drop in pairs(drops) do
+        if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+            copies[#copies + 1] = { link = drop.link, tip = tip }
+        end
+    end
 end
 
 local function HideWindows()
@@ -117,9 +171,15 @@ local function HideWindows()
     if trade and trade.Hide then trade.Hide() end
 end
 
+-- Only a preview this test opened may close. A history the player opened
+-- from the Loot tab has the window shown and historyOpen still false.
+-- A closed preview stays closed: Toggle on a hidden window would open it.
+-- The flag always clears, so a later stop does not inherit the preview.
 local function HideHistory()
     local lh = KART.LH
-    if historyOpen and lh and lh.Toggle then lh.Toggle() end
+    local window = lh and lh.historyWindow
+    local shown = window and window.IsShown and window:IsShown()
+    if historyOpen and shown and lh.Toggle then lh.Toggle() end
     historyOpen = false
     preview = nil
 end
@@ -137,6 +197,12 @@ end
 local function People()
     local list = { UnitGUID("player") }
     for i = 1, #RAIDERS do list[#list + 1] = RAIDERS[i].guid end
+    return list
+end
+
+local function CouncilPeople()
+    local list = { UnitGUID("player") }
+    for i = 1, COUNCIL_N do list[#list + 1] = RAIDERS[i].guid end
     return list
 end
 
@@ -174,49 +240,148 @@ local function Inject(kind, body, guid)
     LC.AcceptWire(text, "RAID", names[guid] or guid, guid)
 end
 
-local function FillPeople(state)
+local function StillFilling(token)
+    if token ~= fillToken or not driving then return false end
+    local state = LC and LC.State and LC.State()
+    return type(state) == "table" and state.test == true and state.sessionId == testId
+end
+
+-- C_Timer.After is UITimerDocumentation.lua:8. The callback only injects.
+-- It does not broadcast, so a placeholder never reaches the wire.
+local function Later(delay, token, fn)
+    C_Timer.After(delay, function()
+        if not StillFilling(token) then return end
+        fn()
+    end)
+end
+
+local function SortedKeys(state)
     local keys = {}
-    local drops = state.drops or {}
+    local drops = type(state) == "table" and state.drops or {}
     for key in pairs(drops) do keys[#keys + 1] = key end
     table.sort(keys)
-    local first = keys[1]
-    if not first then return end
-    local note = LongNote()
+    return keys
+end
+
+-- The player holds every test drop, the way the raid leader holds the copies.
+-- Broadcast is the loopback. A later award can then show a trade line.
+local function HoldAll(state)
+    local me = UnitGUID("player")
+    local keys = SortedKeys(state)
+    for i = 1, #keys do
+        local cur = LC.State()
+        if type(cur) ~= "table" then return end
+        LC.Broadcast({
+            kind = "CL_HELD",
+            logNo = (cur.logNo or 0) + 1,
+            generation = cur.generation,
+            sessionId = cur.sessionId,
+            dropKey = keys[i],
+            playerGUID = me,
+        })
+    end
+end
+
+-- Wiki.lua:5076. A secret value is not a link the panel can show.
+local function WornLink(slot)
+    if type(GetInventoryItemLink) ~= "function" then return nil end
+    local link = KAUtil.ReadableString(GetInventoryItemLink("player", slot))
+    if type(link) ~= "string" or link == "" then return nil end
+    return link
+end
+
+-- The drop itself is never this row's gear. An empty or secret slot stays empty,
+-- which the panel paints as a dash.
+local function AddWorn(gear, tier, drop)
+    local worn = type(drop) == "table" and WORN[drop.itemID]
+    if not worn or type(drop.link) ~= "string" then return end
+    local function keep(slot)
+        local link = WornLink(slot)
+        if link and link ~= drop.link then return link end
+        return nil
+    end
+    for i = 1, #worn.slots do
+        local link = keep(worn.slots[i])
+        if link then gear[worn.slots[i]] = link end
+    end
+    local slots = worn.tier
+    if not slots then return end
+    for i = 1, #slots do
+        local link = keep(slots[i])
+        if link then tier[slots[i]] = link end
+    end
+end
+
+local function GearBody(guid, state)
+    local gear, tier = {}, {}
+    for _, drop in pairs(state.drops or {}) do AddWorn(gear, tier, drop) end
+    return {
+        kind = "CL_GEAR",
+        playerGUID = guid,
+        senderGUID = guid,
+        senderNo = 1,
+        spec = 250,
+        tier = tier,
+        gear = gear,
+    }
+end
+
+local function AnswerBody(guid, key, person, dropAt, itemID)
+    local text = "Kart " .. person .. " " .. dropAt
+    if person == 1 and itemID == DROPS[3].id then text = LongNote() end
+    return {
+        kind = "CL_ANSWER",
+        dropKey = key,
+        playerGUID = guid,
+        senderGUID = guid,
+        senderNo = 1,
+        index = ((person + dropAt) % 5) + 2,
+        note = text,
+    }
+end
+
+local function BallotBody(guid, key, person, dropAt)
+    local pick = ((person + dropAt - 2) % #RAIDERS) + 1
+    return {
+        kind = "CL_BALLOT",
+        dropKey = key,
+        playerGUID = guid,
+        senderGUID = guid,
+        senderNo = 1,
+        candidate = RAIDERS[pick].guid,
+    }
+end
+
+-- Answers land between 3 s and 8 s so the panel can draw each one.
+-- The last placeholder leaves the last drop unanswered.
+local function FillPeople(state)
+    fillToken = fillToken + 1
+    local token = fillToken
+    local keys = SortedKeys(state)
+    if #keys == 0 then return end
+    local jobs = {}
     for i = 1, #RAIDERS do
         local guid = RAIDERS[i].guid
-        local index = (i % 5) + 2
-        local text
-        if i == 1 then text = note else text = "Kart note" end
-        Inject("CL_ANSWER", {
-            kind = "CL_ANSWER",
-            dropKey = first,
-            playerGUID = guid,
-            senderGUID = guid,
-            senderNo = 1,
-            index = index,
-            note = text,
-        }, guid)
-        Inject("CL_BALLOT", {
-            kind = "CL_BALLOT",
-            dropKey = first,
-            playerGUID = guid,
-            senderGUID = guid,
-            senderNo = 1,
-            candidate = RAIDERS[1].guid,
-        }, guid)
-        Inject("CL_GEAR", {
-            kind = "CL_GEAR",
-            playerGUID = guid,
-            senderGUID = guid,
-            senderNo = 1,
-            spec = 250,
-            tier = { [5] = DROPS[2].link },
-            gear = {
-                [6] = DROPS[4].link,
-                [16] = DROPS[3].link,
-                [17] = DROPS[3].link,
-            },
-        }, guid)
+        local gear = GearBody(guid, state)
+        jobs[#jobs + 1] = function() Inject("CL_GEAR", gear, guid) end
+        for d = 1, #keys do
+            if i ~= #RAIDERS or d ~= #keys then
+                local drop = state.drops[keys[d]]
+                local itemID = type(drop) == "table" and drop.itemID
+                local answer = AnswerBody(guid, keys[d], i, d, itemID)
+                local ballot = i <= COUNCIL_N and BallotBody(guid, keys[d], i, d) or nil
+                jobs[#jobs + 1] = function()
+                    Inject("CL_ANSWER", answer, guid)
+                    if ballot then Inject("CL_BALLOT", ballot, guid) end
+                end
+            end
+        end
+    end
+    local count = #jobs
+    for i = 1, count do
+        local delay = 3 + (i - 1) * (5 / count)
+        local run = jobs[i]
+        Later(delay, token, run)
     end
 end
 
@@ -236,7 +401,7 @@ local function OpenBody(n)
         drops = drops,
         raid = raid,
         writer = me,
-        sheetHash = LC.HashWithCouncil and LC.HashWithCouncil(raid) or nil,
+        sheetHash = LC.HashWithCouncil and LC.HashWithCouncil(CouncilPeople()) or nil,
         lots = Lots(drops, killedAt, raid),
     }
 end
@@ -251,6 +416,8 @@ local function RememberParked()
 end
 
 local function GiveUp()
+    fillToken = fillToken + 1
+    ClearCopies()
     local junk, prev = testId, parkedId
     driving = false
     opening = false
@@ -261,7 +428,7 @@ local function GiveUp()
 end
 
 local function Start(n)
-    if Busy() then
+    if RealOpen() then
         Say(KART.L.LC_TEST_BUSY)
         return false
     end
@@ -270,6 +437,7 @@ local function Start(n)
         Say(KART.L.LC_TEST_GROUP)
         return false
     end
+    if driving then Test.Stop() end
     if not LC or not LC.Broadcast or not LCSession or not LCSession.DropKey then return false end
     n = type(n) == "number" and math.floor(n) or DEFAULT_N
     if n < 1 then n = 1 end
@@ -289,12 +457,20 @@ local function Start(n)
         return false
     end
     state.test = true
+    -- The open already tried, before this mark existed. This call is the same
+    -- builder, once the test is marked, and a repeat sender number is old.
+    local loot = KART.LCLoot
+    if loot and loot.SendGear then loot.SendGear() end
+    PlantCopies(state)
+    HoldAll(state)
     FillPeople(state)
     Say(string.format(KART.L.LC_TEST_STARTED, n))
     return true
 end
 
 function Test.Abort()
+    fillToken = fillToken + 1
+    ClearCopies()
     if not driving and not testId then return end
     local id, prev = testId, parkedId
     driving = false
@@ -358,16 +534,8 @@ function Test.Status()
         switchWord, testWord, sessionWord, awarded, total, writer, hash))
 end
 
-local function SortedKeys(state)
-    local keys = {}
-    local drops = state and state.drops or {}
-    for key in pairs(drops) do keys[#keys + 1] = key end
-    table.sort(keys)
-    return keys
-end
-
--- Two wins of one raider. The player holds both, so the trade window has one
--- line per drop. CL_GIVEN and CL_HELD go through Broadcast.
+-- Two wins of one raider. The player already holds every drop. CL_GIVEN and
+-- the extra CL_HELD go through Broadcast.
 local function AwardTwo()
     local state = LC.State()
     if type(state) ~= "table" or not LC.AskAward or not LC.Broadcast then return end
@@ -416,12 +584,26 @@ local function ShowHistory()
         },
     }
     local lh = KART.LH
-    if lh and lh.Toggle and not historyOpen then
-        lh.Toggle()
-        historyOpen = true
-    elseif lh and lh.Refresh then
-        lh.Refresh()
+    if not lh then
+        historyOpen = false
+        return
     end
+    local window = lh.historyWindow
+    local shown = window and window.IsShown and window:IsShown()
+    if shown then
+        if lh.Refresh then lh.Refresh() end
+    elseif lh.Toggle then
+        lh.Toggle()
+    end
+    window = lh.historyWindow
+    historyOpen = window and window.IsShown and window:IsShown() and true or false
+end
+
+-- The panel History button opens the same preview without hiding the panel.
+function Test.OpenPreview()
+    if not driving then return false end
+    ShowHistory()
+    return historyOpen
 end
 
 local function ShowOne(view)

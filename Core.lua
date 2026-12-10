@@ -661,6 +661,8 @@ local function CouncilCommand(cmd)
     if cmd ~= "council" then rest = cmd:sub(9) end
     if rest == "" then
         if KART.LCWindows and KART.LCWindows.Open then KART.LCWindows.Open() end
+    elseif rest == "resetpos" then
+        if KART.LCWindows and KART.LCWindows.ResetPos then KART.LCWindows.ResetPos() end
     elseif KART.LCTest and KART.LCTest.Command then
         KART.LCTest.Command(rest)
     end

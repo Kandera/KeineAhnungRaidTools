@@ -168,7 +168,7 @@ end
 
 do
     KARTTEST.uiScale = 768 / 1080 -- what WoW picks itself: one unit is exactly one pixel
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     ApproxEq(f:GetBackdrop().edgeSize, 1,
         "a scale matching the resolution leaves the border at exactly 1 unit -- nobody else changes")
@@ -176,12 +176,12 @@ end
 
 do
     KARTTEST.uiScale = 768 / 1440 -- scaled for 1440p, rendered on 1080p: 0.75 pixels per unit
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     ApproxEq(f:GetBackdrop().edgeSize, 4 / 3,
         "a 0.75-pixel unit widens the border to 4/3 units, which is one whole pixel (B23)")
 
-    local thick = CreateFrame("Frame")
+    local thick = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(thick, { bgFile = "x", edgeFile = "y", edgeSize = 2 })
     ApproxEq(thick:GetBackdrop().edgeSize, 8 / 3, "a 2-unit border scales the same way")
 end
@@ -189,7 +189,7 @@ end
 -- The frame's own scale counts too: the Loot Council windows carry one, set by their size slider.
 do
     KARTTEST.uiScale = 768 / 1440
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     f:SetScale(4 / 3) -- brings the effective scale back to pixel-perfect
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     ApproxEq(f:GetBackdrop().edgeSize, 1,
@@ -201,7 +201,7 @@ end
 -- leave every registered frame black. The scale slider calls this on every drag.
 do
     KARTTEST.uiScale = 768 / 1080
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     f:SetBackdropColor(0.1, 0.2, 0.3, 0.9)
     f:SetBackdropBorderColor(0.4, 0.5, 0.6, 1)
@@ -383,6 +383,48 @@ do
     T.eq(a, 0.6, "and keeps the requested alpha")
 end
 
+-- A widget registered after ApplyStyle takes that size at once. The council
+-- windows are built on first open, which is after the startup style pass.
+do
+    ns:ApplyStyle({
+        font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+        accent = { 0.2, 0.6, 1.0 },
+    })
+    local label = UIParent:CreateFontString(nil, nil, "GameFontHighlight")
+    label:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
+    ns:RegisterButtonText(label)
+    T.eq(label:GetStringHeight(), 22, "a button label takes the menu size when it registers")
+    local eb = CreateFrame("EditBox", nil, UIParent)
+    eb:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
+    ns:RegisterEditBox(eb)
+    T.eq(eb:GetStringHeight(), 22, "an edit box takes the content size when it registers")
+    local r, g, b = eb:GetTextColor()
+    T.eq(r, 1, "a registered edit box is white")
+    T.eq(g, 1, "a registered edit box stays white")
+    T.eq(b, 1, "a registered edit box stays white")
+    ns:ApplyStyle({
+        font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
+        accent = { 0.2, 0.6, 1.0 },
+    })
+end
+
+do
+    ns:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", accent = { 0.2, 0.6, 1.0 } })
+    local btn = ns:CreateHeaderIconButton(UIParent, "–", function() end)
+    btn.tooltipText = "Restore"
+    btn:GetScript("OnEnter")(btn)
+    local owner = GameTooltip:GetOwner()
+    T.eq(owner, btn, "a header icon shows its tooltip")
+    T.eq(GameTooltip:GetText(), "Restore", "the tooltip is the button's text")
+    T.eq(GameTooltip:IsShown(), true, "the tooltip is shown")
+    local tr, tg, tb = btn.text:GetTextColor()
+    T.eq(tr, 0.2, "the glyph still takes the accent on enter")
+    T.eq(tg, 0.6, "the glyph green follows the accent")
+    T.eq(tb, 1.0, "the glyph blue follows the accent")
+    btn:GetScript("OnLeave")(btn)
+    T.eq(GameTooltip:IsShown(), false, "leaving the header icon hides the tooltip")
+end
+
 -- EditBox backdrops clip their bottom edge; the factory keeps the border on a sibling chrome frame.
 do
     ns:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", menuSize = 12, contentSize = 11, accent = { 0.2, 0.6, 1 } })
@@ -456,6 +498,42 @@ do
     T.eq(f.headerLine, line, "and the line")
     T.eq(f.closeBtn, close, "and the close button")
     T.eq(f.title:GetText(), "B", "and updates the title text")
+end
+
+-- CreateScrollArea: accent thumb inside the track, hidden once the content fits.
+do
+    ns:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", accent = { 0.2, 0.5, 0.9 } })
+    local scroll, child, thumb = ns:CreateScrollArea(UIParent, nil, { alpha = 0.6 })
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local r, g, b, a = thumb:GetColorTexture()
+    T.eq(r, 0.2, "the scroll thumb takes the accent red")
+    T.eq(g, 0.5, "the scroll thumb takes the accent green")
+    T.eq(b, 0.9, "the scroll thumb takes the accent blue")
+    T.eq(a, 0.6, "the scroll thumb keeps the given alpha")
+    scroll:UpdateScrollVisibility(80)
+    T.eq(scroll.track:IsShown(), false, "a short list hides the track")
+    T.eq(child:GetHeight(), 80, "the child follows the content height")
+    scroll:UpdateScrollVisibility(240)
+    T.eq(scroll.track:IsShown(), true, "a tall list shows the track")
+    T.eq(child:GetHeight(), 240, "the child grows with the content")
+    T.eq(child:GetWidth(), 200, "the child follows the scroll width")
+    T.eq(thumb:GetLeft() >= scroll:GetLeft() - 0.5, true, "the thumb stays inside the scroll")
+    T.eq(thumb:GetRight() <= scroll:GetRight() + 0.5, true, "the thumb stays inside the scroll")
+    T.eq(thumb:GetTop() <= scroll:GetTop() + 0.5, true, "the thumb stays below the scroll top")
+    T.eq(thumb:GetBottom() >= scroll:GetBottom() - 0.5, true, "the thumb stays above the scroll bottom")
+    local wheel = scroll:GetScript("OnMouseWheel")
+    T.eq(type(wheel), "function", "the scroll area listens for the wheel")
+    wheel(scroll, -1)
+    T.eq(scroll:GetVerticalScroll(), 36, "wheel down moves the list by one step")
+    local _, _, _, _, thumbY = thumb:GetPoint(1)
+    T.eq(type(thumbY) == "number" and thumbY < -4, true, "the thumb follows the scroll")
+    T.eq(thumb:GetBottom() >= scroll:GetBottom() - 0.5, true, "a moved thumb stays inside the scroll")
+    wheel(scroll, 1)
+    T.eq(scroll:GetVerticalScroll(), 0, "wheel up stops at the top")
+    function scroll:GetVerticalScrollRange() return 0 end
+    wheel(scroll, -1)
+    T.eq(scroll:GetVerticalScroll(), 36, "a stale scroll range does not pin the wheel")
 end
 
 do

@@ -24,6 +24,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootHistory.lua",
     "LootCouncilComms.lua",
     "LootCouncilRelevance.lua",
+    "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
     "LootCouncilVote.lua",
@@ -108,16 +109,13 @@ local function gearFrom(guid)
     return n, no, prefix
 end
 
-local function tradeLines(client)
-    local out = {}
+local function tradeRows(client)
+    local out
     RaidSim.As(client, function()
         client.KART.LCTrade.Show()
-        for i = 1, 8 do
-            local line = client.KART.LCTrade.LineText(i)
-            if line then out[#out + 1] = line end
-        end
+        out = client.KART.LCTrade.RowTexts()
     end)
-    return out
+    return out or {}
 end
 
 local function clockText(seconds)
@@ -170,6 +168,41 @@ local ok, err = xpcall(function()
     local before, after, clock, given, passes
     local n, no, prefix
 
+    -- GameTooltip:AddLine is GameTooltip.lua:76. The stub answers an unknown
+    -- method with a no-op, so a wrap flag would otherwise never be visible.
+    local tipLines = {}
+    local rawTipSet = GameTooltip.SetText
+    function GameTooltip:SetText(text, r, g, b, a, wrap)
+        tipLines = { { text = text, r = r, g = g, b = b, a = a, wrap = wrap } }
+        return rawTipSet(self, text)
+    end
+    function GameTooltip:AddLine(text, r, g, b, wrap)
+        tipLines[#tipLines + 1] = { text = text, r = r, g = g, b = b, wrap = wrap }
+    end
+    function GameTooltip:TipLines()
+        return tipLines
+    end
+
+    RaidSim.As(bramor, function()
+        local windows = bramor.KART.LCWindows
+        local order = {}
+        windows.Listen("probe-a", { OnEnd = function() order[#order + 1] = "a" end })
+        windows.Listen("probe-b", { OnEnd = function() order[#order + 1] = "b" end })
+        windows.OnEnd()
+        T.eq(table.concat(order, ","), "a,b", "window listeners run in registration order")
+        windows.Listen("probe-a", { OnEnd = function() order[#order + 1] = "A" end })
+        windows.OnEnd()
+        T.eq(table.concat(order, ","), "a,b,A,b", "the same listener id keeps its place")
+        windows.Listen("probe-a", {})
+        windows.Listen("probe-b", {})
+        T.eq(windows.CheckIcon(14), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t",
+            "the ready-check mark is a texture escape")
+        T.eq(windows.DropArrow(), "|TInterface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up:14|t",
+            "the dropdown arrow defaults to 14")
+        T.eq(windows.CheckIcon(0.4), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t",
+            "a size below 1 uses 14")
+    end)
+
     for _, client in ipairs(sim.clients) do
         client.env.KART_Settings.rcCouncilMembers = "Alric"
         client.env.KART_Settings.lcAutoPass = true
@@ -198,15 +231,15 @@ local ok, err = xpcall(function()
         T.eq(panel.title:GetNumPoints() > 0, true, "an empty panel places the title")
         T.eq(panel:GetHeight() > panel.title:GetStringHeight(), true,
             "an empty panel is taller than its title")
-        local tip = alric.KART.LCVote.AutoBox().tooltipText or ""
-        T.is_nil(tip:find(alric.KART.L.LC_AUTOPASS_LEAD, 1, true),
-            "a raider's vote tooltip does not add the lead line")
+        T.eq(vote.warnFooter:IsShown(), false,
+            "a raider with auto-pass on has no warning")
     end)
     RaidSim.As(bramor, function()
+        bramor.env.KART_Settings.lcAutoPass = false
         bramor.KART.LCVote.Show()
-        local tip = bramor.KART.LCVote.AutoBox().tooltipText or ""
-        T.truthy(tip:find(bramor.KART.L.LC_AUTOPASS_LEAD, 1, true),
-            "the raid lead's vote tooltip names the exception")
+        T.eq(bramor.KART.LCVote.Window().warnFooter:IsShown(), false,
+            "the raid lead has no warning on the vote window")
+        bramor.env.KART_Settings.lcAutoPass = true
         bramor.KART.LCVote.Hide()
     end)
     -- Named frames share one global. Put Alric's window back.
@@ -244,8 +277,7 @@ local ok, err = xpcall(function()
 
     local trade = alric.env.KART_LCTrade
     T.eq(trade.title:GetNumPoints() > 0, true, "an empty trade window places the title")
-    T.eq(trade:GetHeight(), trade.title:GetStringHeight() + 20,
-        "the empty frame follows the measured title")
+    T.eq(trade:GetHeight(), 110, "an empty trade window keeps the design minimum")
     T.truthy(trade:GetBackdrop(), "the trade window has a backdrop")
     T.eq(trade:IsMovable(), true, "the trade window moves")
     T.eq(trade:IsClampedToScreen(), true, "the trade window stays on screen")
@@ -260,11 +292,33 @@ local ok, err = xpcall(function()
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         alric.KART.LCWindows.Layout()
-        T.eq(alric.env.KART_LCVote.title:GetStringHeight(), 23, "the heading follows the menu size")
-        T.eq(alric.env.KART_LCVote.noteLabel:GetStringHeight(), 13, "a label follows the content size")
+        T.eq(alric.env.KART_LCVote.title:GetStringHeight(), 15, "the title follows the content size")
+        T.eq(alric.env.KART_LCVote.noteLabel:GetStringHeight(), 15, "a label follows the content size")
         local bare = alric.env.UIParent:CreateFontString()
         local measured = pcall(function() bare:GetStringHeight() end)
         T.eq(measured, false, "a FontString without a font errors")
+        local function scriptDenied(widget, method)
+            local ok, err = pcall(function()
+                if method == "EnableMouse" then
+                    widget:EnableMouse(true)
+                elseif method == "HookScript" then
+                    widget:HookScript("OnEnter", function() end)
+                else
+                    widget:SetScript("OnEnter", function() end)
+                end
+            end)
+            local kind = widget:GetObjectType()
+            T.eq(ok, false, method .. " is missing on a " .. kind)
+            T.eq(type(err) == "string" and err:find("nil value", 1, true) ~= nil, true,
+                method .. " on a " .. kind .. " errors like the client")
+        end
+        scriptDenied(bare, "SetScript")
+        scriptDenied(bare, "EnableMouse")
+        scriptDenied(bare, "HookScript")
+        local bareTex = alric.env.UIParent:CreateTexture()
+        scriptDenied(bareTex, "SetScript")
+        scriptDenied(bareTex, "EnableMouse")
+        scriptDenied(bareTex, "HookScript")
         local vote = alric.KART.LCVote.Window()
         local panel = alric.env.KART_LCPanel
         T.eq(vote.title:GetNumPoints() > 0, true, "the vote window places the title")
@@ -275,19 +329,20 @@ local ok, err = xpcall(function()
             "the panel is taller than its title")
     end)
 
-    -- The harness click does not toggle a check button. The client would have
-    -- flipped it already; the handler reads that state.
     RaidSim.As(alric, function()
-        local box = alric.KART.LCVote.AutoBox()
-        T.eq(box:GetChecked(), true, "the personal pass starts on")
-        box:SetChecked(false)
-        box:Click()
-        T.eq(alric.env.KART_Settings.lcAutoPass, false, "the box turns the personal pass off")
-        T.eq(alric.env.KART_Settings.kartCouncilActive, true, "the box leaves the council switch")
-        box:SetChecked(true)
-        box:Click()
-        T.eq(alric.env.KART_Settings.lcAutoPass, true, "the box turns the personal pass on")
-        T.eq(alric.env.KART_Settings.kartCouncilActive, true, "the box still leaves the council switch")
+        alric.env.KART_Settings.lcAutoPass = false
+        alric.KART.LCVote.Refresh()
+        local vote = alric.KART.LCVote.Window()
+        T.eq(vote.warnFooter:IsShown(), true, "a raider sees the warning when auto-pass is off")
+        T.truthy((vote.warnText:GetText() or ""):find("Auto-pass is off", 1, true),
+            "the warning says auto-pass is off")
+        T.eq(vote.settingsBtn:IsShown(), true, "the settings button is shown")
+        vote.settingsBtn:Click()
+        T.eq(alric.env.KART_Settings.kartCouncilActive, true,
+            "the settings button leaves the council switch")
+        alric.env.KART_Settings.lcAutoPass = true
+        alric.KART.LCVote.Refresh()
+        T.eq(vote.warnFooter:IsShown(), false, "auto-pass on hides the warning")
     end)
 
     RaidSim.As(corvin, function() corvin.KART.LCPanel.Show() end)
@@ -302,6 +357,13 @@ local ok, err = xpcall(function()
         T.eq(labels[1], "BIS", "the first default button is BIS")
         T.eq(labels[4], "Other", "the fourth default button is Other")
         T.eq(labels[5], "Transmog", "the last default button is Transmog")
+        local mog = alric.KART.LCVote.AnswerButton(1, 6)
+        T.eq(mog.tooltipText, "Marked as transmog.", "the transmog chip explains itself")
+        local edgeR, edgeG = mog:GetBackdropBorderColor()
+        T.eq(math.abs((edgeR or 0) - 0.55) < 0.01 and math.abs((edgeG or 0) - 0.38) < 0.01,
+            true, "the transmog chip keeps a purple edge")
+        T.eq(alric.KART.LCVote.AnswerButton(1, 1).tooltipText, nil,
+            "a plain chip has no tooltip")
         local cards = alric.KART.LCVote.Cards(alric.KART.LC.State())
         T.eq(#cards, 2, "two items are two cards")
         T.eq(#cards[1].keys, 2, "two copies are one card")
@@ -456,6 +518,13 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.DropButton(keyC):Click()
         local dropKey = alric.KART.LCPanel.Selected()
         T.eq(dropKey, keyC, "a click selects that drop")
+        alric.KART.LCPanel.DropButton(keyA).icon:Click()
+        T.eq(alric.KART.LCPanel.Selected(), keyA, "a click on the drop icon selects the drop")
+        KARTTEST.modifiers.shift = true
+        alric.KART.LCPanel.DropButton(keyC).icon:Click()
+        T.eq(alric.KART.LCPanel.Selected(), keyA, "shift-click on the icon keeps the drop")
+        KARTTEST.modifiers.shift = false
+        alric.KART.LCPanel.DropButton(keyC):Click()
         T.eq(alric.KART.LCPanel.SelectedWinner(), nil, "a new drop starts with no candidate")
         local row = alric.KART.LCPanel.CandidateRow(SINJA)
         T.truthy(row, "the drop lists Sinja")
@@ -463,12 +532,11 @@ local ok, err = xpcall(function()
         T.eq(alric.KART.LCPanel.Selected(), keyC, "the row keeps the drop")
         T.eq(alric.KART.LCPanel.SelectedWinner(), SINJA, "the row selects Sinja")
         local function chipOn(widget)
-            local r, g, b, a = widget:GetBackdropColor()
-            return r == 1 and g == 1 and b == 1 and a == 0.55
+            local _, _, _, a = widget:GetBackdropColor()
+            return widget.bar and widget.bar:IsShown() and a == 0.24
         end
         local function chipOff(widget)
-            local r, g, b, a = widget:GetBackdropColor()
-            return r == 0.08 and g == 0.08 and b == 0.08 and a == 0.9
+            return widget.bar and not widget.bar:IsShown()
         end
         T.eq(chipOn(row), true, "the selected person is marked")
         T.eq(chipOn(alric.KART.LCPanel.DropButton(keyC)), true,
@@ -509,20 +577,115 @@ local ok, err = xpcall(function()
         local sinjaRow = alric.KART.LCPanel.CandidateRow(SINJA)
         T.eq(sinjaRow.label:GetText(), "", "the row label stays empty")
         local namePoint, _, nameRel, nameX, nameY = sinjaRow.cols.name:GetPoint(1)
-        T.eq(namePoint, "TOPLEFT", "the name column hangs on the left")
-        T.eq(nameRel, "TOPLEFT", "the name column hangs on the row")
+        T.eq(namePoint, "LEFT", "the name column hangs on the left")
+        T.eq(nameRel, "LEFT", "the name column hangs on the row")
         T.eq(nameX, 4, "the name column starts inset")
-        T.eq(nameY, -2, "the name column sits on the row")
+        T.eq(nameY, 0, "the name column sits on the row")
         T.eq(sinjaRow.cols.name:GetJustifyH(), "LEFT", "the name column is left aligned")
         T.eq(sinjaRow.cols.name:GetWordWrap(), false, "a column does not wrap")
-        T.eq(sinjaRow.cols.gear:GetWidth(), 80, "the gear column fits two links")
-        T.eq(sinjaRow.cols.note:GetWidth(), 60, "the note column has a fixed width")
-        T.eq(sinjaRow:GetHeight(), sinjaRow.cols.name:GetStringHeight() + 4,
+        T.eq(sinjaRow.cols.name:GetMaxLines(), 1, "a column stays on one line")
+        T.eq(sinjaRow.cols.gear:GetWidth(), 104, "the gear column fits two icons")
+        T.eq(sinjaRow.cols.note:GetWidth(), 90, "the note column has a fixed width")
+        T.eq(sinjaRow:GetHeight(), math.max(26, sinjaRow.cols.name:GetStringHeight() + 8),
             "the row is the font plus padding")
         T.eq(sinjaRow.cols.gear:GetText(), gearLink, "the row shows the worn item")
         T.eq(sinjaRow.cols.lot:GetText(), "42", "the row shows the lot")
-        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "1 Alric",
+        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "1",
+            "the row counts the votes")
+        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote.who, "Alric",
             "the row names who voted")
+        local voteTip = alric.KART.LCPanel.CandidateRow(CORVIN).tipLines.vote[1]
+        local voteName = type(voteTip) == "table" and voteTip.text or voteTip
+        T.eq(voteName, "Alric", "the vote tooltip lists the voter")
+        local function listed(tipRows, text)
+            if type(tipRows) ~= "table" then return false end
+            for i = 1, #tipRows do
+                if tipRows[i] == text then return true end
+            end
+            return false
+        end
+        local function sinjaNames()
+            return alric.KART.LCPanel.CandidateRow(SINJA).tipLines.name
+        end
+        local function nameHit()
+            local kids = { alric.KART.LCPanel.CandidateRow(SINJA):GetChildren() }
+            for i = 1, #kids do
+                if kids[i].tipKey == "name" then return kids[i] end
+            end
+        end
+        st.loadouts[SINJA].spec = "Blood"
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), "Blood"), false, "a text spec stays off the name tip")
+        st.loadouts[SINJA].spec = 250
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), "250"), false, "a spec id is not shown raw")
+        alric.env.GetSpecializationInfoByID = function(id)
+            return id, "Blood", "", 0, "TANK", "DEATHKNIGHT", "Death Knight"
+        end
+        alric.KART.LCPanel.Refresh()
+        T.eq(sinjaNames()[1], "Blood", "a spec id becomes the spec name")
+        local hit = nameHit()
+        hit:GetScript("OnEnter")(hit)
+        T.eq(GameTooltip:GetText(), "Blood", "the name tip shows the spec name")
+        T.eq(GameTooltip:TipLines()[1].wrap, true, "the name tip wraps")
+        hit:GetScript("OnLeave")()
+        st.loadouts[SINJA].spec = "250"
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), "Blood"), false, "a text spec id is not looked up")
+        st.loadouts[SINJA].spec = 250
+        alric.env.GetSpecializationInfoByID = function() return 250, "" end
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), ""), false, "an empty spec name stays off the tip")
+        local secret = "HiddenSpec"
+        local prevSecret = _G.issecretvalue
+        _G.issecretvalue = function(value)
+            return KARTTEST.secretValues[value] == true
+        end
+        KARTTEST.secretValues[secret] = true
+        alric.env.GetSpecializationInfoByID = function() return 250, secret end
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), secret), false, "a secret spec name stays off the tip")
+        hit = nameHit()
+        hit:GetScript("OnEnter")(hit)
+        T.eq(GameTooltip:GetText() == secret, false, "the name tip does not print a secret spec")
+        hit:GetScript("OnLeave")()
+        KARTTEST.secretValues[secret] = nil
+        _G.issecretvalue = prevSecret
+        alric.env.GetSpecializationInfoByID = nil
+        st.loadouts[SINJA].spec = nil
+        alric.KART.LCPanel.Refresh()
+        local tierHit
+        local kids = { sinjaRow:GetChildren() }
+        for i = 1, #kids do
+            if kids[i].tipKey == "tier" then tierHit = kids[i] end
+        end
+        T.truthy(tierHit, "the tier tip sits on a frame")
+        local columnScript = pcall(function()
+            sinjaRow.cols.tier:SetScript("OnEnter", function() end)
+        end)
+        T.eq(columnScript, false, "the tier column cannot take a script")
+        tierHit:GetScript("OnEnter")(tierHit)
+        T.eq(GameTooltip:IsShown(), true, "the tier tip opens from the frame")
+        T.eq(GameTooltip:TipLines()[1].wrap, true, "the tier tip wraps its first line")
+        T.eq(GameTooltip:TipLines()[2].wrap, true, "the tier tip wraps the next line")
+        T.eq(sinjaRow.hot, true, "the row stays hot over the tier text")
+        tierHit:GetScript("OnLeave")()
+        T.eq(sinjaRow.hot, false, "leaving the tier text clears the row")
+        T.eq(GameTooltip:IsShown(), false, "leaving the tier text hides the tip")
+        local chip = sinjaRow.mine
+        local _, _, _, idleA = chip:GetBackdropColor()
+        chip:GetScript("OnEnter")(chip)
+        local _, _, _, enteredA = chip:GetBackdropColor()
+        chip:GetScript("OnLeave")(chip)
+        local _, _, _, leftA = chip:GetBackdropColor()
+        T.eq(enteredA == idleA, false, "hover changes the vote chip")
+        T.eq(leftA, idleA, "leaving the vote chip restores the idle color")
+        local mark = alric.KART.LCWindows.CheckIcon(alric.KART.LCWindows.Metrics().lineH)
+        local corvinMine = alric.KART.LCPanel.CandidateRow(CORVIN).mine.text:GetText()
+        T.eq(corvinMine, mark, "a lit vote chip uses the ready-check mark")
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA).mine.text:GetText(), "+",
+            "an unlit vote chip stays a plus")
+        T.eq(corvinMine:find("✓", 1, true), nil, "the vote chip has no check glyph")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.answer:GetText(), "BIS",
             "the row shows Corvin's answer")
         alric.KART.LCPanel.CandidateRow(ALRIC):Click()
@@ -533,11 +696,11 @@ local ok, err = xpcall(function()
         T.eq(alricRow.cols.name:GetText():find(ALRIC, 1, true), nil, "the row hides the guid")
         local mine = st.answers[keyA][ALRIC]
         local keptNote = mine.note
-        mine.note = "Tierset für 4pc"
+        mine.note = "123456789012345üMORE"
         alric.KART.LCPanel.Refresh()
         local noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
-        T.eq(noteCol:GetText(), "Tierset fü...", "a long note is cut on a character")
-        T.truthy(noteCol:GetText():find("fü", 1, true), "the umlaut is not split")
+        T.eq(noteCol:GetText(), "123456789012345ü...", "a long note is cut on a character")
+        T.truthy(noteCol:GetText():find("ü", 1, true), "the umlaut is not split")
         local noteRow = alric.KART.LCPanel.CandidateRow(ALRIC)
         local enterNote = noteRow:GetScript("OnEnter")
         if enterNote then enterNote(noteRow) end
@@ -547,7 +710,14 @@ local ok, err = xpcall(function()
         local tipOwner, tipAnchor = GameTooltip:GetOwner()
         T.eq(tipOwner, noteRow, "the tooltip is owned by the row")
         T.eq(tipAnchor, "ANCHOR_RIGHT", "the tooltip anchors to the right")
-        T.eq(GameTooltip:GetText(), "Tierset für 4pc", "the note tooltip is the full text")
+        T.eq(GameTooltip:GetText(), noteRow.cols.name:GetText(),
+            "the note tooltip titles the name")
+        T.eq(GameTooltip:TipLines()[2].text, "123456789012345üMORE",
+            "the note tooltip keeps the full text")
+        T.eq(GameTooltip:TipLines()[2].wrap, true, "the note tooltip wraps")
+        T.eq(GameTooltip:TipLines()[2].r, 1, "the note tooltip is white")
+        T.eq(GameTooltip:TipLines()[2].g, 1, "the note tooltip is white")
+        T.eq(GameTooltip:TipLines()[2].b, 1, "the note tooltip is white")
         local leaveNote = noteRow:GetScript("OnLeave")
         if leaveNote then leaveNote(noteRow) end
         local leaveHooks = noteRow:GetScriptHooks("OnLeave")
@@ -555,20 +725,20 @@ local ok, err = xpcall(function()
             for i = 1, #leaveHooks do leaveHooks[i](noteRow) end
         end
         T.eq(GameTooltip:IsShown(), false, "leaving the note hides the tooltip")
-        mine.note = "123456789|abcdef"
+        mine.note = "123456789012345|abcdef"
         alric.KART.LCPanel.Refresh()
         noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
-        T.eq(noteCol:GetText(), "123456789...", "a cut does not end on a single pipe")
+        T.eq(noteCol:GetText(), "123456789012345...", "a cut does not end on a single pipe")
         T.eq(noteCol:GetText():find("|", 1, true), nil, "the cut prefix has no pipe")
-        mine.note = "12345678||abcdef"
+        mine.note = "12345678901234||abcdef"
         alric.KART.LCPanel.Refresh()
         noteCol = alric.KART.LCPanel.CandidateRow(ALRIC).cols.note
-        T.eq(noteCol:GetText(), "12345678||...", "a cut that ends on two pipes keeps one escaped")
+        T.eq(noteCol:GetText(), "12345678901234||...", "a cut that ends on two pipes keeps one escaped")
         mine.note = keptNote
         alric.KART.LCPanel.Refresh()
         T.eq(alric.KART.LCPanel.CandidateRow(ALRIC).cols.note:GetText(), "a||b",
             "the short note stays whole")
-        local order = { CORVIN, MERRIT, ALRIC, BRAMOR, SINJA }
+        local order = { CORVIN, MERRIT, BRAMOR, SINJA, ALRIC }
         local prevY = 1
         for i = 1, #order do
             local _, _, _, _, rowY = alric.KART.LCPanel.CandidateRow(order[i]):GetPoint(1)
@@ -582,21 +752,96 @@ local ok, err = xpcall(function()
         })
         alric.KART.LCWindows.Layout()
         local grown = alric.KART.LCPanel.CandidateRow(SINJA)
-        T.eq(grown:GetHeight(), grown.cols.name:GetStringHeight() + 4,
+        T.eq(grown:GetHeight(), math.max(26, grown.cols.name:GetStringHeight() + 8),
             "a style pass restyles the columns without a refresh")
-        T.eq(grown:GetHeight(), 24, "a taller content size grows the row")
+        T.eq(grown:GetHeight(), 30, "a taller content size grows the row")
         T.eq(select(5, alric.KART.LCPanel.CandidateRow(CORVIN):GetPoint(1)), 0,
             "the first row stays at the top after the style pass")
-        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -24,
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -30,
             "the next row starts under the grown row")
         alric.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         alric.KART.LCWindows.Layout()
-        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 17,
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA):GetHeight(), 26,
             "a smaller content size shrinks the row")
-        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -17,
+        T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -26,
             "the next row closes up with the smaller font")
+        local function headerLabel(word)
+            local card = alric.KART.LCPanel.Window().tableCard
+            local heads = { card:GetChildren() }
+            for i = 1, #heads do
+                local cols = { heads[i]:GetChildren() }
+                for j = 1, #cols do
+                    local label = cols[j].label
+                    local text = label and label:GetText()
+                    if type(text) == "string" and text:find(word, 1, true) then
+                        return label
+                    end
+                end
+            end
+        end
+        local accent = { 0.2, 0.55, 0.9 }
+        local beforeLayouts = alric.KART.LCPanel.layouts
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+            accent = accent,
+        })
+        alric.KART.LCWindows.Layout()
+        T.eq(alric.KART.LCPanel.layouts, beforeLayouts + 1,
+            "an accent change lays the panel out once")
+        local picked = alric.KART.LCPanel.CandidateRow(ALRIC)
+        local edgeR, edgeG, edgeB = picked:GetBackdropBorderColor()
+        T.eq(edgeR == accent[1] and edgeG == accent[2] and edgeB == accent[3], true,
+            "the selected row takes the new accent without a refresh")
+        local barR, barG, barB = picked.bar:GetColorTexture()
+        T.eq(barR == accent[1] and barG == accent[2] and barB == accent[3], true,
+            "the selected row bar takes the new accent")
+        local quietR, quietG, quietB = alric.KART.LCPanel.CandidateRow(SINJA):GetBackdropBorderColor()
+        T.eq(quietR == 0.18 and quietG == 0.18 and quietB == 0.22, true,
+            "an idle row keeps the quiet border")
+        local voteR, voteG, voteB = alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetTextColor()
+        T.eq(voteR == accent[1] and voteG == accent[2] and voteB == accent[3], true,
+            "a vote count takes the new accent")
+        local idleR, idleG, idleB = alric.KART.LCPanel.CandidateRow(SINJA).cols.vote:GetTextColor()
+        T.eq(idleR == 0.62 and idleG == 0.64 and idleB == 0.68, true,
+            "a row with no votes stays gray")
+        local chipR, chipG, chipB = alric.KART.LCPanel.CandidateRow(CORVIN).mine:GetBackdropBorderColor()
+        T.eq(chipR == accent[1] and chipG == accent[2] and chipB == accent[3], true,
+            "the lit vote chip takes the new accent")
+        local headR, headG, headB = headerLabel("Answer"):GetTextColor()
+        T.eq(headR == accent[1] and headG == accent[2] and headB == accent[3], true,
+            "the active sort header takes the new accent")
+        local noteR, noteG, noteB = headerLabel("Note"):GetTextColor()
+        T.eq(noteR == 0.62 and noteG == 0.64 and noteB == 0.68, true,
+            "an idle header stays gray")
+        local dropR, dropG, dropB = alric.KART.LCPanel.DropButton(keyA):GetBackdropBorderColor()
+        T.eq(dropR == accent[1] and dropG == accent[2] and dropB == accent[3], true,
+            "the selected drop takes the new accent")
+        local awardR, awardG, awardB = alric.KART.LCPanel.AwardButton():GetBackdropBorderColor()
+        T.eq(awardR == accent[1] and awardG == accent[2] and awardB == accent[3], true,
+            "the enabled award button takes the new accent")
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+            accent = { 1, 1, 1 },
+        })
+        alric.KART.LCWindows.Layout()
+        local lineH = alric.KART.LCWindows.Metrics().lineH
+        local sortSize = math.max(10, lineH - 2)
+        local upArrow = "|TInterface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up:"
+            .. math.floor(sortSize) .. "|t"
+        local answerText = headerLabel("Answer"):GetText()
+        T.eq(answerText:find(upArrow, 1, true) ~= nil, true,
+            "an ascending header uses the up arrow")
+        T.eq(answerText:find("▲", 1, true), nil, "an ascending header has no triangle")
+        T.eq(answerText:find("▼", 1, true), nil, "an ascending header has no down triangle")
+        headerLabel("Answer"):GetParent():Click()
+        local downArrow = alric.KART.LCWindows.DropArrow(sortSize)
+        local flipped = headerLabel("Answer"):GetText()
+        T.eq(flipped:find(downArrow, 1, true) ~= nil, true,
+            "a descending header uses the down arrow")
+        T.eq(flipped:find("▼", 1, true), nil, "a descending header has no triangle")
+        headerLabel("Answer"):GetParent():Click()
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
         st.log[#st.log] = nil
@@ -611,33 +856,26 @@ local ok, err = xpcall(function()
         merrit.KART.LCPanel.Show()
         merrit.KART.LCPanel.Select(keyA)
         merrit.KART.LCPanel.Refresh()
-        local listed = 0
-        local order = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }
-        for i = 1, #order do
-            local row = merrit.KART.LCPanel.CandidateRow(order[i])
-            if row and row:IsShown() then listed = listed + 1 end
-        end
-        local first
-        for i = 1, #order do
-            if order[i] ~= MERRIT then
-                local hand = merrit.KART.LCPanel.HandButton(order[i])
-                if hand and hand:IsShown() then
-                    first = hand
-                    break
-                end
-            end
-        end
-        T.truthy(first, "the writer lists the pen")
+        T.eq(merrit.KART.LCPanel.PenButton():IsShown(), true,
+            "the writer keeps the pen in the header")
+        local penText = merrit.KART.LCPanel.PenButton().label:GetText()
+        local arrow = merrit.KART.LCWindows.DropArrow(merrit.KART.LCWindows.Metrics().lineH)
+        T.eq(penText:find(arrow, 1, true) ~= nil, true, "the pen ends with the dropdown arrow")
+        T.eq(penText:find("▾", 1, true), nil, "the pen has no dropdown glyph")
+        local hand = merrit.KART.LCPanel.HandButton(BRAMOR)
+        T.truthy(hand, "the pen list still names a raider")
+        T.eq(hand:IsShown(), false, "the pen is not a row in the list")
         merrit.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
         })
         merrit.KART.LCWindows.Layout()
-        T.eq(select(5, first:GetPoint(1)), -listed * 24,
-            "the pen starts under the grown rows")
+        T.eq(hand:IsShown(), false, "a style pass keeps the pen out of the list")
         merrit.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
         })
         merrit.KART.LCWindows.Layout()
+        T.eq(merrit.KART.LCPanel.PenButton():IsShown(), true,
+            "the smaller font keeps the pen in the header")
     end)
     RaidSim.As(sinja, function()
         local beforeSent = #RaidSim.Sent(sim, "CL_BALLOT")
@@ -792,6 +1030,13 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.Refresh()
         T.eq(alric.KART.LCPanel.AwardedText(), "Already awarded to Sinja",
             "the asker sees who already won")
+        local wonMark = alric.KART.LCWindows.CheckIcon(alric.KART.LCWindows.Metrics().lineH)
+        local wonName = alric.KART.LCPanel.CandidateRow(SINJA).cols.name:GetText()
+        T.eq(wonName:find(wonMark, 1, true) == 1, true, "the winner's name starts with the ready-check mark")
+        T.eq(wonName:find("✓", 1, true), nil, "the winner's name has no check glyph")
+        local dropText = alric.KART.LCPanel.DropButton(keyA).status:GetText()
+        T.eq(dropText:find(wonMark, 1, true) == 1, true, "an awarded drop starts with the ready-check mark")
+        T.eq(dropText:find("✓", 1, true), nil, "the drop status has no check glyph")
     end)
     RaidSim.As(bramor, function()
         bramor.KART.LCPanel.Show()
@@ -850,20 +1095,21 @@ local ok, err = xpcall(function()
         }), true, "a missing line has no deadline")
     end)
 
-    lines = tradeLines(bramor)
+    lines = tradeRows(bramor)
     T.eq(#lines, 3, "the holder sees three reminders")
-    T.eq(lines[1], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. clockText(clock - GetServerTime()) .. " " .. LINK,
-        "the reminder shows the remaining time and the item link")
-    T.eq(lines[2], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. bramor.KART.L.LC_TRADE_EXPIRED .. " " .. tostring(TWIN),
-        "a deadline already past says so")
-    T.eq(lines[3], bramor.KART.L.LC_TRADE_REMIND .. " " .. tostring(OTHER),
-        "a missing clock stays empty and the line shows the item id")
-    T.eq(lines[1]:find(keyA, 1, true), nil, "the reminder hides the drop key")
-    T.eq(lines[1]:find("7200", 1, true), nil, "the parsed reminder is not two hours")
-    T.eq(lines[2]:find("7200", 1, true), nil, "four hours is not written as two")
-    T.eq(lines[3]:find("7200", 1, true), nil, "the empty clock is not two hours")
+    T.eq(lines[1].name, "Plate", "the reminder shows the item name")
+    T.eq(lines[1].clock, clockText(clock - GetServerTime()),
+        "the reminder shows the remaining time")
+    T.eq(lines[1].status, bramor.KART.L.LC_TRADE_READY, "the reminder is ready")
+    T.eq(lines[2].name, tostring(TWIN), "the second reminder shows the item id")
+    T.eq(lines[2].clock, bramor.KART.L.LC_TRADE_SHORT, "a deadline already past says so")
+    T.eq(lines[3].name, tostring(OTHER), "a missing clock still shows the item id")
+    T.eq(lines[3].clock, "—", "a missing clock stays a dash")
+    T.eq(lines[1].name:find(keyA, 1, true), nil, "the reminder hides the drop key")
+    T.eq(lines[1].clock:find("7200", 1, true), nil, "the parsed reminder is not two hours")
+    T.eq(lines[2].name:find("7200", 1, true), nil, "four hours is not written as two")
+    T.eq(lines[2].clock:find("7200", 1, true), nil, "the past clock is not two hours")
+    T.eq(lines[3].clock:find("7200", 1, true), nil, "the empty clock is not two hours")
     refill()
     RaidSim.As(merrit, function()
         local st = merrit.KART.LC.State()
@@ -877,36 +1123,40 @@ local ok, err = xpcall(function()
             deadline = GetServerTime() + 14400,
         }), true, "a later hold can carry four hours from now")
     end)
-    lines = tradeLines(bramor)
-    T.eq(lines[2], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. clockText(merrit.KART.LCSession.Held(merrit.KART.LC.State(), keyB).deadline
-            - GetServerTime())
-        .. " " .. tostring(TWIN),
+    lines = tradeRows(bramor)
+    T.eq(lines[2].clock, clockText(
+        merrit.KART.LCSession.Held(merrit.KART.LC.State(), keyB).deadline - GetServerTime()),
         "four hours renders as h:mm")
     RaidSim.As(bramor, function()
-        local first = bramor.KART.LCTrade.LineText(1)
+        local first = bramor.KART.LCTrade.RowTexts()[1]
+        first = first and first.clock
         local paints = bramor.KART.LCTrade.paints or 0
         KARTTEST.AdvanceTime(1)
         local left = clock - GetServerTime()
-        T.eq(bramor.KART.LCTrade.LineText(1),
-            bramor.KART.L.LC_TRADE_REMIND .. " " .. clockText(left) .. " " .. LINK,
-            "the tick shows the new remaining time")
-        T.eq(bramor.KART.LCTrade.LineText(1) == first, false, "the clock moved")
+        local row = bramor.KART.LCTrade.RowTexts()[1]
+        T.eq(row and row.clock, clockText(left), "the tick shows the new remaining time")
+        T.eq(row and row.name, "Plate", "the tick keeps the item name")
+        T.eq(row.clock == first, false, "the clock moved")
         T.eq((bramor.KART.LCTrade.paints or 0) > paints, true, "an open trade window ticks")
         bramor.KART.LCTrade.Hide()
         paints = bramor.KART.LCTrade.paints or 0
         KARTTEST.AdvanceTime(2)
         T.eq(bramor.KART.LCTrade.paints or 0, paints, "a hidden trade window does not tick")
     end)
-    lines = tradeLines(sinja)
+    lines = tradeRows(sinja)
     T.eq(#lines, 3, "the winner sees three debts")
-    T.eq(lines[1], sinja.KART.L.LC_TRADE_OWED .. " Bramor " .. LINK,
-        "the debt names the holder and the item")
-    T.eq(lines[3], sinja.KART.L.LC_TRADE_OWED .. " Bramor " .. tostring(OTHER),
-        "the third debt names the holder and the item")
-    T.eq(lines[1]:find(BRAMOR, 1, true), nil, "the debt hides the holder guid")
-    T.eq(lines[1]:find(keyA, 1, true), nil, "the debt hides the drop key")
-    lines = tradeLines(merrit)
+    T.eq(lines[1].name, "Plate", "the debt shows the item name")
+    T.eq(lines[1].held, sinja.KART.L.LC_TRADE_WAITING, "the debt waits for the handoff")
+    T.eq(lines[3].name, tostring(OTHER), "the third debt shows the item")
+    T.eq(lines[3].held, sinja.KART.L.LC_TRADE_WAITING, "the third debt waits for the handoff")
+    T.eq(lines[1].name:find(BRAMOR, 1, true), nil, "the debt hides the holder guid")
+    T.eq(lines[1].name:find(keyA, 1, true), nil, "the debt hides the drop key")
+    RaidSim.As(sinja, function()
+        local card = sinja.KART.LCTrade.CardFrame(1)
+        local title = card and card.name:GetText() or ""
+        T.eq(title:find("Bramor", 1, true) ~= nil, true, "the debt names the holder")
+    end)
+    lines = tradeRows(merrit)
     T.eq(#lines, 0, "the distributor sees no trade and no debt")
     RaidSim.As(sinja, function() sinja.KART.LCTrade.Hide() end)
     RaidSim.As(merrit, function() merrit.KART.LCTrade.Hide() end)
@@ -1105,8 +1355,8 @@ local ok, err = xpcall(function()
             "the outsider leaves Sinja's award")
         T.eq(merrit.KART.LCPanel.AwardButton():IsShown(), true,
             "the writer keeps the award button off the session list")
-        T.eq(merrit.KART.LCPanel.AwardButton():IsEnabled(), true,
-            "the writer can award off the session list")
+        T.eq(merrit.KART.LCPanel.AwardButton():IsEnabled(), false,
+            "an awarded drop is not awarded again")
         T.eq(merrit.KART.LCPanel.TakeButton():IsShown(), true,
             "the writer keeps take-back off the session list")
         T.eq(merrit.KART.LCPanel.CorrectButton():IsShown(), true,
@@ -1166,7 +1416,8 @@ local ok, err = xpcall(function()
         end
         merrit.KART.LCPanel.Refresh()
         local listed = merrit.KART.LCPanel.CandidateRow(extra[1])
-        T.eq(viewport:GetHeight(), 8 * listed:GetHeight(), "the list shows eight rows")
+        T.eq(viewport:GetHeight() > 8 * listed:GetHeight(), true,
+            "the list shows more than eight rows")
         T.eq(child:GetHeight() > viewport:GetHeight(), true, "the rest sits on the scroll child")
         T.eq(child, viewport:GetScrollChild(), "the rows are the scroll child")
         for i = 1, #extra do st.raid[extra[i]] = nil end
@@ -1260,6 +1511,7 @@ local ok, err = xpcall(function()
     RaidSim.As(alric, function()
         alric.KART.LCPanel.Show()
         alric.KART.LCPanel.EndButton():Click()
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
     end)
     state = alric.KART.LC.State()
     T.eq(state.closed, true, "the new writer ends the session")
@@ -1272,6 +1524,17 @@ local ok, err = xpcall(function()
     T.eq(alric.KART.LCPanel.IsShown(), true, "the end leaves the panel open")
     T.eq(alric.KART.LCPanel.AwardButton():IsShown(), false,
         "the end hides the award button")
+    T.eq(alric.KART.LCPanel.EndButton():IsShown(), false,
+        "the end hides end session")
+    local historyBtn = alric.KART.LCPanel.HistoryButton()
+    T.eq(historyBtn and historyBtn:IsShown(), true, "history stays after the session ends")
+    T.eq(historyBtn.tooltipText, alric.KART.L.LC_TIP_HISTORY, "history has a tooltip")
+    T.eq(historyBtn.label:GetText(), "History", "history uses the english caption")
+    RaidSim.As(alric, function() historyBtn:Click() end)
+    T.eq(alric.KART.LH.historyWindow and alric.KART.LH.historyWindow:IsShown(), true,
+        "history opens the loot history")
+    RaidSim.As(alric, function() alric.KART.LH.Toggle() end)
+    T.eq(alric.KART.LH.historyWindow:IsShown(), false, "a second toggle closes the loot history")
 
     local function laterSession()
         RaidSim.As(merrit, function()
@@ -1414,6 +1677,7 @@ local ok, err = xpcall(function()
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
         merrit.KART.LCPanel.EndButton():Click()
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
     end)
     n, no, prefix = gearFrom(MERRIT)
     T.eq(n, 1, "the click sends the writer's gear once")
@@ -1694,76 +1958,78 @@ local ok, err = xpcall(function()
         RaidSim.As(alric, function()
             alric.KART.LCVote.Show()
             local window = alric.KART.LCVote.Window()
-            local pass = alric.KART.LCVote.AnswerButton(1, 1)
-            local row = pass:GetParent()
-            local measured = row.text:GetStringWidth()
-            local point, _, _, _, textY = row.text:GetPoint(1)
-            T.eq(point, "TOPLEFT", "the card text hangs from the top left")
-            T.eq(textY, -2, "the card text sits on the top line")
-            T.eq(measured < #row.text:GetText() * 6, true,
+            local card = alric.KART.LCVote.CardFrame(1)
+            local name = card.name
+            local point = name:GetPoint(1)
+            T.eq(point, "TOPLEFT", "the item name hangs from the top left")
+            T.eq(name:GetWordWrap(), false, "the item name does not wrap")
+            T.eq(name:GetStringWidth() < #name:GetText() * 6, true,
                 "the measure skips colour and hyperlink codes")
-            local function fits(btn, label)
+            local function inside(btn, label)
                 T.truthy(btn and btn:IsShown(), label .. " is shown")
-                local _, _, _, x, y = btn:GetPoint(1)
-                x, y = x or 0, y or 0
-                local right = x + btn:GetWidth()
-                T.eq(right <= row:GetWidth() - 4, true, label .. " keeps the right margin")
-                T.eq(right + 8 <= window:GetWidth(), true, label .. " stays inside the window")
-                if y == 0 then
-                    T.eq(x >= measured, true, label .. " starts after the card text")
-                else
-                    T.eq(y < 0, true, label .. " wraps below the card text")
-                end
+                T.eq(btn:GetLeft() >= card:GetLeft() - 0.5, true, label .. " stays inside the card")
+                T.eq(btn:GetRight() <= card:GetRight() + 0.5, true, label .. " stays inside the card")
+                T.eq(btn:GetLeft() >= window:GetLeft() - 0.5, true, label .. " stays inside the window")
+                T.eq(btn:GetRight() <= window:GetRight() + 0.5, true, label .. " stays inside the window")
             end
-            local _, _, _, _, passY = pass:GetPoint(1)
-            T.eq(passY, 0, "a short visible link keeps pass on the first line")
-            fits(pass, "pass")
+            inside(alric.KART.LCVote.AnswerButton(1, 1), "pass")
             for i = 1, 6 do
-                fits(alric.KART.LCVote.AnswerButton(1, i + 1), "answer " .. i)
+                inside(alric.KART.LCVote.AnswerButton(1, i + 1), "answer " .. i)
             end
-            T.eq(row:GetHeight() > 18, true, "the long labels take more than one line")
+            local pass = alric.KART.LCVote.AnswerButton(1, 1)
+            T.eq(card.btnZone:GetHeight() > pass:GetHeight(), true,
+                "the long labels take more than one row")
             local edge = "|cff0070dd|Hitem:1|h" .. string.rep("X", 54) .. "|h|r"
             local st = alric.KART.LC.State()
             for _, drop in pairs(st.drops) do
                 if type(drop) == "table" then drop.link = edge end
             end
             alric.KART.LCVote.Refresh()
-            pass = alric.KART.LCVote.AnswerButton(1, 1)
-            row = pass:GetParent()
-            local rowW = row:GetWidth()
-            local cap = rowW - 64
-            local shown = row.text:GetText()
+            name = alric.KART.LCVote.CardFrame(1).name
+            local shown = name:GetText()
             T.eq(select(2, shown:gsub("|H", "")), 1, "the long link opens once")
             T.eq(select(2, shown:gsub("|h", "")), 2, "the long link closes both bars")
             T.truthy(shown:find("|h" .. string.rep("X", 54) .. "|h|r", 1, true),
                 "the long link is intact")
-            T.eq(row.text:GetWordWrap(), false, "the card text does not wrap")
-            T.eq(row.text:GetWidth(), cap, "the card clips by width")
-            local _, _, _, edgeX = pass:GetPoint(1)
-            local edgeRight = (edgeX or 0) + pass:GetWidth()
-            T.eq(edgeRight <= rowW - 4, true, "the first button stays inside the row")
+            T.eq(name:GetWordWrap(), false, "the clipped name does not wrap")
             local longNote = string.rep("n", 500)
             local dropKey
             for dropId in pairs(st.drops) do dropKey = dropId end
             st.answers[dropKey] = st.answers[dropKey] or {}
             st.answers[dropKey][UnitGUID("player")] = { index = 2, note = longNote }
-            row.text:SetText("destroyed")
+            name:SetText("destroyed")
             alric.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 20,
             })
             alric.KART.LCWindows.Layout()
-            shown = row.text:GetText()
-            T.eq(shown:find("destroyed", 1, true), nil, "layout paints from the raw line")
+            local painted = alric.KART.LCVote.CardFrame(1)
+            shown = painted.name:GetText()
+            T.eq(shown:find("destroyed", 1, true), nil, "layout paints the item name again")
             T.truthy(shown:find("|h" .. string.rep("X", 54) .. "|h|r", 1, true),
                 "a 500-character note leaves the link intact")
-            T.eq(shown:find(longNote, 1, true), nil, "a 500-character note is capped")
-            T.truthy(shown:find(string.rep("n", 120), 1, true),
-                "the note cap keeps 120 characters")
+            T.eq(shown:find(longNote, 1, true), nil, "the item name does not carry the note")
+            T.eq(painted.noteBox:GetText(), string.rep("n", 120),
+                "the note box keeps 120 characters")
+            T.eq(window.progressBadge.text:GetText(), "1/1",
+                "a tall header uses the short count")
             alric.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
             })
             alric.KART.LCWindows.Layout()
-            T.eq(row.text:GetText(), shown, "a smaller font sets the full line again")
+            T.eq(alric.KART.LCVote.CardFrame(1).name:GetText(), shown,
+                "a smaller font sets the same name again")
+            T.eq(window.progressBadge.text:GetText(), "1/1 answered",
+                "a short header spells out the count")
+            T.eq(window.testTag:IsShown(), false, "a live session hides the test tag")
+            painted.noteBox:SetFocus()
+            painted.noteBox:SetText("half typed")
+            painted.noteBox:GetScript("OnTextChanged")(painted.noteBox)
+            alric.KART.LCVote.Refresh()
+            T.eq(painted.noteBox:GetText(), "half typed", "a focused note is not replaced")
+            painted.noteBox:ClearFocus()
+            alric.KART.LCVote.Refresh()
+            T.eq(painted.noteBox:GetText(), "half typed",
+                "an unsent note stays after the focus leaves")
         end)
     end
     buttons()
@@ -1813,6 +2079,630 @@ local ok, err = xpcall(function()
     end)
     KARTTEST.AdvanceTime(0.3)
     T.eq(merrit.KART.LCVote.IsShown(), false, "a reset forgets the open")
+
+    reset()
+    refill()
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+            "the close session uses the default buttons")
+    end)
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "ui-vote-close",
+            encounter = 3211,
+            killedAt = 9300,
+            drops = {
+                { itemID = 249311, copy = 1 },
+                { itemID = 249312, copy = 1 },
+                { itemID = 249313, copy = 1 },
+                { itemID = 249314, copy = 1 },
+            },
+            raid = { BRAMOR, MERRIT, ALRIC },
+            writer = MERRIT,
+            sheetHash = merrit.KART.LC.SheetHash(),
+        }), true, "four drops open for the close button")
+    end)
+    RaidSim.As(alric, function()
+        local en = alric.KART.L
+        local de = bramor.KART.L
+        local samples = {
+            string.format(en.LC_PANEL_PROGRESS, 1, 4),
+            string.format(de.LC_PANEL_PROGRESS, 1, 4),
+            en.LC_PANEL_OPEN,
+            de.LC_PANEL_OPEN,
+            string.format(en.LC_PANEL_AWARDED, "Sinja-TarrenMill"),
+            string.format(de.LC_PANEL_AWARDED, "Sinja-TarrenMill"),
+            string.format(en.LC_VOTE_ANSWERED, 1, 4),
+            string.format(de.LC_VOTE_ANSWERED, 1, 4),
+            string.format(en.LC_VOTE_CHOSEN, en.LC_BTN_UPGRADE),
+            string.format(en.LC_VOTE_CHOSEN, en.LC_BTN_OFFSPEC),
+            string.format(de.LC_VOTE_CHOSEN, de.LC_BTN_UPGRADE),
+            string.format(de.LC_VOTE_CHOSEN, de.LC_BTN_OFFSPEC),
+        }
+        local function fitBadge(size, text, label)
+            alric.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = size,
+            })
+            local badge = alric.KART.LCWindows.CreateBadge(UIParent)
+            badge.maxW = 40
+            badge:SetBadge(text, 0.35, 0.75, 0.35, 0.22)
+            local tw = badge.text:GetUnboundedStringWidth()
+            local want = tw + 16
+            if want < badge:GetHeight() then want = badge:GetHeight() end
+            T.eq(math.abs(badge:GetWidth() - want) <= 0.5, true,
+                label .. " at " .. size .. " is the text plus padding")
+            T.eq(badge.text:GetWidth() + 0.5 >= tw, true,
+                label .. " at " .. size .. " is not clipped")
+            badge:Hide()
+        end
+        for i = 1, #samples do
+            fitBadge(13, samples[i], "badge " .. i)
+            fitBadge(20, samples[i], "badge " .. i)
+        end
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+        })
+        alric.KART.LCVote.Show()
+        local keys = {}
+        local drops = alric.KART.LC.State().drops or {}
+        for id in pairs(drops) do keys[#keys + 1] = id end
+        table.sort(keys)
+        T.eq(#keys, 4, "the close session has four drops")
+        for i = 1, 2 do
+            T.eq(alric.KART.LC.SendFree({
+                kind = "CL_ANSWER",
+                dropKey = keys[i],
+                index = 3,
+                note = "",
+                senderNo = 1,
+            }), true, "answer " .. i .. " is an upgrade")
+        end
+        alric.KART.LCVote.Refresh()
+        local named = false
+        for i = 1, 4 do
+            local card = alric.KART.LCVote.CardFrame(i)
+            local status = card and card.status
+            local written = status and status.text and status.text:GetText() or ""
+            if written:find("Upgrade", 1, true) then
+                named = true
+                local tw = status.text:GetUnboundedStringWidth()
+                T.eq(tw <= status:GetWidth() + 0.5, true, "the vote badge holds Upgrade")
+                T.truthy(written:find("|T", 1, true), "the vote badge keeps the ready-check mark")
+            end
+        end
+        T.eq(named, true, "a card shows the chosen upgrade")
+        local window = alric.KART.LCVote.Window()
+        T.eq(window.close.tooltipText, en.LC_TIP_VOTE_MIN,
+            "close says it will minimize while answers are missing")
+        window.close:GetScript("OnClick")(window)
+        T.eq(alric.KART.LCVote.IsShown(), true, "unanswered drops keep the vote window")
+        T.eq(alric.KART.LCWindows.Minimized(window), true, "close minimizes the vote window")
+        T.eq(window.progressBadge.text:GetText(), "2/4", "the bar keeps the short count")
+        T.eq(window.scroll:IsShown(), false, "the minimized vote window hides the cards")
+        alric.KART.LCPanel.Show()
+        local panel = alric.KART.LCPanel.Window()
+        panel.close:GetScript("OnClick")(panel)
+        T.eq(alric.KART.LCPanel.IsShown(), true,
+            "an open drop minimizes the panel instead of closing it")
+        T.eq(alric.KART.LCWindows.Minimized(panel), true, "the panel close leaves the bar")
+        alric.KART.LCWindows.SetMinimized(panel, false)
+        alric.KART.LCPanel.Hide()
+        alric.KART.LCTrade.Show()
+        local tradeFrame = alric.KART.LCTrade.Frame()
+        tradeFrame.close:GetScript("OnClick")(tradeFrame)
+        T.eq(alric.KART.LCTrade.IsShown(), false, "the trade close button still closes")
+        for i = 3, 4 do
+            T.eq(alric.KART.LC.SendFree({
+                kind = "CL_ANSWER",
+                dropKey = keys[i],
+                index = 3,
+                note = "",
+                senderNo = 1,
+            }), true, "answer " .. i .. " finishes the list")
+        end
+        alric.KART.LCVote.Refresh()
+        T.eq(window.close.tooltipText, en.LC_TIP_VOTE_CLOSE,
+            "close says it will close once every drop is answered")
+        window.close:GetScript("OnClick")(window)
+        T.eq(alric.KART.LCVote.IsShown(), false, "a finished vote closes")
+    end)
+    reset()
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "ui-vote-ended",
+            encounter = 3212,
+            killedAt = 9400,
+            drops = {
+                { itemID = 249315, copy = 1 },
+                { itemID = 249316, copy = 1 },
+            },
+            raid = { BRAMOR, MERRIT, ALRIC },
+            writer = MERRIT,
+            sheetHash = merrit.KART.LC.SheetHash(),
+        }), true, "a second session opens with two drops")
+        local st = merrit.KART.LC.State()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_ENDED",
+            logNo = st.logNo + 1,
+            generation = st.generation,
+            sessionId = st.sessionId,
+        }), true, "the second session ends with a drop still open")
+    end)
+    KARTTEST.AdvanceTime(0.3)
+    RaidSim.As(alric, function()
+        alric.KART.LCVote.Show()
+        local window = alric.KART.LCVote.Window()
+        T.eq(window.close.tooltipText, alric.KART.L.LC_TIP_VOTE_CLOSE,
+            "close says it will close after the session ends")
+        window.close:GetScript("OnClick")(window)
+        T.eq(alric.KART.LCVote.IsShown(), false, "a closed session really closes")
+        alric.KART.LCWindows.SetMinimized(window, false)
+    end)
+
+    do
+        local HEAD = 249310
+        local HELM = "|cff0070dd|Hitem:249310::::::::80:250::11:1:1:::::|h[Helm]|h|r"
+        local ALT = "|cff0070dd|Hitem:249311::::::::80:250::11:1:1:::::|h[OtherHelm]|h|r"
+        local keptHelm = KARTTEST.inventory[1]
+        local keptLoc = KARTTEST.equipLocs[HEAD]
+        KARTTEST.inventory[1] = HELM
+        KARTTEST.equipLocs[HEAD] = "INVTYPE_HEAD"
+        reset()
+        refill()
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+        end
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                "the live session publishes the council again")
+        end)
+        local hash = merrit.KART.LC.SheetHash()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_OPENED",
+                logNo = 1,
+                generation = 1,
+                sessionId = "ui-own",
+                encounter = 3212,
+                killedAt = 9400,
+                drops = {
+                    { itemID = HEAD, copy = 1 },
+                    { itemID = HEAD, copy = 2 },
+                    { itemID = HEAD, copy = 3 },
+                },
+                raid = { BRAMOR, MERRIT, ALRIC, SINJA },
+                writer = MERRIT,
+                sheetHash = hash,
+            }), true, "the own-row session opens")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        local ownKey = key(HEAD, 1, 3212, 9400)
+        local function ownRow(client, guid)
+            local row
+            RaidSim.As(client, function()
+                client.env.KART_Settings.lcPanelMin = false
+                local windows = client.KART.LCWindows
+                if windows.SetMinimized then windows.SetMinimized(client.KART.LCPanel.Window(), false) end
+                client.KART.LCPanel.Show()
+                client.KART.LCPanel.Select(ownKey)
+                client.KART.LCPanel.Refresh()
+                row = client.KART.LCPanel.CandidateRow(guid)
+            end)
+            return row
+        end
+        local function showsOwnGear(client, guid, who)
+            local row = ownRow(client, guid)
+            T.truthy(row, who .. " has a row")
+            if not row then return end
+            local dash = client.KART.L.LC_DASH
+            T.eq(row.gearLinks and row.gearLinks[1], HELM, who .. " wears the helm on their own row")
+            T.eq(row.cols.gear:GetText() == dash, false, who .. " does not show a dash for gear")
+            T.eq(row.cols.tier:GetText(), "1/5", who .. " counts the tier piece")
+            T.eq(row.cols.tier:GetText() == dash, false, who .. " does not show a dash for tier")
+        end
+        showsOwnGear(merrit, MERRIT, "the writer")
+        showsOwnGear(alric, ALRIC, "a council member")
+
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            local badge = window.progressBadge
+            local titleRight = window.title:GetRight()
+            local badgeLeft = badge:GetLeft()
+            T.eq(type(titleRight) == "number" and type(badgeLeft) == "number"
+                and titleRight <= badgeLeft + 0.5, true,
+                "the progress badge is placed before the title is capped")
+            local status = window.dropHeadStatus
+            T.is_nil(status.maxW, "the drop status badge is not capped")
+            if status and status.text and status.GetWidth then
+                local textW = status.text:GetStringWidth() or 0
+                T.eq(status:GetWidth() >= textW, true, "the status badge fits its text")
+            end
+            badge.tooltipText = "Awarded to someone with a very long note"
+            badge:GetScript("OnEnter")(badge)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "a panel badge tip wraps")
+            badge:GetScript("OnLeave")()
+            badge.tooltipText = nil
+            local voteBadge = alric.KART.LCVote.Window().progressBadge
+            voteBadge.tooltipText = "Your class cannot use this item, and the line is long"
+            voteBadge:GetScript("OnEnter")(voteBadge)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "a vote badge tip wraps")
+            voteBadge:GetScript("OnLeave")()
+            voteBadge.tooltipText = nil
+            alric.KART.LCTrade.Show()
+            local tradeBadge = alric.KART.LCTrade.Frame().progressBadge
+            tradeBadge.tooltipText = "No tradeable item in your bags, said at length"
+            tradeBadge:GetScript("OnEnter")(tradeBadge)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "a trade tip wraps")
+            tradeBadge:GetScript("OnLeave")()
+            tradeBadge.tooltipText = nil
+        end)
+
+        local answerWord
+        RaidSim.As(alric, function()
+            alric.KART.LCPanel.Select(ownKey)
+            alric.KART.LCPanel.Refresh()
+            answerWord = alric.KART.LCVote.Labels()[1]
+            local painted = alric.KART.LCPanel.CandidateRow(SINJA)
+            T.eq(painted.cols.answer:GetText(), alric.KART.L.LC_PANEL_WAITING,
+                "Sinja is waiting before the late answer")
+            T.eq(painted.gearLinks and painted.gearLinks[1], HELM,
+                "Sinja's row shows the open snapshot")
+        end)
+        local gearNo = 1
+        local prior = alric.KART.LC.State().loadouts[SINJA]
+        if type(prior) == "table" and type(prior.senderNo) == "number" then
+            gearNo = prior.senderNo + 1
+        end
+        RaidSim.As(sinja, function()
+            T.eq(sinja.KART.LC.SendFree({
+                kind = "CL_ANSWER",
+                dropKey = ownKey,
+                index = 2,
+                note = "late",
+                senderNo = 1,
+            }), true, "Sinja answers the selected drop late")
+            T.eq(sinja.KART.LC.SendFree({
+                kind = "CL_GEAR",
+                senderNo = gearNo,
+                tier = { [1] = ALT },
+                gear = { [1] = ALT },
+            }), true, "Sinja sends a later helm")
+        end)
+        RaidSim.As(alric, function()
+            local painted = alric.KART.LCPanel.CandidateRow(SINJA)
+            T.eq(painted.cols.answer:GetText(), alric.KART.L.LC_PANEL_WAITING,
+                "the open panel waits for the trailing refresh")
+            T.eq(painted.gearLinks and painted.gearLinks[1], HELM,
+                "the open panel keeps the old helm until the refresh")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        RaidSim.As(alric, function()
+            local painted = alric.KART.LCPanel.CandidateRow(SINJA)
+            T.eq(painted.cols.answer:GetText(), answerWord,
+                "the selected drop shows the late answer")
+            T.eq(painted.gearLinks and painted.gearLinks[1], ALT,
+                "the selected drop shows the late gear")
+            T.eq(painted.cols.tier:GetText(), "1/5", "the late tier piece is counted")
+        end)
+
+        local pops = #KARTTEST.popups
+        RaidSim.As(merrit, function()
+            merrit.KART.LC.State().test = true
+            merrit.KART.LCPanel.Show()
+            merrit.KART.LCPanel.EndButton():Click()
+        end)
+        T.eq(#KARTTEST.popups, pops + 1, "ending in test mode asks first")
+        T.eq(KARTTEST.popups[#KARTTEST.popups].which, "KART_LC_END_CONFIRM",
+            "the test-mode question is the end confirm")
+        T.eq(merrit.KART.LC.State().closed, false, "the test-mode session stays open")
+
+        local function barOf(client)
+            local shown, height, badge, tip, header
+            RaidSim.As(client, function()
+                local window = client.KART.LCPanel.Window()
+                local windows = client.KART.LCWindows
+                shown = window:IsShown()
+                height = window:GetHeight()
+                header = windows.Metrics().headerH
+                badge = window.progressBadge:IsShown()
+                tip = window.closeBtn.tooltipText
+            end)
+            return shown, height, badge, tip, header
+        end
+        RaidSim.As(sinja, function()
+            sinja.KART.LCPanel.Show()
+            sinja.KART.LCPanel.CloseButton():Click()
+        end)
+        T.eq(sinja.KART.LCPanel.IsShown(), false,
+            "a raider outside the council still closes the panel")
+        RaidSim.As(alric, function()
+            alric.env.KART_Settings.lcPanelMin = false
+            alric.KART.LCWindows.SetMinimized(alric.KART.LCPanel.Window(), false)
+            alric.KART.LCPanel.Show()
+            alric.KART.LCPanel.CloseButton():Click()
+        end)
+        local shown, height, badgeOn, tip, header = barOf(alric)
+        T.eq(shown, true, "a council member's close minimizes the panel")
+        T.eq(height, header, "the minimized panel keeps the header height")
+        T.eq(badgeOn, true, "the progress badge stays on the bar")
+        T.eq(tip, alric.KART.L.LC_TIP_MIN, "the close button offers minimize")
+        T.eq(alric.env.KART_Settings.lcPanelMin, false,
+            "the close button does not save the panel minimize")
+        RaidSim.As(alric, function()
+            alric.KART.LCPanel.Window():Hide()
+        end)
+        shown, height = barOf(alric)
+        T.eq(shown, true, "escape while drops are open keeps the bar")
+        T.eq(height, header, "escape does not grow the bar")
+        T.eq(alric.env.KART_Settings.lcPanelMin, false, "escape does not save the panel minimize")
+        RaidSim.As(merrit, function()
+            merrit.env.KART_Settings.lcPanelMin = false
+            merrit.KART.LCWindows.SetMinimized(merrit.KART.LCPanel.Window(), false)
+            merrit.KART.LCPanel.Show()
+            merrit.KART.LCPanel.CloseButton():Click()
+        end)
+        shown = barOf(merrit)
+        T.eq(shown, true, "the writer's close minimizes the panel")
+        T.eq(merrit.env.KART_Settings.lcPanelMin, false,
+            "the writer's close does not save the panel minimize")
+        local st = merrit.KART.LC.State()
+        local awarded = {}
+        for dropKey in pairs(st.drops) do awarded[#awarded + 1] = dropKey end
+        table.sort(awarded)
+        RaidSim.As(merrit, function()
+            for i = 1, #awarded do
+                local live = merrit.KART.LC.State()
+                T.eq(merrit.KART.LC.Broadcast({
+                    kind = "CL_GIVEN",
+                    logNo = live.logNo + 1,
+                    generation = live.generation,
+                    sessionId = live.sessionId,
+                    dropKey = awarded[i],
+                    winnerGUID = SINJA,
+                    holderGUID = BRAMOR,
+                }), true, "the writer awards drop " .. i)
+            end
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        RaidSim.As(alric, function()
+            alric.KART.LCPanel.Show()
+            alric.KART.LCPanel.CloseButton():Click()
+        end)
+        T.eq(alric.KART.LCPanel.IsShown(), false,
+            "the close hides the panel once every drop is awarded")
+        T.eq(alric.KART.LCPanel.CloseButton().tooltipText, alric.KART.L.BTN_CLOSE,
+            "the close button then offers close")
+        RaidSim.As(merrit, function()
+            local live = merrit.KART.LC.State()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_ENDED",
+                logNo = live.logNo + 1,
+                generation = live.generation,
+                sessionId = live.sessionId,
+            }), true, "the writer ends the awarded session")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        RaidSim.As(merrit, function()
+            merrit.env.KART_Settings.lcPanelMin = false
+            merrit.KART.LCWindows.SetMinimized(merrit.KART.LCPanel.Window(), false)
+            merrit.KART.LCPanel.Show()
+            T.eq(merrit.KART.LCPanel.CloseButton().tooltipText, merrit.KART.L.BTN_CLOSE,
+                "a finished session offers close")
+            merrit.KART.LCPanel.CloseButton():Click()
+        end)
+        T.eq(merrit.KART.LCPanel.IsShown(), false, "the close hides the panel after the session ends")
+        KARTTEST.inventory[1] = keptHelm
+        KARTTEST.equipLocs[HEAD] = keptLoc
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+        end
+    end
+
+    do
+        local function escapeListed(name)
+            local list = _G.UISpecialFrames or {}
+            for i = 1, #list do
+                if list[i] == name then return true end
+            end
+            return false
+        end
+        local function shownSpecials()
+            local list = _G.UISpecialFrames or {}
+            local frames = {}
+            for i = 1, #list do
+                local special = _G[list[i]]
+                if special and special.IsShown and special:IsShown() then
+                    frames[#frames + 1] = special
+                end
+            end
+            return frames
+        end
+        local function restoreSpecials(frames, skip)
+            for i = 1, #frames do
+                if frames[i] ~= skip and frames[i].Show then frames[i]:Show() end
+            end
+        end
+        local function openEsc(id)
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                    "session " .. id .. " publishes the council")
+            end)
+            local hash = merrit.KART.LC.SheetHash()
+            RaidSim.As(merrit, function()
+                T.eq(merrit.KART.LC.Broadcast({
+                    kind = "CL_OPENED",
+                    logNo = 1,
+                    generation = 1,
+                    sessionId = id,
+                    encounter = 3212,
+                    killedAt = 9600,
+                    drops = { { itemID = 249310, copy = 1 } },
+                    raid = { BRAMOR, MERRIT, ALRIC, SINJA },
+                    writer = MERRIT,
+                    sheetHash = hash,
+                }), true, "session " .. id .. " opens")
+            end)
+            KARTTEST.AdvanceTime(0.3)
+        end
+
+        reset()
+        refill()
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+            client.env.KART_Settings.lcTradeMin = false
+        end
+        bramor.env.KART_Settings.rcCouncilMembers = "Alric"
+        openEsc("ui-esc")
+
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            local windows = alric.KART.LCWindows
+            T.eq(window:IsShown(), true, "an open session shows the panel")
+            T.eq(windows.Minimized(window), false, "an open session shows the panel full")
+            T.eq(window:GetHeight() > windows.Metrics().headerH, true,
+                "the open panel is taller than the bar")
+            T.eq(alric.env.KART_Settings.lcPanelMin, false, "the open panel is not a saved minimize")
+            T.eq(escapeListed("KART_LCPanel"), true, "escape closes the open panel")
+            T.eq(escapeListed("KART_LCVote"), false, "escape still leaves the vote window")
+
+            local close = window.closeBtn
+            local hooks = close:GetScriptHooks("OnEnter")
+            T.eq(not hooks or #hooks == 0, true, "the close button does not hook its own tip")
+            close:GetScript("OnEnter")(close)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "the close tip wraps")
+            T.eq(GameTooltip:TipLines()[1].text, close.tooltipText, "the close tip shows the button text")
+            close:GetScript("OnLeave")(close)
+            local minBtn = alric.KART.LCPanel.MinButton()
+            minBtn:GetScript("OnEnter")(minBtn)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "the minimize tip wraps")
+            minBtn:GetScript("OnLeave")(minBtn)
+
+            local parent = UIParent
+            parent:Hide()
+            window:Hide()
+            local stayedHidden = not window:IsShown()
+            local unsaved = alric.env.KART_Settings.lcPanelMin ~= true
+            local notHeld = not windows.Minimized(window)
+            local stillListed = escapeListed("KART_LCPanel")
+            parent:Show()
+            T.eq(stayedHidden, true, "a hide while UIParent is hidden stays hidden")
+            T.eq(unsaved, true, "a hide while UIParent is hidden does not save")
+            T.eq(notHeld, true, "a hide while UIParent is hidden does not minimize")
+            T.eq(stillListed, true, "a hide while UIParent is hidden leaves escape armed")
+            alric.KART.LCPanel.Show()
+
+            minBtn:Click()
+            T.eq(alric.env.KART_Settings.lcPanelMin, true, "the minimize button saves")
+            KARTTEST.AdvanceTime(0)
+            T.eq(escapeListed("KART_LCPanel"), false, "a saved minimize lets escape through")
+            minBtn:Click()
+            T.eq(alric.env.KART_Settings.lcPanelMin, false, "restoring clears the saved minimize")
+            T.eq(windows.Minimized(window), false, "the minimize button opens the panel")
+            T.eq(escapeListed("KART_LCPanel"), true, "an open panel takes escape again")
+
+            _G.KART_LCPanel = window
+            local openFrames = shownSpecials()
+            local first = _G.CloseSpecialWindows()
+            T.eq(first, true, "the first escape closes a window")
+            T.eq(window:IsShown(), true, "the first escape leaves the panel bar")
+            T.eq(windows.Minimized(window), true, "the first escape minimizes the panel")
+            T.eq(alric.env.KART_Settings.lcPanelMin, false, "the first escape does not save the minimize")
+            KARTTEST.AdvanceTime(0)
+            T.eq(escapeListed("KART_LCPanel"), false, "the minimized panel leaves the escape list")
+            local second = _G.CloseSpecialWindows()
+            T.eq(second, false, "the second escape reaches the game menu")
+            T.eq(window:IsShown(), true, "the second escape leaves the bar")
+            restoreSpecials(openFrames, window)
+        end)
+
+        RaidSim.As(alric, function()
+            local lcTrade = alric.KART.LCTrade
+            lcTrade.Show()
+            local frame = lcTrade.Frame()
+            T.eq(escapeListed("KART_LCTrade"), true, "escape closes the open trade window")
+            _G.KART_LCTrade = frame
+            local openFrames = shownSpecials()
+            local first = _G.CloseSpecialWindows()
+            T.eq(first, true, "the first escape closes the trade window")
+            T.eq(lcTrade.IsShown(), false, "escape closes the trade window instead of minimizing it")
+            T.eq(alric.env.KART_Settings.lcTradeMin ~= true, true, "escape does not save the trade minimize")
+            local second = _G.CloseSpecialWindows()
+            T.eq(second, false, "the next escape reaches the game menu after trade")
+            restoreSpecials(openFrames, frame)
+            lcTrade.Show()
+            lcTrade.ToggleMin()
+            T.eq(lcTrade.Minimized(), true, "the trade button minimizes")
+            KARTTEST.AdvanceTime(0)
+            T.eq(escapeListed("KART_LCTrade"), false, "a minimized trade bar lets escape through")
+            lcTrade.ToggleMin()
+            T.eq(escapeListed("KART_LCTrade"), true, "an open trade window takes escape again")
+            lcTrade.Hide()
+        end)
+
+        RaidSim.As(alric, function()
+            local windows = alric.KART.LCWindows
+            local panel = alric.KART.LCPanel.Window()
+            windows.SetMinimized(panel, false)
+            alric.KART.LCPanel.Show()
+            local lcTrade = alric.KART.LCTrade
+            lcTrade.Show()
+            KARTTEST.AdvanceTime(0)
+            -- CloseSpecialWindows walks with pairs. The panel drops its name
+            -- from inside Hide, so it has to sit ahead of the trade window.
+            -- That is the order that used to skip the trade window.
+            local list = _G.UISpecialFrames
+            local function pull(which)
+                for i = #list, 1, -1 do
+                    if list[i] == which then table.remove(list, i) end
+                end
+            end
+            pull("KART_LCPanel")
+            pull("KART_LCTrade")
+            list[#list + 1] = "KART_LCPanel"
+            list[#list + 1] = "KART_LCTrade"
+            _G.KART_LCPanel = panel
+            local tradeFrame = lcTrade.Frame()
+            _G.KART_LCTrade = tradeFrame
+            local openFrames = shownSpecials()
+            local first = _G.CloseSpecialWindows()
+            T.eq(first, true, "one escape handles both council windows")
+            T.eq(panel:IsShown(), true, "one escape leaves the panel bar")
+            T.eq(windows.Minimized(panel), true, "one escape minimizes the panel")
+            T.eq(lcTrade.IsShown(), false, "one escape closes the trade window")
+            KARTTEST.AdvanceTime(0)
+            T.eq(escapeListed("KART_LCPanel"), false, "the next frame drops the minimized panel")
+            local second = _G.CloseSpecialWindows()
+            T.eq(second, false, "the next escape reaches the game menu")
+            T.eq(panel:IsShown(), true, "the next escape leaves the bar")
+            restoreSpecials(openFrames, panel)
+            lcTrade.Hide()
+        end)
+
+        reset()
+        refill()
+        openEsc("ui-esc-next")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            T.eq(window:IsShown(), true, "the session after escape shows the panel")
+            T.eq(alric.KART.LCWindows.Minimized(window), false, "the session after escape opens full")
+            T.eq(alric.env.KART_Settings.lcPanelMin, false,
+                "the session after escape is not saved minimized")
+            T.eq(window:GetHeight() > alric.KART.LCWindows.Metrics().headerH, true,
+                "the session after escape is taller than the bar")
+        end)
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+            client.env.KART_Settings.lcTradeMin = false
+        end
+    end
 
     flag(false)
     RaidSim.As(bramor, function()

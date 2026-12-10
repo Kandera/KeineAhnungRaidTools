@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 15
+local MAJOR, MINOR = "KAUI-1.0", 17
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -63,8 +63,27 @@ function nsProto:RegisterLabel(fs, labelKey)
     if labelKey then self:BindLocale(fs, labelKey) end
     return fs
 end
-nsProto.RegisterEditBox         = appender("editBoxes")
-nsProto.RegisterButtonText      = appender("buttonTexts")
+-- Same contract as RegisterLabel: a button or an edit box created after the
+-- first ApplyStyle (the council windows open later) takes the current size
+-- immediately. Button labels follow menuSize. Edit boxes follow contentSize.
+local registerEditBox = appender("editBoxes")
+function nsProto:RegisterEditBox(eb)
+    registerEditBox(self, eb)
+    if eb and self.lastFont then
+        eb:SetFont(self.lastFont, self.lastContentSize or 12, "")
+        if eb.SetTextColor then eb:SetTextColor(1, 1, 1) end
+    end
+    return eb
+end
+
+local registerButtonText = appender("buttonTexts")
+function nsProto:RegisterButtonText(fs)
+    registerButtonText(self, fs)
+    if fs and self.lastFont then
+        fs:SetFont(self.lastFont, self.lastMenuSize or 11, "")
+    end
+    return fs
+end
 nsProto.RegisterCloseButtonText = appender("closeButtonTexts")
 nsProto.RegisterSliderThumb     = appender("sliderThumbs")
 nsProto.RegisterCheckVisual     = appender("checkVisuals")
@@ -428,8 +447,19 @@ function nsProto:CreateHeaderIconButton(parent, glyph, onClick)
     btn.text:SetPoint("CENTER", 0, 1)
     btn.text:SetText(glyph or "×")
     self:RegisterCloseButtonText(btn.text)
-    btn:SetScript("OnEnter", function(s) s.text:SetTextColor(self:AccentColor()) end)
-    btn:SetScript("OnLeave", function(s) s.text:SetTextColor(1, 1, 1) end)
+    -- GameTooltip:SetOwner is GameTooltip.lua:171. SetText is GameTooltip.lua:190.
+    -- The sixth argument wraps. A one-word header tip still draws as one line.
+    btn:SetScript("OnEnter", function(s)
+        s.text:SetTextColor(self:AccentColor())
+        if not s.tooltipText or not GameTooltip or not GameTooltip.SetOwner then return end
+        GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
+        if GameTooltip.SetText then GameTooltip:SetText(s.tooltipText, 1, 1, 1, nil, true) end
+        if GameTooltip.Show then GameTooltip:Show() end
+    end)
+    btn:SetScript("OnLeave", function(s)
+        s.text:SetTextColor(1, 1, 1)
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
     btn:SetScript("OnClick", onClick)
     return btn
 end
@@ -891,6 +921,101 @@ function nsProto:StripScrollbarTextures(scrollFrame)
     local thumb = sb:GetThumbTexture()
     if thumb then thumb:SetTexture("Interface\\Buttons\\WHITE8X8") end
     return thumb
+end
+
+-- Scroll frame whose thumb stays in the parent's right-hand track and takes the accent color.
+-- The council windows each had their own copy of this setup. Leaving out the track inset and
+-- RegisterAccentTexture is what left a white scrollbar floating outside the frame in the client.
+-- opts = { trackWidth = 14, thumbWidth = 6, thumbHeight = 28, alpha = 0.6 }
+-- Returns scrollFrame, scrollChild, thumb. scrollFrame:UpdateScrollVisibility(contentHeight)
+-- hides the track once the content fits.
+function nsProto:CreateScrollArea(parent, name, opts)
+    opts = opts or {}
+    local trackW = opts.trackWidth or 14
+    local thumbW = opts.thumbWidth or 6
+    local thumbH = opts.thumbHeight or 28
+    local alpha = opts.alpha or 0.6
+    local scroll = CreateFrame("ScrollFrame", name, parent)
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(1, 1)
+    scroll:SetScrollChild(child)
+    local track = CreateFrame("Frame", nil, scroll)
+    track:SetWidth(trackW)
+    track:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", 0, 0)
+    track:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", 0, 0)
+    local thumb = track:CreateTexture(nil, "ARTWORK")
+    thumb:SetSize(thumbW, thumbH)
+    -- ScriptRegionResizing:SetPoint is ScriptRegionResizing.lua:63.
+    thumb:SetPoint("TOP", track, "TOP", 0, -4)
+    thumb._lcKind = "thumb"
+    if thumb.SetColorTexture then thumb:SetColorTexture(1, 1, 1, alpha) end
+    self:RegisterAccentTexture(thumb, alpha)
+    scroll.child = child
+    scroll.track = track
+    scroll.thumb = thumb
+    -- GetVerticalScroll is ScrollFrame.lua:46. SetVerticalScroll is ScrollFrame.lua:62.
+    -- The range is the content height minus the view. GetVerticalScrollRange
+    -- stays stale until the next frame after SetHeight, so it is not read here.
+    local function RangeOf(scrollFrame)
+        local h = child.GetHeight and child:GetHeight() or 0
+        if type(h) ~= "number" or h < 0 then h = 0 end
+        local view = scrollFrame.GetHeight and scrollFrame:GetHeight() or 0
+        if type(view) ~= "number" or view < 0 then view = 0 end
+        local range = h - view
+        if range < 0 then range = 0 end
+        return range
+    end
+    local function ClampScroll(scrollFrame)
+        local range = RangeOf(scrollFrame)
+        local cur = scrollFrame.GetVerticalScroll and scrollFrame:GetVerticalScroll() or 0
+        if type(cur) ~= "number" or cur < 0 then cur = 0 end
+        if cur > range then cur = range end
+        if scrollFrame.SetVerticalScroll then scrollFrame:SetVerticalScroll(cur) end
+        return cur, range
+    end
+    local function PlaceThumb(scrollFrame, cur, range)
+        local view = scrollFrame:GetHeight() or 0
+        local room = view - 8
+        if room < 8 then room = 8 end
+        local drawn = thumbH
+        if drawn > room then drawn = room end
+        thumb:SetHeight(drawn)
+        local travel = room - drawn
+        if travel < 0 then travel = 0 end
+        local y = -4
+        if range > 0 and travel > 0 then y = -4 - (cur / range) * travel end
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOP", track, "TOP", 0, y)
+    end
+    function scroll.UpdateScrollVisibility(scrollFrame, contentHeight)
+        local h = tonumber(contentHeight) or 0
+        child:SetHeight(math.max(h, 1))
+        local viewW = scrollFrame.GetWidth and scrollFrame:GetWidth() or 0
+        if type(viewW) == "number" and viewW > 1 then child:SetWidth(viewW) end
+        local cur, range = ClampScroll(scrollFrame)
+        local view = scrollFrame:GetHeight() or 0
+        local show = h > view + 0.5 and view > 1
+        track:SetShown(show)
+        thumb:SetShown(show)
+        if not show then return end
+        PlaceThumb(scrollFrame, cur, range)
+    end
+    -- ScriptRegion:EnableMouseWheel is ScriptRegion.lua:42.
+    -- OnMouseWheel is a frame script (ScriptType.lua:28).
+    if scroll.EnableMouseWheel then scroll:EnableMouseWheel(true) end
+    scroll:SetScript("OnMouseWheel", function(scrollFrame, delta)
+        local step = tonumber(delta) or 0
+        local range = RangeOf(scrollFrame)
+        local cur = scrollFrame.GetVerticalScroll and scrollFrame:GetVerticalScroll() or 0
+        if type(cur) ~= "number" then cur = 0 end
+        local nextPos = cur - step * 36
+        if nextPos < 0 then nextPos = 0 end
+        if nextPos > range then nextPos = range end
+        if scrollFrame.SetVerticalScroll then scrollFrame:SetVerticalScroll(nextPos) end
+        scrollFrame:UpdateScrollVisibility(child:GetHeight())
+    end)
+    track:Hide()
+    return scroll, child, thumb
 end
 
 -- Adds a short fade-in on every OnShow, so a window appearing feels less abrupt than an instant

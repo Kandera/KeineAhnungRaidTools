@@ -455,14 +455,58 @@ function _G.GetServerTime() return time() end
 -- frame, so the split is reliable here.
 local frameMeta
 local function methodStub() end
+-- BackdropTemplateMixin:SetBackdrop is Backdrop.lua:53. The color setters
+-- are Backdrop.lua:71 and :85. A frame that does not inherit
+-- BackdropTemplate has none of these. The catch-all must not answer
+-- them, or a missing inherit stays a silent no-op instead of the
+-- client error "attempt to call method 'SetBackdrop' (a nil value)".
+local BACKDROP_ONLY = {
+    SetBackdrop = true,
+    GetBackdrop = true,
+    SetBackdropColor = true,
+    GetBackdropColor = true,
+    SetBackdropBorderColor = true,
+    GetBackdropBorderColor = true,
+}
+local function inheritsBackdrop(inherits)
+    if type(inherits) ~= "string" then return false end
+    for token in inherits:gmatch("[^,%s]+") do
+        if token == "BackdropTemplate" then return true end
+    end
+    return false
+end
 frameMeta = {
     __index = function(_, k)
+        if BACKDROP_ONLY[k] then return nil end
         if type(k) == "string" and k:match("^%u") then return methodStub end
         return nil
     end,
     __call = function(_, first) return first end,
 }
 methodStub = function(first) return first end
+-- FontString and Texture are regions. SetScript, EnableMouse and HookScript
+-- are nil on them, so the call is "attempt to call method 'SetScript'
+-- (a nil value)", the same error the client raises. The catch-all would
+-- answer those names and hide a tip bound to the text.
+local REGION_SCRIPT = { SetScript = true, EnableMouse = true, HookScript = true }
+local regionMeta = {
+    __index = function(_, k)
+        if REGION_SCRIPT[k] then return nil end
+        if type(k) == "string" and k:match("^%u") then return methodStub end
+        return nil
+    end,
+    __call = function(_, first) return first end,
+}
+local function AsRegion(region, objectType)
+    region.SetScript = nil
+    region.EnableMouse = nil
+    region.HookScript = nil
+    setmetatable(region, regionMeta)
+    region._objectType = objectType
+    function region:GetObjectType() return objectType end
+    function region:IsObjectType(kind) return kind == objectType end
+    return region
+end
 -- KAGS creates one real GameTooltip-templated frame at load time, named "KART_GearScanTooltip",
 -- and reads its lines back out of _G["KART_GearScanTooltipTextLeft"<i>]:GetText(). Give that one
 -- frame real ClearLines/SetInventoryItem/NumLines behavior, driven by a settable table of lines
@@ -506,15 +550,200 @@ function KARTTEST.FireEvent(event, ...)
     end
 end
 
-function _G.CreateFrame(_, name, parent, _)
+-- Screen rectangles from anchors. SetPoint is ScriptRegionResizing.lua:63,
+-- SetAllPoints is ScriptRegionResizing.lua:49, GetLeft is ScriptRegion.lua:60,
+-- GetRect is ScriptRegion.lua:67. The origin is the bottom-left of UIParent.
+-- An unanchored region has no rectangle, so GetLeft stays nil.
+local ANCHOR_X = {
+    TOPLEFT = 0, LEFT = 0, BOTTOMLEFT = 0,
+    TOP = 0.5, CENTER = 0.5, BOTTOM = 0.5,
+    TOPRIGHT = 1, RIGHT = 1, BOTTOMRIGHT = 1,
+}
+local ANCHOR_Y = {
+    BOTTOMLEFT = 0, BOTTOM = 0, BOTTOMRIGHT = 0,
+    LEFT = 0.5, CENTER = 0.5, RIGHT = 0.5,
+    TOPLEFT = 1, TOP = 1, TOPRIGHT = 1,
+}
+
+-- A 1920×1080 screen. WoW's UI space is 1365.333/uiScale by 768/uiScale,
+-- which is exactly 1920×1080 at the default scale 768/1080.
+local function ViewportSize()
+    local scale = KARTTEST.uiScale
+    if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+    local w = (1920 * (768 / 1080)) / scale
+    local h = 768 / scale
+    return w, h
+end
+
+local function SolveAxis(constraints, explicit)
+    local a, b
+    for i = 1, #constraints do
+        for j = i + 1, #constraints do
+            if constraints[i].frac ~= constraints[j].frac then
+                a, b = constraints[i], constraints[j]
+                break
+            end
+        end
+        if a then break end
+    end
+    if a then
+        local size = (b.at - a.at) / (b.frac - a.frac)
+        return a.at - a.frac * size, size, true
+    end
+    local c = constraints[1]
+    local size = explicit or 0
+    return c.at - c.frac * size, size, false
+end
+
+-- An unsized FontString is the text, the way the client measures it.
+-- Width is the existing string metric. Height is the line height once a
+-- font or a template exists. A font-less string still errors on
+-- GetStringHeight, and a SetSize sticks.
+local function UnsizedFontAxis(frame, axis)
+    if frame._objectType ~= "FontString" then return nil end
+    if axis == "w" then
+        if frame._sizedW then return nil end
+        local sw = frame.GetStringWidth and frame:GetStringWidth() or 0
+        if type(sw) == "number" and sw > 0 then return sw end
+        return nil
+    end
+    if frame._sizedH then return nil end
+    if not frame._font and not frame._fontObject then return nil end
+    local ok, sh = pcall(frame.GetStringHeight, frame)
+    if ok and type(sh) == "number" and sh > 0 then return sh end
+    return nil
+end
+
+local function ResolveRect(frame, stack)
+    if frame == _G.UIParent then
+        local w, h = ViewportSize()
+        return { l = 0, b = 0, w = w, h = h, wFromAnchors = true, hFromAnchors = true }
+    end
+    local pts = frame._points
+    if not pts or #pts == 0 then return nil end
+    stack = stack or {}
+    if stack[frame] then return nil end
+    stack[frame] = true
+    local horiz, vert = {}, {}
+    for i = 1, #pts do
+        local point, rel, relPoint, ox, oy = pts[i][1], pts[i][2], pts[i][3], pts[i][4], pts[i][5]
+        if type(rel) == "string" then rel = _G[rel] end
+        if rel == nil and frame.GetParent then rel = frame:GetParent() end
+        local relX = rel and ANCHOR_X[relPoint]
+        local ownX = ANCHOR_X[point]
+        if rel and relX and ownX and ANCHOR_Y[relPoint] and ANCHOR_Y[point] then
+            local rr = ResolveRect(rel, stack)
+            if rr then
+                horiz[#horiz + 1] = { frac = ownX, at = rr.l + relX * rr.w + (ox or 0) }
+                vert[#vert + 1] = {
+                    frac = ANCHOR_Y[point],
+                    at = rr.b + ANCHOR_Y[relPoint] * rr.h + (oy or 0),
+                }
+            end
+        end
+    end
+    stack[frame] = nil
+    if #horiz == 0 then return nil end
+    local ew = UnsizedFontAxis(frame, "w") or frame._explicitW or 0
+    local eh = UnsizedFontAxis(frame, "h") or frame._explicitH or 0
+    local left, w, wAnch = SolveAxis(horiz, ew)
+    local bottom, h, hAnch = SolveAxis(vert, eh)
+    return { l = left, b = bottom, w = w, h = h, wFromAnchors = wAnch, hFromAnchors = hAnch }
+end
+
+-- Font name attributes from FrameXML FontStyles.xml. A typo or an
+-- empty string is what the client rejects.
+local FONT_TEMPLATES = {
+    GlueFontNormalExtraSmall = true, GlueFontHighlightExtraSmall = true,
+    GlueFontDisableExtraSmall = true, GlueFontNormal = true, GlueFontHighlight = true,
+    GlueFontDisable = true, GlueFontNormalLarge = true, GlueFontHighlightLarge = true,
+    GlueFontDisableLarge = true, QuestTitleFont = true, QuestFont = true,
+    GameFontNormal = true, GameFontNormalLeft = true, GameFontNormalSmall = true,
+    GameFontNormalSmallLeft = true, GameFontHighlight = true, GameFontRed = true,
+    GameFontGreen = true, GameFontHighlightLeft = true, GameFontHighlightCenter = true,
+    GameFontHighlightRight = true, CombatLogFont = true, ObjectiveFont = true,
+    GameFontDisable = true, GameFontDisableLeft = true, GameFontHighlightSmall = true,
+    GameFontHighlightSmallRight = true, GameFontHighlightExtraSmall = true,
+    GameFontHighlightSmallLeft = true, GameFontHighlightSmallLeftTop = true,
+    GameFontHighlightExtraSmallLeft = true, GameFontHighlightExtraSmallLeftTop = true,
+    GameFontHighlightSmallOutline = true, GameFontDisableSmall = true,
+    GameFontDarkGraySmall = true, GameFontGreenSmall = true, GameFontRedSmall = true,
+    GameFontNormalSmallBattleNetBlueLeft = true, GameFontDisableSmallLeft = true,
+    GameFontDisableSmall2 = true, GameFontNormalLeftBottom = true,
+    GameFontNormalLeftGreen = true, GameFontNormalLeftYellow = true,
+    GameFontNormalLeftOrange = true, GameFontNormalLeftLightGreen = true,
+    GameFontNormalLeftGrey = true, GameFontNormalLeftLightGrey = true,
+    GameFontNormalLeftLightBlue = true, GameFontNormalLeftRed = true,
+    GameFontNormalLarge = true, GameFontWhiteLarge = true, GameFontNormalLarge2 = true,
+    GameFontNormalLargeOutline = true, GameFontNormalLargeLeft = true,
+    GameFontNormalLargeLeftTop = true, GameFontRedLarge = true, GameFontHighlightLarge = true,
+    GameFontDisableLarge = true, GameFontHighlightLarge2 = true,
+    GameFontNormal_NoShadow = true, GameFontNormalHuge = true, GameFontHighlightHuge = true,
+    GameFontDisableHuge = true, GameFontNormalTiny = true, GameFontWhiteTiny = true,
+    GameFontDisableTiny = true, GameFontBlackTiny = true, GameFontNormalTiny2 = true,
+    GameFontWhiteTiny2 = true, GameFontDisableTiny2 = true, GameFontBlackTiny2 = true,
+    GameFontNormalMed1 = true, GameFontNormalMed2 = true, GameFontNormalOutline = true,
+    GameFontHighlightOutline = true, GameFontHighlightMedium = true,
+    GameFontBlackMedium = true, GameFontBlackSmall = true, GameFontBlack = true,
+    GameFontWhite = true, GameFontHighlightMed2 = true, GameFontNormalMed3 = true,
+    GameFontHighlightSmall2 = true, GameFontBlackSmall2 = true, GameFontNormalSmall2 = true,
+    GameFontNormalWTF2 = true, GameFontNormalWTF2Outline = true, GameFontNormalHuge2 = true,
+    GameFontNormalShadowHuge2 = true, GameFontNormalHuge3 = true,
+    GameFontNormalHuge3Outline = true, GameFontNormalHuge4 = true,
+    GameFontNormalHuge4Outline = true, GameTooltipHeaderText = true, GameTooltipText = true,
+    GameTooltipTextSmall = true, IMENormal = true, IMEHighlight = true,
+    MovieSubtitleFont = true, QuestDifficulty_Impossible = true,
+    QuestDifficulty_VeryDifficult = true, QuestDifficulty_Difficult = true,
+    QuestDifficulty_Standard = true, QuestDifficulty_Trivial = true,
+    QuestDifficulty_Header = true, LFGActivityHeader = true, LFGActivityEntry = true,
+    LFGActivityEntryTrivial = true, LFGActivityEntryDifficult = true,
+    CharacterCreateTooltipFont = true, Number14FontWhite = true, Number14FontGray = true,
+    NumberFontNormal = true, NumberFontNormalRight = true, NumberFontNormalRightRed = true,
+    NumberFontNormalRightYellow = true, NumberFontNormalRightGray = true,
+    NumberFontNormalYellow = true, UserScaledFontBody = true, UserScaledFontHeader = true,
+    UserScaledFontGlueNormal = true, UserScaledFontGlueDisable = true,
+    UserScaledFontGlueHighlight = true, UserScaledFontGlueNormalLarge = true,
+    UserScaledFontGlueNormalExtraSmall = true, UserScaledFontGameNormal = true,
+    UserScaledFontGameDisable = true, UserScaledFontGameHighlight = true,
+    UserScaledFontGameHighlightRight = true, UserScaledFontGameNormalSmall = true,
+    UserScaledFontGameDisableSmall = true, UserScaledFontGameHighlightSmall = true,
+    UserScaledFontGameNormalLarge = true, UserScaledChatFontNormal = true,
+    UserScaledFontNumberNormalRight = true, UserScaledFontNumberNormalRightRed = true,
+    UserScaledFontNumberNormalRightYellow = true, UserScaledFontNumberNormalRightGray = true,
+}
+
+local function KnownFontTemplate(name)
+    return FONT_TEMPLATES[name] == true
+end
+
+function _G.CreateFrame(widgetType, name, parent, inherits)
+    if type(widgetType) ~= "string" or widgetType == "" then widgetType = "Frame" end
     local f = setmetatable({}, frameMeta)
+    f._objectType = widgetType
     if name then _G[name] = f end
     -- The parent was discarded, and the catch-all answers every unknown method with the frame
     -- itself -- so GetParent returned the frame and any walk up the chain looped forever.
     -- KART.BuildSearchIndex does exactly that walk, to find which tab a label lives on, so the
     -- settings search could not be exercised at all until this existed.
     function f:GetParent() return parent end
-    function f:SetParent(p) parent = p end
+    function f:SetParent(p)
+        if parent and parent._children then
+            for i = #parent._children, 1, -1 do
+                if parent._children[i] == f then table.remove(parent._children, i) end
+            end
+        end
+        parent = p
+        if parent then
+            parent._children = parent._children or {}
+            parent._children[#parent._children + 1] = f
+        end
+    end
+    function f:GetChildren()
+        if not f._children or #f._children == 0 then return end
+        return unpack(f._children)
+    end
+    function f:GetNumChildren() return f._children and #f._children or 0 end
+    if parent then f:SetParent(parent) end
     local owner = KARTTEST.frameOwner
 
     local scripts = {}
@@ -560,12 +789,35 @@ function _G.CreateFrame(_, name, parent, _)
     -- GetWidth(), so a stub that always said 0 cut every name in the harness down to "..." and made
     -- the entire column unassertable.
     local width, height = 0, 0
-    function f:SetWidth(v) width = tonumber(v) or 0; return f end
-    function f:SetHeight(v) height = tonumber(v) or 0; return f end
-    function f:SetSize(w, h) width, height = tonumber(w) or 0, tonumber(h) or 0; return f end
-    function f:GetWidth() return width end
-    function f:GetHeight() return height end
-    function f:GetSize() return width, height end
+    f._explicitW, f._explicitH = 0, 0
+    function f:SetWidth(v) width = tonumber(v) or 0; f._explicitW = width; f._sizedW = true; return f end
+    function f:SetHeight(v) height = tonumber(v) or 0; f._explicitH = height; f._sizedH = true; return f end
+    function f:SetSize(w, h)
+        width, height = tonumber(w) or 0, tonumber(h) or 0
+        f._explicitW, f._explicitH = width, height
+        f._sizedW, f._sizedH = true, true
+        return f
+    end
+    -- Two anchors on one axis stretch the region. One anchor keeps the size from SetSize.
+    function f:GetWidth()
+        if f == _G.UIParent then
+            local w = ViewportSize()
+            return w
+        end
+        local rect = ResolveRect(f)
+        if rect and rect.wFromAnchors then return rect.w end
+        return UnsizedFontAxis(f, "w") or width
+    end
+    function f:GetHeight()
+        if f == _G.UIParent then
+            local _, h = ViewportSize()
+            return h
+        end
+        local rect = ResolveRect(f)
+        if rect and rect.hFromAnchors then return rect.h end
+        return UnsizedFontAxis(f, "h") or height
+    end
+    function f:GetSize() return f:GetWidth(), f:GetHeight() end
 
     -- Hit-rect insets are real state: KAUI's settings slider keeps a 4px visual track and
     -- expands the clickable area around it. A no-op here would let the factory "succeed" in
@@ -577,15 +829,36 @@ function _G.CreateFrame(_, name, parent, _)
     end
     function f:GetHitRectInsets() return hitL, hitR, hitT, hitB end
 
-    -- Screen position: nil, because this harness has no layout and cannot answer where a widget
-    -- sits. nil is the truthful answer rather than a convenient zero -- the game returns it too,
-    -- for an unanchored or hidden region, which is why every caller here already guards for it
-    -- (`if top and scrollTop then`). A zero would sail past those guards into arithmetic that
-    -- silently means nothing.
-    function f:GetTop() return nil end
-    function f:GetBottom() return nil end
-    function f:GetLeft() return nil end
-    function f:GetRight() return nil end
+    -- GetLeft is ScriptRegion.lua:60, GetBottom :46, GetRight :71, GetTop :98,
+    -- GetRect :67. Nil when the anchor chain does not reach UIParent. A zero would
+    -- look like the bottom-left corner and sail past the `if top` guards.
+    function f:GetLeft()
+        if f == _G.UIParent then return 0 end
+        local rect = ResolveRect(f)
+        if not rect then return nil end
+        return rect.l
+    end
+    function f:GetBottom()
+        if f == _G.UIParent then return 0 end
+        local rect = ResolveRect(f)
+        if not rect then return nil end
+        return rect.b
+    end
+    function f:GetRight()
+        local left = f:GetLeft()
+        if left == nil then return nil end
+        return left + f:GetWidth()
+    end
+    function f:GetTop()
+        local bottom = f:GetBottom()
+        if bottom == nil then return nil end
+        return bottom + f:GetHeight()
+    end
+    function f:GetRect()
+        local left = f:GetLeft()
+        if left == nil then return nil end
+        return left, f:GetBottom(), f:GetWidth(), f:GetHeight()
+    end
 
     -- Frame level IS a number and gets arithmetic done to it (`parent:GetFrameLevel() + 10`).
     local frameLevel = 1
@@ -618,16 +891,35 @@ function _G.CreateFrame(_, name, parent, _)
     -- GetPoint to save it (the drag handlers on the raidlead bar and the buff-check window), so
     -- without this the whole save-and-restore-position path answered with a frame.
     local points = {}
+    f._points = points
+    -- SetPoint is ScriptRegionResizing.lua:63. The shapes are (point),
+    -- (point, x, y), (point, relativeTo), (point, relativeTo, x, y) and
+    -- (point, relativeTo, relativePoint, x, y).
     function f:SetPoint(a, b, c, d, e)
-        -- The three shapes the game accepts: (point), (point, x, y) and
-        -- (point, relativeTo, relativePoint, x, y).
         local entry
-        if type(b) == "number" then entry = { a, nil, a, b, c }
-        elseif c == nil and b == nil then entry = { a, nil, a, 0, 0 }
-        else entry = { a, b, c, d or 0, e or 0 } end
+        if type(b) == "number" then
+            entry = { a, nil, a, b, c or 0 }
+        elseif type(c) == "number" then
+            entry = { a, b, a, c, d or 0 }
+        elseif b == nil and c == nil then
+            entry = { a, nil, a, 0, 0 }
+        else
+            entry = { a, b, c or a, d or 0, e or 0 }
+        end
         points[#points + 1] = entry
     end
-    function f:ClearAllPoints() points = {} end
+    function f:ClearAllPoints()
+        points = {}
+        f._points = points
+    end
+    -- SetAllPoints is ScriptRegionResizing.lua:49. Both corners stretch to the relative region.
+    function f:SetAllPoints(rel)
+        f:ClearAllPoints()
+        local target = rel
+        if target == nil then target = parent end
+        f:SetPoint("TOPLEFT", target, "TOPLEFT", 0, 0)
+        f:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", 0, 0)
+    end
     function f:GetNumPointsSet() return #points end
     function f:GetPoint(i)
         local p = points[i or 1]
@@ -636,14 +928,36 @@ function _G.CreateFrame(_, name, parent, _)
     end
 
     local vScroll = 0
-    function f:SetVerticalScroll(value) vScroll = tonumber(value) or 0 end
-    function f:GetVerticalScroll() return vScroll end
     -- The council list is a scroll child. The catch-all used to swallow
     -- SetScrollChild, so a test could not tell the list from the viewport.
     local scrollChild
+    function f:SetVerticalScroll(value) vScroll = tonumber(value) or 0 end
+    function f:GetVerticalScroll() return vScroll end
+    -- ScrollFrame:GetVerticalScrollRange is ScrollFrame.lua:50. The catch-all
+    -- would return the frame, so a wheel step could not be clamped.
+    function f:GetVerticalScrollRange()
+        local content, view = 0, 0
+        if scrollChild and scrollChild.GetHeight then
+            local h = scrollChild:GetHeight()
+            if type(h) == "number" then content = h end
+        end
+        local vh = f:GetHeight()
+        if type(vh) == "number" then view = vh end
+        local range = content - view
+        if range < 0 then range = 0 end
+        return range
+    end
+    -- ScriptRegion:EnableMouseWheel is ScriptRegion.lua:42.
+    function f:EnableMouseWheel(on) f._mouseWheel = on and true or false end
+    -- ScrollFrame:SetScrollChild is ScrollFrame.lua:58. One top-left anchor
+    -- here. Repeating it on every layout fights the client.
     function f:SetScrollChild(child)
         scrollChild = child
         if child and child.SetParent then child:SetParent(f) end
+        if child and child.ClearAllPoints and child.SetPoint then
+            child:ClearAllPoints()
+            child:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+        end
         return f
     end
     function f:GetScrollChild() return scrollChild end
@@ -680,18 +994,25 @@ function _G.CreateFrame(_, name, parent, _)
     -- nothing at all. IsShown() rather than the upvalue, which is declared further down this function.
     function f:Click(button)
         if not enabled or not mouseEnabled or not f:IsShown() then return end
+        local which = button or "LeftButton"
         local onClick = f:GetScript("OnClick")
-        if onClick then onClick(f, button or "LeftButton") end
+        if onClick then onClick(f, which) end
+        -- HookScript runs after SetScript, the same order as OnShow.
+        for _, hook in ipairs(f:GetScriptHooks("OnClick") or {}) do hook(f, which) end
     end
 
     -- Getters that must answer with something other than a frame, or callers that build strings and
     -- run loops from them go wrong in ways that look nothing like their cause -- a name concatenated
     -- into a lookup, a region count driving a for loop.
     function f:GetName() return name end
-    function f:GetObjectType() return "Frame" end
-    function f:GetNumRegions() return 0 end
+    function f:GetObjectType() return widgetType end
+    function f:IsObjectType(kind) return kind == widgetType end
+    function f:GetNumRegions() return f._regions and #f._regions or 0 end
     function f:GetNumPoints() return #points end
-    function f:GetRegions() return nil end
+    function f:GetRegions()
+        if not f._regions or #f._regions == 0 then return end
+        return unpack(f._regions)
+    end
     function f:GetID() return 0 end
 
     -- Show/Hide fire their scripts, because closing a window is a real event in this addon and not
@@ -716,16 +1037,45 @@ function _G.CreateFrame(_, name, parent, _)
     end
     function f:SetShown(v) if v then return f:Show() end return f:Hide() end
     function f:IsShown() return shown end
-    function f:IsVisible() return shown end
+    -- IsShown is ScriptRegion.lua:179. IsVisible is ScriptRegion.lua:183:
+    -- shown, and every parent shown.
+    function f:IsVisible()
+        if not shown then return false end
+        local p = parent
+        local guard = 0
+        while p and guard < 30 do
+            if p.IsShown and not p:IsShown() then return false end
+            if not p.GetParent then break end
+            p = p:GetParent()
+            guard = guard + 1
+        end
+        return true
+    end
 
     local text = ""
-    function f:SetText(v) text = tostring(v or ""); return f end
+    -- FontString:SetText is FontString.lua:222. The client errors "Font not set"
+    -- when neither a template nor SetFont nor SetFontObject has given the line
+    -- a font. Buttons, edit boxes, and the tooltip keep the plain setter.
+    function f:SetText(v)
+        if f._objectType == "FontString" and not f._font and not f._fontObject then
+            error("FontString:SetText(): Font not set")
+        end
+        text = tostring(v or "")
+        return f
+    end
     function f:GetText() return text end
     -- EditBox:SetMaxLetters is EditBox.lua:297. The catch-all would return
     -- the frame, so a note cap could not be read back.
     local maxLetters
     function f:SetMaxLetters(n) maxLetters = n end
     function f:GetMaxLetters() return maxLetters end
+    -- EditBox:HasFocus is EditBox.lua:168. SetFocus is EditBox.lua:255.
+    -- ClearFocus is EditBox.lua:37. The catch-all would return the frame,
+    -- and a note guard would then treat every box as focused.
+    local focused = false
+    function f:SetFocus() focused = true end
+    function f:ClearFocus() focused = false end
+    function f:HasFocus() return focused end
     -- FontString:SetJustifyH is FontString.lua:182. The catch-all would
     -- return the frame, so a left-aligned column could not be told from
     -- a centered label.
@@ -738,6 +1088,12 @@ function _G.CreateFrame(_, name, parent, _)
     local wordWrap = true
     function f:SetWordWrap(on) wordWrap = on and true or false end
     function f:GetWordWrap() return wordWrap end
+    -- FontString:SetMaxLines is FontString.lua:190. GetMaxLines is
+    -- FontString.lua:79. The catch-all would return the frame, so a
+    -- one-line column could not be told from a wrapped one.
+    local maxLines = 0
+    function f:SetMaxLines(n) maxLines = n end
+    function f:GetMaxLines() return maxLines end
     -- GameTooltip:SetOwner is GameTooltip.lua:171. The catch-all would
     -- return the frame, so a test could not see who owns the tooltip.
     local tipOwner, tipAnchor
@@ -746,10 +1102,14 @@ function _G.CreateFrame(_, name, parent, _)
         return f
     end
     function f:GetOwner() return tipOwner, tipAnchor end
-    -- Layout code sizes badges and columns from measured text, so this has to be a number. Roughly
-    -- font-size-agnostic: enough that "wider text is wider" holds, which is all any caller asks.
-    -- Colour and hyperlink codes are not drawn, so they do not count. A link's visible
-    -- text is what sits between the |h markers. GetStringWidth is FontString.lua:115.
+    -- Colour and hyperlink codes are not drawn. A link's visible text sits between
+    -- the |h markers. GetStringWidth is FontString.lua:115. GetUnboundedStringWidth
+    -- is FontString.lua:134. On the client they match when the line is not limited
+    -- by its box (KART_Probe.card writes both). This harness does not clip a line
+    -- down to SetWidth, so both getters return that full width: 0.75 of the font
+    -- size per visible character, plus the pixel width of each |Tpath:N|t. Without
+    -- a font size both use 6px per character plus the same texture width. 0.55 was
+    -- narrower than the client, so a title that ran into the next control still passed.
     local function visibleChars(value)
         local plain = value or ""
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
@@ -759,8 +1119,54 @@ function _G.CreateFrame(_, name, parent, _)
         plain = plain:gsub("||", "|")
         return #plain
     end
-    function f:GetStringWidth() return visibleChars(text) * 6 end
+    local function textureWidth(value)
+        local extra = 0
+        for size in (value or ""):gmatch("|T[^|]-:(%d+)") do
+            extra = extra + (tonumber(size) or 0)
+        end
+        return extra
+    end
+    local function measuredWidth(value)
+        local raw = value or ""
+        local n = visibleChars(raw)
+        local base
+        if f._fontSize then base = n * 0.75 * f._fontSize
+        else base = n * 6 end
+        return base + textureWidth(raw)
+    end
+    function f:GetStringWidth()
+        return measuredWidth(text)
+    end
+    function f:GetUnboundedStringWidth()
+        return measuredWidth(text)
+    end
     function f:GetStringHeight() return 12 end
+    -- EditBox:SetFont is Font.lua:78. The catch-all would swallow it,
+    -- so a box registered after the style pass would still measure as 12.
+    if widgetType == "EditBox" then
+        function f:SetFont(path, size)
+            f._font = path
+            f._fontSize = size
+            return true
+        end
+        function f:SetFontObject(object)
+            if object == nil then
+                f._fontObject = nil
+                return true
+            end
+            if not KnownFontTemplate(object) then
+                error("SetFontObject(): unknown font template '" .. tostring(object) .. "'")
+            end
+            f._fontObject = object
+            return true
+        end
+        function f:GetStringHeight()
+            if not f._font and not f._fontObject then
+                error("EditBox has no font")
+            end
+            return (f._fontSize or 12) + 2
+        end
+    end
 
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
     -- frame's effective scale to size its border, and RefreshPixelBorders has to hand the colors
@@ -773,14 +1179,18 @@ function _G.CreateFrame(_, name, parent, _)
     function f:GetEffectiveScale() return KARTTEST.uiScale * scale end
 
     local backdrop, bg, edge
-    function f:SetBackdrop(t) backdrop = t; return f end
-    function f:GetBackdrop() return backdrop end
-    -- `return bg and unpack(bg)` would truncate to a single value: these getters return all four
-    -- components or nothing at all, like the real ones.
-    function f:SetBackdropColor(...) bg = { ... }; return f end
-    function f:GetBackdropColor() if bg then return unpack(bg) end end
-    function f:SetBackdropBorderColor(...) edge = { ... }; return f end
-    function f:GetBackdropBorderColor() if edge then return unpack(edge) end end
+    -- Only BackdropTemplate frames have these. Everyone else errors on
+    -- the call, the same way the client does.
+    if inheritsBackdrop(inherits) then
+        function f:SetBackdrop(t) backdrop = t; return f end
+        function f:GetBackdrop() return backdrop end
+        -- `return bg and unpack(bg)` would truncate to a single value: these getters return all
+        -- four components or nothing at all, like the real ones.
+        function f:SetBackdropColor(...) bg = { ... }; return f end
+        function f:GetBackdropColor() if bg then return unpack(bg) end end
+        function f:SetBackdropBorderColor(...) edge = { ... }; return f end
+        function f:GetBackdropBorderColor() if edge then return unpack(edge) end end
+    end
 
     -- Colour is the whole answer for a column that has no text: the buff-check grid says "you are
     -- missing this" by tinting an icon red and "this is about to run out" by tinting it amber, and
@@ -817,24 +1227,58 @@ function _G.CreateFrame(_, name, parent, _)
     -- Built from CreateFrame so they answer the same getters (alpha, shown, text, colour) -- the
     -- game's regions are not frames, but every method the addon calls on one is a method a frame
     -- here already has, and a second near-identical factory would drift.
-    function f:CreateTexture() return _G.CreateFrame("Frame", nil, f) end
+    function f:CreateTexture()
+        local region = AsRegion(_G.CreateFrame("Frame", nil, f), "Texture")
+        f._regions = f._regions or {}
+        f._regions[#f._regions + 1] = region
+        return region
+    end
     -- A template or a later SetFont is a font. Measuring without either is the
     -- bug the council windows had: every height came back as 12.
     function f:CreateFontString(_, _, template)
+        if template ~= nil and not KnownFontTemplate(template) then
+            error("CreateFontString(): unknown font template '" .. tostring(template) .. "'")
+        end
         local fs = _G.CreateFrame("Frame", nil, f)
-        if type(template) == "string" and template ~= "" then fs._fontObject = template end
+        if KnownFontTemplate(template) then fs._fontObject = template end
         function fs.SetFont(_, path, size)
             fs._font = path
             fs._fontSize = size
             return true
         end
+        -- The catch-all would swallow SetFontObject, so a later font object
+        -- would still count as missing. Nil clears the font. An unknown
+        -- name, or the empty string, is the client error a typo used to hide.
+        function fs.SetFontObject(_, object)
+            if object == nil then
+                fs._fontObject = nil
+                return true
+            end
+            if not KnownFontTemplate(object) then
+                error("FontString:SetFontObject(): unknown font template '" .. tostring(object) .. "'")
+            end
+            fs._fontObject = object
+            return true
+        end
+        -- SetFormattedText formats, then SetText. A missing font errors
+        -- with this method's name.
+        function fs.SetFormattedText(_, fmt, ...)
+            if not fs._font and not fs._fontObject then
+                error("FontString:SetFormattedText(): Font not set")
+            end
+            return fs:SetText(string.format(fmt, ...))
+        end
+        -- GetStringHeight is FontString.lua:111. The drawn line is the font size plus 2.
         function fs.GetStringHeight()
             if not fs._font and not fs._fontObject then
                 error("FontString has no font")
             end
-            return fs._fontSize or 12
+            return (fs._fontSize or 12) + 2
         end
-        return fs
+        local region = AsRegion(fs, "FontString")
+        f._regions = f._regions or {}
+        f._regions[#f._regions + 1] = region
+        return region
     end
 
     if name == "KART_GearScanTooltip" then InstallScanTooltip(f) end
@@ -1839,6 +2283,24 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
+-- CloseSpecialWindows is UIParentPanelManager.lua:1041. It walks
+-- UISpecialFrames with pairs and hides every shown frame. Removing the
+-- current name inside that Hide skips the next one, so this loop does not
+-- copy the list. The client returns 1 or nil. The harness returns true when
+-- it hid one, which is what an Escape press consumes.
+function _G.CloseSpecialWindows()
+    local list = _G.UISpecialFrames
+    if type(list) ~= "table" then return false end
+    local hid = false
+    for _, name in pairs(list) do
+        local frame = _G[name]
+        if frame and frame.IsShown and frame:IsShown() and frame.Hide then
+            frame:Hide()
+            hid = true
+        end
+    end
+    return hid
+end
 -- Popups are recorded rather than shown, so a test can accept one deliberately. Several confirms
 -- are load-bearing -- reassigning a winner routes THROUGH one -- and a stub that silently swallowed
 -- them made the addon look broken when it was doing exactly the right thing.
@@ -1884,8 +2346,8 @@ function KARTTEST.AcceptPopup(which)
 end
 -- Context menus. This was an empty stub, which meant the initializer -- the function that builds
 -- every entry the menu will contain -- was never called: eight menus across the addon, and not one
--- of their bodies had ever run. The addon uses exactly two of Blizzard's root-description methods,
--- so answering them honestly is cheap.
+-- of their bodies had ever run. The addon uses CreateTitle, CreateButton, CreateRadio and
+-- CreateDivider, so answering them honestly is cheap.
 --
 -- Entries are recorded in the order they are created, which is the order they appear on screen, and
 -- a button's function is kept so a test can click it.
@@ -1896,6 +2358,10 @@ local function NewMenuNode()
     local node = { entries = {} }
     function node:CreateTitle(text)
         table.insert(self.entries, { kind = "title", text = text })
+    end
+    -- SharedMenuDescriptionProxy:CreateDivider is SharedMenuDescriptionProxy.lua:24.
+    function node:CreateDivider()
+        table.insert(self.entries, { kind = "divider" })
     end
     function node:CreateButton(text, fn)
         local entry = NewMenuNode()
