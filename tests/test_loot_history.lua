@@ -710,6 +710,25 @@ T.eq(window.rows[1].difficultyText:GetText(), "—", "a missing difficulty paint
 T.eq(window.prevPageBtn.text:GetTextColor(), 1, "page 2 lights the previous button")
 T.eq(window.nextPageBtn.text:GetTextColor(), 0.35, "the last page dims the next button")
 
+local pipedLink = "|cffa335ee|Hitem:7::::::::::::|h[A|B]|h|r"
+_G.KART_LootHistory[2].winner = "An|n"
+_G.KART_LootHistory[2].item = pipedLink
+_G.KART_LootHistory[1].winner = "Bo|b"
+_G.KART_LootHistory[1].item = "Sword|Tip"
+_G.KART_LootHistory[1].reason = "Ne|ed"
+_G.KART_LootHistory[1].color = tint
+LH.currentPage = 1
+LH.Refresh()
+T.eq(window.rows[1].playerText:GetText(), "An||n", "a pipe in the winner is escaped")
+T.eq(window.rows[1].itemText:GetText(), pipedLink, "a real item link stays raw")
+LH.currentPage = 2
+LH.Refresh()
+T.eq(window.rows[1].playerText:GetText(), "Bo||b", "a pipe in the older winner is escaped")
+T.eq(window.rows[1].itemText:GetText(), "Sword||Tip", "a pipe in a non-link item is escaped")
+T.eq(window.rows[1].reasonText:GetText(), string.format("|cff%02x%02x%02x%s|r",
+    math.floor(tint.r * 255), math.floor(tint.g * 255), math.floor(tint.b * 255), "Ne||ed"),
+    "a pipe in the reason stays inside the color")
+
 LH.filters.search = "no-such-item"
 LH.Refresh()
 T.eq(LH.currentPage, 1, "changing the search snaps back to page 1")

@@ -759,6 +759,59 @@ local function AccentBorder(widget, on)
     widget:SetBackdropBorderColor(0, 0, 0, 1)
 end
 
+-- RC's JSON is one long line. The edit box has to grow with the wrapped
+-- text, or the scroll child stays shorter than the viewport and the wheel
+-- has nothing to move.
+local function ExportLineCount(text, cols)
+    if cols < 1 then cols = 1 end
+    if text == nil or text == "" then return 1 end
+    local lines, i, n = 0, 1, #text
+    while i <= n do
+        local nl = string.find(text, "\n", i, true)
+        local stop = n
+        if nl then stop = nl - 1 end
+        local span = stop - i + 1
+        if span < 1 then span = 1 end
+        lines = lines + math.ceil(span / cols)
+        if not nl then break end
+        i = nl + 1
+        if i > n then
+            lines = lines + 1
+            break
+        end
+    end
+    if lines < 1 then lines = 1 end
+    return lines
+end
+
+local function FitExportScrollText(f)
+    local edit = f and f.editBox
+    local scroll = f and f.scrollFrame
+    if not edit or not scroll or not scroll.UpdateScrollVisibility then return end
+    local viewW = scroll.GetWidth and scroll:GetWidth() or 0
+    if type(viewW) ~= "number" then viewW = 0 end
+    local boxW = viewW - 8
+    if boxW < 40 then
+        boxW = edit.GetWidth and edit:GetWidth() or 40
+        if type(boxW) ~= "number" or boxW < 40 then boxW = 40 end
+    end
+    local font = edit._fontSize
+    local charW = 6
+    if type(font) == "number" and font > 0 then charW = font * 0.75 end
+    if charW < 1 then charW = 1 end
+    local cols = math.floor(boxW / charW)
+    if cols < 1 then cols = 1 end
+    local lineH = 14
+    if edit.GetStringHeight then
+        local ok, h = pcall(edit.GetStringHeight, edit)
+        if ok and type(h) == "number" and h > 1 then lineH = h end
+    end
+    local textH = ExportLineCount(edit:GetText() or "", cols) * lineH
+    if textH < 20 then textH = 20 end
+    edit:SetSize(boxW, textH)
+    scroll:UpdateScrollVisibility(textH + 8)
+end
+
 function LH.RefreshExportDialog()
     local f = LH.exportDialog
     if not f then return end
@@ -784,6 +837,9 @@ function LH.RefreshExportDialog()
     local json  = LH.BuildRCLootCouncilJSON(shown)
     f.editBox.text = json
     f.editBox:SetText(json)
+    -- No bounds: Ctrl+C copies the whole JSON, including the part below the viewport.
+    if f.editBox.HighlightText then f.editBox:HighlightText() end
+    FitExportScrollText(f)
 
     -- The list the mark button will mark: the one that was actually rendered and counted here, kept
     -- on the frame rather than queried again when the button is pressed. LH.Refresh does not reach
@@ -866,7 +922,7 @@ local function BuildExportDialog()
     f.hint:SetTextColor(0.62, 0.64, 0.68)
     f.hint:SetWordWrap(true)
     f.hint:SetMaxLines(2)
-    ui:RegisterLabel(f.hint)
+    ui:RegisterLabel(f.hint, "LH_EXPORT_HINT")
 
     local scrollBG = CreateFrame("Frame", nil, f, "BackdropTemplate")
     PaintCard(scrollBG, { 0.05, 0.05, 0.06, 0.95 }, { 0.18, 0.18, 0.22, 1 })
@@ -1040,6 +1096,15 @@ local function ApplyHistoryScale(f)
     local pct = (KART_Settings and KART_Settings.lcHistoryScale) or 100
     if type(pct) ~= "number" then pct = 100 end
     f:SetScale(pct / 100)
+    -- The slider writes the store from its thumb. A thumb left at the old
+    -- percent would put that percent back the next time it moves. The harness
+    -- answers GetValue with the frame, so only a real number is safe to read.
+    local slider = f.scaleSlider
+    if not slider or slider.isDragging or not slider.GetValue or not slider.SetValue then return end
+    local cur = slider:GetValue()
+    if type(cur) ~= "number" then return end
+    if math.floor(cur) == math.floor(pct) then return end
+    slider:SetValue(pct)
 end
 
 local function ShowHistoryBody(f, on)
@@ -1266,11 +1331,43 @@ local function PlaceFooter(f, m)
     Anchor(f.btnExport, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -(12 + clearW + 8), 8)
     local leftLimit = sliderX + sliderW + 52 + 8
     local rightLimit = m.winW - 12 - clearW - 8 - exportW - 8
+    f._lcPageLeft = leftLimit
+    f._lcPageRight = rightLimit
+    f._lcPageCap = indCap
+    f._lcPageMetrics = m
     PlacePaging(f, m, leftLimit, rightLimit, indCap)
+end
+
+-- Layout fits the indicator while it is still empty, and FitText's floor is
+-- 1px. A later Refresh fills in "Seite 1 / N" and has to grow the box itself.
+local function FitPageIndicator(f)
+    local cap = f._lcPageCap
+    local ind = f.pageIndicator
+    local m = f._lcPageMetrics
+    if not ind or not m or type(cap) ~= "number" then return end
+    local sw = 1
+    if ind.GetStringWidth then
+        local w = ind:GetStringWidth()
+        if type(w) == "number" and w > sw then sw = w end
+    end
+    local maxW = cap
+    if sw > maxW then maxW = sw end
+    PlacePaging(f, m, f._lcPageLeft or 0, f._lcPageRight or maxW, maxW)
+end
+
+local function SyncHistoryGlyph(f, minimized)
+    local btn = f.minBtn
+    if not btn or not btn.text then return end
+    btn.text:SetText(minimized and "+" or "–")
+    local key = minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN"
+    local pack = KART.L
+    local tip = pack and pack[key]
+    if type(tip) == "string" then btn.tooltipText = tip end
 end
 
 local function PlaceHistoryHeader(f, m, minimized)
     local windows = KART.LCWindows
+    SyncHistoryGlyph(f, minimized)
     if windows and windows.PlaceHeaderButtons then
         windows.PlaceHeaderButtons(f, m.headerH)
     end
@@ -1391,11 +1488,8 @@ local function PlaceExportScroll(f, m, width, top, height)
         child:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
         child:SetSize(scroll:GetWidth(), scroll:GetHeight())
     end
-    local boxW = math.max((scroll:GetWidth() or 40) - 8, 40)
-    local boxH = math.max((scroll:GetHeight() or 20) - 8, 20)
     Anchor(f.editBox, "TOPLEFT", child or scroll, "TOPLEFT", 4, -4)
-    f.editBox:SetSize(boxW, boxH)
-    if scroll.UpdateScrollVisibility then scroll:UpdateScrollVisibility(boxH) end
+    FitExportScrollText(f)
 end
 
 local function PlaceExport(f)
@@ -1596,10 +1690,12 @@ local function BuildFooter(f, ui)
     f.btnExport = ui:CreateModernButton(footer, KART.L.LH_BTN_EXPORT_JSON, KART.L.LH_BTN_EXPORT_JSON_TIP)
     f.btnExport._lcKind = "button"
     if f.btnExport.text then f.btnExport.text._lcKind = "text" end
+    ui:BindLocale(f.btnExport, "LH_BTN_EXPORT_JSON", "LH_BTN_EXPORT_JSON_TIP")
     f.btnExport:SetScript("OnClick", function() LH.ShowExportDialog() end)
     f.btnClear = ui:CreateModernButton(footer, KART.L.LH_BTN_CLEAR)
     f.btnClear._lcKind = "button"
     if f.btnClear.text then f.btnClear.text._lcKind = "text" end
+    ui:BindLocale(f.btnClear, "LH_BTN_CLEAR")
     f.btnClear:SetScript("OnClick", function()
         StaticPopupDialogs["KART_LH_CLEAR_CONFIRM"].text = KART.L.LH_CLEAR_CONFIRM_TEXT
         StaticPopup_Show("KART_LH_CLEAR_CONFIRM")
@@ -1705,6 +1801,7 @@ local function ShowHistoryPageControls(f, totalPages)
     if totalPages > 1 then
         f.pageIndicator:SetText(string.format(KART.L.LH_PAGE_INDICATOR, LH.currentPage, totalPages))
         f.pageIndicator:Show()
+        FitPageIndicator(f)
         f.prevPageBtn:Show()
         f.nextPageBtn:Show()
         DimPage(f.prevPageBtn, LH.currentPage > 1)
@@ -1740,6 +1837,14 @@ local function BindItemHit(row)
     end)
 end
 
+-- The note already doubled pipes so a color code in free text cannot close
+-- the line. Winner, reason, and a non-link item take the same escape.
+-- A real item link stays raw, and so do the reason color's own |cff and |r.
+-- Capture stores the raw string; there is no LC_HIST_BATCH filter.
+local function EscapePipes(text)
+    return (text or ""):gsub("|", "||")
+end
+
 local function BindNoteHit(row)
     row.noteHit = CreateFrame("Frame", nil, row)
     row.noteHit:EnableMouse(true)
@@ -1747,7 +1852,7 @@ local function BindNoteHit(row)
         local note = self:GetParent().note
         if type(note) ~= "string" or note == "" then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText((note:gsub("|", "||")), 1, 1, 1, 1, true)
+        GameTooltip:SetText(EscapePipes(note), 1, 1, 1, 1, true)
         GameTooltip:Show()
     end)
     row.noteHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1893,18 +1998,19 @@ local function PaintItemCell(row, e)
         row.itemText:SetText(e.item)
     else
         ShowRowIcon(row, false)
-        row.itemText:SetText(e.item ~= "" and e.item or "???")
+        row.itemText:SetText(e.item ~= "" and EscapePipes(e.item) or "???")
     end
 end
 
 local function PaintReasonCell(row, e)
     if e.reason and e.reason ~= "" then
+        local reason = EscapePipes(e.reason)
         local c = e.color
         if c then
             row.reasonText:SetText(string.format("|cff%02x%02x%02x%s|r",
-                math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), e.reason))
+                math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), reason))
         else
-            row.reasonText:SetText(e.reason)
+            row.reasonText:SetText(reason)
         end
     else
         row.reasonText:SetText("|cff666666" .. KART.L.LH_NO_REASON .. "|r")
@@ -1932,7 +2038,7 @@ local function PaintHistoryRow(row, e, i, f)
     if e.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[e.class] then
         nr, ng, nb = RAID_CLASS_COLORS[e.class].r, RAID_CLASS_COLORS[e.class].g, RAID_CLASS_COLORS[e.class].b
     end
-    row.playerText:SetText(e.winner)
+    row.playerText:SetText(EscapePipes(e.winner))
     row.playerText:SetTextColor(nr, ng, nb)
     PaintItemCell(row, e)
     local diffName = LH.DifficultyDisplay(e)
@@ -1940,7 +2046,7 @@ local function PaintHistoryRow(row, e, i, f)
     PaintReasonCell(row, e)
     row.entryId = e.id
     row.note = e.note
-    row.noteText:SetText(((e.note or ""):gsub("|", "||")))
+    row.noteText:SetText(EscapePipes(e.note))
     PaintRowPlace(row, i, f)
 end
 

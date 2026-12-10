@@ -181,6 +181,10 @@ function LCWindows.ResetPos()
         KART_Settings.lcPanelMin = false
         KART_Settings.lcTradeMin = false
         KART_Settings.lcHistoryMin = false
+        -- The history window too: a point or a scale that has grown past the
+        -- screen comes back with the other three.
+        KART_Settings.lcHistoryWindowPos = nil
+        KART_Settings.lcHistoryScale = 100
     end
     for i = 1, #tracked do
         local frame = tracked[i]

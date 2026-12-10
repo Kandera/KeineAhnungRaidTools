@@ -1822,6 +1822,145 @@ local ok, err = xpcall(function()
     T.eq(math.abs(histFrame:GetTop() - histTop) <= SLOP, true,
         "the style round trip keeps the history top")
 
+    local function historyRows(n, exported)
+        local rows = {}
+        for i = 1, n do
+            rows[i] = {
+                id = "fix-" .. i, epoch = 1, time = 1787097600 + i,
+                item = "Sword " .. i, winner = "Ann", reason = "Need",
+                exported = exported,
+            }
+        end
+        return rows
+    end
+
+    local function checkHistoryFixes()
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local windows = merrit.KART.LCWindows
+        local lh = merrit.KART.LH
+        local settings = merrit.env.KART_Settings
+        local row = frame.rows and frame.rows[1]
+        T.eq(row and row.itemIcon and row.itemIcon:IsMouseEnabled(), false,
+            "the item icon does not take the mouse")
+
+        local itemApi = merrit.env.C_Item
+        local prevColor = itemApi.GetItemQualityColor
+        local prevItem = KARTTEST.items[4242]
+        KARTTEST.items[4242] = { id = 4242, name = "Klinge", quality = 4, cached = true }
+        itemApi.GetItemQualityColor = function(q)
+            if q == 4 then return 0.64, 0.21, 0.93, 1 end
+            return 1, 1, 1, 1
+        end
+        RaidSim.As(merrit, function() lh.Refresh() end)
+        local borderR, borderG, borderB = row.itemIcon:GetBackdropBorderColor()
+        local iconLink = row.itemIcon.link
+        itemApi.GetItemQualityColor = prevColor
+        KARTTEST.items[4242] = prevItem
+        T.eq(math.abs(borderR - 0.64) < 0.001 and math.abs(borderG - 0.21) < 0.001
+            and math.abs(borderB - 0.93) < 0.001, true,
+            "the item icon border follows the link quality")
+        T.eq(iconLink, row.itemLink, "the item icon keeps the link")
+
+        local accentR, accentG, accentB = merrit.KART.UI:AccentColor()
+        local exportR, exportG, exportB = frame.btnExport:GetBackdropBorderColor()
+        T.eq(math.abs(exportR - accentR) < 0.001 and math.abs(exportG - accentG) < 0.001
+            and math.abs(exportB - accentB) < 0.001, true,
+            "the export button takes the accent while rows are unexported")
+
+        T.eq(frame.btnReset:IsEnabled(), false, "an idle history disables reset")
+        frame._playerLabel = "ZZZ-Player"
+        lh.filters.player = "zzz"
+        RaidSim.As(merrit, function() lh.Refresh() end)
+        T.eq(frame.btnReset:IsEnabled(), true, "a player filter enables reset")
+        frame:Show()
+        if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+        frame.btnReset:Click()
+        local allPlayers = merrit.KART.L.LH_FILTER_ALL_PLAYERS
+        local playerLabel = frame.btnPlayer.text:GetText() or ""
+        T.eq(playerLabel:find(allPlayers, 1, true) ~= nil, true,
+            "reset restores the player filter label")
+
+        local savedPos = settings.lcHistoryWindowPos
+        settings.lcHistoryWindowPos = { x = 12, y = 34 }
+        settings.lcHistoryScale = 140
+        settings.lcHistoryMin = true
+        frame:Show()
+        RaidSim.As(merrit, function()
+            windows.SetMinimized(frame, true)
+            frame.close:Click()
+        end)
+        T.eq(frame:IsShown(), false, "close on the bar hides the history")
+        T.eq(settings.lcHistoryMin, true, "close on the bar keeps the history flag")
+        frame:Show()
+        RaidSim.As(merrit, function()
+            merrit.env.SlashCmdList.KART("council resetpos")
+        end)
+        T.eq(frame.minBtn.text:GetText(), "–", "resetpos shows the minimize glyph")
+        T.eq(frame.minBtn.tooltipText, "Minimieren", "resetpos says minimize")
+        T.is_nil(settings.lcHistoryWindowPos, "resetpos clears the history point")
+        T.eq(settings.lcHistoryScale, 100, "resetpos restores the history scale")
+        T.eq(settings.lcHistoryMin, false, "resetpos clears the history flag")
+        settings.lcHistoryWindowPos = savedPos
+
+        local pack = merrit.KART.L
+        local hint, exportLabel, clearLabel = pack.LH_EXPORT_HINT, pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR
+        pack.LH_EXPORT_HINT = "HINT-PROBE"
+        pack.LH_BTN_EXPORT_JSON = "EXPORT-PROBE"
+        pack.LH_BTN_CLEAR = "CLEAR-PROBE"
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+        T.eq(dialog.hint:GetText(), "HINT-PROBE", "the export hint follows the locale")
+        T.eq(frame.btnExport.text:GetText(), "EXPORT-PROBE", "the export button follows the locale")
+        T.eq(frame.btnClear.text:GetText(), "CLEAR-PROBE", "the clear button follows the locale")
+        pack.LH_EXPORT_HINT, pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR = hint, exportLabel, clearLabel
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+
+        merrit.env.KART_LootHistory = {}
+        lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+        lh.filters.search, lh.filters.hideBonus = "", false
+        lh._lastFilterSig = nil
+        frame.pageIndicator:SetText("")
+        RaidSim.As(merrit, function() lh.Layout() end)
+        local narrow = frame.pageIndicator:GetWidth()
+        merrit.env.KART_LootHistory = historyRows(500, true)
+        lh._lastFilterSig = nil
+        RaidSim.As(merrit, function() lh.Refresh() end)
+        local ind = frame.pageIndicator
+        T.eq(narrow <= 1.5, true, "an empty history fits the page box to a pixel")
+        T.eq(ind:IsShown(), true, "five hundred rows show the page indicator")
+        T.eq(ind:GetStringWidth() > 1, true, "the page label has a width")
+        T.eq(ind:GetWidth() + 0.01 >= ind:GetStringWidth(), true,
+            "refresh refits the page indicator")
+
+        merrit.env.KART_LootHistory = historyRows(300, true)
+        lh._lastFilterSig = nil
+        RaidSim.As(merrit, function()
+            lh.ShowExportDialog()
+            lh.SetExportMode("all")
+        end)
+        local scroll = dialog.scrollFrame
+        T.eq(scroll.track:IsShown(), true, "three hundred rows show the export track")
+        T.eq(scroll:GetVerticalScrollRange() > 0, true, "the export wheel has somewhere to go")
+        T.eq(dialog.editBox:GetHighlightText(), dialog.editBox:GetText(),
+            "ctrl+c selects the whole export")
+        dialog:Hide()
+        merrit.env.KART_LootHistory = histRows
+        lh._lastFilterSig = nil
+
+        bramor.env.KART_Settings.lcHistoryMin = true
+        local born
+        RaidSim.As(bramor, function()
+            born = bramor.KART.LH.CreateWindow()
+        end)
+        T.eq(born.minBtn.text:GetText(), "+", "a window born minimized shows plus")
+        bramor.env.KART_Settings.lcHistoryMin = false
+        RaidSim.As(bramor, function()
+            bramor.KART.LCWindows.SetMinimized(born, false)
+            born:Hide()
+        end)
+    end
+    checkHistoryFixes()
+
     for i = 1, #histRows do histRows[i].exported = true end
     RaidSim.As(merrit, function()
         merrit.KART.LH.ShowExportDialog()

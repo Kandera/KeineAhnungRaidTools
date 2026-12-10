@@ -1055,6 +1055,11 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     end
 
     local text = ""
+    -- EditBox:HighlightText is EditBox.lua:176. No arguments selects the whole
+    -- text. The catch-all returned the frame, so a test could not see the
+    -- selection. SetText clears it, the same way a new string drops the old one.
+    local highlightAll = false
+    local hlStart, hlEnd
     -- FontString:SetText is FontString.lua:222. The client errors "Font not set"
     -- when neither a template nor SetFont nor SetFontObject has given the line
     -- a font. Buttons, edit boxes, and the tooltip keep the plain setter.
@@ -1063,6 +1068,10 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             error("FontString:SetText(): Font not set")
         end
         text = tostring(v or "")
+        if widgetType == "EditBox" then
+            highlightAll = false
+            hlStart, hlEnd = nil, nil
+        end
         return f
     end
     function f:GetText() return text end
@@ -1167,6 +1176,25 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
                 error("EditBox has no font")
             end
             return (f._fontSize or 12) + 2
+        end
+        function f:HighlightText(startPos, endPos)
+            if startPos == nil and endPos == nil then
+                highlightAll = true
+                hlStart, hlEnd = nil, nil
+                return
+            end
+            highlightAll = false
+            local body = text or ""
+            hlStart = tonumber(startPos) or 0
+            hlEnd = tonumber(endPos) or #body
+        end
+        function f:GetHighlightText()
+            local body = text or ""
+            if highlightAll then return body end
+            if hlStart == nil then return "" end
+            local last = hlEnd or #body
+            if last < hlStart then return "" end
+            return body:sub(hlStart + 1, last)
         end
     end
 
