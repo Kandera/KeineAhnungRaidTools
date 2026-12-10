@@ -485,6 +485,10 @@ local function checkTradeMin(client, label)
         local frame = trade.Frame()
         windows.PlaceDefault(frame)
         local left, top = frame:GetLeft(), frame:GetTop()
+        -- A short title fits both widths, so the cap would hide a stale width.
+        local titleFs = frame.title
+        local keptTitle = titleFs and titleFs:GetText()
+        if titleFs then titleFs:SetText(("Council trades "):rep(12)) end
         windows.SetMinimized(frame, true)
         local metrics = windows.last
         T.eq(math.abs((frame:GetLeft() or 0) - left) < SLOP, true, label .. " keeps the left edge")
@@ -517,7 +521,12 @@ local function checkTradeMin(client, label)
         trade.Layout(0)
         T.eq(math.abs(frame:GetHeight() - metrics.headerH) < SLOP, true, label .. " stays minimized")
         T.eq(client.env.KART_Settings.lcTradeMin, true, label .. " remembers minimize")
+        local narrowTitle = frame.title and frame.title:GetWidth() or 0
         windows.SetMinimized(frame, false)
+        T.eq((frame.title and frame.title:GetWidth() or 0) > narrowTitle + 8, true,
+            label .. " title uses the open width")
+        if frame.title and keptTitle then frame.title:SetText(keptTitle) end
+        trade.Layout(0)
         T.eq(math.abs((frame:GetLeft() or 0) - left) < SLOP, true, label .. " expand keeps the left edge")
         T.eq(math.abs((frame:GetTop() or 0) - top) < SLOP, true, label .. " expand keeps the top edge")
     end)

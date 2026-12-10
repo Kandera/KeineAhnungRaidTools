@@ -1418,6 +1418,9 @@ function LCTrade.Layout(token)
     LCTrade.paints = (LCTrade.paints or 0) + 1
     if not tradeFrame then return end
     local m = Metrics()
+    -- CapTitle reads the badge's left edge, so the frame already has the
+    -- width this pass keeps. A minimize would otherwise cap on the old width.
+    tradeFrame:SetWidth(Minimized() and m.minW or (tradeFrame._lcWidth or 460))
     PlaceHeader(m)
     PlaceBody(m)
 end
