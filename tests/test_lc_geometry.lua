@@ -282,8 +282,12 @@ end
 
 -- The grip is the hit target on the thumb. When the track is up it has to
 -- share the thumb's top, and a scroll has to move both.
-local function gripFollows(scroll, tag)
-    if not scroll or not scroll.track or not scroll.track:IsShown() then return end
+local function gripFollows(scroll, tag, mustMove)
+    local trackShown = scroll and scroll.track and scroll.track:IsShown() and true or false
+    if mustMove then
+        T.eq(trackShown, true, tag .. " shows the scroll track")
+    end
+    if not trackShown then return end
     local grip, thumb = scroll.thumbGrip, scroll.thumb
     T.truthy(grip and grip:IsShown(), tag .. " shows the scroll grip")
     if not grip or not thumb or not grip:IsShown() or not thumb:IsShown() then return end
@@ -299,6 +303,7 @@ local function gripFollows(scroll, tag)
     local view = scroll:GetHeight() or 0
     local h = child and child.GetHeight and child:GetHeight() or 0
     local range = h - view
+    local moved = false
     if range > 8 and scroll.SetVerticalScroll and scroll.UpdateScrollVisibility then
         local before = grip:GetTop()
         scroll:SetVerticalScroll(range / 2)
@@ -309,6 +314,10 @@ local function gripFollows(scroll, tag)
             tag .. " grip moves down the track")
         scroll:SetVerticalScroll(cur)
         scroll:UpdateScrollVisibility(h)
+        moved = true
+    end
+    if mustMove then
+        T.eq(moved, true, tag .. " scrolls the grip")
     end
 end
 
@@ -402,12 +411,13 @@ local function stockBags(drops)
     KARTTEST.bags = { [0] = slots }
 end
 
-local function drain()
-    if not KARTTEST.PumpComms then return end
-    for _ = 1, 80 do
+local function drain(limit)
+    if not KARTTEST.PumpComms then return true end
+    for _ = 1, limit or 80 do
         KARTTEST.now = (KARTTEST.now or 0) + 0.1
-        if KARTTEST.PumpComms(0.1) then return end
+        if KARTTEST.PumpComms(0.1) then return true end
     end
+    return false
 end
 
 local function emit(ev)
@@ -418,6 +428,42 @@ local function emit(ev)
         ev.sessionId = st and st.sessionId
         local ok, why = merrit.KART.LC.Broadcast(ev)
         T.eq(ok, true, ev.kind .. " applies (" .. tostring(why) .. ")")
+    end)
+end
+
+-- One drop per other raider. The holder then has one card per winner, and
+-- enough cards at font 20 grow past the screen so the trade track appears.
+-- Twelve gives do not fit in the shared 80-slice drain: ChatThrottleLib still
+-- holds the later awards, and the holder paints too few cards to pass the screen.
+local function awardWinners(drops)
+    stockBags(drops)
+    local raid = lastRaid or {}
+    local given = 0
+    for i = 1, #raid do
+        if given >= drops then break end
+        local guid = raid[i]
+        if guid ~= BRAMOR then
+            given = given + 1
+            local key = merrit.KART.LCSession.DropKey(249300 + given, 1, 3204, 5000)
+            emit({
+                kind = "CL_GIVEN",
+                dropKey = key,
+                winnerGUID = guid,
+                holderGUID = BRAMOR,
+                awardedBy = MERRIT,
+            })
+            emit({
+                kind = "CL_HELD",
+                dropKey = key,
+                playerGUID = BRAMOR,
+                deadline = GetServerTime() + 4000,
+            })
+        end
+    end
+    T.eq(drain(400), true, given .. " winner awards leave the queue")
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        T.eq(bramor.KART.LCTrade.Cards(), given, given .. " winners are separate cards")
     end)
 end
 
@@ -868,7 +914,9 @@ local function prepare(drops, raiders, grouped)
     end)
     RaidSim.As(alric, function() alric.KART.LCVote.Show() end)
     T.eq(#alric.KART.LCVote.Cards(alric.KART.LC.State()), drops, drops .. " cards are open")
-    if grouped then awardGroups() else award(drops) end
+    if grouped == "each" then awardWinners(drops)
+    elseif grouped then awardGroups()
+    else award(drops) end
 end
 
 -- ===== Panel geometry =====
@@ -1709,6 +1757,52 @@ local ok, err = xpcall(function()
     checkHistoryEnd(0.64)
     checkHistoryEnd(1)
     KARTTEST.uiScale = 1
+
+    -- Twelve winners at font 20 are taller than the screen, and twenty-one
+    -- candidates fill the table. All four tracks have to move the grip.
+    prepare(12, 21, "each")
+    bramor.env.KART_Settings.lcTradePos = nil
+    lay(alric, 20, 20)
+    placePanel(alric)
+    layTrade(bramor, 20, 20)
+    RaidSim.As(alric, function()
+        local windows = alric.KART.LCWindows
+        windows.SetMinimized(alric.KART.LCVote.Window(), false)
+        windows.SetMinimized(alric.KART.LCPanel.Window(), false)
+        windows.Layout()
+        alric.KART.LCPanel.Refresh()
+    end)
+    RaidSim.As(bramor, function()
+        local windows = bramor.KART.LCWindows
+        local frame = bramor.KART.LCTrade.Frame()
+        windows.SetMinimized(frame, false)
+        bramor.KART.LCTrade.Show()
+        windows.Layout()
+    end)
+    local gripTag = "font 20 crowded"
+    RaidSim.As(alric, function()
+        local panel = alric.KART.LCPanel
+        local window = panel.Window()
+        local shown = 0
+        for n = 1, #lastRaid do
+            local row = panel.CandidateRow(lastRaid[n])
+            if row and row:IsShown() then shown = shown + 1 end
+        end
+        T.eq(shown > 20, true, gripTag .. " lists more than twenty candidates")
+        gripFollows(alric.KART.LCVote.Window().scroll, gripTag .. " vote", true)
+        gripFollows(window.tableScroll, gripTag .. " candidates", true)
+        gripFollows(window.dropScroll, gripTag .. " drops", true)
+    end)
+    RaidSim.As(bramor, function()
+        local frame = bramor.KART.LCTrade.Frame()
+        local scroll = frame.scroll
+        local vh = UIParent:GetHeight()
+        local body = scroll.child and scroll.child:GetHeight() or 0
+        T.eq(math.abs(frame:GetHeight() - (vh - 32)) <= 1, true,
+            gripTag .. " trade window stops at the screen")
+        T.eq(body > vh, true, gripTag .. " trade content is taller than the screen")
+        gripFollows(scroll, gripTag .. " trade", true)
+    end)
 
     KARTTEST.AdvanceTime(0.3)
     if os.getenv("KART_LC_UI_TIME") then
