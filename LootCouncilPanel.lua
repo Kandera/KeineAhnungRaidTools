@@ -7,6 +7,9 @@
 -- council member's by the same ask. A ballot stays on that list.
 -- End asks first when a drop is still open. Neither button starts a
 -- takeover timer, and neither one changes who holds the items.
+-- While that session is still open and a drop is still open, the close
+-- button and Escape minimize the panel for the writer and the council.
+-- A real close waits until the session has ended or every drop is awarded.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -30,6 +33,9 @@ local pick
 local sortKey, sortDir = "answer", 1
 local hintKind
 local copyByKey = {}
+-- Set while a caller asked the panel to close. Escape and the close button
+-- leave it clear, so a hide during an open session becomes the bar instead.
+local closing = false
 
 local POPUP = "KART_LC_END_CONFIRM"
 local PIXEL = {
@@ -208,6 +214,17 @@ local function OpenDropCount(state)
         if not AwardOf(state, keys[i]) then n = n + 1 end
     end
     return n
+end
+
+-- The bar stays up for anyone who is running this session. A raider who is
+-- neither the writer nor on the council list still closes the window.
+local function ShouldTuck()
+    if not On() then return false end
+    local state = State()
+    if type(state) ~= "table" or state.closed or not state.sessionId then return false end
+    if OpenDropCount(state) < 1 then return false end
+    if AmWriter(state) or InCouncil(state) then return true end
+    return false
 end
 
 -- ===== Text columns =====
@@ -858,7 +875,8 @@ local function BindTip(btn, fs, key)
         if type(lines) ~= "table" or #lines == 0 then return end
         if not GameTooltip or not GameTooltip.SetOwner then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if GameTooltip.SetText then GameTooltip:SetText(lines[1]) end
+        -- GameTooltip:SetText is GameTooltip.lua:190. The last argument wraps.
+        if GameTooltip.SetText then GameTooltip:SetText(lines[1], 1, 1, 1, nil, true) end
         if GameTooltip.AddLine then
             for i = 2, #lines do GameTooltip:AddLine(lines[i], 1, 1, 1, true) end
         end
@@ -1178,12 +1196,17 @@ local function TakeRow(i)
     end)
     -- The note is a hook so the row's own enter only recolors.
     -- HookScript is ScriptRegion.lua:117. GameTooltip:SetOwner is GameTooltip.lua:171.
-    -- GameTooltip:SetText is GameTooltip.lua:190.
+    -- GameTooltip:SetText is GameTooltip.lua:190. AddLine is GameTooltip.lua:76.
+    -- The title is the name. The note is white and wraps, so it stays in the tip.
     btn:HookScript("OnEnter", function(self)
         if type(self.fullNote) ~= "string" or self.fullNote == "" then return end
+        if not GameTooltip or not GameTooltip.SetOwner then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(self.fullNote)
-        GameTooltip:Show()
+        local name = Person(self.guid)
+        if name == "" then name = " " end
+        if GameTooltip.SetText then GameTooltip:SetText(name, 1, 1, 1) end
+        if GameTooltip.AddLine then GameTooltip:AddLine(self.fullNote, 1, 1, 1, true) end
+        if GameTooltip.Show then GameTooltip:Show() end
     end)
     btn:HookScript("OnLeave", function()
         GameTooltip:Hide()
@@ -1693,6 +1716,9 @@ local function PlaceHeader(m)
     minBtn:SetSize(26, 26)
     if minBtn.text then minBtn.text:SetText(frame.minimized and "+" or "–") end
     minBtn.tooltipText = Text(frame.minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
+    if closeBtn then
+        closeBtn.tooltipText = Text(ShouldTuck() and "LC_TIP_MIN" or "BTN_CLOSE")
+    end
     FitBadge(progressBadge, m)
     FitBadge(penBadge, m)
     local penAnchor = minBtn
@@ -1895,8 +1921,41 @@ local function ShowMinTip(self)
     local line = self.tooltipText
     if type(line) ~= "string" or line == "" then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if GameTooltip.SetText then GameTooltip:SetText(line, 1, 1, 1) end
+    -- GameTooltip:SetText is GameTooltip.lua:190. The last argument wraps.
+    if GameTooltip.SetText then GameTooltip:SetText(line, 1, 1, 1, nil, true) end
     if GameTooltip.Show then GameTooltip:Show() end
+end
+
+local function HideTip()
+    if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+end
+
+-- Escape hides through UISpecialFrames. That hide has no button handler, so
+-- the panel puts the bar back when the session still has an open drop.
+local function KeepBar()
+    if not frame then return end
+    if not frame:IsShown() then frame:Show() end
+    local windows = KART.LCWindows
+    if windows and windows.SetMinimized then windows.SetMinimized(frame, true) end
+end
+
+local function OnCloseClick()
+    if ShouldTuck() then
+        KeepBar()
+        return
+    end
+    if not frame or not frame:IsShown() then return end
+    closing = true
+    frame:Hide()
+end
+
+local function OnPanelHide()
+    if closing then
+        closing = false
+        return
+    end
+    if not ShouldTuck() then return end
+    KeepBar()
 end
 
 local function AlignHead(label, btn, align, width)
@@ -1941,10 +2000,14 @@ local function Build()
     headerLine = frame.headerLine
     Clip(title)
     RememberEscape()
+    frame:HookScript("OnHide", OnPanelHide)
+    if closeBtn then
+        closeBtn:SetScript("OnClick", OnCloseClick)
+        closeBtn:HookScript("OnEnter", ShowMinTip)
+        closeBtn:HookScript("OnLeave", HideTip)
+    end
     minBtn:HookScript("OnEnter", ShowMinTip)
-    minBtn:HookScript("OnLeave", function()
-        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-    end)
+    minBtn:HookScript("OnLeave", HideTip)
     local ui = UI()
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(body) end
@@ -1981,7 +2044,6 @@ local function Build()
         ui:RegisterLabel(dropHeadMeta)
     end
     dropHeadStatus = MakeBadge(dropHead)
-    dropHeadStatus.maxW = 200
     tableCard = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     PaintBackdrop(tableCard, 0.06, 0.06, 0.07, 0.90)
     tableHead = CreateFrame("Frame", nil, tableCard, "BackdropTemplate")
@@ -2046,6 +2108,7 @@ local function Build()
     end)
     frame.dropRail = dropRail
     frame.dropHead = dropHead
+    frame.dropHeadStatus = dropHeadStatus
     frame.dropScroll = dropScroll
     frame.tableCard = tableCard
     frame.tableScroll = tableScroll
@@ -2059,7 +2122,12 @@ local function Build()
         end)
     end
     EnsurePopup()
+    -- The first hide only parks a frame CreateFrame left shown. It is not
+    -- Escape, so it must not turn into the bar. Clear the flag again in case
+    -- the frame was already hidden and OnHide did not run.
+    closing = true
     frame:Hide()
+    closing = false
 end
 
 function Panel.Refresh()
@@ -2123,7 +2191,9 @@ function Panel.IsShown()
 end
 
 function Panel.Hide()
-    if frame then frame:Hide() end
+    if not frame or not frame:IsShown() then return end
+    closing = true
+    frame:Hide()
 end
 
 function Panel.Show()

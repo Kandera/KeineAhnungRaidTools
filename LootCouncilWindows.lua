@@ -449,7 +449,8 @@ function LCWindows.CreateBadge(parent)
     badge:SetScript("OnEnter", function(self)
         if not self.tooltipText or not GameTooltip or not GameTooltip.SetOwner then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        if GameTooltip.SetText then GameTooltip:SetText(self.tooltipText, 1, 1, 1) end
+        -- GameTooltip:SetText is GameTooltip.lua:190. The last argument wraps.
+        if GameTooltip.SetText then GameTooltip:SetText(self.tooltipText, 1, 1, 1, nil, true) end
         if GameTooltip.Show then GameTooltip:Show() end
     end)
     badge:SetScript("OnLeave", function()

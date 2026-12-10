@@ -726,7 +726,8 @@ local function HookTip(widget)
         local tip = self.tooltipText
         if type(tip) ~= "string" or tip == "" or type(GameTooltip) ~= "table" then return end
         if GameTooltip.SetOwner then GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
-        if GameTooltip.SetText then GameTooltip:SetText(tip, 1, 1, 1) end
+        -- GameTooltip:SetText is GameTooltip.lua:190. The last argument wraps.
+        if GameTooltip.SetText then GameTooltip:SetText(tip, 1, 1, 1, nil, true) end
         if GameTooltip.Show then GameTooltip:Show() end
     end)
     widget:SetScript("OnLeave", function()

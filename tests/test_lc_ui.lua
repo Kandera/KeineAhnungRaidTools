@@ -171,6 +171,21 @@ local ok, err = xpcall(function()
     local before, after, clock, given, passes
     local n, no, prefix
 
+    -- GameTooltip:AddLine is GameTooltip.lua:76. The stub answers an unknown
+    -- method with a no-op, so a wrap flag would otherwise never be visible.
+    local tipLines = {}
+    local rawTipSet = GameTooltip.SetText
+    function GameTooltip:SetText(text, r, g, b, a, wrap)
+        tipLines = { { text = text, r = r, g = g, b = b, a = a, wrap = wrap } }
+        return rawTipSet(self, text)
+    end
+    function GameTooltip:AddLine(text, r, g, b, wrap)
+        tipLines[#tipLines + 1] = { text = text, r = r, g = g, b = b, wrap = wrap }
+    end
+    function GameTooltip:TipLines()
+        return tipLines
+    end
+
     RaidSim.As(bramor, function()
         local windows = bramor.KART.LCWindows
         local order = {}
@@ -614,6 +629,7 @@ local ok, err = xpcall(function()
         local hit = nameHit()
         hit:GetScript("OnEnter")(hit)
         T.eq(GameTooltip:GetText(), "Blood", "the name tip shows the spec name")
+        T.eq(GameTooltip:TipLines()[1].wrap, true, "the name tip wraps")
         hit:GetScript("OnLeave")()
         st.loadouts[SINJA].spec = "250"
         alric.KART.LCPanel.Refresh()
@@ -652,6 +668,8 @@ local ok, err = xpcall(function()
         T.eq(columnScript, false, "the tier column cannot take a script")
         tierHit:GetScript("OnEnter")(tierHit)
         T.eq(GameTooltip:IsShown(), true, "the tier tip opens from the frame")
+        T.eq(GameTooltip:TipLines()[1].wrap, true, "the tier tip wraps its first line")
+        T.eq(GameTooltip:TipLines()[2].wrap, true, "the tier tip wraps the next line")
         T.eq(sinjaRow.hot, true, "the row stays hot over the tier text")
         tierHit:GetScript("OnLeave")()
         T.eq(sinjaRow.hot, false, "leaving the tier text clears the row")
@@ -694,7 +712,14 @@ local ok, err = xpcall(function()
         local tipOwner, tipAnchor = GameTooltip:GetOwner()
         T.eq(tipOwner, noteRow, "the tooltip is owned by the row")
         T.eq(tipAnchor, "ANCHOR_RIGHT", "the tooltip anchors to the right")
-        T.eq(GameTooltip:GetText(), "123456789012345üMORE", "the note tooltip is the full text")
+        T.eq(GameTooltip:GetText(), noteRow.cols.name:GetText(),
+            "the note tooltip titles the name")
+        T.eq(GameTooltip:TipLines()[2].text, "123456789012345üMORE",
+            "the note tooltip keeps the full text")
+        T.eq(GameTooltip:TipLines()[2].wrap, true, "the note tooltip wraps")
+        T.eq(GameTooltip:TipLines()[2].r, 1, "the note tooltip is white")
+        T.eq(GameTooltip:TipLines()[2].g, 1, "the note tooltip is white")
+        T.eq(GameTooltip:TipLines()[2].b, 1, "the note tooltip is white")
         local leaveNote = noteRow:GetScript("OnLeave")
         if leaveNote then leaveNote(noteRow) end
         local leaveHooks = noteRow:GetScriptHooks("OnLeave")
@@ -2147,7 +2172,11 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.Show()
         local panel = alric.KART.LCPanel.Window()
         panel.close:GetScript("OnClick")(panel)
-        T.eq(alric.KART.LCPanel.IsShown(), false, "the panel close button still closes")
+        T.eq(alric.KART.LCPanel.IsShown(), true,
+            "an open drop minimizes the panel instead of closing it")
+        T.eq(alric.KART.LCWindows.Minimized(panel), true, "the panel close leaves the bar")
+        alric.KART.LCWindows.SetMinimized(panel, false)
+        alric.KART.LCPanel.Hide()
         alric.KART.LCTrade.Show()
         local tradeFrame = alric.KART.LCTrade.Frame()
         tradeFrame.close:GetScript("OnClick")(tradeFrame)
@@ -2203,6 +2232,260 @@ local ok, err = xpcall(function()
         T.eq(alric.KART.LCVote.IsShown(), false, "a closed session really closes")
         alric.KART.LCWindows.SetMinimized(window, false)
     end)
+
+    do
+        local HEAD = 249310
+        local HELM = "|cff0070dd|Hitem:249310::::::::80:250::11:1:1:::::|h[Helm]|h|r"
+        local ALT = "|cff0070dd|Hitem:249311::::::::80:250::11:1:1:::::|h[OtherHelm]|h|r"
+        local keptHelm = KARTTEST.inventory[1]
+        local keptLoc = KARTTEST.equipLocs[HEAD]
+        KARTTEST.inventory[1] = HELM
+        KARTTEST.equipLocs[HEAD] = "INVTYPE_HEAD"
+        reset()
+        refill()
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+        end
+        RaidSim.As(bramor, function()
+            T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                "the live session publishes the council again")
+        end)
+        local hash = merrit.KART.LC.SheetHash()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_OPENED",
+                logNo = 1,
+                generation = 1,
+                sessionId = "ui-own",
+                encounter = 3212,
+                killedAt = 9400,
+                drops = {
+                    { itemID = HEAD, copy = 1 },
+                    { itemID = HEAD, copy = 2 },
+                    { itemID = HEAD, copy = 3 },
+                },
+                raid = { BRAMOR, MERRIT, ALRIC, SINJA },
+                writer = MERRIT,
+                sheetHash = hash,
+            }), true, "the own-row session opens")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        local ownKey = key(HEAD, 1, 3212, 9400)
+        local function ownRow(client, guid)
+            local row
+            RaidSim.As(client, function()
+                client.env.KART_Settings.lcPanelMin = false
+                local windows = client.KART.LCWindows
+                if windows.SetMinimized then windows.SetMinimized(client.KART.LCPanel.Window(), false) end
+                client.KART.LCPanel.Show()
+                client.KART.LCPanel.Select(ownKey)
+                client.KART.LCPanel.Refresh()
+                row = client.KART.LCPanel.CandidateRow(guid)
+            end)
+            return row
+        end
+        local function showsOwnGear(client, guid, who)
+            local row = ownRow(client, guid)
+            T.truthy(row, who .. " has a row")
+            if not row then return end
+            local dash = client.KART.L.LC_DASH
+            T.eq(row.gearLinks and row.gearLinks[1], HELM, who .. " wears the helm on their own row")
+            T.eq(row.cols.gear:GetText() == dash, false, who .. " does not show a dash for gear")
+            T.eq(row.cols.tier:GetText(), "1/5", who .. " counts the tier piece")
+            T.eq(row.cols.tier:GetText() == dash, false, who .. " does not show a dash for tier")
+        end
+        showsOwnGear(merrit, MERRIT, "the writer")
+        showsOwnGear(alric, ALRIC, "a council member")
+
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            local badge = window.progressBadge
+            local titleRight = window.title:GetRight()
+            local badgeLeft = badge:GetLeft()
+            T.eq(type(titleRight) == "number" and type(badgeLeft) == "number"
+                and titleRight <= badgeLeft + 0.5, true,
+                "the progress badge is placed before the title is capped")
+            local status = window.dropHeadStatus
+            T.is_nil(status.maxW, "the drop status badge is not capped")
+            if status and status.text and status.GetWidth then
+                local textW = status.text:GetStringWidth() or 0
+                T.eq(status:GetWidth() >= textW, true, "the status badge fits its text")
+            end
+            badge.tooltipText = "Awarded to someone with a very long note"
+            badge:GetScript("OnEnter")(badge)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "a panel badge tip wraps")
+            badge:GetScript("OnLeave")()
+            badge.tooltipText = nil
+            local voteBadge = alric.KART.LCVote.Window().progressBadge
+            voteBadge.tooltipText = "Your class cannot use this item, and the line is long"
+            voteBadge:GetScript("OnEnter")(voteBadge)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "a vote badge tip wraps")
+            voteBadge:GetScript("OnLeave")()
+            voteBadge.tooltipText = nil
+            alric.KART.LCTrade.Show()
+            local tradeBadge = alric.KART.LCTrade.Frame().progressBadge
+            tradeBadge.tooltipText = "No tradeable item in your bags, said at length"
+            tradeBadge:GetScript("OnEnter")(tradeBadge)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "a trade tip wraps")
+            tradeBadge:GetScript("OnLeave")()
+            tradeBadge.tooltipText = nil
+        end)
+
+        local answerWord
+        RaidSim.As(alric, function()
+            alric.KART.LCPanel.Select(ownKey)
+            alric.KART.LCPanel.Refresh()
+            answerWord = alric.KART.LCVote.Labels()[1]
+            local painted = alric.KART.LCPanel.CandidateRow(SINJA)
+            T.eq(painted.cols.answer:GetText(), alric.KART.L.LC_PANEL_WAITING,
+                "Sinja is waiting before the late answer")
+            T.eq(painted.gearLinks and painted.gearLinks[1], HELM,
+                "Sinja's row shows the open snapshot")
+        end)
+        local gearNo = 1
+        local prior = alric.KART.LC.State().loadouts[SINJA]
+        if type(prior) == "table" and type(prior.senderNo) == "number" then
+            gearNo = prior.senderNo + 1
+        end
+        RaidSim.As(sinja, function()
+            T.eq(sinja.KART.LC.SendFree({
+                kind = "CL_ANSWER",
+                dropKey = ownKey,
+                index = 2,
+                note = "late",
+                senderNo = 1,
+            }), true, "Sinja answers the selected drop late")
+            T.eq(sinja.KART.LC.SendFree({
+                kind = "CL_GEAR",
+                senderNo = gearNo,
+                tier = { [1] = ALT },
+                gear = { [1] = ALT },
+            }), true, "Sinja sends a later helm")
+        end)
+        RaidSim.As(alric, function()
+            local painted = alric.KART.LCPanel.CandidateRow(SINJA)
+            T.eq(painted.cols.answer:GetText(), alric.KART.L.LC_PANEL_WAITING,
+                "the open panel waits for the trailing refresh")
+            T.eq(painted.gearLinks and painted.gearLinks[1], HELM,
+                "the open panel keeps the old helm until the refresh")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        RaidSim.As(alric, function()
+            local painted = alric.KART.LCPanel.CandidateRow(SINJA)
+            T.eq(painted.cols.answer:GetText(), answerWord,
+                "the selected drop shows the late answer")
+            T.eq(painted.gearLinks and painted.gearLinks[1], ALT,
+                "the selected drop shows the late gear")
+            T.eq(painted.cols.tier:GetText(), "1/5", "the late tier piece is counted")
+        end)
+
+        local pops = #KARTTEST.popups
+        RaidSim.As(merrit, function()
+            merrit.KART.LC.State().test = true
+            merrit.KART.LCPanel.Show()
+            merrit.KART.LCPanel.EndButton():Click()
+        end)
+        T.eq(#KARTTEST.popups, pops + 1, "ending in test mode asks first")
+        T.eq(KARTTEST.popups[#KARTTEST.popups].which, "KART_LC_END_CONFIRM",
+            "the test-mode question is the end confirm")
+        T.eq(merrit.KART.LC.State().closed, false, "the test-mode session stays open")
+
+        local function barOf(client)
+            local shown, height, badge, tip, header
+            RaidSim.As(client, function()
+                local window = client.KART.LCPanel.Window()
+                local windows = client.KART.LCWindows
+                shown = window:IsShown()
+                height = window:GetHeight()
+                header = windows.Metrics().headerH
+                badge = window.progressBadge:IsShown()
+                tip = window.closeBtn.tooltipText
+            end)
+            return shown, height, badge, tip, header
+        end
+        RaidSim.As(sinja, function()
+            sinja.KART.LCPanel.Show()
+            sinja.KART.LCPanel.CloseButton():Click()
+        end)
+        T.eq(sinja.KART.LCPanel.IsShown(), false,
+            "a raider outside the council still closes the panel")
+        RaidSim.As(alric, function()
+            alric.env.KART_Settings.lcPanelMin = false
+            alric.KART.LCWindows.SetMinimized(alric.KART.LCPanel.Window(), false)
+            alric.KART.LCPanel.Show()
+            alric.KART.LCPanel.CloseButton():Click()
+        end)
+        local shown, height, badgeOn, tip, header = barOf(alric)
+        T.eq(shown, true, "a council member's close minimizes the panel")
+        T.eq(height, header, "the minimized panel keeps the header height")
+        T.eq(badgeOn, true, "the progress badge stays on the bar")
+        T.eq(tip, alric.KART.L.LC_TIP_MIN, "the close button offers minimize")
+        RaidSim.As(alric, function()
+            alric.KART.LCPanel.Window():Hide()
+        end)
+        shown, height = barOf(alric)
+        T.eq(shown, true, "escape while drops are open keeps the bar")
+        T.eq(height, header, "escape does not grow the bar")
+        RaidSim.As(merrit, function()
+            merrit.env.KART_Settings.lcPanelMin = false
+            merrit.KART.LCWindows.SetMinimized(merrit.KART.LCPanel.Window(), false)
+            merrit.KART.LCPanel.Show()
+            merrit.KART.LCPanel.CloseButton():Click()
+        end)
+        shown = barOf(merrit)
+        T.eq(shown, true, "the writer's close minimizes the panel")
+        local st = merrit.KART.LC.State()
+        local awarded = {}
+        for dropKey in pairs(st.drops) do awarded[#awarded + 1] = dropKey end
+        table.sort(awarded)
+        RaidSim.As(merrit, function()
+            for i = 1, #awarded do
+                local live = merrit.KART.LC.State()
+                T.eq(merrit.KART.LC.Broadcast({
+                    kind = "CL_GIVEN",
+                    logNo = live.logNo + 1,
+                    generation = live.generation,
+                    sessionId = live.sessionId,
+                    dropKey = awarded[i],
+                    winnerGUID = SINJA,
+                    holderGUID = BRAMOR,
+                }), true, "the writer awards drop " .. i)
+            end
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        RaidSim.As(alric, function()
+            alric.KART.LCPanel.Show()
+            alric.KART.LCPanel.CloseButton():Click()
+        end)
+        T.eq(alric.KART.LCPanel.IsShown(), false,
+            "the close hides the panel once every drop is awarded")
+        T.eq(alric.KART.LCPanel.CloseButton().tooltipText, alric.KART.L.BTN_CLOSE,
+            "the close button then offers close")
+        RaidSim.As(merrit, function()
+            local live = merrit.KART.LC.State()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_ENDED",
+                logNo = live.logNo + 1,
+                generation = live.generation,
+                sessionId = live.sessionId,
+            }), true, "the writer ends the awarded session")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        RaidSim.As(merrit, function()
+            merrit.env.KART_Settings.lcPanelMin = false
+            merrit.KART.LCWindows.SetMinimized(merrit.KART.LCPanel.Window(), false)
+            merrit.KART.LCPanel.Show()
+            T.eq(merrit.KART.LCPanel.CloseButton().tooltipText, merrit.KART.L.BTN_CLOSE,
+                "a finished session offers close")
+            merrit.KART.LCPanel.CloseButton():Click()
+        end)
+        T.eq(merrit.KART.LCPanel.IsShown(), false, "the close hides the panel after the session ends")
+        KARTTEST.inventory[1] = keptHelm
+        KARTTEST.equipLocs[HEAD] = keptLoc
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+        end
+    end
 
     flag(false)
     RaidSim.As(bramor, function()
