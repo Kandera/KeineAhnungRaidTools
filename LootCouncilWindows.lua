@@ -68,8 +68,11 @@ local function FitGlyph(btn)
     LCWindows.FitText(text, 16, text.GetStringHeight and text:GetStringHeight() or 20)
 end
 
+-- _lcHeldMin is this session's tuck (Escape, the close button, CloseAllWindows).
+-- It is not the saved key. SetMinimized(false) and the next council open clear it.
 function LCWindows.Minimized(frame)
     if not frame then return false end
+    if frame._lcHeldMin then return true end
     local key = frame._lcMinKey
     if not key or type(KART_Settings) ~= "table" then return false end
     return KART_Settings[key] == true
@@ -77,11 +80,13 @@ end
 
 function LCWindows.SetMinimized(frame, on)
     if not frame then return end
+    local want = on and true or false
+    if not want then frame._lcHeldMin = nil end
     local key = frame._lcMinKey
     if key and type(KART_Settings) == "table" then
-        KART_Settings[key] = on and true or false
+        KART_Settings[key] = want
     end
-    frame.minimized = on and true or false
+    frame.minimized = want
     local btn = frame.minBtn
     if btn and btn.text then
         btn.text:SetText(on and "+" or "–")
@@ -89,6 +94,35 @@ function LCWindows.SetMinimized(frame, on)
         btn.tooltipText = Text(on and "LC_TIP_RESTORE" or "LC_TIP_MIN")
     end
     if frame._lcRelayout then frame._lcRelayout() end
+end
+
+-- Session tuck. The saved key stays untouched, so the next council open can
+-- come back full unless the player minimized with the button.
+function LCWindows.HoldMinimized(frame)
+    if not frame then return end
+    frame._lcHeldMin = true
+    if frame.IsShown and not frame:IsShown() and frame.Show then frame:Show() end
+    if frame._lcRelayout then frame._lcRelayout() end
+end
+
+-- A minimized bar stays on screen. Leaving its name in UISpecialFrames makes
+-- the next Escape hide it, and the tuck shows it again, so the game menu
+-- never opens. RegisterEscapeFrame stays the one-time hook.
+function LCWindows.SetEscape(frame, on)
+    if not frame or not frame.GetName then return end
+    local name = frame:GetName()
+    if type(name) ~= "string" or name == "" then return end
+    if type(UISpecialFrames) ~= "table" then return end
+    if on then
+        for i = 1, #UISpecialFrames do
+            if UISpecialFrames[i] == name then return end
+        end
+        table.insert(UISpecialFrames, name)
+        return
+    end
+    for i = #UISpecialFrames, 1, -1 do
+        if UISpecialFrames[i] == name then table.remove(UISpecialFrames, i) end
+    end
 end
 
 -- Saved point only when it is still reachable. Otherwise the design anchor.
@@ -124,6 +158,7 @@ function LCWindows.ResetPos()
     end
     for i = 1, #tracked do
         local frame = tracked[i]
+        frame._lcHeldMin = nil
         LCWindows.PlaceDefault(frame)
         if frame._lcRelayout then frame._lcRelayout() end
     end
@@ -642,7 +677,11 @@ LCWindows.Listen("council", {
         local writer = type(state) == "table" and state.writer == me
         local council = lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state)
         if writer or council then
-            if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
+            -- A tuck from the previous session ends here. A saved minimize stays.
+            local panel = KART.LCPanel
+            local win = panel and panel.Window and panel.Window()
+            if win then win._lcHeldMin = nil end
+            if panel and panel.Show then panel.Show() end
         end
     end,
     OnEnd = function()

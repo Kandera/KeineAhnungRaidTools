@@ -2177,6 +2177,26 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
+-- Blizzard_UIParentPanelManager. CloseSpecialWindows hides every shown name
+-- in UISpecialFrames and returns true when it hid one, which consumes Escape.
+-- Snapshot the names first: a tuck removes its own name inside the Hide callback.
+function _G.CloseSpecialWindows()
+    local list = _G.UISpecialFrames
+    if type(list) ~= "table" then return false end
+    local names = {}
+    for i = 1, #list do
+        names[i] = list[i]
+    end
+    local hid = false
+    for i = 1, #names do
+        local frame = _G[names[i]]
+        if frame and frame.IsShown and frame:IsShown() and frame.Hide then
+            frame:Hide()
+            hid = true
+        end
+    end
+    return hid
+end
 -- Popups are recorded rather than shown, so a test can accept one deliberately. Several confirms
 -- are load-bearing -- reassigning a winner routes THROUGH one -- and a stub that silently swallowed
 -- them made the addon look broken when it was doing exactly the right thing.
