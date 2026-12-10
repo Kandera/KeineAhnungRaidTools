@@ -143,7 +143,7 @@ end
 -- A minimized bar drops its name from UISpecialFrames on the next frame, so
 -- the next Escape reaches the game menu. The saved key stays as it was.
 --
--- CloseAllWindows is UIParentPanelManager.lua:1179 (Gethe wow-ui-source, live).
+-- CloseAllWindows is Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1179 (Gethe wow-ui-source, live).
 -- It calls CloseWindows, and CloseWindows securecalls CloseSpecialWindows at
 -- :1172. CloseSpecialWindows is defined at :1110 and walks UISpecialFrames
 -- with pairs, hiding each shown frame. Escape is registered at :1194 with

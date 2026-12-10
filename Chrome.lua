@@ -422,7 +422,8 @@ end
 -- =====================================================================
 -- Every window in this addon that Escape should close is registered in Blizzard's UISpecialFrames.
 -- That list has a second reader nobody wired for: PLAYER_CONTROL_LOST runs
--- CloseAllWindows_WithExceptions. In the live UIParentPanelManager.lua (Gethe
+-- CloseAllWindows_WithExceptions. In the live
+-- Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua (Gethe
 -- wow-ui-source) that function is line 1190 and calls CloseAllWindows (:1179).
 -- CloseAllWindows calls CloseWindows, which securecalls CloseSpecialWindows at
 -- :1172. CloseSpecialWindows (:1110) walks UISpecialFrames with pairs and

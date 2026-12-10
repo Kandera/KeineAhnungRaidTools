@@ -196,6 +196,13 @@ local function ArmCard()
         local row = KART_Probe
         if type(row) ~= "table" then return end
         row.card = ReadCard(line)
+        -- The parent sits in the middle of UIParent. Left shown, the card
+        -- line stays until reload. Hide is ScriptRegion.lua:111. SetAlpha(0)
+        -- would leave both shown.
+        local hideLine = Method(line, "Hide")
+        local hideParent = Method(parent, "Hide")
+        if hideLine then hideLine(line) end
+        if hideParent then hideParent(parent) end
     end
     if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
         C_Timer.After(0, publish)

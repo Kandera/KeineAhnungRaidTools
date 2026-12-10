@@ -2363,8 +2363,10 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
--- CloseSpecialWindows is UIParentPanelManager.lua:1110 (Gethe wow-ui-source,
--- live). CloseAllWindows at :1179 calls CloseWindows, which securecalls this
+-- CloseSpecialWindows is
+-- Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1110 (Gethe
+-- wow-ui-source, live). CloseAllWindows at :1179 calls CloseWindows, which
+-- securecalls this
 -- at :1172. It walks UISpecialFrames with pairs and hides every shown frame.
 -- Removing the current name inside that Hide skips the next one, so this
 -- loop does not copy the list. The client returns 1 or nil. The harness
