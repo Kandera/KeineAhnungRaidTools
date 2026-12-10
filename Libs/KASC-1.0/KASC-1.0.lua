@@ -102,7 +102,8 @@ local activeRestrictions = {}
 -- The restriction event is not the only clock. A reload during the pull can miss
 -- it, and SeedRestrictions only asks once. These two calls are the live answer:
 -- C_InstanceEncounter.IsEncounterInProgress, and C_ChatInfo.InChatMessagingLockdown
--- (ChatInfoDocumentation.lua.annotated.lua:109). Both are pcall'd. A missing
+-- (ChatInfoDocumentation.lua.annotated.lua:283, isRestricted plus an optional reason).
+-- Both are pcall'd. A missing
 -- encounter call leaves that half as it was. A missing lockdown call is an older
 -- client, where chat is open. A lockdown throw or a secret answer is held: the
 -- caller must not send into a result it cannot read.

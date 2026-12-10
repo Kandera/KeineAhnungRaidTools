@@ -264,8 +264,8 @@ function KAUtil.CallReported(fn, ...)
     return false
 end
 
--- SendChatMessage is ChatInfoDocumentation.lua.annotated.lua:221 and HasRestrictions
--- (:555). The global is the shim in live Blizzard_DeprecatedChatInfo/Deprecated_ChatInfo.lua:8,
+-- SendChatMessage is ChatInfoDocumentation.lua.annotated.lua:555 and HasRestrictions.
+-- The global is the shim in live Blizzard_DeprecatedChatInfo/Deprecated_ChatInfo.lua:8,
 -- loaded only while loadDeprecationFallbacks is set. The lock itself is not read here.
 -- KASC owns that read (Enum.ChatMessagingLockdownReason, ketho Core/Data/Enum.lua:1504:
 -- ActiveEncounter, ActiveMythicKeystoneOrChallengeMode, ActivePvPMatch). Trash combat
