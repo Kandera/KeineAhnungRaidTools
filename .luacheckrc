@@ -118,14 +118,16 @@ read_globals = {
     "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
-    "TradeFrame", "TradeFrameRecipientNameText", "ChatEdit_InsertLink",
+    "TradeFrame", "TradeFrameRecipientNameText", "TradeFrameTradeButton",
+    "TradeFrameCancelButton", "issecurevariable", "issecure", "GetMouseFoci", "RCLootCouncil",
+    "ChatEdit_InsertLink",
     "LE_GAME_ERR_TRADE_COMPLETE", "ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
     "GameFontNormal",
     -- Loot rolls
     "GetLootRollItemLink", "GetLootRollItemInfo", "RollOnLoot", "ConfirmLootRoll",
     "LOOT_ROLL_TYPE_PASS", "LOOT_ROLL_TYPE_NEED", "LOOT_ROLL_TYPE_GREED", "LOOT_ROLL_TYPE_DISENCHANT",
     -- Chat / time / misc
-    "SendChatMessage", "GetTime", "LoggingCombat", "hooksecurefunc",
+    "SendChatMessage", "GetTime", "GetTimePreciseSec", "LoggingCombat", "hooksecurefunc",
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
     "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",

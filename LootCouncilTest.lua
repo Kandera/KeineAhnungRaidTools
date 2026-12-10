@@ -43,13 +43,14 @@ local WORN = {
     [DROPS[4].id] = { slots = { 6 } },
 }
 
+-- Fixed stand-in classes. A live raider still comes from UnitClass.
 local RAIDERS = {
-    { name = "KartRaider01", guid = "Player-1096-0C0A7E01" },
-    { name = "KartRaider02", guid = "Player-1096-0C0A7E02" },
-    { name = "KartRaider03", guid = "Player-1096-0C0A7E03" },
-    { name = "KartRaider04", guid = "Player-1096-0C0A7E04" },
-    { name = "KartRaider05", guid = "Player-1096-0C0A7E05" },
-    { name = "KartRaider06", guid = "Player-1096-0C0A7E06" },
+    { name = "KartRaider01", guid = "Player-1096-0C0A7E01", class = "DEATHKNIGHT" },
+    { name = "KartRaider02", guid = "Player-1096-0C0A7E02", class = "MAGE" },
+    { name = "KartRaider03", guid = "Player-1096-0C0A7E03", class = "PRIEST" },
+    { name = "KartRaider04", guid = "Player-1096-0C0A7E04", class = "PALADIN" },
+    { name = "KartRaider05", guid = "Player-1096-0C0A7E05", class = "ROGUE" },
+    { name = "KartRaider06", guid = "Player-1096-0C0A7E06", class = "SHAMAN" },
 }
 
 -- The player plus the first three placeholders. The other three only answer.
@@ -89,6 +90,15 @@ function Test.NameOf(guid)
     local name = names[guid]
     if type(name) ~= "string" or name == "" then return nil end
     return name
+end
+
+function Test.ClassFile(guid)
+    if not driving or type(guid) ~= "string" then return nil end
+    for i = 1, #RAIDERS do
+        local row = RAIDERS[i]
+        if row.guid == guid then return row.class end
+    end
+    return nil
 end
 
 function Test.PreviewRows()
@@ -161,9 +171,15 @@ local function HideWindows()
     if trade and trade.Hide then trade.Hide() end
 end
 
+-- Only a preview this test opened may close. A history the player opened
+-- from the Loot tab has the window shown and historyOpen still false.
+-- A closed preview stays closed: Toggle on a hidden window would open it.
+-- The flag always clears, so a later stop does not inherit the preview.
 local function HideHistory()
     local lh = KART.LH
-    if historyOpen and lh and lh.Toggle then lh.Toggle() end
+    local window = lh and lh.historyWindow
+    local shown = window and window.IsShown and window:IsShown()
+    if historyOpen and shown and lh.Toggle then lh.Toggle() end
     historyOpen = false
     preview = nil
 end

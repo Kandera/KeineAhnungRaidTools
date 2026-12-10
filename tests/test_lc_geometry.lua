@@ -93,8 +93,7 @@ local function kindOf(widget)
     local kind = widget._lcKind
     if KINDS[kind] then return kind end
     local ty = widget.GetObjectType and widget:GetObjectType()
-    -- A template or SetFont is what draws. TakeProbe in LootCouncilTrade.lua
-    -- stacks unfonted 1x1 lines so LineText can read them. They are not text.
+    -- A template or SetFont is what draws. A FontString with neither is not text.
     if widget._font or widget._fontObject then return "text" end
     if ty == "Button" or ty == "CheckButton" then return "button" end
     if ty == "EditBox" then return "edit" end
@@ -444,6 +443,26 @@ local function layTrade(client, menu, content)
     end)
 end
 
+-- A centered line reports its anchor, which is the left of the box. The
+-- ink starts in the middle unless the line is left aligned, which is what
+-- the client draws and what the stub's default CENTER is there to catch.
+local function inkLeft(fs)
+    local left = fs and fs.GetLeft and fs:GetLeft()
+    if type(left) ~= "number" then return nil end
+    local justify = fs.GetJustifyH and fs:GetJustifyH() or "CENTER"
+    if justify == "LEFT" then return left end
+    local width = fs:GetWidth() or 0
+    local textW = fs.GetStringWidth and fs:GetStringWidth() or 0
+    if justify == "RIGHT" then return left + math.max(0, width - textW) end
+    return left + math.max(0, (width - textW) / 2)
+end
+
+local function expectCardHeight(m, rows, hintOn)
+    local head = math.max(26, m.lineH + 12)
+    local extra = hintOn and (4 + m.subH) or 0
+    return head + rows * m.rowH + 8 + extra
+end
+
 local function checkTrade(client, drops, scale, content, expectHint)
     local tag = string.format("trade drops %d scale %s font %d", drops, tostring(scale), content)
     RaidSim.As(client, function()
@@ -454,9 +473,9 @@ local function checkTrade(client, drops, scale, content, expectHint)
         if vote and vote.Show then vote.Show() end
         local window = trade.Frame()
         local voteWin = vote and vote.Window()
-        windows.Layout()
         if voteWin then windows.PlaceDefault(voteWin) end
         windows.PlaceDefault(window)
+        windows.Layout()
         T.eq(window._lcDesign, true, tag .. " opts into the design rules")
         T.eq(window:IsShown(), true, tag .. " is shown")
         local items = collect(window)
@@ -464,17 +483,29 @@ local function checkTrade(client, drops, scale, content, expectHint)
         checkGaps(items, tag)
         checkText(items, tag)
         checkButtons(items, tag)
-        T.eq(window:GetHeight() <= 236 + SLOP, true, tag .. " stays within 236")
         local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+        T.eq(window:GetHeight() <= vh - 32 + SLOP, true, tag .. " stays within the screen")
         local left, top = window:GetLeft(), window:GetTop()
         T.eq(math.abs(left - (vw / 2 - 658)) <= 1, true, tag .. " uses the design left")
-        T.eq(math.abs(top - (vh / 2 - 116)) <= 1, true, tag .. " uses the design top")
+        local designTop = vh / 2 - 116
+        if designTop - window:GetHeight() >= 16 - SLOP then
+            T.eq(math.abs(top - designTop) <= 1, true, tag .. " uses the design top")
+        else
+            T.eq(window:GetBottom() >= 16 - SLOP, true, tag .. " keeps the bottom margin")
+        end
         T.eq(left >= -SLOP and window:GetRight() <= vw + SLOP, true, tag .. " stays inside the width")
-        T.eq(window:GetBottom() >= -SLOP and top <= vh + SLOP, true, tag .. " stays inside the height")
+        T.eq(window:GetBottom() >= 16 - SLOP and top <= vh - 16 + SLOP, true,
+            tag .. " stays inside the height")
         if voteWin and voteWin:IsShown() and voteWin._lcDesign then
             local voteBottom = voteWin:GetBottom()
-            T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= top + 16, true,
-                tag .. " clears the vote window")
+            local slot = (voteBottom or 0) - 32
+            if window:GetHeight() <= slot + SLOP then
+                T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= top + 16, true,
+                    tag .. " clears the vote window")
+            else
+                T.eq(window:GetBottom() >= 16 - SLOP, true,
+                    tag .. " stays on screen over the vote window")
+            end
         end
         T.eq(trade.Cards(), 1, tag .. " keeps one card")
         local card = trade.CardFrame(1)
@@ -485,6 +516,39 @@ local function checkTrade(client, drops, scale, content, expectHint)
         T.is_nil(trade.TradeButton(2), tag .. " does not open a second card")
         local rows = itemRows(card)
         T.eq(#rows, drops, tag .. " stacks one row per drop")
+        local metrics = windows.Metrics()
+        T.eq(math.abs(card:GetHeight() - expectCardHeight(metrics, #rows, expectHint)) <= SLOP, true,
+            tag .. " card height is the head, the rows, and the pad")
+        local nameInk = inkLeft(card.name)
+        T.eq(card.name:GetJustifyH(), "LEFT", tag .. " aligns the winner to the left")
+        T.eq(type(nameInk) == "number" and nameInk <= card:GetLeft() + 16 + SLOP, true,
+            tag .. " starts the winner on the left of the card")
+        if #rows >= 1 then
+            local row = rows[1]
+            local rowInk = inkLeft(row.name)
+            T.eq(row.name:GetJustifyH(), "LEFT", tag .. " aligns the item to the left")
+            T.eq(row.icon:GetLeft() <= card:GetLeft() + 16 + SLOP, true,
+                tag .. " starts the item row on the left of the card")
+            T.eq(type(rowInk) == "number" and rowInk <= row.icon:GetRight() + 6 + SLOP, true,
+                tag .. " starts the item name at the icon")
+            -- The holder paints a clock and a status. The winner's owed row
+            -- keeps the held line on the right and hides both.
+            if card.kind == "trade" then
+                T.eq(row.clock:IsShown(), true, tag .. " shows the clock")
+                T.eq(row.clock:GetJustifyH(), "RIGHT", tag .. " aligns the clock to the right")
+                T.eq(row.status:IsShown(), true, tag .. " shows the status")
+                local clockRight = row.clock:GetRight()
+                local statusLeft = row.status:GetLeft()
+                T.eq(type(clockRight) == "number" and type(statusLeft) == "number"
+                    and clockRight <= statusLeft + SLOP, true,
+                    tag .. " keeps the clock left of the status")
+            else
+                T.eq(row.held:IsShown(), true, tag .. " shows the held line")
+                T.eq(row.held:GetJustifyH(), "RIGHT", tag .. " aligns the held line to the right")
+                T.eq(row.clock:IsShown(), false, tag .. " hides the clock on a note row")
+                T.eq(row.status:IsShown(), false, tag .. " hides the status on a note row")
+            end
+        end
         if #rows >= 2 then
             local upper, lower = rows[1]:GetBottom(), rows[2]:GetTop()
             T.eq(type(upper) == "number" and type(lower) == "number" and lower <= upper + SLOP, true,
@@ -502,12 +566,79 @@ local function checkTrade(client, drops, scale, content, expectHint)
     end)
 end
 
+local function placeTop(window, top)
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    local left = window:GetLeft() or 0
+    window:ClearAllPoints()
+    window:SetPoint("TOPLEFT", UIParent, "CENTER", left - vw / 2, top - vh / 2)
+end
+
+local function releaseDrag(window)
+    local stop = window.GetScript and window:GetScript("OnDragStop")
+    if stop then stop(window) end
+end
+
+local function tickTrades()
+    local n = 0
+    for i = 1, #(KARTTEST.timers or {}) do
+        local entry = KARTTEST.timers[i]
+        if entry.every == 1 and entry.fn then
+            entry.fn()
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- A 2px gap is the player's choice. Only a window that has left the screen
+-- comes back, and it comes back to the edge rather than to the 16px slot.
+local function checkTradeEdge(scale)
+    local tag = "trade edge scale " .. tostring(scale)
+    KARTTEST.uiScale = scale
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        local windows = bramor.KART.LCWindows
+        local window = trade.Frame()
+        if not window:IsShown() then trade.Show() end
+        trade.Refresh()
+        local left = window:GetLeft()
+        local height = window:GetHeight()
+        bramor.env.KART_Settings.lcTradePos = nil
+        placeTop(window, 2 + height)
+        releaseDrag(window)
+        local parked = window:GetBottom()
+        trade.Refresh()
+        T.eq(math.abs((window:GetBottom() or -1) - parked) <= SLOP, true,
+            tag .. " keeps a 2px gap after refresh")
+        T.eq(tickTrades() >= 1, true, tag .. " has a trade ticker")
+        T.eq(math.abs((window:GetBottom() or -1) - parked) <= SLOP, true,
+            tag .. " keeps a 2px gap after the ticker")
+        T.eq(math.abs((window:GetLeft() or 0) - (left or 0)) <= SLOP, true,
+            tag .. " keeps the left edge")
+        placeTop(window, height - 40)
+        trade.Refresh()
+        local bottom = window:GetBottom()
+        T.eq(type(bottom) == "number" and bottom >= -SLOP and bottom < 8, true,
+            tag .. " pulls an off-screen window to the edge")
+        local _, vh = UIParent:GetWidth(), UIParent:GetHeight()
+        placeTop(window, vh + 40)
+        trade.Refresh()
+        local top = window:GetTop()
+        T.eq(type(top) == "number" and top <= vh + SLOP and top > vh - 8, true,
+            tag .. " pulls a window above the screen down to the edge")
+        bramor.env.KART_Settings.lcTradePos = nil
+        windows.PlaceDefault(window)
+        windows.Layout()
+    end)
+end
+
 local function checkTradeMin(client, label)
     RaidSim.As(client, function()
         local windows = client.KART.LCWindows
         local trade = client.KART.LCTrade
         local frame = trade.Frame()
         windows.PlaceDefault(frame)
+        windows.Layout()
         local left, top = frame:GetLeft(), frame:GetTop()
         -- A short title fits both widths, so the cap would hide a stale width.
         local titleFs = frame.title
@@ -625,7 +756,37 @@ local function restoreTradeHooks()
     hookSaved = nil
 end
 
-local function prepare(drops, raiders)
+local function awardGroups()
+    stockBags(6)
+    local winners = { SINJA, CORVIN, ALRIC }
+    local n = 0
+    for w = 1, #winners do
+        for _ = 1, 2 do
+            n = n + 1
+            local key = merrit.KART.LCSession.DropKey(249300 + n, 1, 3204, 5000)
+            emit({
+                kind = "CL_GIVEN",
+                dropKey = key,
+                winnerGUID = winners[w],
+                holderGUID = BRAMOR,
+                awardedBy = MERRIT,
+            })
+            emit({
+                kind = "CL_HELD",
+                dropKey = key,
+                playerGUID = BRAMOR,
+                deadline = GetServerTime() + 4000,
+            })
+        end
+    end
+    drain()
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        T.eq(bramor.KART.LCTrade.Cards(), 3, "three winners are three cards")
+    end)
+end
+
+local function prepare(drops, raiders, grouped)
     for _, client in ipairs(sim.clients) do
         client.KART.LC.Reset()
         client.env.KART_Settings.rcCouncilMembers = "Alric"
@@ -673,7 +834,7 @@ local function prepare(drops, raiders)
     end)
     RaidSim.As(alric, function() alric.KART.LCVote.Show() end)
     T.eq(#alric.KART.LCVote.Cards(alric.KART.LC.State()), drops, drops .. " cards are open")
-    award(drops)
+    if grouped then awardGroups() else award(drops) end
 end
 
 -- ===== Panel geometry =====
@@ -728,8 +889,14 @@ local function checkTrio(client, tag)
     T.eq(trade:GetRight() + 16 <= panel:GetLeft() + SLOP, true,
         tag .. " keeps 16px between the trade window and the panel")
     local voteBottom = vote:GetBottom()
-    T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= trade:GetTop() + 16, true,
-        tag .. " keeps 16px between the vote window and the trade window")
+    local slot = (voteBottom or 0) - 32
+    if trade:GetHeight() <= slot + SLOP then
+        T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= trade:GetTop() + 16, true,
+            tag .. " keeps 16px between the vote window and the trade window")
+    else
+        T.eq(trade:GetBottom() >= 16 - SLOP, true,
+            tag .. " stays on screen when the trade window overlaps the vote window")
+    end
     insideViewport(vote, tag .. " vote")
     insideViewport(panel, tag .. " panel")
     insideViewport(trade, tag .. " trade")
@@ -1089,6 +1256,86 @@ local ok, err = xpcall(function()
     end)
     proveWalker()
 
+    local fresh = UIParent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    T.eq(fresh:GetJustifyH(), "CENTER", "a font string starts centered, like the client")
+
+    prepare(6, nil, true)
+    local function checkThree(scale, content)
+        local tag = string.format("three winners scale %s font %d", tostring(scale), content)
+        KARTTEST.uiScale = scale
+        layTrade(bramor, content == 20 and 20 or 11, content)
+        RaidSim.As(bramor, function()
+            local windows = bramor.KART.LCWindows
+            local trade = bramor.KART.LCTrade
+            local window = trade.Frame()
+            local panel = bramor.KART.LCPanel
+            bramor.KART.LCVote.Show()
+            panel.Show()
+            local vote = bramor.KART.LCVote.Window()
+            windows.PlaceDefault(vote)
+            windows.PlaceDefault(panel.Window())
+            windows.PlaceDefault(window)
+            windows.Layout()
+            T.eq(trade.Cards(), 3, tag .. " shows three cards")
+            local vh = UIParent:GetHeight()
+            T.eq(window:GetHeight() <= vh - 32 + SLOP, true, tag .. " stays within the screen")
+            T.eq(window:GetBottom() >= 16 - SLOP, true, tag .. " keeps the bottom margin")
+            local count = string.format(bramor.KART.L.LC_TRADE_COUNT, 2)
+            local metrics = windows.Metrics()
+            local floorY = window:GetTop()
+            for i = 1, 3 do
+                local card = trade.CardFrame(i)
+                T.truthy(card and card:IsShown(), tag .. " shows card " .. i)
+                if not card then return end
+                T.eq(card.name:GetText():find(count, 1, true) ~= nil, true,
+                    tag .. " names the item count")
+                T.eq(math.abs(card:GetHeight() - expectCardHeight(metrics, 2, false)) <= SLOP, true,
+                    tag .. " sizes card " .. i)
+                local rows = itemRows(card)
+                T.eq(#rows, 2, tag .. " gives card " .. i .. " two items")
+                if card:GetBottom() < floorY then floorY = card:GetBottom() end
+            end
+            T.eq(floorY >= window:GetBottom() - SLOP, true, tag .. " shows all three cards")
+            T.eq(window:GetRight() + 16 <= panel.Window():GetLeft() + SLOP, true,
+                tag .. " keeps 16px clear of the panel")
+            local voteBottom = vote:GetBottom()
+            local slot = (voteBottom or 0) - 32
+            if window:GetHeight() <= slot + SLOP then
+                T.eq(voteBottom + SLOP >= window:GetTop() + 16, true, tag .. " clears the vote window")
+            end
+        end)
+    end
+    checkThree(0.64, 13)
+    checkThree(0.64, 20)
+    checkThree(1, 13)
+    checkThree(1, 20)
+
+    -- Font 13 lifts three winners off the design top. Font 20 grows that
+    -- same window. The 16px margin stays because nobody dragged it.
+    KARTTEST.uiScale = 1
+    bramor.env.KART_Settings.lcTradePos = nil
+    layTrade(bramor, 11, 13)
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        local window = trade.Frame()
+        local vh = UIParent:GetHeight()
+        local designTop = vh / 2 - 116
+        local height13 = window:GetHeight()
+        T.eq(trade.Cards(), 3, "three winners are open before the font grows")
+        T.eq(math.abs((window:GetTop() or 0) - designTop) > 1, true,
+            "font 13 lifts three winners off the design top")
+        T.eq(window:GetBottom() >= 16 - SLOP, true, "font 13 keeps the 16px bottom")
+        bramor.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+        })
+        bramor.KART.LCWindows.Layout()
+        local bottom = window:GetBottom()
+        T.eq(window:GetHeight() > height13 + 1, true, "font 20 grows the trade window")
+        T.eq(type(bottom) == "number" and math.abs(bottom - 16) <= SLOP, true,
+            "font 20 keeps the 16px bottom after the lift")
+        T.is_nil(bramor.env.KART_Settings.lcTradePos, "a lift does not store a player position")
+    end)
+
     for _, drops in ipairs({ 1, 2, 4, 8 }) do
         prepare(drops)
         matrix(drops)
@@ -1197,6 +1444,8 @@ local ok, err = xpcall(function()
     checkTrade(bramor, 8, 1, 13, true)
     checkMin(alric, "font 13 after the style round trip")
     checkTradeMin(bramor, "trade font 13 after the style round trip")
+    checkTradeEdge(0.64)
+    checkTradeEdge(1)
 
     KARTTEST.uiScale = 768 / 1080
     RaidSim.As(alric, function()

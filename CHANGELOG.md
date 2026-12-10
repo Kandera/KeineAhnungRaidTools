@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.0.0] - Unreleased
 ### Changed
+- **A stuck trade is written down.** /kart probe trade off stops that reading.
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 
@@ -23,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.
+- **A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.
+- **A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman in the panel, the vote tip, and the trade window.
+- **A council test leaves your own history open.** Stopping the test still closes the test preview.
+- **The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.
 - **The Loot tab opens loot history.** A button under the status line opens it, whether the path is KART, RC, or off.
 - **Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved when those differ. The Loot tab keeps the active path and says what is prepared. Turning the switch saves the sheet.
 - **One Escape handles the council panel and the trade window.** While a drop is open the panel minimizes and the trade window closes, and the next Escape reaches the game menu.

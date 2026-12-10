@@ -414,6 +414,8 @@ function _G.GetNormalizedRealmName() return KARTTEST.realm end
 -- Time --------------------------------------------------------------------------------
 KARTTEST.now = 1000
 function _G.GetTime() return KARTTEST.now end
+-- Same clock as GetTime, so AdvanceTime moves the nested-close gap too.
+function _G.GetTimePreciseSec() return KARTTEST.now end
 
 -- Wall clock, and it moves with KARTTEST.AdvanceTime like every other clock here. It used to be
 -- os.time directly, which meant the one deadline in this addon that is measured in WALL clock -- the
@@ -649,6 +651,71 @@ local function ResolveRect(frame, stack)
     local left, w, wAnch = SolveAxis(horiz, ew)
     local bottom, h, hAnch = SolveAxis(vert, eh)
     return { l = left, b = bottom, w = w, h = h, wFromAnchors = wAnch, hFromAnchors = hAnch }
+end
+
+-- Font name attributes from FrameXML FontStyles.xml. A typo or an
+-- empty string is what the client rejects.
+local FONT_TEMPLATES = {
+    GlueFontNormalExtraSmall = true, GlueFontHighlightExtraSmall = true,
+    GlueFontDisableExtraSmall = true, GlueFontNormal = true, GlueFontHighlight = true,
+    GlueFontDisable = true, GlueFontNormalLarge = true, GlueFontHighlightLarge = true,
+    GlueFontDisableLarge = true, QuestTitleFont = true, QuestFont = true,
+    GameFontNormal = true, GameFontNormalLeft = true, GameFontNormalSmall = true,
+    GameFontNormalSmallLeft = true, GameFontHighlight = true, GameFontRed = true,
+    GameFontGreen = true, GameFontHighlightLeft = true, GameFontHighlightCenter = true,
+    GameFontHighlightRight = true, CombatLogFont = true, ObjectiveFont = true,
+    GameFontDisable = true, GameFontDisableLeft = true, GameFontHighlightSmall = true,
+    GameFontHighlightSmallRight = true, GameFontHighlightExtraSmall = true,
+    GameFontHighlightSmallLeft = true, GameFontHighlightSmallLeftTop = true,
+    GameFontHighlightExtraSmallLeft = true, GameFontHighlightExtraSmallLeftTop = true,
+    GameFontHighlightSmallOutline = true, GameFontDisableSmall = true,
+    GameFontDarkGraySmall = true, GameFontGreenSmall = true, GameFontRedSmall = true,
+    GameFontNormalSmallBattleNetBlueLeft = true, GameFontDisableSmallLeft = true,
+    GameFontDisableSmall2 = true, GameFontNormalLeftBottom = true,
+    GameFontNormalLeftGreen = true, GameFontNormalLeftYellow = true,
+    GameFontNormalLeftOrange = true, GameFontNormalLeftLightGreen = true,
+    GameFontNormalLeftGrey = true, GameFontNormalLeftLightGrey = true,
+    GameFontNormalLeftLightBlue = true, GameFontNormalLeftRed = true,
+    GameFontNormalLarge = true, GameFontWhiteLarge = true, GameFontNormalLarge2 = true,
+    GameFontNormalLargeOutline = true, GameFontNormalLargeLeft = true,
+    GameFontNormalLargeLeftTop = true, GameFontRedLarge = true, GameFontHighlightLarge = true,
+    GameFontDisableLarge = true, GameFontHighlightLarge2 = true,
+    GameFontNormal_NoShadow = true, GameFontNormalHuge = true, GameFontHighlightHuge = true,
+    GameFontDisableHuge = true, GameFontNormalTiny = true, GameFontWhiteTiny = true,
+    GameFontDisableTiny = true, GameFontBlackTiny = true, GameFontNormalTiny2 = true,
+    GameFontWhiteTiny2 = true, GameFontDisableTiny2 = true, GameFontBlackTiny2 = true,
+    GameFontNormalMed1 = true, GameFontNormalMed2 = true, GameFontNormalOutline = true,
+    GameFontHighlightOutline = true, GameFontHighlightMedium = true,
+    GameFontBlackMedium = true, GameFontBlackSmall = true, GameFontBlack = true,
+    GameFontWhite = true, GameFontHighlightMed2 = true, GameFontNormalMed3 = true,
+    GameFontHighlightSmall2 = true, GameFontBlackSmall2 = true, GameFontNormalSmall2 = true,
+    GameFontNormalWTF2 = true, GameFontNormalWTF2Outline = true, GameFontNormalHuge2 = true,
+    GameFontNormalShadowHuge2 = true, GameFontNormalHuge3 = true,
+    GameFontNormalHuge3Outline = true, GameFontNormalHuge4 = true,
+    GameFontNormalHuge4Outline = true, GameTooltipHeaderText = true, GameTooltipText = true,
+    GameTooltipTextSmall = true, IMENormal = true, IMEHighlight = true,
+    MovieSubtitleFont = true, QuestDifficulty_Impossible = true,
+    QuestDifficulty_VeryDifficult = true, QuestDifficulty_Difficult = true,
+    QuestDifficulty_Standard = true, QuestDifficulty_Trivial = true,
+    QuestDifficulty_Header = true, LFGActivityHeader = true, LFGActivityEntry = true,
+    LFGActivityEntryTrivial = true, LFGActivityEntryDifficult = true,
+    CharacterCreateTooltipFont = true, Number14FontWhite = true, Number14FontGray = true,
+    NumberFontNormal = true, NumberFontNormalRight = true, NumberFontNormalRightRed = true,
+    NumberFontNormalRightYellow = true, NumberFontNormalRightGray = true,
+    NumberFontNormalYellow = true, UserScaledFontBody = true, UserScaledFontHeader = true,
+    UserScaledFontGlueNormal = true, UserScaledFontGlueDisable = true,
+    UserScaledFontGlueHighlight = true, UserScaledFontGlueNormalLarge = true,
+    UserScaledFontGlueNormalExtraSmall = true, UserScaledFontGameNormal = true,
+    UserScaledFontGameDisable = true, UserScaledFontGameHighlight = true,
+    UserScaledFontGameHighlightRight = true, UserScaledFontGameNormalSmall = true,
+    UserScaledFontGameDisableSmall = true, UserScaledFontGameHighlightSmall = true,
+    UserScaledFontGameNormalLarge = true, UserScaledChatFontNormal = true,
+    UserScaledFontNumberNormalRight = true, UserScaledFontNumberNormalRightRed = true,
+    UserScaledFontNumberNormalRightYellow = true, UserScaledFontNumberNormalRightGray = true,
+}
+
+local function KnownFontTemplate(name)
+    return FONT_TEMPLATES[name] == true
 end
 
 function _G.CreateFrame(widgetType, name, parent, inherits)
@@ -988,7 +1055,16 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     end
 
     local text = ""
-    function f:SetText(v) text = tostring(v or ""); return f end
+    -- FontString:SetText is FontString.lua:222. The client errors "Font not set"
+    -- when neither a template nor SetFont nor SetFontObject has given the line
+    -- a font. Buttons, edit boxes, and the tooltip keep the plain setter.
+    function f:SetText(v)
+        if f._objectType == "FontString" and not f._font and not f._fontObject then
+            error("FontString:SetText(): Font not set")
+        end
+        text = tostring(v or "")
+        return f
+    end
     function f:GetText() return text end
     -- EditBox:SetMaxLetters is EditBox.lua:297. The catch-all would return
     -- the frame, so a note cap could not be read back.
@@ -1076,6 +1152,13 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             return true
         end
         function f:SetFontObject(object)
+            if object == nil then
+                f._fontObject = nil
+                return true
+            end
+            if not KnownFontTemplate(object) then
+                error("SetFontObject(): unknown font template '" .. tostring(object) .. "'")
+            end
             f._fontObject = object
             return true
         end
@@ -1155,12 +1238,37 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- A template or a later SetFont is a font. Measuring without either is the
     -- bug the council windows had: every height came back as 12.
     function f:CreateFontString(_, _, template)
+        if template ~= nil and not KnownFontTemplate(template) then
+            error("CreateFontString(): unknown font template '" .. tostring(template) .. "'")
+        end
         local fs = _G.CreateFrame("Frame", nil, f)
-        if type(template) == "string" and template ~= "" then fs._fontObject = template end
+        if KnownFontTemplate(template) then fs._fontObject = template end
         function fs.SetFont(_, path, size)
             fs._font = path
             fs._fontSize = size
             return true
+        end
+        -- The catch-all would swallow SetFontObject, so a later font object
+        -- would still count as missing. Nil clears the font. An unknown
+        -- name, or the empty string, is the client error a typo used to hide.
+        function fs.SetFontObject(_, object)
+            if object == nil then
+                fs._fontObject = nil
+                return true
+            end
+            if not KnownFontTemplate(object) then
+                error("FontString:SetFontObject(): unknown font template '" .. tostring(object) .. "'")
+            end
+            fs._fontObject = object
+            return true
+        end
+        -- SetFormattedText formats, then SetText. A missing font errors
+        -- with this method's name.
+        function fs.SetFormattedText(_, fmt, ...)
+            if not fs._font and not fs._fontObject then
+                error("FontString:SetFormattedText(): Font not set")
+            end
+            return fs:SetText(string.format(fmt, ...))
         end
         -- GetStringHeight is FontString.lua:111. The drawn line is the font size plus 2.
         function fs.GetStringHeight()

@@ -282,10 +282,10 @@ local function VoteNames(state, dropKey, guid)
     if type(by) ~= "table" then return names end
     for voter, row in pairs(by) do
         if type(row) == "table" and row.candidate == guid then
-            names[#names + 1] = Person(voter)
+            names[#names + 1] = { text = Person(voter), guid = voter }
         end
     end
-    table.sort(names)
+    table.sort(names, function(a, b) return a.text < b.text end)
     return names
 end
 
@@ -652,16 +652,27 @@ local function Accent()
     return 1, 1, 1
 end
 
-local function ClassColor(guid)
+local function ClassToken(guid)
     local kasc = LibStub("KASC-1.0", true)
     local id = kasc and kasc.Identity
     local unit = id and id.FindUnitForKey and id.FindUnitForKey(guid)
     if unit and UnitClass then
         local _, token = UnitClass(unit)
-        local row = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-        if type(row) == "table" and type(row.r) == "number" then
-            return row.r, row.g, row.b
-        end
+        if type(token) == "string" and token ~= "" then return token end
+    end
+    local test = KART.LCTest
+    if test and test.ClassFile then
+        local token = test.ClassFile(guid)
+        if type(token) == "string" and token ~= "" then return token end
+    end
+    return nil
+end
+
+local function ClassColor(guid)
+    local token = ClassToken(guid)
+    local row = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
+    if type(row) == "table" and type(row.r) == "number" then
+        return row.r, row.g, row.b
     end
     return 0.92, 0.92, 0.94
 end
@@ -880,9 +891,19 @@ local function BindTip(btn, fs, key)
         if not GameTooltip or not GameTooltip.SetOwner then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         -- GameTooltip:SetText is GameTooltip.lua:190. The last argument wraps.
-        if GameTooltip.SetText then GameTooltip:SetText(lines[1], 1, 1, 1, nil, true) end
+        local function parts(line)
+            if type(line) == "table" then
+                return line.text or "", line.r or 1, line.g or 1, line.b or 1
+            end
+            return line, 1, 1, 1
+        end
+        local text, r, g, b = parts(lines[1])
+        if GameTooltip.SetText then GameTooltip:SetText(text, r, g, b, nil, true) end
         if GameTooltip.AddLine then
-            for i = 2, #lines do GameTooltip:AddLine(lines[i], 1, 1, 1, true) end
+            for i = 2, #lines do
+                text, r, g, b = parts(lines[i])
+                GameTooltip:AddLine(text, r, g, b, true)
+            end
         end
         if GameTooltip.Show then GameTooltip:Show() end
     end)
@@ -1036,9 +1057,15 @@ local function PaintFacts(btn, state, dropKey, guid)
     cols.lot:SetText(lot and tostring(lot) or "")
     cols.lot:SetTextColor(0.62, 0.64, 0.68)
     local names = VoteNames(state, dropKey, guid)
+    local who = {}
+    for i = 1, #names do
+        local row = names[i]
+        row.r, row.g, row.b = ClassColor(row.guid)
+        who[i] = row.text
+    end
     cols.vote:SetText(tostring(#names))
     cols.vote.names = names
-    cols.vote.who = table.concat(names, " ")
+    cols.vote.who = table.concat(who, " ")
     if #names > 0 then
         local vr, vg, vb = Accent()
         cols.vote:SetTextColor(vr, vg, vb)
@@ -2318,8 +2345,11 @@ if SlashCmdList and not SlashCmdList.KART then
         local text = msg or ""
         if KAUtil and KAUtil.TrimString then text = KAUtil.TrimString(text) end
         local lower = text:lower()
-        if lower == "probe" then
-            if KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
+        if lower == "probe" or lower:sub(1, 6) == "probe " then
+            if KART.TradeProbe and KART.TradeProbe.Command and KART.TradeProbe.Command(lower) then
+                return
+            end
+            if lower == "probe" and KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
             return
         end
         if lower == "council" then

@@ -104,6 +104,12 @@ local function historyCount()
     return type(store) == "table" and #store or 0
 end
 
+local function historyShown()
+    local lh = bramor and bramor.KART and bramor.KART.LH
+    local window = lh and lh.historyWindow
+    return window and window.IsShown and window:IsShown() and true or false
+end
+
 -- The harness seeds an empty account table. A test must not put this character in it.
 local function savedRow()
     local saved = rawget(bramor.env, "KART_LCSession")
@@ -240,8 +246,31 @@ local ok, err = xpcall(function()
     T.eq(probe.locale, "deDE", "the probe stores the locale")
     T.eq(type(probe.client), "string", "the probe stores the client")
     T.eq(probe.cbor and probe.cbor.ok, true, "the stub round-trips the thin tables")
-    T.eq(probe.font and probe.font.setText, true, "SetText on a fontless line is caught")
+    T.eq(probe.font and probe.font.setText, false, "SetText on a fontless line errors")
     T.is_nil(probe.font.height, "a fontless line has no height here")
+    local unknownOk = pcall(function()
+        UIParent:CreateFontString(nil, "OVERLAY", "NotAFont")
+    end)
+    T.eq(unknownOk, false, "an unknown font template errors")
+    local emptyOk = pcall(function()
+        UIParent:CreateFontString(nil, "OVERLAY", "")
+    end)
+    T.eq(emptyOk, false, "an empty font template errors")
+    local bareOk = pcall(function()
+        UIParent:CreateFontString(nil, "OVERLAY")
+    end)
+    T.eq(bareOk, true, "a font string without a template is legal")
+    local knownOk, known = pcall(function()
+        return UIParent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    end)
+    T.eq(knownOk, true, "a known font template is legal")
+    local badObject = known and pcall(function() known:SetFontObject("NotAFont") end)
+    T.eq(badObject, false, "an unknown font object errors")
+    local emptyObject = known and pcall(function() known:SetFontObject("") end)
+    T.eq(emptyObject, false, "an empty font object errors")
+    if known then known:SetFontObject(nil) end
+    local cleared = known and pcall(function() known:SetText("x") end)
+    T.eq(cleared, false, "clearing the font object leaves the line without a font")
     T.eq(type(probe.linkWidth), "number", "a link has a width")
     T.eq(type(probe.card and probe.card.width), "number", "the card line has a width")
     T.eq(type(probe.card.unbounded), "number", "the card line records the full width")
@@ -295,9 +324,9 @@ local ok, err = xpcall(function()
     slash("probe")
     local again = bramor.env.KART_Probe
     T.eq(again and again.schemaVersion, 1, "a secret tooltip still stores the row")
-    T.eq(again.trade and again.trade.secret, true, "a secret trade line is marked secret")
-    T.is_nil(again.trade.line, "a secret trade line is not stored")
-    T.eq(again.trade.secrets, 1, "a secret trade line is counted")
+    T.eq(again.tradeLine and again.tradeLine.secret, true, "a secret trade line is marked secret")
+    T.is_nil(again.tradeLine.line, "a secret trade line is not stored")
+    T.eq(again.tradeLine.secrets, 1, "a secret trade line is counted")
     T.eq(again.cbor and again.cbor.ok, true, "the other measurements still ran")
     T.eq(again.confirmLootRoll, "raid-only", "a secret line still does not roll")
 
@@ -315,18 +344,18 @@ local ok, err = xpcall(function()
     KARTTEST.bagTradeTime["item:99003"] = 3661
     slash("probe")
     local kept = bramor.env.KART_Probe
-    T.eq(kept.trade and kept.trade.secret, false, "a secret name does not hide a later trade line")
-    T.eq(type(kept.trade.line) == "string" and kept.trade.line:find("You may trade", 1, true) ~= nil, true,
+    T.eq(kept.tradeLine and kept.tradeLine.secret, false, "a secret name does not hide a later trade line")
+    T.eq(type(kept.tradeLine.line) == "string" and kept.tradeLine.line:find("You may trade", 1, true) ~= nil, true,
         "the scan keeps looking after a secret line")
-    T.eq(kept.trade.secrets, 1, "the secret name is counted")
+    T.eq(kept.tradeLine.secrets, 1, "the secret name is counted")
 
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime["item:99003"] = nil
     KARTTEST.secretValues[BIND_TRADE_TIME_REMAINING] = true
     slash("probe")
     local hidden = bramor.env.KART_Probe
-    T.eq(hidden.trade and hidden.trade.secret, true, "a secret trade pattern marks the search")
-    T.is_nil(hidden.trade.line, "a secret trade pattern is not searched")
+    T.eq(hidden.tradeLine and hidden.tradeLine.secret, true, "a secret trade pattern marks the search")
+    T.is_nil(hidden.tradeLine.line, "a secret trade pattern is not searched")
     _G.issecretvalue = prevSecret
     KARTTEST.secretValues[secret] = nil
     KARTTEST.secretValues[otherSecret] = nil
@@ -437,6 +466,83 @@ local ok, err = xpcall(function()
         if not (rows and rows[LAST]) then waiting = waiting + 1 end
     end
     T.eq(waiting, 1, "one placeholder leaves one drop waiting")
+    local PLACE = {
+        ["Player-1096-0C0A7E01"] = "DEATHKNIGHT",
+        ["Player-1096-0C0A7E02"] = "MAGE",
+        ["Player-1096-0C0A7E03"] = "PRIEST",
+        ["Player-1096-0C0A7E04"] = "PALADIN",
+        ["Player-1096-0C0A7E05"] = "ROGUE",
+        ["Player-1096-0C0A7E06"] = "SHAMAN",
+    }
+    local NAME_CLASS = {
+        KartRaider01 = "DEATHKNIGHT", KartRaider02 = "MAGE", KartRaider03 = "PRIEST",
+        KartRaider04 = "PALADIN", KartRaider05 = "ROGUE", KartRaider06 = "SHAMAN",
+    }
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Refresh()
+        local hues = {}
+        for guid, token in pairs(PLACE) do
+            T.eq(bramor.KART.LCTest.ClassFile(guid), token, token .. " is the stand-in class")
+            local row = bramor.KART.LCPanel.CandidateRow(guid)
+            T.truthy(row and row.cols and row.cols.name, token .. " has a name column")
+            if row and row.cols and row.cols.name then
+                local r, g, b = row.cols.name:GetTextColor()
+                local want = RAID_CLASS_COLORS[token]
+                T.eq(r, want.r, token .. " name uses the class red")
+                T.eq(g, want.g, token .. " name uses the class green")
+                T.eq(b, want.b, token .. " name uses the class blue")
+                hues[r] = true
+            end
+        end
+        local hueCount = 0
+        for _ in pairs(hues) do hueCount = hueCount + 1 end
+        T.eq(hueCount, 6, "the six stand-ins use six colors")
+        local voted, voteRow
+        for guid in pairs(PLACE) do
+            local row = bramor.KART.LCPanel.CandidateRow(guid)
+            local tips = row and row.tipLines and row.tipLines.vote
+            if type(tips) == "table" and #tips > 0 then
+                voted = tips
+                voteRow = row
+                break
+            end
+        end
+        T.truthy(voted, "a stand-in has a vote tooltip")
+        if not voted or not voteRow then return end
+        local function matches(line)
+            local token = type(line) == "table" and NAME_CLASS[line.text]
+            if not token then return false end
+            local want = RAID_CLASS_COLORS[token]
+            return line.r == want.r and line.g == want.g and line.b == want.b
+        end
+        local stored = false
+        for i = 1, #voted do
+            if matches(voted[i]) then stored = true end
+        end
+        T.eq(stored, true, "the vote tooltip stores a stand-in in class color")
+        local kids = { voteRow:GetChildren() }
+        local hit
+        for i = 1, #kids do
+            if kids[i].tipKey == "vote" then hit = kids[i] end
+        end
+        T.truthy(hit and hit.GetScript and hit:GetScript("OnEnter"), "the vote column has a tip")
+        if not hit or not hit.GetScript("OnEnter") then return end
+        local seen = {}
+        local prevSet, prevAdd = GameTooltip.SetText, GameTooltip.AddLine
+        GameTooltip.SetText = function(_, text, r, g, b)
+            seen[#seen + 1] = { text = text, r = r, g = g, b = b }
+        end
+        GameTooltip.AddLine = function(_, text, r, g, b)
+            seen[#seen + 1] = { text = text, r = r, g = g, b = b }
+        end
+        hit:GetScript("OnEnter")(hit)
+        GameTooltip.SetText, GameTooltip.AddLine = prevSet, prevAdd
+        local painted = false
+        for i = 1, #seen do
+            if matches(seen[i]) then painted = true end
+        end
+        T.eq(painted, true, "the vote tooltip paints a stand-in in class color")
+    end)
     T.truthy(answerOf(state, CLEAVER, RAIDER), "a placeholder answered")
     local secondAnswer = answerOf(state, CLEAVER, "Player-1096-0C0A7E02")
     T.eq(answerOf(state, CLEAVER, RAIDER).index ~= secondAnswer.index, true,
@@ -533,7 +639,7 @@ local ok, err = xpcall(function()
     local awardKeys = {}
     for key in pairs(state.drops) do awardKeys[#awardKeys + 1] = key end
     table.sort(awardKeys)
-    local openCount, readyLines, shownLines = 0, 0, 0
+    local openCount, readyLines, shownLines, paintedReady = 0, 0, 0, 0
     RaidSim.As(bramor, function()
         for i = 1, #awardKeys do
             bramor.KART.LCPanel.Select(awardKeys[i], RAIDER)
@@ -545,10 +651,21 @@ local ok, err = xpcall(function()
                 readyLines = readyLines + 1
             end
         end
-        local n = 1
-        while bramor.KART.LCTrade.LineText(n) do
-            shownLines = shownLines + 1
-            n = n + 1
+        local card = bramor.KART.LCTrade.CardFrame(1)
+        local nr, ng, nb
+        if card and card.name then nr, ng, nb = card.name:GetTextColor() end
+        local dk = RAID_CLASS_COLORS.DEATHKNIGHT
+        T.eq(nr, dk and dk.r, "the trade card uses the stand-in class red")
+        T.eq(ng, dk and dk.g, "the trade card uses the stand-in class green")
+        T.eq(nb, dk and dk.b, "the trade card uses the stand-in class blue")
+        local rows = bramor.KART.LCTrade.RowTexts()
+        shownLines = #rows
+        for i = 1, #rows do
+            local row = rows[i]
+            if row.status == bramor.KART.L.LC_TRADE_READY
+                and type(row.name) == "string" and row.name ~= "" then
+                paintedReady = paintedReady + 1
+            end
         end
     end)
     state = bramor.KART.LC.State()
@@ -559,6 +676,7 @@ local ok, err = xpcall(function()
     T.eq(readyLines, 4, "each planted copy is ready to trade")
     T.eq(bramor.KART.L.LC_TRADE_READY, "Bereit", "the ready status says Bereit")
     T.eq(shownLines, 4, "the trade window paints four lines")
+    T.eq(paintedReady, 4, "each painted row names its item and says Bereit")
     T.eq(bramor.KART.LCTrade.IsShown(), true,
         "an award to a placeholder opens the trade window")
     local handoff = false
@@ -675,6 +793,41 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LCVote.IsShown(), false, "the history view leaves the vote window closed")
     stop()
     T.eq(bramor.KART.LH.historyWindow:IsShown(), false, "stop closes the history window")
+
+    slash("council test history")
+    RaidSim.As(bramor, function() bramor.KART.LH.historyWindow:Hide() end)
+    T.eq(historyShown(), false, "the close button hides the preview")
+    stop()
+    T.eq(historyShown(), false, "stop leaves a closed preview closed")
+
+    slash("council test history")
+    RaidSim.As(bramor, function() bramor.KART.LH.Toggle() end)
+    T.eq(historyShown(), false, "toggle hides the preview")
+    slash("council test vote")
+    T.eq(historyShown(), false, "the vote view leaves a closed preview closed")
+    stop()
+
+    slash("council test history")
+    RaidSim.As(bramor, function()
+        bramor.KART.LH.historyWindow:Hide()
+        bramor.KART.LCTest.Abort()
+    end)
+    T.eq(historyShown(), false, "abort leaves a closed preview closed")
+
+    -- The Loot tab button's click is LH.Toggle and nothing else.
+    RaidSim.As(bramor, function()
+        local toggle = bramor.KART.LH.Toggle
+        if historyShown() then toggle() end
+        toggle()
+    end)
+    T.eq(historyShown(), true, "the loot tab opens the stored history")
+    slash("council test panel")
+    T.eq(historyShown(), true, "a test panel leaves the player's history open")
+    stop()
+    T.eq(historyShown(), true, "stop leaves the player's history open")
+    RaidSim.As(bramor, function() bramor.KART.LH.Toggle() end)
+    T.eq(historyShown(), false, "the loot tab closes the stored history again")
+
     T.eq(prefixes("KARTCL"), 0, "a test with the switch off leaves no KARTCL handler")
     T.eq(prefixes("KARTCLB"), 0, "a test with the switch off leaves no KARTCLB handler")
 

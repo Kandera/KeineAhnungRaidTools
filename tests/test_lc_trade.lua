@@ -294,8 +294,9 @@ local ok, err = xpcall(function()
     asBramor(function()
         bramor.KART.LCTrade.Show()
         T.eq(bramor.KART.LCTrade.Cards(), 1, "one winner is one card")
-        T.eq(bramor.KART.LCTrade.LineText(1):find(LINK, 1, true) ~= nil, true,
-            "the probe keeps the item link")
+        local row = bramor.KART.LCTrade.RowTexts()[1]
+        T.eq(row and row.name, "Plate", "the row shows the item name")
+        T.eq(row.status, bramor.KART.L.LC_TRADE_READY, "the row says it is ready")
         local btn = bramor.KART.LCTrade.TradeButton(1)
         T.eq(btn:IsEnabled(), true, "a ready card can start a trade")
         local n = #KARTTEST.initiatedTrades
@@ -453,8 +454,9 @@ local ok, err = xpcall(function()
         T.eq(group and group.count, 2, "the card counts both items")
         T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "trading", "the first copy is in trade")
         T.eq(bramor.KART.LCTrade.RowStatus(keyOf(2)), "trading", "the second copy is in trade")
-        local line = bramor.KART.LCTrade.LineText(1)
-        T.eq(line:find(bramor.KART.L.LC_TRADE_REMIND, 1, true), 1, "the probe still leads with Trade")
+        local row = bramor.KART.LCTrade.RowTexts()[1]
+        T.eq(row and row.name, "Plate", "the row shows the item name")
+        T.eq(row.status, bramor.KART.L.LC_TRADE_IN, "the row says it is in trade")
     end)
     asBramor(function() bramor.KART.LCTrade.Hide() end)
 
@@ -538,19 +540,35 @@ local ok, err = xpcall(function()
         local box = bramor.KART.LCTrade.Frame()
         T.eq(box:GetWidth(), 260, "font 13 minimises to 260")
         T.eq(box:GetHeight(), headerH(), "a minimised window is exactly the header")
-        T.eq(bramor.KART.LCTrade.LineText(1) ~= nil, true, "a minimised window still has its probes")
+        T.eq(#bramor.KART.LCTrade.RowTexts(), 0, "a minimised window hides its rows")
         bramor.KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
         })
         bramor.KART.LCTrade.Refresh()
         T.eq(box:GetWidth(), 320, "font 20 minimises to 320")
         T.eq(box:GetHeight(), headerH(), "font 20 still uses the measured header")
+        T.eq(#bramor.KART.LCTrade.RowTexts(), 0, "a restyle keeps the rows hidden")
         bramor.KART.LCTrade.ToggleMin()
         T.eq(bramor.KART.LCTrade.Minimized(), false, "the button restores")
         T.eq(box:GetWidth(), 460, "restoring brings the 460 width back")
+        local restored = bramor.KART.LCTrade.RowTexts()[1]
+        T.eq(restored and restored.name, "Plate", "restoring shows the item name")
         local track = box.scroll and box.scroll.track
-        T.eq(track and track.IsShown and track:IsShown(), true,
-            "restoring a long list shows the scroll bar")
+        -- Seven rows fit on a normal screen, so the window grows and the bar stays off.
+        -- A short screen is what turns the same list into a scroll.
+        T.eq(box:GetHeight() <= UIParent:GetHeight() - 32 + 0.5, true,
+            "a restored list stays within the screen")
+        T.eq(track and track.IsShown and track:IsShown(), false,
+            "seven items fit, so the bar stays hidden")
+        local savedScale = KARTTEST.uiScale
+        KARTTEST.uiScale = 4
+        bramor.KART.LCTrade.Refresh()
+        T.eq(box:GetHeight() <= UIParent:GetHeight() - 32 + 0.5, true,
+            "a short screen caps the window")
+        T.eq(track and track:IsShown(), true,
+            "a list past the screen shows the scroll bar")
+        KARTTEST.uiScale = savedScale
+        bramor.KART.LCTrade.Refresh()
     end)
 
     asBramor(function()
@@ -570,6 +588,8 @@ local ok, err = xpcall(function()
             kind = "CL_GIVEN", dropKey = keyOf(1), holderGUID = BRAMOR, winnerGUID = SINJA,
         })
         T.eq(bramor.KART.LCTrade.IsShown(), true, "the holder's own award opens it")
+        local awarded = bramor.KART.LCTrade.RowTexts()[1]
+        T.eq(awarded and awarded.name, "Plate", "the holder's own award fills the row")
         bramor.KART.LCTrade.Hide()
         bramor.env.KART_Settings.kartCouncilActive = false
         bramor.KART.LCTrade.OnAward({
@@ -582,10 +602,13 @@ local ok, err = xpcall(function()
 
     RaidSim.As(sinja, function()
         sinja.KART.LCTrade.Show()
-        local line = sinja.KART.LCTrade.LineText(1)
+        local row = sinja.KART.LCTrade.RowTexts()[1]
+        local card = sinja.KART.LCTrade.CardFrame(1)
+        local title = card and card.name:GetText() or ""
         T.eq(sinja.KART.LCTrade.OpenCount(), 0, "a waiting line does not count as open")
-        T.eq(line:find(sinja.KART.L.LC_TRADE_OWED, 1, true), 1, "the winner's probe is the debt")
-        T.eq(line:find("Bramor", 1, true) ~= nil, true, "the debt names the holder")
+        T.eq(row and row.held, sinja.KART.L.LC_TRADE_WAITING, "the winner's row waits for the handoff")
+        T.eq(row.name, "Plate", "the winner's row shows the item name")
+        T.eq(title:find("Bramor", 1, true) ~= nil, true, "the debt names the holder")
         T.eq(sinja.KART.LCTrade.Cards() >= 1, true, "the winner sees a card")
         sinja.KART.LCTrade.Hide()
     end)
