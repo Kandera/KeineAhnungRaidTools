@@ -577,6 +577,13 @@ local function ViewportSize()
     return w, h
 end
 
+-- GetScreenWidth is UIParent.lua. The history window caps its width against
+-- this, not against UIParent:GetWidth(), which is the same number here.
+function _G.GetScreenWidth()
+    local w = ViewportSize()
+    return w
+end
+
 local function SolveAxis(constraints, explicit)
     local a, b
     for i = 1, #constraints do

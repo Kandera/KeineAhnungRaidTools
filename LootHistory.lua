@@ -298,10 +298,87 @@ local function IsBonusEntry(e)
     return id == "BONUSROLL" or id == "BONUS_ROLL"
 end
 
+-- One map for the window, the filter, the vote tooltip, and the JSON export.
+-- The stored reason stays the raw text. Max's names are fixed, not translated.
+local REASON_BONUS = "BonusLoot"
+local REASON_PERSO = "PersoLoot"
+local REASON_NONE = "No Reason"
+local REASON_WAIT = {
+    ["candidate is selecting response, please wait"] = true,
+    ["kandidat wählt die antwort aus, bitte warten"] = true,
+}
+
+local function ReasonRaw(reason)
+    if type(reason) ~= "string" then return "" end
+    return (reason:match("^%s*(.-)%s*$")) or ""
+end
+
+function LH.DisplayReason(reason)
+    local raw = ReasonRaw(reason)
+    if raw == "" then return REASON_NONE end
+    local fold = KAUtil.CaseFold(raw)
+    if fold == "bonus loot" or fold == "bonusroll" or fold == "bonus_roll"
+        or fold == "bonusbeute" then
+        return REASON_BONUS
+    end
+    if fold == "pl" or (fold and fold:find("personal loot", 1, true)) then
+        return REASON_PERSO
+    end
+    if fold and REASON_WAIT[fold] then return REASON_NONE end
+    return raw
+end
+
+local function ReasonChannels(color)
+    if type(color) ~= "table" then return nil end
+    local r = color.r or color[1]
+    local g = color.g or color[2]
+    local b = color.b or color[3]
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return nil end
+    return r, g, b
+end
+
+-- The group's color is the color of its most common raw text.
+function LH.ReasonGroupColors(rows)
+    local counts, colors = {}, {}
+    for i = 1, #(rows or {}) do
+        local e = rows[i]
+        local raw = ReasonRaw(e.reason)
+        local shown = LH.DisplayReason(e.reason)
+        local bucket = counts[shown]
+        if not bucket then
+            bucket = {}
+            counts[shown] = bucket
+        end
+        bucket[raw] = (bucket[raw] or 0) + 1
+        if not colors[raw] then
+            local r, g, b = ReasonChannels(e.color)
+            if r then colors[raw] = { r = r, g = g, b = b } end
+        end
+    end
+    local out = {}
+    for shown, bucket in pairs(counts) do
+        local best, bestN, bestColor
+        for raw, n in pairs(bucket) do
+            local has = colors[raw] and true or false
+            local take = not best or n > bestN
+            if not take and n == bestN then
+                if has and not bestColor then take = true
+                elseif has == bestColor and raw < best then take = true end
+            end
+            if take then
+                best, bestN, bestColor = raw, n, has
+            end
+        end
+        if best and colors[best] then out[shown] = colors[best] end
+    end
+    return out
+end
+
 function LH.RecentFor(name, limit)
     LH.EnsureStore()
     limit = limit or 5
     local pool = {}
+    local groups = LH.ReasonGroupColors(KART_LootHistory)
     for _, e in ipairs(KART_LootHistory) do
         if LH.SameWinner(e.winner, name) and not IsBonusEntry(e)
             and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
@@ -312,7 +389,12 @@ function LH.RecentFor(name, limit)
     local out = {}
     for i = 1, math.min(limit, #pool) do
         local e = pool[i]
-        out[i] = { item = e.item, reason = e.reason, dateStr = e.dateStr, color = e.color }
+        local shown = LH.DisplayReason(e.reason)
+        local group = groups and groups[shown]
+        out[i] = {
+            item = e.item, reason = shown, dateStr = e.dateStr,
+            color = group or e.color,
+        }
     end
     return out
 end
@@ -321,16 +403,19 @@ function LH.WinnersOf(link)
     local want = type(link) == "string" and link:match("item:(%d+)")
     if not want then return {} end
     LH.EnsureStore()
+    local groups = LH.ReasonGroupColors(KART_LootHistory)
     local out = {}
     for _, e in ipairs(KART_LootHistory) do
         local id = type(e.item) == "string" and e.item:match("item:(%d+)")
         if id == want and not IsBonusEntry(e) and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
             local name = e.winner or ""
-            local color = e.color or {}
+            local shown = LH.DisplayReason(e.reason)
+            local group = groups and groups[shown]
+            local color = group or e.color or {}
             out[name] = out[name] or {}
             out[name][#out[name] + 1] = {
                 lootWon = e.item,
-                response = e.reason or "",
+                response = shown,
                 color = { color[1] or color.r or 1, color[2] or color.g or 1, color[3] or color.b or 1 },
             }
         end
@@ -398,7 +483,7 @@ local function GetFilteredEntries()
         local matchPlayer = (not ids)
             or (e.winnerKey and e.winnerKey ~= "" and ids[e.winnerKey])
             or (e.winner and ids[e.winner])
-        local matchReason = (not LH.filters.reason) or ((e.reason or "") == LH.filters.reason)
+        local matchReason = (not LH.filters.reason) or (LH.DisplayReason(e.reason) == LH.filters.reason)
         local responseID = e.responseID
         local isBonus = responseID == "BONUSROLL" or responseID == "BONUS_ROLL"
         local matchBonus = not LH.filters.hideBonus or not isBonus
@@ -636,7 +721,7 @@ function LH.BuildRCLootCouncilJSON(entries) -- luacheck: ignore 561
             JSONString("id", exportId),
             JSONNumber("itemID", itemID),
             JSONString("itemString", (KAUtil.GetItemString(e.item) or "")),
-            JSONString("response", e.reason or ""),
+            JSONString("response", LH.DisplayReason(e.reason)),
             JSONNumber("votes", e.votes or 0),
             JSONString("class", e.class or ""),
             JSONString("instance", instanceField),
@@ -710,23 +795,32 @@ local function HistoryMetrics()
     return m
 end
 
+-- GetStringWidth stops at the box once wrapping is off (FontString.lua:115).
+-- A button that was narrowed would stay narrowed. TextWidth reads the full line.
+local function LabelWidth(fs)
+    local windows = KART.LCWindows
+    if fs and windows and windows.TextWidth then
+        local w = windows.TextWidth(fs)
+        if type(w) == "number" and w > 0 then return w end
+    end
+    if fs and fs.GetUnboundedStringWidth then
+        local w = fs:GetUnboundedStringWidth()
+        if type(w) == "number" and w > 0 then return w end
+    end
+    return 40
+end
+
 local function ButtonWidth(btn, cap, m)
     if not btn then return 0 end
     btn:SetHeight(m.btnH)
-    local text = btn.text
-    local sw = 40
-    if text and text.GetStringWidth then
-        local w = text:GetStringWidth()
-        if type(w) == "number" and w > 0 then sw = w end
-    end
-    local width = sw + 16
+    local width = LabelWidth(btn.text) + 16
     if width < 48 then width = 48 end
     if type(cap) == "number" and width > cap then width = cap end
     if width < 1 then width = 1 end
     btn:SetWidth(width)
     local inner = width - 8
     if inner < 1 then inner = 1 end
-    FitInto(text, inner, m.lineH)
+    FitInto(btn.text, inner, m.lineH)
     return width
 end
 
@@ -1096,7 +1190,7 @@ end
 function LH.GetUniqueReasons()
     local seen, list = {}, {}
     for _, e in ipairs(HistoryRows()) do
-        local r = e.reason or ""
+        local r = LH.DisplayReason(e.reason)
         if not seen[r] then
             seen[r] = true
             table.insert(list, r)
@@ -1138,6 +1232,12 @@ local COL_ICON, COL_ITEM = 200, 226
 local COL_DIFF, COL_REASON, COL_NOTE = 446, 530, 638
 local COL_DELETE = 777
 
+local function WriteScaleBox(slider, pct)
+    if not slider or slider.isDragging then return end
+    local box = slider.valueText
+    if box and box.SetText then box:SetText(tostring(math.floor(pct))) end
+end
+
 local function ApplyHistoryScale(f)
     local pct = (KART_Settings and KART_Settings.lcHistoryScale) or 100
     if type(pct) ~= "number" then pct = 100 end
@@ -1145,8 +1245,13 @@ local function ApplyHistoryScale(f)
     -- The slider writes the store from its thumb. A thumb left at the old
     -- percent would put that percent back the next time it moves. The harness
     -- answers GetValue with the frame, so only a real number is safe to read.
+    -- The value box is not that thumb. SetValue does not fire OnValueChanged
+    -- when the thumb is already there, so the box has to be written here,
+    -- including on that early return. A drag owns the box until mouse-up.
     local slider = f.scaleSlider
-    if not slider or slider.isDragging or not slider.GetValue or not slider.SetValue then return end
+    if not slider or slider.isDragging then return end
+    WriteScaleBox(slider, pct)
+    if not slider.GetValue or not slider.SetValue then return end
     local cur = slider:GetValue()
     if type(cur) ~= "number" then return end
     if math.floor(cur) == math.floor(pct) then return end
@@ -1214,13 +1319,237 @@ local function PaintFilters(f)
     end
 end
 
-local function PlaceFilter(f, m)
-    local card = f.filterCard
-    local cardH = math.max(m.btnH, m.editH) + 16
-    local cardW = m.winW - 24
-    Anchor(card, "TOPLEFT", f, "TOPLEFT", 12, -(m.headerH + 8))
-    card:SetSize(cardW, cardH)
+-- At the default font the columns stay on the 840px plan. Above 13 they
+-- take the widest header or cell. Date and difficulty are never the ones
+-- that shrink. Player, then item, then reason, then the note give up width
+-- down to a floor, and the window stops at the screen.
+local ICON_W, DELETE_W = 20, 20
+local COL_GAP = 4
+local COL_PAD = 8
+local COL_FLOOR = 48
+local ROW_CHROME = 40
+local ROW_EXTRA = ICON_W + DELETE_W + COL_GAP * 8
+
+local function HistoryFontLarge()
+    local ui = KART.UI
+    local size = ui and ui.lastContentSize
+    return type(size) == "number" and size > 13
+end
+
+local function ScreenPx()
+    if type(GetScreenWidth) == "function" then
+        local w = GetScreenWidth()
+        if type(w) == "number" and w > 1 then return w end
+    end
+    local parent = UIParent
+    if parent and parent.GetWidth then
+        local w = parent:GetWidth()
+        if type(w) == "number" and w > 1 then return w end
+    end
+    return 1365
+end
+
+local function FrameBudget(f)
+    local scale = 1
+    if f and f.GetScale then
+        local got = f:GetScale()
+        if type(got) == "number" and got > 0 then scale = got end
+    end
+    return ScreenPx() / scale
+end
+
+local function FixedPlan()
+    return {
+        winW = 840,
+        rowW = ROW_W,
+        date = { x = COL_DATE, w = 80 },
+        player = { x = COL_PLAYER, w = 112 },
+        icon = { x = COL_ICON, w = ICON_W },
+        item = { x = COL_ITEM, w = 216 },
+        diff = { x = COL_DIFF, w = 80 },
+        reason = { x = COL_REASON, w = 104 },
+        note = { x = COL_NOTE, w = 132 },
+        delete = { x = COL_DELETE, w = DELETE_W },
+    }
+end
+
+local function ColsOf(f)
+    if f and f._lcCols then return f._lcCols end
+    return FixedPlan()
+end
+
+local function MeasureProbe(parent)
+    local probe = parent._lcMeasure
+    if probe then return probe end
+    probe = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    probe:Hide()
+    if probe.SetWordWrap then probe:SetWordWrap(false) end
+    local ui = KART.UI
+    if ui and ui.RegisterLabel then ui:RegisterLabel(probe) end
+    parent._lcMeasure = probe
+    return probe
+end
+
+local function Measured(parent, text)
+    local probe = MeasureProbe(parent)
+    if probe.SetText then probe:SetText(text or "") end
+    local windows = KART.LCWindows
+    if windows and windows.TextWidth then return windows.TextWidth(probe) end
+    return LabelWidth(probe)
+end
+
+local function Wider(parent, text, soFar)
+    local w = Measured(parent, text)
+    if w > soFar then return w end
+    return soFar
+end
+
+local function HeaderText(head, key)
+    local label = head and head["h" .. key]
+    if label and label.GetText then return label:GetText() or "" end
+    return ""
+end
+
+local function ShownItem(e)
+    local item = e and e.item or ""
+    if item == "" then return "???" end
+    return item
+end
+
+local function ShownDiff(e)
+    local name = LH.DifficultyDisplay(e)
+    if type(name) ~= "string" or name == "" then return "—" end
+    return name
+end
+
+local function ColumnNaturals(f, rows)
+    local head = f.tableHead
+    local cols = {
+        date = Measured(f, HeaderText(head, "date")),
+        player = Measured(f, HeaderText(head, "player")),
+        item = Measured(f, HeaderText(head, "item")),
+        diff = Measured(f, HeaderText(head, "diff")),
+        reason = Measured(f, HeaderText(head, "reason")),
+        note = Measured(f, HeaderText(head, "note")),
+    }
+    if cols.item > ICON_W + COL_GAP then
+        cols.item = cols.item - ICON_W - COL_GAP
+    else
+        cols.item = 0
+    end
+    for i = 1, #rows do
+        local e = rows[i]
+        cols.date = Wider(f, date("%d.%m %H:%M", e.time or 0), cols.date)
+        cols.player = Wider(f, e.winner or "", cols.player)
+        cols.item = Wider(f, ShownItem(e), cols.item)
+        cols.diff = Wider(f, ShownDiff(e), cols.diff)
+        cols.reason = Wider(f, LH.DisplayReason(e.reason), cols.reason)
+        cols.note = Wider(f, e.note or "", cols.note)
+    end
+    cols.date = cols.date + COL_PAD
+    cols.player = cols.player + COL_PAD
+    cols.item = cols.item + COL_PAD
+    cols.diff = cols.diff + COL_PAD
+    cols.reason = cols.reason + COL_PAD
+    cols.note = cols.note + COL_PAD
+    return cols
+end
+
+local function ColumnWindow(cols)
+    return cols.date + cols.player + cols.item + cols.diff + cols.reason + cols.note
+        + ROW_EXTRA + ROW_CHROME
+end
+
+local function CutColumn(cols, key, budget)
+    local over = ColumnWindow(cols) - budget
+    if over <= 0 then return end
+    local room = cols[key] - COL_FLOOR
+    if room <= 0 then return end
+    if room > over then room = over end
+    cols[key] = cols[key] - room
+end
+
+local function ShrinkColumns(cols, budget)
+    CutColumn(cols, "player", budget)
+    CutColumn(cols, "item", budget)
+    CutColumn(cols, "reason", budget)
+    CutColumn(cols, "note", budget)
+end
+
+local function PackedWidth(widths)
+    return widths.date + widths.player + widths.item + widths.diff
+        + widths.reason + widths.note + ROW_EXTRA
+end
+
+local function LayoutColumns(widths, rowW)
+    local packed = PackedWidth(widths)
+    local note = widths.note
+    if rowW > packed then note = note + (rowW - packed) end
+    local plan = { rowW = rowW, winW = rowW + ROW_CHROME }
+    local x = 0
+    local function put(key, w)
+        plan[key] = { x = x, w = w }
+        x = x + w + COL_GAP
+    end
+    put("date", widths.date)
+    put("player", widths.player)
+    put("icon", ICON_W)
+    put("item", widths.item)
+    put("diff", widths.diff)
+    put("reason", widths.reason)
+    put("note", note)
+    put("delete", DELETE_W)
+    return plan
+end
+
+local function ButtonNeed(btn)
+    local need = LabelWidth(btn and btn.text) + 16
+    if need < 48 then need = 48 end
+    return need
+end
+
+local function FilterWindowNeed(f)
+    if not f.btnPlayer then return 840 end
     FilterLabels(f)
+    local inner = 196 + ButtonNeed(f.btnPlayer) + ButtonNeed(f.btnReason)
+        + ButtonNeed(f.btnBonus) + ButtonNeed(f.btnReset) + 6 * 4
+    return inner + 16 + 24 + 8
+end
+
+local function HistoryPlan(f)
+    if not HistoryFontLarge() then return FixedPlan() end
+    local widths = ColumnNaturals(f, GetFilteredEntries())
+    local budget = FrameBudget(f)
+    if budget < 200 then budget = 200 end
+    ShrinkColumns(widths, budget)
+    local winW = ColumnWindow(widths)
+    if winW < 840 then winW = 840 end
+    if winW > budget then winW = budget end
+    local filterW = FilterWindowNeed(f)
+    if filterW > winW and filterW < budget then winW = filterW end
+    if filterW >= budget and budget > winW then winW = budget end
+    local packed = PackedWidth(widths)
+    local rowW = winW - ROW_CHROME
+    if rowW < packed then
+        rowW = packed
+        winW = rowW + ROW_CHROME
+    end
+    local plan = LayoutColumns(widths, rowW)
+    plan.winW = winW
+    return plan
+end
+
+local function FitLabelButton(btn, m)
+    btn:SetSize(48, m.btnH)
+    local ui = KART.UI
+    if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, 16) end
+    local inner = (btn:GetWidth() or 48) - 8
+    if inner < 1 then inner = 1 end
+    FitInto(btn.text, inner, m.lineH)
+    return btn:GetWidth()
+end
+
+local function FilterWidthsSmall(f, m, cardW)
     local inner = cardW - 16
     local gap = 6
     local searchW = 196
@@ -1228,31 +1557,50 @@ local function PlaceFilter(f, m)
     ButtonWidth(f.btnReset, 140, m)
     local bonusW = f.btnBonus:GetWidth()
     local resetW = f.btnReset:GetWidth()
-    local gaps = gap * 4
-    local remain = inner - searchW - bonusW - resetW - gaps
+    local remain = inner - searchW - bonusW - resetW - gap * 4
     if remain < 96 and searchW > 120 then
         local cut = 96 - remain
         if searchW - cut < 120 then cut = searchW - 120 end
         searchW = searchW - cut
-        remain = inner - searchW - bonusW - resetW - gaps
+        remain = inner - searchW - bonusW - resetW - gap * 4
     end
     local each = math.floor(remain / 2)
     if each > 144 then each = 144 end
     if each < 48 then each = 48 end
+    return searchW, each, each, bonusW, resetW
+end
+
+local function FilterWidthsLarge(f, m, cardW)
+    local playerW = FitLabelButton(f.btnPlayer, m)
+    local reasonW = FitLabelButton(f.btnReason, m)
+    local bonusW = FitLabelButton(f.btnBonus, m)
+    local resetW = FitLabelButton(f.btnReset, m)
+    local searchW = 196
+    local used = playerW + reasonW + bonusW + resetW + 6 * 4
+    local room = cardW - 16 - used
+    if searchW > room then searchW = room end
+    if searchW < 48 then searchW = 48 end
+    return searchW, playerW, reasonW, bonusW, resetW
+end
+
+local function PlaceFilterAnchors(f, m, card, cardH, searchW, playerW, reasonW, bonusW, resetW)
     f.searchBox:SetSize(searchW, m.editH)
-    f.btnPlayer:SetSize(each, m.btnH)
-    f.btnReason:SetSize(each, m.btnH)
-    FitInto(f.btnPlayer.text, each - 8, m.lineH)
-    FitInto(f.btnReason.text, each - 8, m.lineH)
+    f.btnPlayer:SetSize(playerW, m.btnH)
+    f.btnReason:SetSize(reasonW, m.btnH)
+    f.btnBonus:SetSize(bonusW, m.btnH)
+    f.btnReset:SetSize(resetW, m.btnH)
+    FitInto(f.btnPlayer.text, math.max(playerW - 8, 1), m.lineH)
+    FitInto(f.btnReason.text, math.max(reasonW - 8, 1), m.lineH)
     local yBtn = -math.floor((cardH - m.btnH) / 2)
     local yEdit = -math.floor((cardH - m.editH) / 2)
+    local gap = 6
     local x = 8
     Anchor(f.searchBox, "TOPLEFT", card, "TOPLEFT", x, yEdit)
     x = x + searchW + gap
     Anchor(f.btnPlayer, "TOPLEFT", card, "TOPLEFT", x, yBtn)
-    x = x + each + gap
+    x = x + playerW + gap
     Anchor(f.btnReason, "TOPLEFT", card, "TOPLEFT", x, yBtn)
-    x = x + each + gap
+    x = x + reasonW + gap
     Anchor(f.btnBonus, "TOPLEFT", card, "TOPLEFT", x, yBtn)
     x = x + bonusW + gap
     Anchor(f.btnReset, "TOPLEFT", card, "TOPLEFT", x, yBtn)
@@ -1262,6 +1610,22 @@ local function PlaceFilter(f, m)
         FitInto(hold, math.max(searchW - 20, 8), m.lineH)
         hold:SetTextColor(0.55, 0.58, 0.62)
     end
+end
+
+local function PlaceFilter(f, m)
+    local card = f.filterCard
+    local cardH = math.max(m.btnH, m.editH) + 16
+    local cardW = m.winW - 24
+    Anchor(card, "TOPLEFT", f, "TOPLEFT", 12, -(m.headerH + 8))
+    card:SetSize(cardW, cardH)
+    FilterLabels(f)
+    local searchW, playerW, reasonW, bonusW, resetW
+    if HistoryFontLarge() then
+        searchW, playerW, reasonW, bonusW, resetW = FilterWidthsLarge(f, m, cardW)
+    else
+        searchW, playerW, reasonW, bonusW, resetW = FilterWidthsSmall(f, m, cardW)
+    end
+    PlaceFilterAnchors(f, m, card, cardH, searchW, playerW, reasonW, bonusW, resetW)
 end
 
 local function HeaderLabel(parent, key, x, width, m)
@@ -1678,9 +2042,8 @@ local function BuildMenus(f, ui)
                 PickReason(f, nil, nil)
             end)
             for _, r in ipairs(LH.GetUniqueReasons()) do
-                local label = (r == "") and KART.L.LH_NO_REASON or r
-                root:CreateButton(label, function()
-                    PickReason(f, r, label)
+                root:CreateButton(r, function()
+                    PickReason(f, r, r)
                 end)
             end
         end)
