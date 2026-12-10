@@ -380,8 +380,35 @@ function LCWindows.MoveHeaderLine(frame, headerH)
     line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -headerH)
 end
 
--- Compact status pill. The text is clipped to the pill so it cannot spill
--- into the next control. SetBadge(text, r, g, b, bgAlpha).
+-- FontString:SetFont is FontString.lua:161. The pill is measured after this,
+-- or it keeps the template width and clips the word.
+local function ApplyBadgeFont(label)
+    local style = UI()
+    if not label or not label.SetFont or not style then return end
+    local font = style.lastFont
+    if type(font) ~= "string" or font == "" then return end
+    local size = style.lastContentSize
+    if type(size) ~= "number" or size < 1 then size = 13 end
+    label:SetFont(font, size, "")
+end
+
+-- GetUnboundedStringWidth is FontString.lua:134. GetStringWidth
+-- (FontString.lua:115) is the width already limited by the line's box.
+local function BadgeTextWidth(label)
+    local tw = 0
+    if label and label.GetUnboundedStringWidth then
+        tw = label:GetUnboundedStringWidth()
+    end
+    if type(tw) ~= "number" or tw < 1 then
+        tw = label and label.GetStringWidth and label:GetStringWidth() or 0
+    end
+    if type(tw) ~= "number" or tw < 1 then tw = 8 end
+    return tw
+end
+
+-- Compact status pill. The pill grows to the full line. A cap here is what
+-- cut "1 / 4 awarded" and the ready-check answer down to "✓…".
+-- SetBadge(text, r, g, b, bgAlpha).
 function LCWindows.CreateBadge(parent)
     local badge = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     -- ScriptRegion:EnableMouse is ScriptRegion.lua:34. A Frame does not
@@ -398,20 +425,21 @@ function LCWindows.CreateBadge(parent)
     end
     function badge:SetBadge(text, r, g, b, bgAlpha)
         local label = self.text
+        ApplyBadgeFont(label)
         label:SetText(text or "")
         local floorH = LCWindows.Metrics().badgeH
         local h = self.badgeH or floorH
         if type(h) ~= "number" or h < floorH then h = floorH end
-        local tw = label.GetStringWidth and label:GetStringWidth() or 0
-        if type(tw) ~= "number" or tw < 1 then tw = 8 end
+        local tw = BadgeTextWidth(label)
         local w = tw + 16
-        local cap = self.maxW
-        if type(cap) == "number" and w > cap then w = cap end
         if w < h then w = h end
         self:SetSize(w, h)
-        local inner = w - 8
-        if inner < 1 then inner = 1 end
-        LCWindows.FitText(label, inner, math.max(h - 4, 1))
+        -- FontString:SetWordWrap is FontString.lua:245. SetMaxLines is
+        -- FontString.lua:190. The line keeps its full width; a smaller box
+        -- is the clip.
+        if label.SetWordWrap then label:SetWordWrap(false) end
+        if label.SetMaxLines then label:SetMaxLines(1) end
+        label:SetSize(tw, math.max(h - 4, 1))
         if label.SetTextColor then label:SetTextColor(1, 1, 1) end
         r, g, b = r or 0.62, g or 0.64, b or 0.68
         self:SetBackdropColor(r, g, b, bgAlpha or 0.35)

@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **Council badges show the full word.** The count and the answer, including the ready-check mark, are no longer cut off. Closing the vote window minimizes it while you still owe an answer.
 - **The sheet button confirms what it did.** Alone it says Save the sheet, and a green line under it stays until the card changes. In a raid it says the sheet was sent. A refusal stays on the card in red and does not fill the chat.
 - **Council marks use the ready-check icon.** A chosen answer and a handed item show that icon, and the minimize tip says Restore.
 - **Buttons and note boxes open at your font size.** A font of 20 is already applied the first time a council window opens.

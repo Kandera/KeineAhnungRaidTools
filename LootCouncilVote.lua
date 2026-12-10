@@ -667,7 +667,6 @@ local function PlaceCard(row, m, cardW, y)
     row.icon:SetItem(link)
     local sr, sg, sb, sa, tip = StatusPaint(dim, chosen)
     row.status.badgeH = m.badgeH
-    row.status.maxW = 116
     row.status.tooltipText = tip
     row.status:SetBadge(status, sr, sg, sb, sa)
     PaintCopy(row, #(data.keys or {}))
@@ -796,13 +795,41 @@ local function PlaceTestTag(minimized, testing)
     return width
 end
 
+-- True while this character still owes an answer on an open session.
+-- A finished list, or a session that has ended, is not owed.
+local function OwesAnswer()
+    local state = State()
+    if type(state) ~= "table" or state.closed then return false end
+    local shown = Vote.Cards(state)
+    local me = UnitGUID("player")
+    for i = 1, #shown do
+        if not FirstAnswer(state, shown[i], me) then return true end
+    end
+    return false
+end
+
 local function SyncGlyph(minimized)
     local btn = frame.minBtn
-    if not btn or not btn.text then return end
-    btn.text:SetText(minimized and "+" or "–")
-    LCWindows.FitText(btn.text, 16)
-    if frame.close then LCWindows.FitText(frame.close.text, 16) end
-    btn.tooltipText = Text(minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
+    if btn and btn.text then
+        btn.text:SetText(minimized and "+" or "–")
+        LCWindows.FitText(btn.text, 16)
+        btn.tooltipText = Text(minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
+    end
+    local closeBtn = frame.close
+    if not closeBtn then return end
+    if closeBtn.text then LCWindows.FitText(closeBtn.text, 16) end
+    -- × minimizes while an answer is missing. It closes once the list is
+    -- done or the session has ended. The panel and the trade window keep
+    -- the shared close button.
+    closeBtn.tooltipText = Text(OwesAnswer() and "LC_TIP_VOTE_MIN" or "LC_TIP_VOTE_CLOSE")
+end
+
+local function OnVoteClose()
+    if OwesAnswer() then
+        LCWindows.SetMinimized(frame, true)
+        return
+    end
+    if frame then frame:Hide() end
 end
 
 local function PlaceHeader(m, minimized, state, shown)
@@ -824,7 +851,6 @@ local function PlaceHeader(m, minimized, state, shown)
             r, g, b, a = okc[1], okc[2], okc[3], 0.22
         end
         badge.badgeH = m.badgeH
-        badge.maxW = nil
         badge.tooltipText = nil
         badge:SetBadge(ProgressText(state, shown, me, short), r, g, b, a)
         badge:ClearAllPoints()
@@ -1006,6 +1032,7 @@ local function Build()
     frame._lcDesign = true
     frame._lcRelayout = function() Vote.Layout(Vote.token or 0) end
     LCWindows.Dress(frame, { titleKey = "LC_VOTE_TITLE" })
+    if frame.close then frame.close:SetScript("OnClick", OnVoteClose) end
     frame.testTag = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.testTag._lcKind = "text"
     if frame.testTag.SetFont then frame.testTag:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end

@@ -2041,6 +2041,169 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(0.3)
     T.eq(merrit.KART.LCVote.IsShown(), false, "a reset forgets the open")
 
+    reset()
+    refill()
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+            "the close session uses the default buttons")
+    end)
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "ui-vote-close",
+            encounter = 3211,
+            killedAt = 9300,
+            drops = {
+                { itemID = 249311, copy = 1 },
+                { itemID = 249312, copy = 1 },
+                { itemID = 249313, copy = 1 },
+                { itemID = 249314, copy = 1 },
+            },
+            raid = { BRAMOR, MERRIT, ALRIC },
+            writer = MERRIT,
+            sheetHash = merrit.KART.LC.SheetHash(),
+        }), true, "four drops open for the close button")
+    end)
+    RaidSim.As(alric, function()
+        local en = alric.KART.L
+        local de = bramor.KART.L
+        local samples = {
+            string.format(en.LC_PANEL_PROGRESS, 1, 4),
+            string.format(de.LC_PANEL_PROGRESS, 1, 4),
+            en.LC_PANEL_OPEN,
+            de.LC_PANEL_OPEN,
+            string.format(en.LC_PANEL_AWARDED, "Sinja-TarrenMill"),
+            string.format(de.LC_PANEL_AWARDED, "Sinja-TarrenMill"),
+            string.format(en.LC_VOTE_ANSWERED, 1, 4),
+            string.format(de.LC_VOTE_ANSWERED, 1, 4),
+            string.format(en.LC_VOTE_CHOSEN, en.LC_BTN_UPGRADE),
+            string.format(en.LC_VOTE_CHOSEN, en.LC_BTN_OFFSPEC),
+            string.format(de.LC_VOTE_CHOSEN, de.LC_BTN_UPGRADE),
+            string.format(de.LC_VOTE_CHOSEN, de.LC_BTN_OFFSPEC),
+        }
+        local function fitBadge(size, text, label)
+            alric.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = size,
+            })
+            local badge = alric.KART.LCWindows.CreateBadge(UIParent)
+            badge.maxW = 40
+            badge:SetBadge(text, 0.35, 0.75, 0.35, 0.22)
+            local tw = badge.text:GetUnboundedStringWidth()
+            local want = tw + 16
+            if want < badge:GetHeight() then want = badge:GetHeight() end
+            T.eq(math.abs(badge:GetWidth() - want) <= 0.5, true,
+                label .. " at " .. size .. " is the text plus padding")
+            T.eq(badge.text:GetWidth() + 0.5 >= tw, true,
+                label .. " at " .. size .. " is not clipped")
+            badge:Hide()
+        end
+        for i = 1, #samples do
+            fitBadge(13, samples[i], "badge " .. i)
+            fitBadge(20, samples[i], "badge " .. i)
+        end
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+        })
+        alric.KART.LCVote.Show()
+        local keys = {}
+        local drops = alric.KART.LC.State().drops or {}
+        for id in pairs(drops) do keys[#keys + 1] = id end
+        table.sort(keys)
+        T.eq(#keys, 4, "the close session has four drops")
+        for i = 1, 2 do
+            T.eq(alric.KART.LC.SendFree({
+                kind = "CL_ANSWER",
+                dropKey = keys[i],
+                index = 3,
+                note = "",
+                senderNo = 1,
+            }), true, "answer " .. i .. " is an upgrade")
+        end
+        alric.KART.LCVote.Refresh()
+        local named = false
+        for i = 1, 4 do
+            local card = alric.KART.LCVote.CardFrame(i)
+            local status = card and card.status
+            local written = status and status.text and status.text:GetText() or ""
+            if written:find("Upgrade", 1, true) then
+                named = true
+                local tw = status.text:GetUnboundedStringWidth()
+                T.eq(tw <= status:GetWidth() + 0.5, true, "the vote badge holds Upgrade")
+                T.truthy(written:find("|T", 1, true), "the vote badge keeps the ready-check mark")
+            end
+        end
+        T.eq(named, true, "a card shows the chosen upgrade")
+        local window = alric.KART.LCVote.Window()
+        T.eq(window.close.tooltipText, en.LC_TIP_VOTE_MIN,
+            "close says it will minimize while answers are missing")
+        window.close:GetScript("OnClick")(window)
+        T.eq(alric.KART.LCVote.IsShown(), true, "unanswered drops keep the vote window")
+        T.eq(alric.KART.LCWindows.Minimized(window), true, "close minimizes the vote window")
+        T.eq(window.progressBadge.text:GetText(), "2/4", "the bar keeps the short count")
+        T.eq(window.scroll:IsShown(), false, "the minimized vote window hides the cards")
+        alric.KART.LCPanel.Show()
+        local panel = alric.KART.LCPanel.Window()
+        panel.close:GetScript("OnClick")(panel)
+        T.eq(alric.KART.LCPanel.IsShown(), false, "the panel close button still closes")
+        alric.KART.LCTrade.Show()
+        local tradeFrame = alric.KART.LCTrade.Frame()
+        tradeFrame.close:GetScript("OnClick")(tradeFrame)
+        T.eq(alric.KART.LCTrade.IsShown(), false, "the trade close button still closes")
+        for i = 3, 4 do
+            T.eq(alric.KART.LC.SendFree({
+                kind = "CL_ANSWER",
+                dropKey = keys[i],
+                index = 3,
+                note = "",
+                senderNo = 1,
+            }), true, "answer " .. i .. " finishes the list")
+        end
+        alric.KART.LCVote.Refresh()
+        T.eq(window.close.tooltipText, en.LC_TIP_VOTE_CLOSE,
+            "close says it will close once every drop is answered")
+        window.close:GetScript("OnClick")(window)
+        T.eq(alric.KART.LCVote.IsShown(), false, "a finished vote closes")
+    end)
+    reset()
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "ui-vote-ended",
+            encounter = 3212,
+            killedAt = 9400,
+            drops = {
+                { itemID = 249315, copy = 1 },
+                { itemID = 249316, copy = 1 },
+            },
+            raid = { BRAMOR, MERRIT, ALRIC },
+            writer = MERRIT,
+            sheetHash = merrit.KART.LC.SheetHash(),
+        }), true, "a second session opens with two drops")
+        local st = merrit.KART.LC.State()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_ENDED",
+            logNo = st.logNo + 1,
+            generation = st.generation,
+            sessionId = st.sessionId,
+        }), true, "the second session ends with a drop still open")
+    end)
+    KARTTEST.AdvanceTime(0.3)
+    RaidSim.As(alric, function()
+        alric.KART.LCVote.Show()
+        local window = alric.KART.LCVote.Window()
+        T.eq(window.close.tooltipText, alric.KART.L.LC_TIP_VOTE_CLOSE,
+            "close says it will close after the session ends")
+        window.close:GetScript("OnClick")(window)
+        T.eq(alric.KART.LCVote.IsShown(), false, "a closed session really closes")
+        alric.KART.LCWindows.SetMinimized(window, false)
+    end)
+
     flag(false)
     RaidSim.As(bramor, function()
         rows = bramor.KART.LH.VisibleRows()

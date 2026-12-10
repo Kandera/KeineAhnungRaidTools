@@ -208,6 +208,7 @@ KART.InGameChangelog = {
             "**Loot settings sit on their own tab.** Under Notes and above Settings.",
             "**The Loot tab shows KART, RC, or OFF.** The sheet can be prepared alone. The raid leader sends it, and there is no distributor name box.",
             "**The sheet button confirms the save.** Alone it says Save the sheet. In a raid it says the sheet was sent. A refusal stays on the card.",
+            "**Council badges show the full word.** The vote window minimizes while an answer is still missing.",
         },
     },
     {

@@ -1770,7 +1770,6 @@ local function PlaceDropHead(m)
     dropHeadIcon:SetSize(36, 36)
     Anchor(dropHeadStatus, "RIGHT", dropHead, "RIGHT", -10, 0)
     local statusW = dropHeadStatus:IsShown() and (dropHeadStatus:GetWidth() or 0) or 0
-    if statusW > 200 then statusW = 200 end
     local nameW = 618 - 10 - 36 - 10 - statusW - 20
     if nameW < 1 then nameW = 1 end
     dropHeadName:SetSize(nameW, m.lineH)
