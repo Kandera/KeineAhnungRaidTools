@@ -161,9 +161,13 @@ local function HideWindows()
     if trade and trade.Hide then trade.Hide() end
 end
 
+-- The close button and Toggle both hide the window and leave historyOpen set.
+-- A later stop must not toggle that hidden window open again.
 local function HideHistory()
     local lh = KART.LH
-    if historyOpen and lh and lh.Toggle then lh.Toggle() end
+    local window = lh and lh.historyWindow
+    local shown = window and window.IsShown and window:IsShown()
+    if shown and lh.Toggle then lh.Toggle() end
     historyOpen = false
     preview = nil
 end

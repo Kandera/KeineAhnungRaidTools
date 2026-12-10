@@ -104,6 +104,12 @@ local function historyCount()
     return type(store) == "table" and #store or 0
 end
 
+local function historyShown()
+    local lh = bramor and bramor.KART and bramor.KART.LH
+    local window = lh and lh.historyWindow
+    return window and window.IsShown and window:IsShown() and true or false
+end
+
 -- The harness seeds an empty account table. A test must not put this character in it.
 local function savedRow()
     local saved = rawget(bramor.env, "KART_LCSession")
@@ -675,6 +681,27 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LCVote.IsShown(), false, "the history view leaves the vote window closed")
     stop()
     T.eq(bramor.KART.LH.historyWindow:IsShown(), false, "stop closes the history window")
+
+    slash("council test history")
+    RaidSim.As(bramor, function() bramor.KART.LH.historyWindow:Hide() end)
+    T.eq(historyShown(), false, "the close button hides the preview")
+    stop()
+    T.eq(historyShown(), false, "stop leaves a closed preview closed")
+
+    slash("council test history")
+    RaidSim.As(bramor, function() bramor.KART.LH.Toggle() end)
+    T.eq(historyShown(), false, "toggle hides the preview")
+    slash("council test vote")
+    T.eq(historyShown(), false, "the vote view leaves a closed preview closed")
+    stop()
+
+    slash("council test history")
+    RaidSim.As(bramor, function()
+        bramor.KART.LH.historyWindow:Hide()
+        bramor.KART.LCTest.Abort()
+    end)
+    T.eq(historyShown(), false, "abort leaves a closed preview closed")
+
     T.eq(prefixes("KARTCL"), 0, "a test with the switch off leaves no KARTCL handler")
     T.eq(prefixes("KARTCLB"), 0, "a test with the switch off leaves no KARTCLB handler")
 
