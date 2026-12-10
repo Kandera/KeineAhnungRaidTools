@@ -171,6 +171,26 @@ local ok, err = xpcall(function()
     local before, after, clock, given, passes
     local n, no, prefix
 
+    RaidSim.As(bramor, function()
+        local windows = bramor.KART.LCWindows
+        local order = {}
+        windows.Listen("probe-a", { OnEnd = function() order[#order + 1] = "a" end })
+        windows.Listen("probe-b", { OnEnd = function() order[#order + 1] = "b" end })
+        windows.OnEnd()
+        T.eq(table.concat(order, ","), "a,b", "window listeners run in registration order")
+        windows.Listen("probe-a", { OnEnd = function() order[#order + 1] = "A" end })
+        windows.OnEnd()
+        T.eq(table.concat(order, ","), "a,b,A,b", "the same listener id keeps its place")
+        windows.Listen("probe-a", {})
+        windows.Listen("probe-b", {})
+        T.eq(windows.CheckIcon(14), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t",
+            "the ready-check mark is a texture escape")
+        T.eq(windows.DropArrow(), "|TInterface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up:14|t",
+            "the dropdown arrow defaults to 14")
+        T.eq(windows.CheckIcon(0.4), "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t",
+            "a size below 1 uses 14")
+    end)
+
     for _, client in ipairs(sim.clients) do
         client.env.KART_Settings.rcCouncilMembers = "Alric"
         client.env.KART_Settings.lcAutoPass = true

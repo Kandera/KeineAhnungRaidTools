@@ -2045,34 +2045,8 @@ function Panel.Show()
     end
 end
 
--- One pass for the vote, the panel and the trade window, after the font swap.
+-- OnOpen, OnEnd, and RefreshShown are the dispatcher in LootCouncilWindows.
 KART.LCWindows = KART.LCWindows or {}
-
-function KART.LCWindows.OnOpen()
-    if not (KART.LC and KART.LC.ViewOn and KART.LC.ViewOn()) then return end
-    if KART.LCVote and KART.LCVote.Show then KART.LCVote.Show() end
-    local lc = KART.LC
-    local state = lc and lc.State and lc.State()
-    local me = UnitGUID("player")
-    local writer = type(state) == "table" and state.writer == me
-    local council = lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state)
-    if writer or council then
-        if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
-    end
-end
-
-function KART.LCWindows.OnEnd()
-    if KART.LCVote and KART.LCVote.Hide then KART.LCVote.Hide() end
-end
-
-function KART.LCWindows.RefreshShown()
-    local function kick(mod)
-        if mod and mod.IsShown and mod.IsShown() and mod.Refresh then mod.Refresh() end
-    end
-    kick(KART.LCVote)
-    kick(KART.LCPanel)
-    kick(KART.LCTrade)
-end
 
 -- The slash opens all three while the council is on. While it is off, one hint
 -- and no window. print is Core/Lua/basic.lua:189. Session open does not use

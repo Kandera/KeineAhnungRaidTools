@@ -538,3 +538,90 @@ function LCWindows.CreateItemIcon(parent, size)
     end
     return btn
 end
+
+-- Ready-check mark: Blizzard_CalendarTemplates.xml draws
+-- Interface\RaidFrame\ReadyCheck-Ready. Dropdown arrow:
+-- Blizzard_Shared_StoreUITemplates.xml draws
+-- Interface\ChatFrame\UI-ChatIcon-ScrollDown-Up.
+-- A missing or tiny size uses 14, the content line at the default font.
+local CHECK_TEX = "Interface\\RaidFrame\\ReadyCheck-Ready"
+local ARROW_TEX = "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up"
+
+local function IconEscape(path, size)
+    local n = tonumber(size)
+    if not n or n < 1 then n = 14 end
+    n = math.floor(n)
+    if n < 1 then n = 14 end
+    return "|T" .. path .. ":" .. n .. "|t"
+end
+
+function LCWindows.CheckIcon(size)
+    return IconEscape(CHECK_TEX, size)
+end
+
+function LCWindows.DropArrow(size)
+    return IconEscape(ARROW_TEX, size)
+end
+
+-- Comms calls OnOpen, OnEnd, and RefreshShown. Listen adds a named listener
+-- and keeps that name in place, so the call site stays these three functions.
+local heard = {}
+
+local function FireHeard(which)
+    for i = 1, #heard do
+        local spec = heard[i].spec
+        local fn = spec and spec[which]
+        if type(fn) == "function" then fn() end
+    end
+end
+
+function LCWindows.Listen(id, spec)
+    if type(id) ~= "string" or id == "" or type(spec) ~= "table" then return end
+    for i = 1, #heard do
+        if heard[i].id == id then
+            heard[i].spec = spec
+            return
+        end
+    end
+    heard[#heard + 1] = { id = id, spec = spec }
+end
+
+function LCWindows.OnOpen()
+    FireHeard("OnOpen")
+end
+
+function LCWindows.OnEnd()
+    FireHeard("OnEnd")
+end
+
+function LCWindows.RefreshShown()
+    FireHeard("RefreshShown")
+end
+
+-- UnitGUID is UnitDocumentation.lua:458. This listener used to be assigned
+-- from the panel file, which loads later and would replace the dispatcher.
+LCWindows.Listen("council", {
+    OnOpen = function()
+        if not (KART.LC and KART.LC.ViewOn and KART.LC.ViewOn()) then return end
+        if KART.LCVote and KART.LCVote.Show then KART.LCVote.Show() end
+        local lc = KART.LC
+        local state = lc and lc.State and lc.State()
+        local me = UnitGUID("player")
+        local writer = type(state) == "table" and state.writer == me
+        local council = lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state)
+        if writer or council then
+            if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
+        end
+    end,
+    OnEnd = function()
+        if KART.LCVote and KART.LCVote.Hide then KART.LCVote.Hide() end
+    end,
+    RefreshShown = function()
+        local function kick(mod)
+            if mod and mod.IsShown and mod.IsShown() and mod.Refresh then mod.Refresh() end
+        end
+        kick(KART.LCVote)
+        kick(KART.LCPanel)
+        kick(KART.LCTrade)
+    end,
+})
