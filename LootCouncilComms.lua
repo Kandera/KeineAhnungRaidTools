@@ -722,9 +722,10 @@ local function ApplyOrdered(ev, author)
     if ok and reason ~= "dup" then
         NoteCaught(state)
         PokeWindows(ev.kind)
-        -- Consider only refreshes a window that is already open. A give or a
-        -- hold opens one, after the log has the row. A duplicate does not.
-        if (ev.kind == "CL_GIVEN" or ev.kind == "CL_HELD")
+        -- Consider only refreshes a window that is already open. A give, a
+        -- hold, or a correction opens one, after the log has the row. A
+        -- duplicate does not.
+        if (ev.kind == "CL_GIVEN" or ev.kind == "CL_HELD" or ev.kind == "CL_CORRECTED")
             and KART.LCTrade and KART.LCTrade.OnAward then
             KART.LCTrade.OnAward(ev)
         end
