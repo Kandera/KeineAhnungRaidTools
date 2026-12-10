@@ -1839,6 +1839,51 @@ local ok, err = xpcall(function()
         frame:Hide()
     end)
 
+    -- History beside the 3-card trade stand. The stand is already checked on
+    -- its own. This walk runs only while that stand and the history window
+    -- are both open, and only at the two edge scales.
+    prepare(6, nil, true)
+    local function checkHistoryOnTrade(scale, menu, content)
+        local tag = string.format("history on three cards scale %s font %d", tostring(scale), content)
+        KARTTEST.uiScale = scale
+        layTrade(bramor, menu, content)
+        RaidSim.As(bramor, function()
+            local windows = bramor.KART.LCWindows
+            local trade = bramor.KART.LCTrade
+            local window = trade.Frame()
+            local panel = bramor.KART.LCPanel
+            bramor.KART.LCVote.Show()
+            panel.Show()
+            windows.PlaceDefault(bramor.KART.LCVote.Window())
+            windows.PlaceDefault(panel.Window())
+            windows.PlaceDefault(window)
+            local lh = bramor.KART.LH
+            if not lh.historyWindow then lh.CreateWindow() end
+            local hist = lh.historyWindow
+            if windows.Minimized(hist) then windows.SetMinimized(hist, false) end
+            hist:Show()
+            windows.Layout()
+            local both = window:IsShown() and hist:IsShown()
+            T.eq(trade.Cards(), 3, tag .. " keeps three cards")
+            T.eq(both, true, tag .. " has the trade stand and the history open")
+            if not both then return end
+            local shownRows = hist.rows or {}
+            for i = 3, #shownRows do
+                if shownRows[i] then shownRows[i]:Hide() end
+            end
+            local items = collect(hist)
+            checkContain(hist, items, tag)
+            checkGaps(items, tag)
+            checkText(items, tag)
+            checkButtons(items, tag)
+            hist:Hide()
+        end)
+    end
+    checkHistoryOnTrade(0.64, 11, 13)
+    checkHistoryOnTrade(0.64, 20, 20)
+    checkHistoryOnTrade(1, 11, 13)
+    checkHistoryOnTrade(1, 20, 20)
+
     merrit.env.KART_LootHistory = savedStore
     merrit.env.KART_Settings.kartCouncilActive = savedCouncil
     merrit.env.KART_Settings.lcHistoryScale = savedHistScale
