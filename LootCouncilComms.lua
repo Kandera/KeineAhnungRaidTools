@@ -1996,17 +1996,18 @@ function LC.SyncBound()
         entering:RegisterEvent("PLAYER_ENTERING_WORLD")
         entering:RegisterEvent("PLAYER_LOGOUT")
         if loot and loot.Bind then loot.Bind(true) end
-        return
+    else
+        comm:UnregisterComm(PREFIX)
+        comm:UnregisterComm(BULK)
+        entering:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        entering:UnregisterEvent("PLAYER_LOGOUT")
+        if loot and loot.Bind then loot.Bind(false) end
+        DropLive()
+        -- The companion skipped its hooks while the council was on. One roster pass
+        -- installs them. No roster event has to arrive first, and RC_AWARD stays
+        -- registered only from RC.Enable.
+        local rc = KART.RC
+        if rc and rc.OnRosterUpdate then rc.OnRosterUpdate() end
     end
-    comm:UnregisterComm(PREFIX)
-    comm:UnregisterComm(BULK)
-    entering:UnregisterEvent("PLAYER_ENTERING_WORLD")
-    entering:UnregisterEvent("PLAYER_LOGOUT")
-    if loot and loot.Bind then loot.Bind(false) end
-    DropLive()
-    -- The companion skipped its hooks while the council was on. One roster pass
-    -- installs them. No roster event has to arrive first, and RC_AWARD stays
-    -- registered only from RC.Enable.
-    local rc = KART.RC
-    if rc and rc.OnRosterUpdate then rc.OnRosterUpdate() end
+    if KART.LCTrade and KART.LCTrade.OnBound then KART.LCTrade.OnBound(on) end
 end

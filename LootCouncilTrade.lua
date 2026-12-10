@@ -170,9 +170,11 @@ end
 -- TRADE_* is registered only while kartCouncilActive is on. A missing clock
 -- stays empty. Nothing here writes 7200.
 local TRADE_SLOTS = 6
+local SNAP_HOLD = 2
 local TRADE_EVENTS = {
     "TRADE_SHOW", "TRADE_CLOSED", "TRADE_REQUEST_CANCEL",
-    "TRADE_ACCEPT_UPDATE", "UI_INFO_MESSAGE", "PLAYER_REGEN_DISABLED",
+    "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
+    "UI_INFO_MESSAGE", "PLAYER_REGEN_DISABLED",
 }
 local CARD_BACKDROP = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -186,7 +188,9 @@ local cardPool, rowPool = {}, {}
 local shownGroups, shownCards = {}, {}
 local listenFrame, listening
 local handed, seenSession = {}, nil
-local activeTrade, closedPlaced
+local activeTrade
+local slotSnap, snapPartner, snapTimer = {}, nil, nil
+local slotsLive = false
 local tradeToken, cursorOwned = 0, false
 local stagger, closeTimer = {}, nil
 local anchored = false
@@ -309,6 +313,16 @@ local function LinkID(link)
     return tonumber(link:match("item:(%d+)"))
 end
 
+-- Colour and the display name differ between a bag slot and a trade slot.
+-- GetItemString is the same compare the bag walk already uses.
+local function SameLink(got, want)
+    if type(got) ~= "string" or type(want) ~= "string" then return false end
+    local a = KAUtil.GetItemString(got)
+    local b = KAUtil.GetItemString(want)
+    if a and b then return a == b end
+    return got == want
+end
+
 local function ClearStagger()
     for i = 1, #stagger do
         local timer = stagger[i]
@@ -345,14 +359,51 @@ local function AbortInsert()
     end
 end
 
+local function ClearSnap()
+    slotSnap = {}
+    snapPartner = nil
+    if snapTimer and snapTimer.Cancel then snapTimer:Cancel() end
+    snapTimer = nil
+end
+
+local function HoldSnap()
+    if snapTimer and snapTimer.Cancel then snapTimer:Cancel() end
+    snapTimer = C_Timer.NewTimer(SNAP_HOLD, function()
+        snapTimer = nil
+        slotSnap = {}
+        snapPartner = nil
+    end)
+end
+
+-- The drop key already carries the copy. Only that key is stored, so a
+-- reload can skip a copy that already left in a trade.
+local function AdoptHanded(state)
+    local saved = type(state) == "table" and state.tradeHanded or nil
+    local out = {}
+    if type(saved) ~= "table" then return out end
+    for key, on in pairs(saved) do
+        if on == true and type(key) == "string" and key ~= "" then out[key] = true end
+    end
+    return out
+end
+
+local function RememberHanded(key)
+    if type(key) ~= "string" or key == "" then return end
+    handed[key] = true
+    local state = State()
+    if type(state) ~= "table" or state.test == true then return end
+    if type(state.tradeHanded) ~= "table" then state.tradeHanded = {} end
+    state.tradeHanded[key] = true
+end
+
 local function NoteSession(state)
     local id = type(state) == "table" and state.sessionId or nil
     if type(id) ~= "string" or id == "" then id = nil end
     if id == seenSession then return end
     seenSession = id
-    handed = {}
+    handed = AdoptHanded(state)
     activeTrade = nil
-    closedPlaced = nil
+    ClearSnap()
     tradeToken = tradeToken + 1
     ClearStagger()
     CancelClose()
@@ -418,14 +469,18 @@ local function ClassifyTrade(state, rows)
     local used, out = {}, {}
     for i = 1, #rows do
         local row = rows[i]
-        local drop = state and state.drops and state.drops[row.dropKey]
-        local bag, slot, kind = nil, nil, "missing"
-        if type(drop) == "table" then
-            bag, slot, kind = Locate(drop.itemID, drop.link, used)
+        if handed[row.dropKey] then
+            out[row.dropKey] = { kind = "handed" }
+        elseif Placed(row.dropKey) then
+            out[row.dropKey] = { kind = "trading" }
+        else
+            local drop = state and state.drops and state.drops[row.dropKey]
+            local bag, slot, kind = nil, nil, "missing"
+            if type(drop) == "table" then
+                bag, slot, kind = Locate(drop.itemID, drop.link, used)
+            end
+            out[row.dropKey] = { kind = kind, bag = bag, slot = slot }
         end
-        if handed[row.dropKey] then kind = "handed"
-        elseif Placed(row.dropKey) then kind = "trading" end
-        out[row.dropKey] = { kind = kind, bag = bag, slot = slot }
     end
     return out
 end
@@ -433,7 +488,7 @@ end
 function LCTrade.OpenCount()
     local state = State()
     local rows = LCTrade.Rows(state, UnitGUID("player"))
-    local n = #rows.owed + #rows.notHeld
+    local n = #rows.notHeld
     for i = 1, #rows.trade do
         if not handed[rows.trade[i].dropKey] then n = n + 1 end
     end
@@ -1046,6 +1101,8 @@ local function PlaceButton(card, group, classed, m)
     end
     local tip = offer == "none" and "LC_TRADE_TIP_NONE" or "LC_TRADE_TIP_ALL"
     btn.tooltipText = TradeText(tip)
+    -- Button.lua:168. A disabled button does not run OnEnter unless asked.
+    if btn.SetMotionScriptsWhileDisabled then btn:SetMotionScriptsWhileDisabled(true) end
     if btn.Disable then btn:Disable() end
     if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(0.35, 0.35, 0.35, 1) end
     btn:Show()
@@ -1367,12 +1424,12 @@ local function PlaceCards(m)
     end
     lastBody = y
     if scrollChild then
-        scrollChild:ClearAllPoints()
-        scrollChild:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+        -- The anchor is set once. Clearing it on every tick fights the
+        -- client scroller (the scroll range is the window's job).
+        if scroll and scrollChild.GetNumPoints and scrollChild:GetNumPoints() == 0 then
+            scrollChild:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+        end
         scrollChild:SetSize(422, math.max(lastBody, 1))
-    end
-    if scroll and scroll.UpdateScrollVisibility then
-        scroll:UpdateScrollVisibility(math.max(lastBody, 1))
     end
 end
 
@@ -1411,6 +1468,11 @@ local function PlaceBody(m)
     if raw < 110 then raw = 110 end
     if raw > 236 then raw = 236 end
     tradeFrame:SetSize(tradeFrame._lcWidth or 460, raw)
+    -- The bar reads the scroll height, which follows this size. Measuring
+    -- before SetSize hides the bar on the way out of a minimize.
+    if #groups > 0 and scroll and scroll.UpdateScrollVisibility then
+        scroll:UpdateScrollVisibility(math.max(lastBody, 1))
+    end
 end
 
 function LCTrade.Layout(token)
@@ -1446,12 +1508,13 @@ end
 local function EnsureChrome(ui)
     if tradeFrame.title then
         tradeTitle = tradeFrame.title
+        if tradeTitle.SetText then tradeTitle:SetText(TradeText("LC_TRADE_TITLE")) end
     else
         tradeTitle = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         tradeFrame.title = tradeTitle
+        tradeTitle:SetText(TradeText("LC_TRADE_TITLE"))
+        if ui and ui.RegisterLabel then ui:RegisterLabel(tradeTitle, "LC_TRADE_TITLE") end
     end
-    tradeTitle:SetText(TradeText("LC_TRADE_TITLE"))
-    if ui and ui.RegisterLabel then ui:RegisterLabel(tradeTitle, "LC_TRADE_TITLE") end
     if not tradeFrame.close and ui and ui.CreateHeaderIconButton then
         tradeFrame.close = ui:CreateHeaderIconButton(tradeFrame, "×", function()
             LCTrade.Hide()
@@ -1606,13 +1669,43 @@ function LCTrade.Consider()
     if type(state) == "table" and state.test == true then return end
     if KART.LCTest and KART.LCTest.Quiet and KART.LCTest.Quiet() then return end
     NoteSession(state)
-    if not FlagOn() then return end
+    if not FlagOn() or not LCTrade.IsShown() then return end
     if LCTrade.OpenCount() > 0 then
         CancelClose()
-        if not LCTrade.IsShown() then Reveal() end
         return
     end
-    if HasHanded() and LCTrade.IsShown() and not closeTimer then ArmClose() end
+    if HasHanded() and not closeTimer then ArmClose() end
+end
+
+local function Concerns(ev)
+    local me = PlayerKey(UnitGUID("player"))
+    if not me or type(ev) ~= "table" then return false end
+    if ev.kind == "CL_GIVEN" then
+        return ev.holderGUID == me or ev.winnerGUID == me
+    end
+    if ev.kind == "CL_HELD" then return ev.playerGUID == me end
+    return false
+end
+
+local function AwardOpens(ev)
+    local me = PlayerKey(UnitGUID("player"))
+    if ev.kind == "CL_GIVEN" and ev.winnerGUID == me and ev.winnerGUID ~= ev.holderGUID then
+        return true
+    end
+    return LCTrade.OpenCount() > 0
+end
+
+-- Called when a CL_GIVEN or CL_HELD for this client is applied. A closed
+-- window stays closed for every other event.
+function LCTrade.OnAward(ev)
+    if not Concerns(ev) then return end
+    local state = State()
+    if type(state) == "table" and state.test == true then return end
+    if KART.LCTest and KART.LCTest.Quiet and KART.LCTest.Quiet() then return end
+    NoteSession(state)
+    if not FlagOn() or not AwardOpens(ev) then return end
+    CancelClose()
+    if not LCTrade.IsShown() then Reveal() end
 end
 
 -- TRADE_SHOW inserts only while the council switch is on, a real session is
@@ -1627,13 +1720,21 @@ local function SessionLive(state)
         and state.sessionId ~= "" and state.test ~= true
 end
 
+-- TradeFrame.lua:72 appends " (*)" when the partner is on another realm.
+local function StripStar(text)
+    if type(text) ~= "string" then return nil end
+    local stripped = text:gsub("%s*%(%*%)%s*$", "")
+    if stripped == "" then return nil end
+    return stripped
+end
+
 local function PartnerGUID()
     local key = PlayerKey(KAUtil.ReadableString(UnitGUID("npc")))
     if key then return key end
     local box = TradeFrameRecipientNameText
     local text = box and box.GetText and box:GetText()
-    text = KAUtil.ReadableString(text)
-    if type(text) ~= "string" or text == "" then return nil end
+    text = StripStar(KAUtil.ReadableString(text))
+    if not text then return nil end
     local ident = KASC and KASC.Identity
     if not ident or not ident.ResolvePlayer then return nil end
     return PlayerKey(ident.ResolvePlayer(text))
@@ -1657,7 +1758,13 @@ local function QueueFor(state, partner)
         local row = rows[i]
         local info = classed[row.dropKey]
         if row.winnerGUID == partner and info and info.kind == "ready" then
-            queue[#queue + 1] = { dropKey = row.dropKey, bag = info.bag, slot = info.slot }
+            local drop = state.drops and state.drops[row.dropKey]
+            queue[#queue + 1] = {
+                dropKey = row.dropKey,
+                bag = info.bag,
+                slot = info.slot,
+                link = type(drop) == "table" and drop.link or nil,
+            }
         end
     end
     return queue
@@ -1678,19 +1785,28 @@ local function FreeSlots()
     return out
 end
 
-local function PlaceOne(bag, slot, tradeSlot)
-    if InCombat() then return false end
+local function PlaceOne(item, tradeSlot)
+    if InCombat() or type(item) ~= "table" then return false end
     local pickup = C_Container and C_Container.PickupContainerItem
+    local linkOf = C_Container and C_Container.GetContainerItemLink
     if type(pickup) ~= "function" or type(ClickTradeButton) ~= "function" then return false end
-    cursorOwned = true
-    local okPick = pcall(pickup, bag, slot)
-    local okClick = pcall(ClickTradeButton, tradeSlot)
-    cursorOwned = false
-    if type(CursorHasItem) == "function" and CursorHasItem() then
-        if type(ClearCursor) == "function" then pcall(ClearCursor) end
+    if type(linkOf) ~= "function" or not SameLink(linkOf(item.bag, item.slot), item.link) then
         return false
     end
-    return okPick and okClick
+    if type(CursorHasItem) == "function" and CursorHasItem() then return false end
+    cursorOwned = true
+    local okPick = pcall(pickup, item.bag, item.slot)
+    local held = type(CursorHasItem) ~= "function" or CursorHasItem()
+    if not okPick or not held then
+        cursorOwned = false
+        return false
+    end
+    -- The click is not the handoff. The slot event is. Clearing the cursor
+    -- here pulls the item back when the server has not confirmed yet.
+    if activeTrade then activeTrade.pending[tradeSlot] = item end
+    local okClick = pcall(ClickTradeButton, tradeSlot)
+    cursorOwned = false
+    return okClick == true
 end
 
 local function StepInsert(tok, item, slot)
@@ -1698,15 +1814,13 @@ local function StepInsert(tok, item, slot)
     if not BlizzardTradeOpen() or InCombat() then return end
     if type(CursorHasItem) == "function" and CursorHasItem() then return end
     if not SlotFree(slot) then return end
-    if not PlaceOne(item.bag, item.slot, slot) then return end
-    activeTrade.placed[item.dropKey] = true
-    ShownRefresh()
+    PlaceOne(item, slot)
 end
 
 local function BeginInsert(partner, queue, slots, n)
     tradeToken = tradeToken + 1
     local tok = tradeToken
-    activeTrade = { partner = partner, placed = {} }
+    activeTrade = { partner = partner, placed = {}, pending = {} }
     ClearStagger()
     for i = 1, n do
         local item, slot, delay = queue[i], slots[i], 0.05 + 0.1 * (i - 1)
@@ -1717,11 +1831,15 @@ local function BeginInsert(partner, queue, slots, n)
 end
 
 local function OnTradeShow()
-    if not FlagOn() or InCombat() then return end
+    ClearSnap()
+    slotsLive = true
+    if not FlagOn() then return end
     local state = State()
-    if not SessionLive(state) then return end
     NoteSession(state)
+    if not SessionLive(state) then return end
     local partner = PartnerGUID()
+    if partner then snapPartner = partner end
+    if InCombat() then return end
     if not partner or OpenFor(state, partner) == 0 then return end
     local queue, slots = QueueFor(state, partner), FreeSlots()
     local n = #queue
@@ -1733,70 +1851,142 @@ local function OnTradeShow()
     BeginInsert(partner, queue, slots, n)
 end
 
-local function CopyPlaced(src)
-    local out = {}
-    if type(src) ~= "table" then return out end
-    for key, on in pairs(src) do
-        if on then out[key] = true end
+-- GetTradePlayerItemLink is Wiki.lua:6808. A secret link is not stored.
+-- pcall keeps a tainted read from escaping. Only the string is kept.
+local function ReadSlotLink(slot)
+    if type(GetTradePlayerItemLink) ~= "function" then return nil end
+    local ok, link = pcall(GetTradePlayerItemLink, slot)
+    if not ok then return nil end
+    link = KAUtil.ReadableString(link)
+    if type(link) ~= "string" or link == "" then return nil end
+    return link
+end
+
+local function RememberSlots()
+    for slot = 1, TRADE_SLOTS do
+        slotSnap[slot] = ReadSlotLink(slot)
     end
-    return out
+    local partner = PartnerGUID()
+    if partner then snapPartner = partner end
+end
+
+local function SnapLinks()
+    local links = {}
+    for slot = 1, TRADE_SLOTS do
+        if type(slotSnap[slot]) == "string" then links[#links + 1] = slotSnap[slot] end
+    end
+    return links
+end
+
+local function ConfirmPending(slot)
+    if not activeTrade or type(activeTrade.pending) ~= "table" then return end
+    local item = activeTrade.pending[slot]
+    if type(item) ~= "table" then return end
+    if not SameLink(slotSnap[slot], item.link) then return end
+    activeTrade.placed[item.dropKey] = true
+    activeTrade.pending[slot] = nil
+    ShownRefresh()
 end
 
 local function OnClosed()
-    if activeTrade and activeTrade.placed then
-        closedPlaced = CopyPlaced(activeTrade.placed)
-    end
+    slotsLive = false
     AbortInsert()
+    HoldSnap()
     ShownRefresh()
 end
 
 local function OnAbort()
-    closedPlaced = nil
+    slotsLive = false
+    ClearSnap()
     CancelClose()
     AbortInsert()
     ShownRefresh()
 end
 
-local function FinishTrade()
-    local source = (activeTrade and activeTrade.placed) or closedPlaced
-    local marked = 0
-    if type(source) == "table" then
-        for key, on in pairs(source) do
-            if on then
-                handed[key] = true
-                marked = marked + 1
+local function OnCombat()
+    AbortInsert()
+    ShownRefresh()
+end
+
+local function DropLink(state, dropKey)
+    local drop = state and state.drops and state.drops[dropKey]
+    if type(drop) ~= "table" then return nil end
+    return drop.link
+end
+
+local function ClaimRow(state, rows, link, claimed)
+    local best
+    for i = 1, #rows do
+        local row = rows[i]
+        local key = row.dropKey
+        if not handed[key] and not claimed[key] and SameLink(link, DropLink(state, key)) then
+            if not best or (snapPartner and row.winnerGUID == snapPartner
+                and best.winnerGUID ~= snapPartner) then
+                best = row
             end
         end
     end
+    return best
+end
+
+local function FinishTrade()
+    if #SnapLinks() == 0 and slotsLive then RememberSlots() end
+    local state = State()
+    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local links = SnapLinks()
+    local claimed = {}
+    local marked = 0
+    for i = 1, #links do
+        local row = ClaimRow(state, rows, links[i], claimed)
+        if row then
+            claimed[row.dropKey] = true
+            RememberHanded(row.dropKey)
+            marked = marked + 1
+        end
+    end
+    slotsLive = false
+    ClearSnap()
     activeTrade = nil
-    closedPlaced = nil
     tradeToken = tradeToken + 1
     ClearStagger()
     ShownRefresh()
     if marked > 0 and LCTrade.OpenCount() == 0 then ArmClose() end
 end
 
+-- A secret message throws on ==. ReadableString returns nil for one.
+-- LE_GAME_ERR_TRADE_COMPLETE is nil on a client that does not define it.
 local function TradeComplete(errorType, message)
-    if errorType == LE_GAME_ERR_TRADE_COMPLETE then return true end
-    if type(ERR_TRADE_COMPLETE) == "string" and message == ERR_TRADE_COMPLETE then
+    local typeSecret = KAUtil.IsSecret(errorType)
+    if not typeSecret and LE_GAME_ERR_TRADE_COMPLETE ~= nil
+        and errorType == LE_GAME_ERR_TRADE_COMPLETE then
         return true
     end
-    return errorType == "ERR_TRADE_COMPLETE"
+    local msg = KAUtil.ReadableString(message)
+    if type(ERR_TRADE_COMPLETE) == "string" and msg == ERR_TRADE_COMPLETE then
+        return true
+    end
+    if typeSecret then return false end
+    return KAUtil.ReadableString(errorType) == "ERR_TRADE_COMPLETE"
 end
 
 local function OnInfo(errorType, message)
     if TradeComplete(errorType, message) then FinishTrade() end
 end
 
--- TRADE_ACCEPT_UPDATE is registered and ignored. Reading the trade slots from
--- that event taints the Blizzard trade frame.
+-- TRADE_REQUEST_CANCEL belongs to the request popup (FrameXML UIParent.lua:1651),
+-- not to an open trade. It is registered and ignored.
 local function OnTradeEvent(_, event, a, b)
     if event == "TRADE_SHOW" then
         OnTradeShow()
     elseif event == "TRADE_CLOSED" then
         OnClosed()
-    elseif event == "TRADE_REQUEST_CANCEL" or event == "PLAYER_REGEN_DISABLED" then
-        OnAbort()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        OnCombat()
+    elseif event == "TRADE_PLAYER_ITEM_CHANGED" then
+        RememberSlots()
+        if type(a) == "number" then ConfirmPending(a) end
+    elseif event == "TRADE_ACCEPT_UPDATE" then
+        RememberSlots()
     elseif event == "UI_INFO_MESSAGE" then
         OnInfo(a, b)
     end
@@ -1824,43 +2014,18 @@ function LCTrade.Bind()
     Bind()
 end
 
--- Lua 5.1 functions have no fields, so the wrap mark lives beside them.
-local hooked = {}
-
-local function WrapAfter(inner, after)
-    if type(inner) ~= "function" or hooked[inner] then return inner end
-    local function wrapped(...)
-        inner(...)
-        after()
-    end
-    hooked[wrapped] = true
-    return wrapped
+function LCTrade.OnBound()
+    Bind()
 end
 
-local function Arm(target, keys, after)
-    if type(target) ~= "table" then return end
-    local want = {}
-    for i = 1, #keys do
-        local key = keys[i]
-        want[key] = true
-        if type(target[key]) == "function" then
-            rawset(target, key, WrapAfter(target[key], after))
-        end
-    end
-    if getmetatable(target) then return end
-    setmetatable(target, {
-        __newindex = function(t, k, v)
-            if want[k] then v = WrapAfter(v, after) end
-            rawset(t, k, v)
-        end,
+-- LCWindows.Listen is the visible registration. Consider only refreshes a
+-- window that is already open. OnAward is what opens one, and Comms does
+-- not call it. Registering here and also wrapping the dispatcher would
+-- run Consider twice.
+local windows = KART.LCWindows
+if windows and windows.Listen then
+    windows.Listen("trade", {
+        OnOpen = LCTrade.Consider,
+        RefreshShown = LCTrade.Consider,
     })
 end
-
-KART.LC = KART.LC or {}
-Arm(KART.LC, { "SyncBound" }, function()
-    if LCTrade.Bind then LCTrade.Bind() end
-end)
-KART.LCWindows = KART.LCWindows or {}
-Arm(KART.LCWindows, { "OnOpen", "RefreshShown" }, function()
-    if LCTrade.Consider then LCTrade.Consider() end
-end)
