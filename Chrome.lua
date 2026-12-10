@@ -207,6 +207,7 @@ KART.InGameChangelog = {
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode.",
             "**Loot settings sit on their own tab.** Under Notes and above Settings.",
             "**The Loot tab shows KART, RC, or OFF.** The sheet can be prepared alone. The raid leader sends it, and there is no distributor name box.",
+            "**The sheet button confirms the save.** Alone it says Save the sheet. In a raid it says the sheet was sent. A refusal stays on the card.",
         },
     },
     {

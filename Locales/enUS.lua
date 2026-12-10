@@ -654,6 +654,11 @@ KART.L_enUS = {
     LC_DESC_TRANSMOG = "On marks the last answer as the transmog button. Off marks none.",
     LC_BTN_RESEND = "Send the sheet",
     LC_DESC_RESEND = "Sends the current path, the buttons, the transmog mark, and the council list.",
+    LC_BTN_SAVE = "Save the sheet",
+    LC_DESC_SAVE = "Saves the path, the buttons, the transmog mark, and the council list on this character.",
+    LC_SHEET_SAVED_AUTO = "Saved. It is sent automatically once you lead a raid.",
+    LC_SHEET_SAVED_MANUAL = "Saved. Send it with this button once you lead a raid.",
+    LC_SHEET_SENT = "Sent to the raid.",
     LC_HINT_COUNCIL = "Council members must be in the group when the sheet is sent, so their characters can be resolved.",
     -- LC6d Panel
     LC_DASH = "—",

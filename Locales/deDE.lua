@@ -654,6 +654,11 @@ KART.L_deDE = {
     LC_DESC_TRANSMOG = "An markiert die letzte Antwort als Transmog. Aus markiert keine.",
     LC_BTN_RESEND = "Blatt senden",
     LC_DESC_RESEND = "Schickt den Weg, die Knöpfe, die Transmog-Marke und die Council-Liste.",
+    LC_BTN_SAVE = "Blatt speichern",
+    LC_DESC_SAVE = "Speichert den Weg, die Knöpfe, die Transmog-Marke und die Council-Liste auf diesem Charakter.",
+    LC_SHEET_SAVED_AUTO = "Gespeichert. Wird automatisch gesendet, sobald du einen Raid leitest.",
+    LC_SHEET_SAVED_MANUAL = "Gespeichert. Senden mit diesem Knopf, sobald du einen Raid leitest.",
+    LC_SHEET_SENT = "Gesendet an den Raid.",
     LC_HINT_COUNCIL = "Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden.",
     -- LC6d Panel
     LC_DASH = "—",

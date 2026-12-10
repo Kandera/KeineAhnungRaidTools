@@ -261,7 +261,27 @@ local ok, err = xpcall(function()
     for i = 1, #KEYS do merrit.KART.L[KEYS[i]] = GERMAN[i] end
     RaidSim.As(merrit, function() editor.RefreshSheetControls() end)
     T.eq(editor.ButtonBoxes[2]:GetText(), "Aufwertung", "the boxes show the locale default")
+    RaidSim.As(bramor, function() leader.ClearSheetNotice() end)
+    local quietCard = leader.SettingsCard:GetHeight()
+    local sentChat = {}
+    bramor.env.print = function(msg) sentChat[#sentChat + 1] = tostring(msg) end
     click(bramor, leader.BtnResend)
+    bramor.env.print = nil
+    T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_RESEND,
+        "in the raid the button says send")
+    T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_SENT,
+        "a sent sheet says so under the button")
+    T.eq(sentChat[1], "|cff00ff00KART:|r " .. bramor.KART.L.LC_SHEET_SENT,
+        "a sent sheet is also one chat line")
+    local sentR, sentG, sentB = leader.SheetNotice:GetTextColor()
+    T.eq(sentR == 0 and sentG == 1 and sentB == 0, true, "the sent line is green")
+    T.eq(leader.SettingsCard:GetHeight() > quietCard, true, "the status line grows the card")
+    RaidSim.As(bramor, function()
+        local box = leader.ButtonBoxes[1]
+        box:GetScript("OnTextChanged")(box, true)
+    end)
+    T.eq(leader.SheetNotice:GetText(), "", "editing an answer clears the status line")
+    T.eq(leader.SettingsCard:GetHeight(), quietCard, "clearing the line shrinks the card")
     T.is_nil(heard("buttons"), "a locale default is not stored")
     T.is_nil(heard("transmog"), "the built-in mark is not stored")
     T.eq(heard("councilList") and heard("councilList")[1], ALRIC,
@@ -377,7 +397,11 @@ local ok, err = xpcall(function()
         merrit.env.print = function(msg) rightLine[#rightLine + 1] = tostring(msg) end
         click(merrit, editor.BtnResend)
         T.eq(sheets(), beforeRight, "a locked resend sends nothing")
-        T.eq(rightLine[1], merrit.KART.L.LC_SHEET_NORIGHT, "a locked resend names the missing right")
+        T.eq(#rightLine, 0, "a locked resend does not print")
+        T.eq(editor.SheetNotice:GetText(), merrit.KART.L.LC_SHEET_NORIGHT,
+            "a locked resend names the missing right")
+        local redR, redG, redB = editor.SheetNotice:GetTextColor()
+        T.eq(redR == 1 and redG == 0 and redB == 0, true, "a refusal is red")
         merrit.env.print = nil
 
         for i = 1, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
@@ -386,7 +410,9 @@ local ok, err = xpcall(function()
         bramor.env.print = function(msg) emptyLine[#emptyLine + 1] = tostring(msg) end
         click(bramor, leader.BtnResend)
         T.eq(sheets(), beforeEmpty, "an empty list sends nothing")
-        T.eq(emptyLine[1], bramor.KART.L.LC_SHEET_EMPTY, "an empty list names that reason")
+        T.eq(#emptyLine, 0, "an empty list does not print")
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_EMPTY,
+            "an empty list names that reason")
         T.eq(leader.ButtonBoxes[1]:GetText(), "", "an empty list leaves the draft")
         bramor.env.print = nil
 
@@ -396,7 +422,9 @@ local ok, err = xpcall(function()
         bramor.env.print = function(msg) charLine[#charLine + 1] = tostring(msg) end
         click(bramor, leader.BtnResend)
         T.eq(sheets(), beforeChar, "a control character sends nothing")
-        T.eq(charLine[1], bramor.KART.L.LC_SHEET_BADCHAR, "a control character names that reason")
+        T.eq(#charLine, 0, "a control character does not print")
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_BADCHAR,
+            "a control character names that reason")
         T.eq(leader.ButtonBoxes[1]:GetText(), "Need" .. string.char(1),
             "a control character leaves the draft")
         bramor.env.print = nil
@@ -407,8 +435,8 @@ local ok, err = xpcall(function()
         local printed = {}
         bramor.env.print = function(msg) printed[#printed + 1] = tostring(msg) end
         click(bramor, leader.BtnResend)
-        T.eq(#printed, 1, "a refused resend prints one line")
-        T.eq(printed[1], bramor.KART.L.LC_SHEET_GAP, "the line names the gap")
+        T.eq(#printed, 0, "a refused resend does not print")
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_GAP, "the line names the gap")
         T.eq(leader.ButtonBoxes[3]:GetText(), "Greed", "the resend leaves the draft")
         T.eq(bramor.env.KART_Settings.kartCouncilActive == true, false,
             "U6 a refused resend does not write the flag")
@@ -419,8 +447,8 @@ local ok, err = xpcall(function()
         T.eq(leader.ButtonBoxes[3]:GetText(), "Greed", "the path click leaves the draft")
         T.eq(bramor.env.KART_Settings.kartCouncilActive == true, false,
             "U6 the path checkbox does not write the flag")
-        T.eq(#printed, 1, "a refused path click prints one line")
-        T.eq(printed[1], bramor.KART.L.LC_SHEET_GAP, "the path click names the gap")
+        T.eq(#printed, 0, "a refused path click does not print")
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_GAP, "the path click names the gap")
         bramor.env.print = nil
 
         leader.ButtonBoxes[2]:SetText("Greed")
@@ -442,7 +470,9 @@ local ok, err = xpcall(function()
         T.eq(leader.CbPath:IsEnabled(), true, "solo leaves the sheet editable")
         T.eq(leader.ButtonBoxes[1]:IsEnabled(), true, "solo leaves the answer boxes editable")
         T.eq(leader.CouncilMembersEditBox:IsEnabled(), true, "solo leaves the council list editable")
-        T.eq(leader.BtnResend:IsEnabled(), true, "solo leaves send available")
+        T.eq(leader.BtnResend:IsEnabled(), true, "solo leaves save available")
+        T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_SAVE,
+            "solo names the button save")
         T.eq(leader.CbTransmog:IsEnabled(), true, "solo leaves the mark editable")
         T.eq(leader.CbAutoPass:IsEnabled(), true, "personal pass stays available while solo")
         T.eq(leader.CbAutoSend:IsEnabled(), true, "automatic send stays available while solo")
@@ -456,7 +486,14 @@ local ok, err = xpcall(function()
         leader.ButtonBoxes[2]:SetText("Gear")
         for i = 3, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
         leader.CbPath:SetChecked(true)
+        local savedChat = {}
+        bramor.env.print = function(msg) savedChat[#savedChat + 1] = tostring(msg) end
         click(bramor, leader.BtnResend)
+        bramor.env.print = nil
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_SAVED_AUTO,
+            "solo with automatic send confirms under the button")
+        T.eq(savedChat[1], "|cff00ff00KART:|r " .. bramor.KART.L.LC_SHEET_SAVED_AUTO,
+            "solo with automatic send confirms in chat")
         T.eq(sheets(), beforeSolo, "solo stores the sheet and does not publish")
         T.eq(bramor.env.KART_Settings.kartCouncilActive, flagBefore, "solo does not change the flag")
         T.eq(bramor.env.KART_Settings.lcSheet.council, true, "solo stores the path draft")
@@ -464,11 +501,23 @@ local ok, err = xpcall(function()
             "solo stores the buttons")
         T.is_nil(bramor.env.KART_Settings.lcSheet.distributor, "solo stores no distributor")
 
+        bramor.env.KART_Settings.lcAutoSendSheet = false
+        local manualChat = {}
+        bramor.env.print = function(msg) manualChat[#manualChat + 1] = tostring(msg) end
+        click(bramor, leader.BtnResend)
+        bramor.env.print = nil
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_SAVED_MANUAL,
+            "solo with automatic send off names the button")
+        T.eq(manualChat[1], "|cff00ff00KART:|r " .. bramor.KART.L.LC_SHEET_SAVED_MANUAL,
+            "that save is also one chat line")
+        bramor.env.KART_Settings.lcAutoSendSheet = true
         for i = 1, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
         local refused = {}
         bramor.env.print = function(msg) refused[#refused + 1] = tostring(msg) end
         click(bramor, leader.BtnResend)
-        T.eq(refused[1], bramor.KART.L.LC_SHEET_EMPTY, "solo refusal uses the empty line")
+        T.eq(#refused, 0, "solo refusal does not print")
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_EMPTY,
+            "solo refusal uses the empty line")
         T.deep_eq(bramor.env.KART_Settings.lcSheet.buttons, { "Town", "Gear" },
             "solo refusal does not store")
         T.eq(leader.CbPath:GetChecked(), true, "solo refusal snaps back to the draft")
@@ -478,6 +527,8 @@ local ok, err = xpcall(function()
         KARTTEST.solo[bramor.unit] = nil
         local beforeReturn = sheets()
         RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
+        T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_RESEND,
+            "a formed raid names the button send")
         T.eq(sheets(), beforeReturn + 1, "forming the raid sends the saved sheet once")
         T.deep_eq(heard("buttons"), { "Town", "Gear" }, "peers receive the saved buttons")
         T.eq(heard("council"), true, "peers receive the saved path")

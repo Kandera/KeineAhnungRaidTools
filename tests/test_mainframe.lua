@@ -248,6 +248,15 @@ do
     As(function() KART.RC.RefreshSheetEnablement() end)
     T.eq(child:GetHeight() >= 12 + KART.RC.SettingsCard:GetHeight(), true,
         "the loot scroll includes the reason line")
+    local beforeNotice = KART.RC.SettingsCard:GetHeight()
+    KART.RC.SheetNotice:SetText(KART.L.LC_SHEET_SENT)
+    As(function() KART.RC.LayoutSettingsCard() end)
+    T.eq(KART.RC.SettingsCard:GetHeight() > beforeNotice, true,
+        "the sheet notice adds to the loot card")
+    T.eq(child:GetHeight() >= 12 + KART.RC.SettingsCard:GetHeight(), true,
+        "the loot scroll includes the sheet notice")
+    KART.RC.SheetNotice:SetText("")
+    As(function() KART.RC.LayoutSettingsCard() end)
     fit(20, h13)
     As(function()
         KART.UI:ApplyStyle({
