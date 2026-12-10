@@ -568,8 +568,9 @@ local function installTradeHooks()
         combat = KARTTEST.inCombat,
         partner = KARTTEST.tradePartnerUnit,
         pickupRestore = _G.C_Container.PickupContainerItem,
+        link = _G.GetTradePlayerItemLink,
     }
-    local filled, cursor = {}, false
+    local filled, cursor, cursorLink = {}, false, nil
     local frame = { shown = true }
     function frame:IsShown() return self.shown end
     _G.TradeFrame = frame
@@ -577,17 +578,29 @@ local function installTradeHooks()
         if filled[slot] then return "Item" end
         return nil
     end
+    _G.GetTradePlayerItemLink = function(slot)
+        local value = filled[slot]
+        if type(value) == "string" then return value end
+        if value then return cursorLink end
+        return nil
+    end
     _G.ClickTradeButton = function(slot)
         hookSaved.clicks = (hookSaved.clicks or 0) + 1
-        if cursor then
-            filled[slot] = true
-            cursor = false
-        end
+        if not cursor then return end
+        filled[slot] = cursorLink or true
+        cursor = false
+        -- The slot event is the handoff's confirmation. AdvanceTime does not
+        -- restore the frame owner, so name the client that scheduled the click.
+        local owner = KARTTEST.frameOwner
+        if RaidSim.active then KARTTEST.frameOwner = RaidSim.active.name end
+        KARTTEST.FireEvent("TRADE_PLAYER_ITEM_CHANGED", slot)
+        KARTTEST.frameOwner = owner
     end
     _G.CursorHasItem = function() return cursor end
     _G.ClearCursor = function() cursor = false end
-    _G.C_Container.PickupContainerItem = function()
+    _G.C_Container.PickupContainerItem = function(bag, slot)
         hookSaved.picks = (hookSaved.picks or 0) + 1
+        cursorLink = _G.C_Container.GetContainerItemLink(bag, slot)
         cursor = true
     end
     hookSaved.clicks, hookSaved.picks = 0, 0
@@ -603,6 +616,7 @@ local function restoreTradeHooks()
     _G.ClearCursor = hookSaved.clear
     _G.CursorHasItem = hookSaved.cursor
     _G.TradeFrame = hookSaved.frame
+    _G.GetTradePlayerItemLink = hookSaved.link
     if hookSaved.pickupRestore then
         _G.C_Container.PickupContainerItem = hookSaved.pickupRestore
     end

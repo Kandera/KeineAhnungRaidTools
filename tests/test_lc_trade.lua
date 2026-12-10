@@ -28,6 +28,7 @@ local saved = {
     frame = _G.TradeFrame,
     name = _G.TradeFrameRecipientNameText,
     err = _G.ERR_TRADE_COMPLETE,
+    link = _G.GetTradePlayerItemLink,
     pickup = _G.C_Container.PickupContainerItem,
     bags = KARTTEST.bags,
     times = KARTTEST.bagTradeTime,
@@ -37,12 +38,14 @@ local saved = {
 }
 
 local filled, picks, clicks, clears, cursor = {}, {}, {}, 0, false
+local cursorLink
 local tradeFrame
 
 local function resetTrade()
-    filled, picks, clicks, clears, cursor = {}, {}, {}, 0, false
+    filled, picks, clicks, clears, cursor, cursorLink = {}, {}, {}, 0, false, nil
     tradeFrame.shown = false
     KARTTEST.tradePartnerUnit = nil
+    KARTTEST.tradeSlotLag = nil
     KARTTEST.inCombat = false
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime = {}
@@ -58,11 +61,24 @@ local function install()
         if filled[slot] then return "Item" end
         return nil
     end
+    _G.GetTradePlayerItemLink = function(slot)
+        local value = filled[slot]
+        if type(value) == "string" then return value end
+        if value then return LINK end
+        return nil
+    end
     _G.ClickTradeButton = function(slot)
         clicks[#clicks + 1] = slot
+        if KARTTEST.tradeSlotLag then return end
         if cursor then
-            filled[slot] = true
+            filled[slot] = cursorLink or LINK
             cursor = false
+            -- AdvanceTime restores the client but not the frame owner, so the
+            -- slot event would miss the trade listener that client registered.
+            local owner = KARTTEST.frameOwner
+            if RaidSim.active then KARTTEST.frameOwner = RaidSim.active.name end
+            KARTTEST.FireEvent("TRADE_PLAYER_ITEM_CHANGED", slot)
+            KARTTEST.frameOwner = owner
         end
     end
     _G.CursorHasItem = function() return cursor end
@@ -72,6 +88,7 @@ local function install()
     end
     _G.C_Container.PickupContainerItem = function(bag, slot)
         picks[#picks + 1] = { bag = bag, slot = slot }
+        cursorLink = (KARTTEST.bags[bag] or {})[slot]
         cursor = true
     end
     KARTTEST.inRange = KARTTEST.inRange or {}
@@ -104,7 +121,9 @@ local function restore()
     _G.TradeFrame = saved.frame
     _G.TradeFrameRecipientNameText = saved.name
     _G.ERR_TRADE_COMPLETE = saved.err
+    _G.GetTradePlayerItemLink = saved.link
     _G.C_Container.PickupContainerItem = saved.pickup
+    KARTTEST.tradeSlotLag = nil
     KARTTEST.bags = saved.bags or {}
     KARTTEST.bagTradeTime = saved.times or {}
     KARTTEST.inCombat = saved.combat
@@ -300,6 +319,10 @@ local ok, err = xpcall(function()
         local btn = bramor.KART.LCTrade.TradeButton(1)
         T.eq(btn:IsEnabled(), false, "a handed card disables its button")
         T.eq(btn.tooltipText, bramor.KART.L.LC_TRADE_TIP_ALL, "the disabled button says so")
+        local motioned
+        btn.SetMotionScriptsWhileDisabled = function(_, on) motioned = on end
+        bramor.KART.LCTrade.Refresh()
+        T.eq(motioned, true, "a disabled trade button still receives its tooltip")
         T.eq(btn:GetParent().dot:IsShown(), false, "the range dot hides once nothing is ready")
         T.eq(bramor.KART.LCTrade.IsShown(), true, "the window stays up for the three seconds")
     end)
@@ -333,10 +356,10 @@ local ok, err = xpcall(function()
     local picksAt = #picks
     fire("TRADE_REQUEST_CANCEL")
     KARTTEST.AdvanceTime(0.2)
-    T.eq(#picks, picksAt, "a cancel drops the staggered insert")
+    T.eq(#picks, picksAt + 1, "a request cancel is the popup and does not drop the insert")
     asBramor(function()
-        T.is_nil(bramor.KART.LCTrade.Active(), "a cancel clears the active insert")
-        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready", "a cancel leaves the item ready")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "trading",
+            "the insert still lands after a request cancel")
     end)
 
     resetTrade()
@@ -458,26 +481,26 @@ local ok, err = xpcall(function()
     openSession("trade-cursor", 1)
     fillBags(1)
     KARTTEST.tradePartnerUnit = "raid5"
+    KARTTEST.tradeSlotLag = true
     tradeFrame.shown = true
-    _G.ClickTradeButton = function(slot)
-        clicks[#clicks + 1] = slot
-    end
     asBramor(function() bramor.KART.LCTrade.Show() end)
     local cleared = clears
     fire("TRADE_SHOW")
     KARTTEST.AdvanceTime(0.2)
-    T.eq(clears > cleared, true, "a cursor that stays put is cleared")
+    T.eq(clears, cleared, "a cursor that stays put is not cleared")
+    T.eq(cursor, true, "the lagged slot leaves the item on the cursor")
     asBramor(function()
         T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
-            "a failed click leaves the row ready")
+            "a lagged click is not in trade yet")
     end)
-    _G.ClickTradeButton = function(slot)
-        clicks[#clicks + 1] = slot
-        if cursor then
-            filled[slot] = true
-            cursor = false
-        end
-    end
+    KARTTEST.tradeSlotLag = nil
+    filled[1] = LINK
+    cursor = false
+    fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "trading",
+            "the slot event is what marks the item in trade")
+    end)
 
     resetTrade()
     openSession("trade-seven", 7)
@@ -511,21 +534,302 @@ local ok, err = xpcall(function()
         bramor.KART.LCTrade.ToggleMin()
         T.eq(bramor.KART.LCTrade.Minimized(), false, "the button restores")
         T.eq(box:GetWidth(), 460, "restoring brings the 460 width back")
+        local track = box.scroll and box.scroll.track
+        T.eq(track and track.IsShown and track:IsShown(), true,
+            "restoring a long list shows the scroll bar")
     end)
 
     asBramor(function()
         bramor.KART.LCTrade.Hide()
         bramor.KART.LCTrade.Consider()
-        T.eq(bramor.KART.LCTrade.IsShown(), true, "an open handoff shows the window on its own")
+        T.eq(bramor.KART.LCTrade.IsShown(), false,
+            "a closed window stays closed until the next own award")
+        bramor.KART.LCTrade.OnAward({
+            kind = "CL_ANSWER", dropKey = keyOf(1), playerGUID = ALRIC,
+        })
+        T.eq(bramor.KART.LCTrade.IsShown(), false, "another raider's answer does not open it")
+        bramor.KART.LCTrade.OnAward({
+            kind = "CL_GIVEN", dropKey = keyOf(1), holderGUID = MERRIT, winnerGUID = ALRIC,
+        })
+        T.eq(bramor.KART.LCTrade.IsShown(), false, "someone else's award does not open it")
+        bramor.KART.LCTrade.OnAward({
+            kind = "CL_GIVEN", dropKey = keyOf(1), holderGUID = BRAMOR, winnerGUID = SINJA,
+        })
+        T.eq(bramor.KART.LCTrade.IsShown(), true, "the holder's own award opens it")
     end)
 
     RaidSim.As(sinja, function()
         sinja.KART.LCTrade.Show()
         local line = sinja.KART.LCTrade.LineText(1)
+        T.eq(sinja.KART.LCTrade.OpenCount(), 0, "a waiting line does not count as open")
         T.eq(line:find(sinja.KART.L.LC_TRADE_OWED, 1, true), 1, "the winner's probe is the debt")
         T.eq(line:find("Bramor", 1, true) ~= nil, true, "the debt names the holder")
         T.eq(sinja.KART.LCTrade.Cards() >= 1, true, "the winner sees a card")
         sinja.KART.LCTrade.Hide()
+    end)
+
+    local function complete()
+        fire("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
+    end
+
+    local function showTrade()
+        KARTTEST.tradePartnerUnit = "raid5"
+        tradeFrame.shown = true
+        asBramor(function() bramor.KART.LCTrade.Show() end)
+        fire("TRADE_SHOW")
+        KARTTEST.AdvanceTime(0.2)
+    end
+
+    resetTrade()
+    openSession("trade-abort", 1)
+    fillBags(1)
+    showTrade()
+    fire("TRADE_CLOSED")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "a close without a complete message hands nothing over")
+    end)
+    fire("TRADE_REQUEST_CANCEL")
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "handed",
+            "a request cancel between close and complete still hands the item over")
+    end)
+
+    resetTrade()
+    openSession("trade-foreign", 1)
+    fillBags(1)
+    showTrade()
+    fire("TRADE_CLOSED")
+    KARTTEST.AdvanceTime(2.1)
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "a later trade's complete message does not hand the old item over")
+    end)
+    KARTTEST.tradePartnerUnit = "raid4"
+    tradeFrame.shown = true
+    filled[1] = nil
+    fire("TRADE_SHOW")
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "opening another trade clears the old slots before that complete")
+    end)
+
+    resetTrade()
+    openSession("trade-removed", 1)
+    fillBags(1)
+    showTrade()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "trading", "the slot event put it in trade")
+    end)
+    filled[1] = nil
+    fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "taking the item back out before accept is not a handoff")
+    end)
+
+    resetTrade()
+    openSession("trade-manual", 1)
+    fillBags(1)
+    KARTTEST.inCombat = true
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    local manualPicks = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, manualPicks, "combat does not insert on its own")
+    filled[1] = LINK
+    fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "handed",
+            "a hand trade in combat is handed over when it completes")
+    end)
+
+    resetTrade()
+    openSession("trade-secret", 1)
+    fillBags(1)
+    showTrade()
+    local secret = setmetatable({}, { __eq = function() error("secret compare") end })
+    KARTTEST.secretValues[secret] = true
+    fire("UI_INFO_MESSAGE", secret, secret)
+    KARTTEST.secretValues[secret] = nil
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "trading",
+            "a secret complete message does not hand the item over")
+    end)
+
+    resetTrade()
+    refill()
+    local owedAt = GetServerTime()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-owed",
+        encounter = ENC, killedAt = owedAt, drops = drops(2),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = bramor.KART.LCSession.DropKey(ITEM, 1, ENC, owedAt),
+        winnerGUID = SINJA, holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = bramor.KART.LCSession.DropKey(ITEM, 1, ENC, owedAt),
+        playerGUID = BRAMOR, deadline = GetServerTime() + 4000,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = bramor.KART.LCSession.DropKey(ITEM, 2, ENC, owedAt),
+        winnerGUID = BRAMOR, holderGUID = MERRIT, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = bramor.KART.LCSession.DropKey(ITEM, 2, ENC, owedAt),
+        playerGUID = MERRIT, deadline = GetServerTime() + 4000,
+    })
+    drain()
+    fillBags(1)
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.OpenCount(), 1, "the owed line is not an open handoff")
+        bramor.KART.LCTrade.Show()
+    end)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.OpenCount(), 0, "an owed line does not keep the handoff open")
+        T.eq(bramor.KART.LCTrade.IsShown(), true, "the window waits out the three seconds")
+    end)
+    KARTTEST.AdvanceTime(3)
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.IsShown(), false, "an owed line does not block the three-second close")
+    end)
+
+    resetTrade()
+    refill()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-copies",
+        encounter = ENC, killedAt = AT, drops = drops(2),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(1), winnerGUID = SINJA,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = keyOf(1), playerGUID = BRAMOR,
+        deadline = GetServerTime() + 4000,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(2), winnerGUID = ALRIC,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = keyOf(2), playerGUID = BRAMOR,
+        deadline = GetServerTime() + 4000,
+    })
+    drain()
+    fillBags(2)
+    showTrade()
+    T.eq(#clicks, 1, "the first winner takes one copy")
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "handed", "the first copy is handed over")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(2)), "ready",
+            "the second copy keeps its own bag slot")
+    end)
+    filled = {}
+    KARTTEST.tradePartnerUnit = "raid4"
+    local second = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, second + 1, "the second winner is inserted from the remaining copy")
+
+    resetTrade()
+    openSession("trade-seventh", 7)
+    fillBags(7)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(1)
+    complete()
+    filled = {}
+    local seventh = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, seventh + 1, "the second trade inserts the seventh item")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(7)), "trading", "the seventh item is the one inserted")
+    end)
+
+    resetTrade()
+    openSession("trade-star", 1)
+    fillBags(1)
+    _G.TradeFrameRecipientNameText = {
+        GetText = function() return "Sinja-TarrenMill (*)" end,
+    }
+    tradeFrame.shown = true
+    local starPicks = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, starPicks + 1, "a cross-realm star on the name still resolves")
+
+    resetTrade()
+    local reloadAt = GetServerTime()
+    local reloadKey = bramor.KART.LCSession.DropKey(ITEM, 1, ENC, reloadAt)
+    refill()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-reload",
+        encounter = ENC, killedAt = reloadAt, drops = drops(1),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = reloadKey, winnerGUID = SINJA,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = reloadKey, playerGUID = BRAMOR,
+        deadline = GetServerTime() + 4000,
+    })
+    drain()
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    complete()
+    asBramor(function()
+        local kept = bramor.KART.LC.State().tradeHanded
+        T.eq(type(kept), "table", "the handoff is stored on the session")
+        T.eq(kept[reloadKey], true, "the stored handoff is the drop key")
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+    end)
+    local stored = bramor.env.KART_LCSession.byGuid[BRAMOR]
+    T.eq(stored and stored.session and stored.session.tradeHanded[reloadKey], true,
+        "logout keeps the handoff")
+    asBramor(function()
+        bramor.KART.LC.Reset()
+        bramor.KART.LCTrade.Consider()
+        T.is_nil(bramor.KART.LCTrade.RowStatus(reloadKey), "reset drops the in-memory handoff")
+        KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+    end)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    local reloadPicks = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, reloadPicks, "the next trade with that winner inserts nothing")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(reloadKey), "handed",
+            "the reloaded handoff is still handed over")
     end)
 end, debug.traceback)
 
