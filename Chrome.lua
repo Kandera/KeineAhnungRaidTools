@@ -200,6 +200,7 @@ KART.InGameChangelog = {
             "**A stuck trade is written down.** /kart probe trade off stops that reading.",
             "**Council window scrollbars can be dragged.**",
             "**Escape and the close button hide the council panel.** They do not leave the minimized bar. The minimize button still does.",
+            "**Council text grows back when the font does.** A narrowed line is measured again and does not stay an ellipsis. The vote title stays whole when there is room; the test tag shortens first.",
             "**The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.",
             "**A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.",
             "**A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman.",

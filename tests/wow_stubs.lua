@@ -1173,11 +1173,12 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Colour and hyperlink codes are not drawn. A link's visible text sits between
     -- the |h markers. GetStringWidth is FontString.lua:115. GetUnboundedStringWidth
     -- is FontString.lua:134. On the client they match when the line is not limited
-    -- by its box (KART_Probe.card writes both). This harness does not clip a line
-    -- down to SetWidth, so both getters return that full width: 0.75 of the font
-    -- size per visible character, plus the pixel width of each |Tpath:N|t. Without
-    -- a font size both use 6px per character plus the same texture width. 0.55 was
-    -- narrower than the client, so a title that ran into the next control still passed.
+    -- by its box. Once word wrap is off and a width is set, GetStringWidth is the
+    -- rendered width, at most that box. GetUnboundedStringWidth stays the full
+    -- line. Both use 0.75 of the font size per visible character, plus the pixel
+    -- width of each |Tpath:N|t. Without a font size both use 6px per character
+    -- plus the same texture width. 0.55 was narrower than the client, so a title
+    -- that ran into the next control still passed.
     local function visibleChars(value)
         local plain = value or ""
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
@@ -1203,7 +1204,13 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
         return base + textureWidth(raw)
     end
     function f:GetStringWidth()
-        return measuredWidth(text)
+        local full = measuredWidth(text)
+        -- A set width with wrapping off is the client: the getter cannot see
+        -- past the box, so a later layout that trusts it never grows the line.
+        if wordWrap == false and f._sizedW and width > 0 and full > width then
+            return width
+        end
+        return full
     end
     function f:GetUnboundedStringWidth()
         return measuredWidth(text)

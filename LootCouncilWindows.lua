@@ -41,6 +41,20 @@ local function PaintBackdrop(window, bg, border)
     window:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
 end
 
+-- GetUnboundedStringWidth is FontString.lua:134. GetStringWidth
+-- (FontString.lua:115) stops at the box once wrapping is off, so a line
+-- that was narrowed would stay narrowed. The full width is the one to trust.
+function LCWindows.TextWidth(fs)
+    if not fs then return 0 end
+    local w
+    if fs.GetUnboundedStringWidth then w = fs:GetUnboundedStringWidth() end
+    if type(w) ~= "number" or w < 1 then
+        w = fs.GetStringWidth and fs:GetStringWidth() or 0
+    end
+    if type(w) ~= "number" or w < 0 then return 0 end
+    return w
+end
+
 -- One anchor plus an explicit size. A glyph wider than the 26px button would
 -- stick into its neighbour, so the drawn width is capped.
 -- FontString:SetWordWrap is FontString.lua:245. SetSize is ScriptRegionResizing.lua:77.
@@ -49,8 +63,8 @@ function LCWindows.FitText(fs, maxW, height)
     if not fs._lcKind then fs._lcKind = "text" end
     if fs.SetWordWrap then fs:SetWordWrap(false) end
     if fs.SetMaxLines then fs:SetMaxLines(1) end
-    local w = fs.GetStringWidth and fs:GetStringWidth() or 0
-    if type(w) ~= "number" or w < 1 then w = 1 end
+    local w = LCWindows.TextWidth(fs)
+    if w < 1 then w = 1 end
     if type(maxW) == "number" and w > maxW then w = maxW end
     local h = height
     if type(h) ~= "number" or h < 1 then
@@ -59,6 +73,38 @@ function LCWindows.FitText(fs, maxW, height)
     if type(h) ~= "number" or h < 1 then h = 14 end
     fs:SetSize(w, h)
     return w
+end
+
+-- The title keeps its full width when the row has room. Spare room goes to
+-- the suffix. A title that itself does not fit is the one that gets capped,
+-- and then the suffix is hidden.
+function LCWindows.FitTitle(title, tag, room, height)
+    local titleFull = LCWindows.TextWidth(title)
+    local tagOn = tag and tag.IsShown and tag:IsShown()
+    local tagFull = tagOn and LCWindows.TextWidth(tag) or 0
+    local gap = tagFull > 0 and 6 or 0
+    if type(room) ~= "number" or room < 1 then room = titleFull + gap + tagFull end
+    local titleW, tagW
+    if titleFull + gap + tagFull <= room + 0.01 then
+        titleW, tagW = titleFull, tagFull
+    elseif titleFull <= room then
+        titleW = titleFull
+        tagW = room - titleFull - gap
+        if tagW < 1 then tagW = 0 end
+    else
+        titleW, tagW = room, 0
+    end
+    if titleW < 1 then titleW = 1 end
+    LCWindows.FitText(title, titleW, height)
+    if tagOn then
+        if tagW < 1 then
+            tag:Hide()
+        else
+            LCWindows.FitText(tag, tagW, height)
+            tag:Show()
+        end
+    end
+    return titleW, tagW
 end
 
 local function FitGlyph(btn)
@@ -426,7 +472,8 @@ function LCWindows.CapTitle(title, stop, gap, height, reserved)
         room = edge - left - (gap or 6) - (reserved or 0)
     end
     if type(room) ~= "number" or room < 1 then
-        room = title.GetStringWidth and title:GetStringWidth() or 1
+        room = LCWindows.TextWidth(title)
+        if room < 1 then room = 1 end
     end
     return LCWindows.FitText(title, room, height)
 end

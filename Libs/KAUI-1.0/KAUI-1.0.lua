@@ -687,10 +687,19 @@ end
 
 -- Grow a modern button so its label is not clipped by the rounded mask.
 function nsProto:FitButtonToLabel(btn, pad)
-    if not btn or not btn.text or not btn.text.GetStringWidth then return end
+    local text = btn and btn.text
+    if not text then return end
+    -- GetUnboundedStringWidth is FontString.lua:134. GetStringWidth
+    -- (FontString.lua:115) stops at the current box, so a font change
+    -- would leave the button at the old width.
+    local measured
+    if text.GetUnboundedStringWidth then measured = text:GetUnboundedStringWidth() end
+    if type(measured) ~= "number" then
+        measured = text.GetStringWidth and text:GetStringWidth() or 0
+    end
     pad = pad or 24
     local extra = btn.swatch and 20 or 0
-    local need = (btn.text:GetStringWidth() or 0) + pad + extra
+    local need = (measured or 0) + pad + extra
     local w, h = btn:GetSize()
     if need > (w or 0) then
         btn:SetSize(need, h)
