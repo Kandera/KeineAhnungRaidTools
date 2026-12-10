@@ -41,6 +41,7 @@ local CLIENT_FILES = {
     "AutoLog.lua",
     "RCCompanion.lua",
     "RCOwed.lua",
+    "TradeProbe.lua",
 }
 
 local LIB_FILES = {

@@ -324,9 +324,9 @@ local ok, err = xpcall(function()
     slash("probe")
     local again = bramor.env.KART_Probe
     T.eq(again and again.schemaVersion, 1, "a secret tooltip still stores the row")
-    T.eq(again.trade and again.trade.secret, true, "a secret trade line is marked secret")
-    T.is_nil(again.trade.line, "a secret trade line is not stored")
-    T.eq(again.trade.secrets, 1, "a secret trade line is counted")
+    T.eq(again.tradeLine and again.tradeLine.secret, true, "a secret trade line is marked secret")
+    T.is_nil(again.tradeLine.line, "a secret trade line is not stored")
+    T.eq(again.tradeLine.secrets, 1, "a secret trade line is counted")
     T.eq(again.cbor and again.cbor.ok, true, "the other measurements still ran")
     T.eq(again.confirmLootRoll, "raid-only", "a secret line still does not roll")
 
@@ -344,18 +344,18 @@ local ok, err = xpcall(function()
     KARTTEST.bagTradeTime["item:99003"] = 3661
     slash("probe")
     local kept = bramor.env.KART_Probe
-    T.eq(kept.trade and kept.trade.secret, false, "a secret name does not hide a later trade line")
-    T.eq(type(kept.trade.line) == "string" and kept.trade.line:find("You may trade", 1, true) ~= nil, true,
+    T.eq(kept.tradeLine and kept.tradeLine.secret, false, "a secret name does not hide a later trade line")
+    T.eq(type(kept.tradeLine.line) == "string" and kept.tradeLine.line:find("You may trade", 1, true) ~= nil, true,
         "the scan keeps looking after a secret line")
-    T.eq(kept.trade.secrets, 1, "the secret name is counted")
+    T.eq(kept.tradeLine.secrets, 1, "the secret name is counted")
 
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime["item:99003"] = nil
     KARTTEST.secretValues[BIND_TRADE_TIME_REMAINING] = true
     slash("probe")
     local hidden = bramor.env.KART_Probe
-    T.eq(hidden.trade and hidden.trade.secret, true, "a secret trade pattern marks the search")
-    T.is_nil(hidden.trade.line, "a secret trade pattern is not searched")
+    T.eq(hidden.tradeLine and hidden.tradeLine.secret, true, "a secret trade pattern marks the search")
+    T.is_nil(hidden.tradeLine.line, "a secret trade pattern is not searched")
     _G.issecretvalue = prevSecret
     KARTTEST.secretValues[secret] = nil
     KARTTEST.secretValues[otherSecret] = nil

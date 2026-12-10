@@ -328,12 +328,23 @@ local function RealmNow()
     }
 end
 
+-- A tooltip reading is not the trade ring. The ring is a list. /kart probe
+-- replaces the row and puts that list back, so a later reading does not
+-- drop the trades that were saved.
+local function RingOf(store)
+    if type(store) ~= "table" then return nil end
+    local trade = store.trade
+    if type(trade) ~= "table" then return nil end
+    if trade.secret ~= nil or trade.line ~= nil or trade.secrets ~= nil then return nil end
+    return trade
+end
+
 local function Store(row)
-    if type(KART_Probe) == "table" and KART_Probe.schemaVersion ~= nil
-        and KART_Probe.schemaVersion ~= SCHEMA then
-        KART_Probe = nil
-    end
+    local ring = RingOf(KART_Probe)
+    local off = type(KART_Probe) == "table" and KART_Probe.tradeOff == true
     KART_Probe = row
+    if ring then KART_Probe.trade = ring end
+    if off then KART_Probe.tradeOff = true end
 end
 
 local function Measure(fn)
@@ -364,10 +375,10 @@ function Probe.Run()
         realm = Measure(RealmNow),
         font = Measure(Fontless),
         linkWidth = Measure(LinkWidth),
-        trade = Measure(TradeLine),
         durations = Measure(Durations),
         card = Measure(CardWidth),
         letters = Measure(Letters),
+        tradeLine = Measure(TradeLine),
         confirmLootRoll = "raid-only",
         -- False is a reading. Absent means that moment has not happened.
         inRaidAtLoad = loadSnap and loadSnap.inRaid,
