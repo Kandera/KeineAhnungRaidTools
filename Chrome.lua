@@ -213,6 +213,7 @@ KART.InGameChangelog = {
             "**One Escape handles the council panel and the trade window.** The panel minimizes, the trade window closes, and the next Escape reaches the game menu.",
             "**Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved, and the Loot tab says what is prepared.",
             "**The Loot tab opens loot history.** The button under the status line opens it on KART, on RC, and while the path is off.",
+            "**The council panel opens loot history.** A History button in the footer stays after the session ends.",
         },
     },
     {

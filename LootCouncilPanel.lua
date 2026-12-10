@@ -1,6 +1,7 @@
 -- Council panel. Its own frame, not a MainFrame tab. The left rail is the
 -- drops. The right side is the selected drop and one row per raider. The pen
--- sits in the header. Award, correct, take-back and end sit on one bar.
+-- sits in the header. Award, correct, take-back, history and end sit on one bar.
+-- History stays after the session ends. A test opens the preview, not the store.
 -- A row click picks that person. Changing the drop clears the person.
 -- The first open drop is selected when the current one is gone.
 -- Correct and take-back are the writer's even off the session list, and a
@@ -27,7 +28,7 @@ local dropRail, dropRailTitle, dropScroll, dropChild
 local dropHead, dropHeadIcon, dropHeadName, dropHeadMeta, dropHeadStatus
 local tableCard, tableHead, tableScroll, scrollChild
 local actionDiv, hint
-local awardBtn, endBtn, ballotBtn, correctBtn, takeBtn
+local awardBtn, endBtn, ballotBtn, correctBtn, takeBtn, historyBtn
 local headByKey = {}
 local handPool, handByGuid = {}, {}
 local rowPool, rowByGuid = {}, {}
@@ -1541,6 +1542,18 @@ local function ApplyHint(state, open, writer, council)
     Use(hint, hintKind ~= nil)
 end
 
+-- A running test must not open the stored history. PreviewRows is empty
+-- until the test kit fills it, so the kit's opener does that and shows it.
+local function OnHistoryClick()
+    local test = KART.LCTest
+    if test and test.Driving and test.Driving() and test.OpenPreview then
+        test.OpenPreview()
+        return
+    end
+    local lh = KART.LH
+    if lh and lh.Toggle then lh.Toggle() end
+end
+
 local function ApplyButtons(state)
     local open = state and not state.closed and true or false
     local writer = AmWriter(state)
@@ -1551,11 +1564,14 @@ local function ApplyButtons(state)
     Use(correctBtn, ask)
     Use(takeBtn, ask)
     Use(endBtn, writer)
+    Use(historyBtn, true)
     ballotBtn.label:SetText(Text("LC_BTN_BALLOT"))
     awardBtn.label:SetText(Text("LC_BTN_AWARD"))
     correctBtn.label:SetText(Text("LC_BTN_CORRECT"))
     takeBtn.label:SetText(Text("LC_BTN_TAKEBACK"))
     endBtn.label:SetText(Text("LC_BTN_END"))
+    historyBtn.label:SetText(Text("LC_BTN_HISTORY"))
+    historyBtn.tooltipText = Text("LC_TIP_HISTORY")
     SyncButtons(state)
     ApplyHint(state, open, writer, council)
 end
@@ -1753,7 +1769,7 @@ local function HideBody()
     HideWidgets({
         dropRail, dropScroll, dropHead, tableCard, tableHead, tableScroll,
         actionDiv, hint, headerLine, penBtn, penBadge,
-        ballotBtn, awardBtn, correctBtn, takeBtn, endBtn,
+        ballotBtn, awardBtn, correctBtn, takeBtn, historyBtn, endBtn,
     })
     HideWidgets(rowPool)
     HideWidgets(dropPool)
@@ -1772,20 +1788,70 @@ local function PlaceMin(m)
     KART.LCWindows.SetEscape(frame, false)
 end
 
-local function PlaceActions(m)
-    local x = 12
-    local buttons = { ballotBtn, awardBtn, correctBtn, takeBtn }
-    for i = 1, #buttons do
-        local btn = buttons[i]
-        if btn:IsShown() then
-            FitAction(btn, m, 20)
-            Anchor(btn, "BOTTOMLEFT", frame, "BOTTOMLEFT", x, 8)
-            x = x + (btn:GetWidth() or 0) + 8
+local ACTION_GAP = 8
+local ACTION_INSET = 12
+
+local function ShownActions()
+    local left, right = {}, {}
+    local src = { ballotBtn, awardBtn, correctBtn, takeBtn }
+    for i = 1, #src do
+        if src[i]:IsShown() then left[#left + 1] = src[i] end
+    end
+    if historyBtn:IsShown() then right[#right + 1] = historyBtn end
+    if endBtn:IsShown() then right[#right + 1] = endBtn end
+    return left, right
+end
+
+local function RowWidth(list)
+    local w = 0
+    for i = 1, #list do w = w + (list[i]:GetWidth() or 0) end
+    if #list > 1 then w = w + ACTION_GAP * (#list - 1) end
+    return w
+end
+
+local function ShrinkRow(list, budget, m)
+    if #list == 0 or RowWidth(list) <= budget then return end
+    local gaps = ACTION_GAP * (#list - 1)
+    local room = budget - gaps
+    if room < #list then return end
+    local each = math.floor(room / #list)
+    if each < 1 then each = 1 end
+    for i = 1, #list do
+        local btn = list[i]
+        if (btn:GetWidth() or 0) > each then
+            btn:SetWidth(each)
+            local label = btn.label or btn.text
+            local inner = each - 8
+            if inner < 1 then inner = 1 end
+            KART.LCWindows.FitText(label, inner, m.lineH)
         end
     end
-    if endBtn:IsShown() then
-        FitAction(endBtn, m, 20)
-        Anchor(endBtn, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 8)
+end
+
+local function PlaceActions(m)
+    local left, right = ShownActions()
+    for i = 1, #left do FitAction(left[i], m, 20) end
+    for i = 1, #right do FitAction(right[i], m, 20) end
+    local inner = m.panelW - ACTION_INSET * 2
+    local split = (#left > 0 and #right > 0) and ACTION_GAP or 0
+    local leftBudget = inner - RowWidth(right) - split
+    if leftBudget < 1 then leftBudget = 1 end
+    ShrinkRow(left, leftBudget, m)
+    local rightBudget = inner - RowWidth(left) - split
+    if #left == 0 then rightBudget = inner end
+    ShrinkRow(right, rightBudget, m)
+    local x = ACTION_INSET
+    for i = 1, #left do
+        local btn = left[i]
+        Anchor(btn, "BOTTOMLEFT", frame, "BOTTOMLEFT", x, 8)
+        x = x + (btn:GetWidth() or 0) + ACTION_GAP
+    end
+    -- Right list is history then end, so the last one sits in the corner.
+    local edge = ACTION_INSET
+    for i = #right, 1, -1 do
+        local btn = right[i]
+        Anchor(btn, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -edge, 8)
+        edge = edge + (btn:GetWidth() or 0) + ACTION_GAP
     end
     actionDiv:Show()
     Anchor(actionDiv, "BOTTOMLEFT", frame, "BOTTOMLEFT", 12, m.actionBarH)
@@ -1827,7 +1893,7 @@ local function RestoreBody()
     headerLine:Show()
     ShowLive({
         penBtn, penBadge, hint, progressBadge,
-        ballotBtn, awardBtn, correctBtn, takeBtn, endBtn,
+        ballotBtn, awardBtn, correctBtn, takeBtn, historyBtn, endBtn,
     })
     ShowLive(rowPool)
     ShowLive(dropPool)
@@ -2094,6 +2160,12 @@ local function Build()
         Panel.Refresh()
     end)
     endBtn = action(Text("LC_BTN_END"), OnEndClick)
+    historyBtn = ui:LocaleButton(frame, "LC_BTN_HISTORY", "LC_TIP_HISTORY")
+    historyBtn.label = historyBtn.text
+    historyBtn._lcKind = "button"
+    if historyBtn.text then historyBtn.text._lcKind = "text" end
+    historyBtn:SetHeight(24)
+    historyBtn:SetScript("OnClick", OnHistoryClick)
     local danger = KART.DANGER or { 0.85, 0.30, 0.30 }
     endBtn:HookScript("OnEnter", function(self)
         if self.SetBackdropBorderColor then
@@ -2157,6 +2229,7 @@ end
 
 function Panel.AwardButton() return awardBtn end
 function Panel.EndButton() return endBtn end
+function Panel.HistoryButton() return historyBtn end
 function Panel.BallotButton() return ballotBtn end
 function Panel.CorrectButton() return correctBtn end
 function Panel.TakeButton() return takeBtn end
