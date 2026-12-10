@@ -10,7 +10,9 @@ local CINCTURE = 268216
 local CLEAVER = 268208
 local SKULL = 268229
 local HELM = "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r"
+local BELT = "|cnIQ4:|Hitem:211999::::::::90:250::1:1:1::::::|h[Spare Belt]|h|r"
 local RAIDER = "Player-1096-0C0A7E01"
+local OUTSIDER = "Player-1096-0C0A7E04"
 local LAST = "Player-1096-0C0A7E06"
 local FILES = {
     "LootCouncilSession.lua",
@@ -175,6 +177,7 @@ end
 
 local prevGuild = KARTTEST.inGuildGroup
 local savedSlot
+local savedWaist
 
 local function restore()
     release()
@@ -198,6 +201,9 @@ local function restore()
     KARTTEST.inGuildGroup = prevGuild
     if savedSlot ~= nil or KARTTEST.inventory[1] == HELM then
         KARTTEST.inventory[1] = savedSlot
+    end
+    if savedWaist ~= nil or KARTTEST.inventory[6] == BELT then
+        KARTTEST.inventory[6] = savedWaist
     end
 end
 
@@ -374,7 +380,9 @@ local ok, err = xpcall(function()
     end
 
     savedSlot = KARTTEST.inventory[1]
+    savedWaist = KARTTEST.inventory[6]
     KARTTEST.inventory[1] = HELM
+    KARTTEST.inventory[6] = BELT
     local sentAtOpen = #(KARTTEST.sent or {})
     capture()
     slash("council test")
@@ -434,14 +442,68 @@ local ok, err = xpcall(function()
     T.eq(answerOf(state, CLEAVER, RAIDER).index ~= secondAnswer.index, true,
         "two placeholders pick different answers")
     local worn = state.loadouts[RAIDER]
-    T.eq(type(worn and worn.gear and worn.gear[1]), "string", "the head slot wears a link")
+    T.is_nil(worn.gear and worn.gear[1], "the head slot is not the drop")
     T.is_nil(worn.gear[2], "gear stays a sparse slot map")
-    T.eq(type(worn.gear[5]), "string", "the chest slot wears a link")
-    T.eq(type(worn.gear[6]), "string", "the waist slot wears a link")
-    T.eq(type(worn.gear[16]), "string", "the weapon slot wears a link")
-    T.eq(type(worn.tier and worn.tier[1]), "string", "tier slot 1 is the head")
-    T.eq(type(worn.tier and worn.tier[5]), "string", "tier slot 5 is the chest")
+    T.is_nil(worn.gear[5], "an empty chest stays empty")
+    T.eq(worn.gear[6], BELT, "the waist slot wears the player's other belt")
+    T.is_nil(worn.gear[16], "an empty weapon slot stays empty")
+    T.is_nil(worn.tier and worn.tier[1], "tier does not repeat the head drop")
+    T.is_nil(worn.tier and worn.tier[5], "tier does not repeat the chest drop")
+    local slotOf = {
+        [SKULL] = { 1 },
+        [VESTMENT] = { 5 },
+        [CLEAVER] = { 16, 17 },
+        [CINCTURE] = { 6 },
+    }
+    for person = 1, 6 do
+        local guid = string.format("Player-1096-0C0A7E%02d", person)
+        local row = state.loadouts[guid]
+        for itemID, slots in pairs(slotOf) do
+            local drop = state.drops[dropKey(state, itemID)]
+            for s = 1, #slots do
+                local got = row and row.gear and row.gear[slots[s]]
+                T.eq(got ~= drop.link, true, "a placeholder gear link is not the drop")
+            end
+        end
+    end
+    local skullNow = dropKey(state, SKULL)
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Select(skullNow)
+        bramor.KART.LCPanel.Refresh()
+    end)
+    local placeRow = bramor.KART.LCPanel.CandidateRow(RAIDER)
+    T.eq(placeRow and placeRow.cols.gear:GetText(), bramor.KART.L.LC_DASH,
+        "the placeholder head is a dash")
+    T.eq(#(placeRow.gearLinks or {}), 0, "the placeholder head has no gear link")
+    local councilVote = {
+        ["Player-1096-0C0A7E01"] = true,
+        ["Player-1096-0C0A7E02"] = true,
+        ["Player-1096-0C0A7E03"] = true,
+    }
+    for key in pairs(state.drops) do
+        local votes = state.ballots and state.ballots[key] or {}
+        local voteCount = 0
+        for guid in pairs(votes) do
+            voteCount = voteCount + 1
+            T.eq(councilVote[guid], true, "a vote comes from a council placeholder")
+        end
+        T.eq(voteCount, 3, "three council placeholders vote")
+    end
     local cleaver = dropKey(state, CLEAVER)
+    RaidSim.As(bramor, function()
+        local LC = bramor.KART.LC
+        local text = LC.Encode("CL_BALLOT", {
+            kind = "CL_BALLOT",
+            dropKey = cleaver,
+            playerGUID = OUTSIDER,
+            senderNo = 1,
+            candidate = RAIDER,
+        }, OUTSIDER, nil)
+        LC.AcceptWire(text, "RAID", "KartRaider04", OUTSIDER)
+    end)
+    state = bramor.KART.LC.State()
+    local outside = state.ballots and state.ballots[cleaver]
+    T.is_nil(outside and outside[OUTSIDER], "a ballot from outside the council is dropped")
     local note = state.answers[cleaver][RAIDER].note
     T.eq(#note, 240, "the long note is clipped to 120 characters")
     RaidSim.As(bramor, function()
@@ -477,7 +539,6 @@ local ok, err = xpcall(function()
             bramor.KART.LCPanel.Select(awardKeys[i], RAIDER)
             bramor.KART.LCPanel.AwardButton():Click()
         end
-        bramor.KART.LCTrade.Show()
         openCount = bramor.KART.LCTrade.OpenCount()
         for i = 1, #awardKeys do
             if bramor.KART.LCTrade.RowStatus(awardKeys[i]) == "ready" then
@@ -498,9 +559,26 @@ local ok, err = xpcall(function()
     T.eq(readyLines, 4, "each planted copy is ready to trade")
     T.eq(bramor.KART.L.LC_TRADE_READY, "Bereit", "the ready status says Bereit")
     T.eq(shownLines, 4, "the trade window paints four lines")
+    T.eq(bramor.KART.LCTrade.IsShown(), true,
+        "an award to a placeholder opens the trade window")
+    local handoff = false
+    RaidSim.As(bramor, function()
+        local btn = bramor.KART.LCTrade.TradeButton(1)
+        handoff = btn and btn:IsEnabled() or false
+        bramor.KART.LCTrade.Hide()
+    end)
+    T.eq(handoff, false, "the handoff stays out of reach in a test")
+    T.eq(bramor.KART.LCTrade.IsShown(), false, "the close button hides the trade window")
+    slash("council")
+    T.eq(bramor.KART.LCTrade.IsShown(), true,
+        "council reopens the trade window while a line is open")
+    KARTTEST.AdvanceTime(4)
+    T.eq(bramor.KART.LCTrade.IsShown(), true,
+        "a test trade window stays open past three seconds")
     bagsSame("an open test")
 
     stop()
+    T.eq(bramor.KART.LCTrade.IsShown(), false, "stop closes the trade window")
     slash("council test")
     -- test_lc_replay.lua loads raidsim again, so AcceptPopup reads that copy's
     -- dialog table. This client's confirm is the one the click just showed.
