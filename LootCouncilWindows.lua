@@ -180,6 +180,7 @@ function LCWindows.ResetPos()
         KART_Settings.lcVoteMin = false
         KART_Settings.lcPanelMin = false
         KART_Settings.lcTradeMin = false
+        KART_Settings.lcHistoryMin = false
     end
     for i = 1, #tracked do
         local frame = tracked[i]

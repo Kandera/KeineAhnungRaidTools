@@ -332,6 +332,7 @@ KART.L_enUS = {
     LH_VOTE_LATEST         = "Latest items won",
     LH_VOTE_WINNERS        = "Already awarded",
     LH_DELETE_CONFIRM_TEXT = "Delete this loot history entry? This cannot be undone.",
+    LH_TIP_DELETE          = "Delete this entry.",
     LH_NO_REASON           = "No reason",
     LH_EMPTY               = "No entries yet.",
     LH_COUNT_FORMAT        = "%d of %d entries",

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 
 ### Added
+- **Loot history uses the council frame.** It minimizes to a count, and the JSON export dialog matches that frame.
 - **The council panel opens loot history.** A History button in the footer stays after the session ends.
 - **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
 - **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.

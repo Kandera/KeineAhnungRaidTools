@@ -1203,6 +1203,7 @@ local ok, err = xpcall(function()
         local vote = alric.KART.LCVote.Window()
         alric.env.KART_Settings.lcVotePos = { x = 80, y = 90 }
         alric.env.KART_Settings.lcVoteMin = true
+        alric.env.KART_Settings.lcHistoryMin = true
         alric.KART.LCWindows.PlaceDefault(vote)
         T.eq(math.abs(vote:GetLeft() - 80) < SLOP, true, "a saved point moves the window")
         alric.env.SlashCmdList.KART("council resetpos")
@@ -1210,6 +1211,7 @@ local ok, err = xpcall(function()
         T.eq(alric.env.KART_Settings.lcVoteMin, false, "resetpos clears minimize")
         T.eq(alric.env.KART_Settings.lcPanelMin, false, "resetpos clears the panel flag")
         T.eq(alric.env.KART_Settings.lcTradeMin, false, "resetpos clears the trade flag")
+        T.eq(alric.env.KART_Settings.lcHistoryMin, false, "resetpos clears the history flag")
         local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
         T.eq(math.abs(vote:GetLeft() - (vw / 2 - 658)) <= 1, true, "resetpos restores the design left")
         T.eq(math.abs(vote:GetTop() - (vh / 2 + 352)) <= 1, true, "resetpos restores the design top")
@@ -1423,6 +1425,177 @@ local ok, err = xpcall(function()
     end
     checkHistoryEnd(0.64)
     checkHistoryEnd(1)
+    KARTTEST.uiScale = 1
+
+    -- History and its export dialog. The nested matrix already skips scale
+    -- combinations to stay under 5s, so this walk is only the two edge scales.
+    local savedCouncil = merrit.env.KART_Settings.kartCouncilActive
+    local savedStore = merrit.env.KART_LootHistory
+    local savedHistScale = merrit.env.KART_Settings.lcHistoryScale
+    local histLink = "|cffa335ee|Hitem:4242::::::::::::|h[Klinge der langen deutschen Nacht]|h|r"
+    local histRows = {}
+    for i = 1, 16 do
+        histRows[i] = {
+            id = "hist-" .. i, epoch = 1, time = 1787097600 + i * 60,
+            item = histLink, winner = "Durchgehalten", class = "WARRIOR",
+            reason = "Durchgehalten", difficulty = "Mythisch",
+            note = "Eine sehr lange Notiz die in die Spalte passen muss",
+            exported = i > 2,
+        }
+    end
+    merrit.env.KART_LootHistory = histRows
+    merrit.env.KART_Settings.kartCouncilActive = false
+    merrit.env.KART_Settings.lcHistoryScale = 100
+    merrit.env.KART_Settings.lcHistoryMin = false
+    local histFilters = merrit.KART.LH.filters
+    histFilters.player, histFilters.playerIds, histFilters.reason = nil, nil, nil
+    histFilters.search, histFilters.hideBonus = "", false
+    merrit.KART.LH._lastFilterSig = nil
+
+    local function layHistory(menu, content)
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = menu, contentSize = content,
+            })
+            local lh = merrit.KART.LH
+            local windows = merrit.KART.LCWindows
+            if not lh.historyWindow then lh.CreateWindow() end
+            local frame = lh.historyWindow
+            if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+            frame:Show()
+            if not lh.exportDialog then
+                lh.ShowExportDialog()
+            else
+                lh.Layout()
+            end
+        end)
+    end
+
+    local function checkHistory(scale, content)
+        local tag = string.format("history scale %s font %d", tostring(scale), content)
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local windows = merrit.KART.LCWindows
+        local metrics = windows.Metrics()
+        local expectH = (metrics.headerH >= 40) and 600 or 560
+        T.eq(math.abs(frame:GetWidth() - 840) <= SLOP, true, tag .. " uses the history width")
+        T.eq(math.abs(frame:GetHeight() - expectH) <= SLOP, true, tag .. " uses the history height")
+        local longCount = string.format(merrit.KART.L.LH_COUNT_FORMAT, 16, 16)
+        T.eq(frame.countBadge.text:GetText(), longCount, tag .. " counts every row")
+        T.eq(frame.pageIndicator:IsShown(), true, tag .. " pages sixteen rows")
+        local row = frame.rows and frame.rows[1]
+        T.eq(row and row:IsShown(), true, tag .. " paints a row")
+        if row and row:IsShown() then
+            local icon = row.itemIcon or row.icon
+            T.eq(row.dateText:GetRight() <= row.playerText:GetLeft() + SLOP, true,
+                tag .. " keeps the date clear of the player")
+            T.eq(icon:GetRight() <= row.itemText:GetLeft() + SLOP, true,
+                tag .. " keeps the icon clear of the item")
+            T.eq(row.deleteBtn:GetRight() <= row:GetRight() + SLOP, true,
+                tag .. " keeps delete inside the row")
+        end
+        -- Two rows prove the stride. The rest repeat it, and the pair walk is what blows the budget.
+        local shownRows = frame.rows or {}
+        for i = 3, #shownRows do
+            if shownRows[i] then shownRows[i]:Hide() end
+        end
+        local items = collect(frame)
+        checkContain(frame, items, tag)
+        checkGaps(items, tag)
+        checkText(items, tag)
+        checkButtons(items, tag)
+        local expectEH = (metrics.headerH >= 40) and 400 or 360
+        T.eq(math.abs(dialog:GetWidth() - 540) <= SLOP, true, tag .. " uses the export width")
+        T.eq(math.abs(dialog:GetHeight() - expectEH) <= SLOP, true, tag .. " uses the export height")
+        T.eq(dialog.btnMark:IsShown(), true, tag .. " shows mark")
+        T.eq(dialog.btnMark:IsEnabled(), true, tag .. " enables mark")
+        items = collect(dialog)
+        checkContain(dialog, items, tag .. " export")
+        checkGaps(items, tag .. " export")
+        checkText(items, tag .. " export")
+        checkButtons(items, tag .. " export")
+
+        local left, top = frame:GetLeft(), frame:GetTop()
+        RaidSim.As(merrit, function() frame.minBtn:Click() end)
+        KARTTEST.AdvanceTime(0)
+        metrics = windows.Metrics()
+        T.eq(math.abs(frame:GetLeft() - left) <= SLOP, true, tag .. " minimize keeps the left edge")
+        T.eq(math.abs(frame:GetTop() - top) <= SLOP, true, tag .. " minimize keeps the top edge")
+        T.eq(math.abs(frame:GetHeight() - metrics.headerH) <= SLOP, true, tag .. " minimize is the header")
+        T.eq(math.abs(frame:GetWidth() - windows.MinWidth(frame, metrics)) <= SLOP, true,
+            tag .. " minimize uses the bar width")
+        T.eq(frame.filterCard:IsShown(), false, tag .. " minimize hides the filters")
+        T.eq(frame.tableCard:IsShown(), false, tag .. " minimize hides the table")
+        T.eq(frame.footer:IsShown(), false, tag .. " minimize hides the footer")
+        T.eq(frame.countBadge.text:GetText(), "16/16", tag .. " minimize shortens the count")
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, true, tag .. " minimize saves the flag")
+        T.eq(escapeHas("KART_LootHistoryFrame"), false, tag .. " minimize leaves escape")
+        items = collect(frame)
+        checkContain(frame, items, tag .. " min")
+        checkGaps(items, tag .. " min")
+        checkText(items, tag .. " min")
+        checkButtons(items, tag .. " min")
+        RaidSim.As(merrit, function() frame.minBtn:Click() end)
+        KARTTEST.AdvanceTime(0)
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, false, tag .. " expand clears the flag")
+        T.eq(escapeHas("KART_LootHistoryFrame"), true, tag .. " expand takes escape back")
+        T.eq(math.abs(frame:GetLeft() - left) <= SLOP, true, tag .. " expand keeps the left edge")
+        T.eq(math.abs(frame:GetTop() - top) <= SLOP, true, tag .. " expand keeps the top edge")
+    end
+
+    local histFonts = { { 11, 13 }, { 20, 20 } }
+    local histScales = { 0.64, 1 }
+    for s = 1, #histScales do
+        KARTTEST.uiScale = histScales[s]
+        for n = 1, #histFonts do
+            layHistory(histFonts[n][1], histFonts[n][2])
+            checkHistory(histScales[s], histFonts[n][2])
+        end
+    end
+
+    KARTTEST.uiScale = 1
+    layHistory(11, 13)
+    local histFrame = merrit.KART.LH.historyWindow
+    local histLeft, histTop = histFrame:GetLeft(), histFrame:GetTop()
+    local histH13 = histFrame:GetHeight()
+    layHistory(20, 20)
+    T.eq(math.abs(histFrame:GetHeight() - 600) <= SLOP, true, "font 20 grows the history window")
+    RaidSim.As(merrit, function() histFrame.minBtn:Click() end)
+    KARTTEST.AdvanceTime(0)
+    T.eq(math.abs(histFrame:GetLeft() - histLeft) <= SLOP, true, "a minimize keeps the history left")
+    T.eq(math.abs(histFrame:GetTop() - histTop) <= SLOP, true, "a minimize keeps the history top")
+    RaidSim.As(merrit, function() histFrame.minBtn:Click() end)
+    KARTTEST.AdvanceTime(0)
+    layHistory(11, 13)
+    T.eq(math.abs(histFrame:GetHeight() - histH13) <= SLOP, true, "font 13 restores the history height")
+    T.eq(math.abs(histFrame:GetLeft() - histLeft) <= SLOP, true,
+        "the style round trip keeps the history left")
+    T.eq(math.abs(histFrame:GetTop() - histTop) <= SLOP, true,
+        "the style round trip keeps the history top")
+
+    for i = 1, #histRows do histRows[i].exported = true end
+    RaidSim.As(merrit, function()
+        merrit.KART.LH.ShowExportDialog()
+        local mark = merrit.KART.LH.exportDialog.btnMark
+        T.eq(mark:IsShown(), true, "a finished export still shows mark")
+        T.eq(mark:IsEnabled(), false, "a finished export disables mark")
+        local frame = merrit.KART.LH.historyWindow
+        frame:Show()
+        merrit.KART.LCWindows.SetMinimized(frame, false)
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, false, "history is expanded before close")
+        frame.close:Click()
+        T.eq(frame:IsShown(), false, "close hides the history")
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, false, "close does not save minimize")
+        merrit.KART.LH.exportDialog:Hide()
+        frame:Hide()
+    end)
+
+    merrit.env.KART_LootHistory = savedStore
+    merrit.env.KART_Settings.kartCouncilActive = savedCouncil
+    merrit.env.KART_Settings.lcHistoryScale = savedHistScale
+    merrit.env.KART_Settings.lcHistoryMin = false
+    histFilters.player, histFilters.playerIds, histFilters.reason = nil, nil, nil
+    histFilters.search, histFilters.hideBonus = "", false
     KARTTEST.uiScale = 1
 
     KARTTEST.AdvanceTime(0.3)
