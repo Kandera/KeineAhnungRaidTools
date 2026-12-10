@@ -1192,6 +1192,89 @@ local ok, err = xpcall(function()
             "a hold without a clock says who holds it")
     end)
 
+    -- A chat-link key that is not shift still inserts. The three item clicks
+    -- share one helper. Plain shift does nothing once that key is rebound.
+    local savedClick = {
+        mod = _G.IsModifiedClick,
+        handle = _G.HandleModifiedItemClick,
+        insert = _G.ChatEdit_InsertLink,
+        shift = KARTTEST.modifiers.shift,
+    }
+    local function installClick(chatlink)
+        local handled, inserted = {}, {}
+        KARTTEST.modifiers.shift = false
+        _G.IsModifiedClick = function(action) return action == "CHATLINK" and chatlink == true end
+        _G.HandleModifiedItemClick = function(link)
+            handled[#handled + 1] = link
+            return true
+        end
+        _G.ChatEdit_InsertLink = function(link)
+            inserted[#inserted + 1] = link
+        end
+        return handled, inserted
+    end
+    local function restoreClick()
+        _G.IsModifiedClick = savedClick.mod
+        _G.HandleModifiedItemClick = savedClick.handle
+        _G.ChatEdit_InsertLink = savedClick.insert
+        KARTTEST.modifiers.shift = savedClick.shift
+    end
+    local handled, inserted = installClick(true)
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+        local drop = bramor.KART.LCPanel.DropButton(keyA)
+        T.truthy(drop, "the panel drop accepts a click")
+        drop:GetScript("OnClick")(drop)
+        bramor.KART.LH.CreateWindow()
+        bramor.KART.LH.Refresh()
+        local hit
+        local window = bramor.KART.LH.historyWindow
+        local pageRows = window and window.rows or {}
+        for i = 1, #pageRows do
+            local row = pageRows[i]
+            if row.itemHit and row.itemHit.GetScript and row:IsShown()
+                and type(row.itemLink) == "string" and row.itemLink:find("|Hitem:", 1, true) then
+                hit = row.itemHit
+                break
+            end
+        end
+        T.truthy(hit, "the history item accepts a click")
+        local click = hit:GetScript("OnMouseUp")
+        T.eq(type(click), "function", "the history item has a modifier click")
+        if type(click) == "function" then click(hit) end
+    end)
+    T.eq(#handled, 3, "a rebound chat-link click reaches every item")
+    T.eq(handled[1], LINK, "the council icon passes its item link")
+    T.eq(#inserted, 0, "a rebound chat-link click skips the shift alias")
+    restoreClick()
+    handled, inserted = installClick(false)
+    KARTTEST.modifiers.shift = true
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+    end)
+    T.eq(#handled, 0, "shift alone does nothing when chat-link is another key")
+    T.eq(#inserted, 0, "shift alone does not use the alias while the new click exists")
+    restoreClick()
+    _G.IsModifiedClick = nil
+    _G.HandleModifiedItemClick = nil
+    KARTTEST.modifiers.shift = true
+    local legacy = {}
+    _G.ChatEdit_InsertLink = function(link) legacy[#legacy + 1] = link end
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+    end)
+    T.eq(legacy[1], LINK, "without the new click, shift still inserts the link")
+    restoreClick()
+    RaidSim.As(bramor, function()
+        if bramor.KART.LH.historyWindow then bramor.KART.LH.historyWindow:Hide() end
+    end)
+
     RaidSim.As(bramor, function()
         local _, epoch = bramor.KART.LH.EnsureStore()
         bramor.KART.LH.Put({

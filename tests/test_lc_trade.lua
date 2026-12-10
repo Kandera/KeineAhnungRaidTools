@@ -493,6 +493,155 @@ local ok, err = xpcall(function()
             "a bound card disables its button")
     end)
 
+    -- A BoE recipe has no BIND_TRADE_TIME_REMAINING line. isBound false is what
+    -- keeps it tradable. The container stub returns nil, so this test installs
+    -- its own answer and puts the stub back.
+    local RECIPE_ID = 194017
+    local RECIPE = "|cffffffff|Hitem:194017::::::::80:250::11:1:1:::::|h[Recipe: Test Feast]|h|r"
+    local infoWas = _G.C_Container.GetContainerItemInfo
+    local function recipeSession(id, bound)
+        resetTrade()
+        refill()
+        local key = bramor.KART.LCSession.DropKey(RECIPE_ID, 1, ENC, AT)
+        send({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = id,
+            encounter = ENC,
+            killedAt = AT,
+            drops = { { itemID = RECIPE_ID, copy = 1, link = RECIPE } },
+            raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+            writer = MERRIT,
+            sheetHash = "1:" .. MERRIT,
+        })
+        send({
+            kind = "CL_GIVEN",
+            dropKey = key,
+            winnerGUID = SINJA,
+            holderGUID = BRAMOR,
+            awardedBy = MERRIT,
+        })
+        send({
+            kind = "CL_HELD",
+            dropKey = key,
+            playerGUID = BRAMOR,
+            deadline = GetServerTime() + 4000,
+        })
+        drain()
+        KARTTEST.bags[0] = { RECIPE }
+        _G.C_Container.GetContainerItemInfo = function(bag, slot)
+            if bag == 0 and slot == 1 then return { isBound = bound } end
+            return nil
+        end
+        return key
+    end
+    local recipeKey = recipeSession("trade-recipe", false)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "ready",
+            "an unbound recipe with no trade line is ready")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), true,
+            "an unbound recipe keeps the trade button")
+        local row = bramor.KART.LCTrade.RowTexts()[1]
+        T.eq(row and row.clock, "—", "an unbound recipe draws no trade clock")
+    end)
+    _G.C_Container.GetContainerItemInfo = infoWas
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    recipeKey = recipeSession("trade-recipe-bound", true)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "bound",
+            "a bound item with no trade line stays bound")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
+            "a bound item still disables the trade button")
+    end)
+    _G.C_Container.GetContainerItemInfo = infoWas
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    resetTrade()
+    openSession("trade-scan", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    local linkCalls = 0
+    local linkWas = _G.C_Container.GetContainerItemLink
+    _G.C_Container.GetContainerItemLink = function(bag, slot)
+        linkCalls = linkCalls + 1
+        return linkWas(bag, slot)
+    end
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local scanned = linkCalls
+    T.eq(scanned > 0, true, "opening the trade window walks the bags once")
+    asBramor(function()
+        local bag, slot, expires = bramor.KART.LCTrade.Spot(keyOf(1))
+        T.eq(bag, 0, "the cached bag is the backpack")
+        T.eq(slot, 1, "the cached slot is the first one")
+        T.eq(type(expires), "number", "the cached trade window is a deadline")
+    end)
+    KARTTEST.AdvanceTime(1)
+    T.eq(linkCalls, scanned, "the trade tick does not walk the bags again")
+    fire("BAG_UPDATE_DELAYED")
+    T.eq(linkCalls > scanned, true, "a bag update walks the bags again")
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+    local hidden = linkCalls
+    fire("BAG_UPDATE_DELAYED")
+    T.eq(linkCalls, hidden, "a hidden trade window does not walk the bags")
+    _G.C_Container.GetContainerItemLink = linkWas
+
+    -- The trade file's own icon is the fallback used when the shared windows
+    -- are not loaded. A rebound chat-link key has to insert without shift.
+    resetTrade()
+    openSession("trade-chatlink", 1)
+    fillBags(1)
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local handled, inserted = {}, {}
+    local savedClick = {
+        mod = _G.IsModifiedClick,
+        handle = _G.HandleModifiedItemClick,
+        insert = _G.ChatEdit_InsertLink,
+        shift = KARTTEST.modifiers.shift,
+    }
+    KARTTEST.modifiers.shift = false
+    _G.IsModifiedClick = function(action) return action == "CHATLINK" end
+    _G.HandleModifiedItemClick = function(link)
+        handled[#handled + 1] = link
+        return true
+    end
+    _G.ChatEdit_InsertLink = function(link)
+        inserted[#inserted + 1] = link
+    end
+    local icon
+    asBramor(function()
+        local function walk(node)
+            if not node or not node.GetNumChildren then return nil end
+            for i = 1, node:GetNumChildren() do
+                local child = select(i, node:GetChildren())
+                if child.GetScript and child:GetScript("OnMouseUp") and type(child.link) == "string" then
+                    return child
+                end
+                local found = walk(child)
+                if found then return found end
+            end
+            return nil
+        end
+        icon = walk(bramor.KART.LCTrade.CardFrame(1))
+    end)
+    T.truthy(icon, "the trade fallback icon accepts a click")
+    icon:GetScript("OnMouseUp")(icon)
+    T.eq(handled[1], LINK, "a rebound chat-link click inserts from the trade icon")
+    T.eq(#inserted, 0, "a rebound chat-link click does not use the shift alias")
+    _G.IsModifiedClick = savedClick.mod
+    _G.HandleModifiedItemClick = savedClick.handle
+    _G.ChatEdit_InsertLink = savedClick.insert
+    KARTTEST.modifiers.shift = savedClick.shift
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
     resetTrade()
     openSession("trade-cursor", 1)
     fillBags(1)

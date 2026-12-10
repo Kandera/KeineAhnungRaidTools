@@ -698,10 +698,14 @@ local function AnswerColor(index)
 end
 
 local function InsertLink(link)
+    local windows = KART.LCWindows
+    if windows and windows.ModifiedItemClick then
+        windows.ModifiedItemClick(link)
+        return
+    end
     if type(link) ~= "string" or link == "" then return end
     if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then return end
-    local insert = _G.ChatEdit_InsertLink
-    if type(insert) == "function" then insert(link) end
+    if type(ChatEdit_InsertLink) == "function" then ChatEdit_InsertLink(link) end
 end
 
 -- ===== Widgets =====
