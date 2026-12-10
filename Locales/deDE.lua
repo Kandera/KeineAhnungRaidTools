@@ -316,6 +316,7 @@ KART.L_deDE = {
     PROBE_TRADE_HUNG = "KART: Handel hängt – Daten gespeichert (/reload sichert sie)",
     PROBE_TRADE_OFF = "KART: Handel-Aufzeichnung ist aus.",
     PROBE_TRADE_ON = "KART: Handel-Aufzeichnung ist an.",
+    PROBE_TRADE_HELP = "KART: /kart probe trade off schaltet ab. /kart probe trade on schaltet an.",
     LH_TITLE               = "Loot-Historie",
     LH_SEARCH_LABEL        = "Suche:",
     LH_SCALE               = "Skalierung",

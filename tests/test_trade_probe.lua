@@ -5,6 +5,15 @@ local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 
 local HUNG = "KART: Handel hängt – Daten gespeichert (/reload sichert sie)"
+local HELP = "KART: /kart probe trade off schaltet ab. /kart probe trade on schaltet an."
+local GLOBALS = {
+    "TradeFrame_OnHide",
+    "TradeFrameCancelButton_OnClick",
+    "HideUIPanel",
+    "CloseTrade",
+    "AcceptTrade",
+    "CancelTradeAccept",
+}
 
 local function source()
     local handle = assert(io.open("TradeProbe.lua", "r"))
@@ -14,7 +23,7 @@ local function source()
 end
 
 local function forbidden(text, name)
-    T.eq(text:find(name, 1, true), nil, "the probe does not use " .. name)
+    T.eq(text:find(name, 1, true), nil, "the probe does not call " .. name)
 end
 
 local sim, bramor = F.NewRaid({ "LootCouncilProbe.lua" })
@@ -22,6 +31,9 @@ local frame
 local shown = true
 local lines = {}
 local realPrint = print
+local button = { GetName = function() return "TradeFrameTradeButton" end }
+local cover = { GetDebugName = function() return "RCLootCouncilFrame" end }
+local foci = { button }
 
 local function capture()
     lines = {}
@@ -52,17 +64,57 @@ local function lastEntry()
     return session, entries and entries[#entries]
 end
 
+local function hears(event)
+    local n = 0
+    for i = 1, #KARTTEST.eventFrames do
+        local reg = KARTTEST.eventFrames[i]
+        if reg.owner == "Bramor" and reg.event == event then n = n + 1 end
+    end
+    return n
+end
+
+local function probeFrame()
+    for i = 1, #KARTTEST.eventFrames do
+        local reg = KARTTEST.eventFrames[i]
+        if reg.owner == "Bramor" and reg.event == "TRADE_UPDATE" then return reg.frame end
+    end
+    return nil
+end
+
+local function sample(elapsed)
+    local pf = probeFrame()
+    local handler = pf and pf:GetScript("OnUpdate")
+    if not handler then return false end
+    RaidSim.As(bramor, function() handler(pf, elapsed or 0.25) end)
+    return true
+end
+
+local function globalsOk(entry, note)
+    T.eq(type(entry.globals), "table", note .. " reads the trade functions")
+    for i = 1, #GLOBALS do
+        local name = GLOBALS[i]
+        T.eq(type(entry.globals[name]), "table", note .. " reads " .. name)
+    end
+    T.eq(entry.globals.CloseTrade.secure, false, note .. " records an insecure trade close")
+    T.eq(entry.globals.CloseTrade.taint, "RCLootCouncil", note .. " records the tainting addon")
+    T.eq(entry.globals.HideUIPanel.secure, true, note .. " records a secure panel hide")
+    T.eq(entry.globals.AcceptTrade.taint, "RCLootCouncil", note .. " records the accept taint")
+    T.eq(entry.globals.CancelTradeAccept.secure, false, note .. " records the accept-cancel taint")
+end
+
 local ok, err = xpcall(function()
     local text = source()
     forbidden(text, "hooksecurefunc")
-    forbidden(text, "CloseTrade")
-    forbidden(text, "AcceptTrade")
-    forbidden(text, "CancelTrade")
+    forbidden(text, "CloseTrade(")
+    forbidden(text, "AcceptTrade(")
+    forbidden(text, "CancelTrade(")
     forbidden(text, "InitiateTrade")
     forbidden(text, "ClickTradeButton")
     forbidden(text, "PickupContainerItem")
     forbidden(text, "SetAttribute")
     T.truthy(text:find("issecurevariable", 1, true), "the probe reads whether acceptState is secure")
+    T.truthy(text:find("GetMouseFoci", 1, true), "the probe reads the frame under the mouse")
+    T.truthy(text:find("UnregisterEvent", 1, true), "off unregisters the events")
     local coreHandle = assert(io.open("Core.lua", "r"))
     local core = coreHandle:read("*a")
     coreHandle:close()
@@ -79,7 +131,14 @@ local ok, err = xpcall(function()
         bramor.env.TradeFrame = frame
         bramor.env.TradeFrameTradeButton = { IsEnabled = function() return false end }
         bramor.env.TradeFrameCancelButton = { IsEnabled = function() return nil end }
+        bramor.env.GetMouseFoci = function() return foci end
         bramor.env.issecurevariable = function(obj, key)
+            if type(obj) == "string" and key == nil then
+                if obj == "CloseTrade" or obj == "AcceptTrade" or obj == "CancelTradeAccept" then
+                    return false, "RCLootCouncil"
+                end
+                return true
+            end
             T.eq(obj, frame, "the secure check reads the trade frame")
             T.eq(key, "acceptState", "the secure check reads acceptState")
             return true, "KART"
@@ -97,14 +156,27 @@ local ok, err = xpcall(function()
     end)
 
     T.eq(bramor.KART.L.PROBE_TRADE_HUNG, HUNG, "the German line is the stuck-trade sentence")
+    T.eq(bramor.KART.L.PROBE_TRADE_HELP, HELP, "the German help names both switches")
+    T.eq(hears("TRADE_UPDATE"), 1, "TRADE_UPDATE is part of the reading")
 
+    shown = false
+    fire("ADDON_ACTION_BLOCKED", "RCLootCouncil", "AcceptTrade")
+    T.eq(bramor.env.KART_Probe, nil, "a block outside a trade is dropped")
+
+    shown = true
+    local old = { secret = true, line = "You may trade this item", secrets = 1 }
+    bramor.env.KART_Probe = { trade = old }
     capture()
     fire("TRADE_SHOW")
     release()
+    T.eq(bramor.env.KART_Probe.tradeLine, old, "an old tooltip reading moves to tradeLine")
+    T.eq(old.line, "You may trade this item", "the moved reading stays intact")
     T.eq(frame.acceptState, 3, "a show does not write acceptState")
-    local session, entry = lastEntry()
-    T.eq(type(session), "table", "a show opens a trade")
-    T.eq(entry.event, "TRADE_SHOW", "the first entry is the show")
+    local session = ring()[1]
+    local entry = session.show
+    T.eq(type(entry), "table", "a show keeps its own snapshot")
+    T.eq(#session.entries, 0, "the show sits outside the entry cap")
+    T.eq(entry.event, "TRADE_SHOW", "the snapshot is the show")
     T.eq(entry.shown, true, "the frame is shown")
     T.eq(entry.acceptState, 3, "the entry stores acceptState")
     T.eq(entry.enabled, false, "the trade button is disabled")
@@ -115,16 +187,18 @@ local ok, err = xpcall(function()
     T.eq(entry.masterLooter, true, "this client is the master looter")
     T.eq(entry.blockTrades, true, "block trades in voting is on")
     T.eq(entry.council, false, "the council switch is off")
+    globalsOk(entry, "the show")
     T.eq(#lines, 0, "an ordinary show stays quiet")
 
     fire("UI_INFO_MESSAGE", 1, "You cannot do that right now.")
-    T.eq(#ring()[1].entries, 1, "a message that is not about a trade is skipped")
+    T.eq(#session.entries, 0, "a message that is not about a trade is skipped")
 
     fire("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
     entry = select(2, lastEntry())
     T.eq(entry.event, "UI_INFO_MESSAGE", "a trade-complete info is stored")
     T.eq(entry.code, _G.LE_GAME_ERR_TRADE_COMPLETE, "the info code is stored")
     T.eq(entry.hung, nil, "a completed trade is not a hang")
+    T.eq(entry.globals, nil, "an ordinary entry does not read the trade functions")
 
     capture()
     fire("UI_ERROR_MESSAGE", 9, "Ihr handelt bereits")
@@ -134,6 +208,7 @@ local ok, err = xpcall(function()
     T.eq(entry.hung, true, "that error marks the entry")
     T.eq(session.hung, true, "that error marks the trade")
     T.eq(lines[#lines], HUNG, "the chat line names the stuck trade")
+    globalsOk(entry, "the error hang")
 
     capture()
     fire("UI_ERROR_MESSAGE", 9, "Ihr seid bereits im Handel")
@@ -149,6 +224,17 @@ local ok, err = xpcall(function()
     T.eq(entry.fn, "AcceptTrade", "the blocked function is stored")
     T.eq(frame.acceptState, 3, "recording a block does not write acceptState")
 
+    _G.LE_GAME_ERR_ALREADY_TRADING = 77
+    fire("TRADE_SHOW")
+    capture()
+    fire("UI_ERROR_MESSAGE", 77, "You cannot do that right now.")
+    release()
+    entry = select(2, lastEntry())
+    T.eq(entry.hung, true, "the already-trading code marks a hang without the text")
+    T.eq(entry.code, 77, "the already-trading code is stored")
+    T.eq(lines[#lines], HUNG, "the code hang says the trade is stuck")
+    globalsOk(entry, "the code hang")
+
     fire("TRADE_SHOW")
     shown = true
     capture()
@@ -158,12 +244,32 @@ local ok, err = xpcall(function()
     entry = select(2, lastEntry())
     T.eq(entry.event, "TRADE_CLOSED", "the close is stored")
     T.eq(entry.hung, nil, "two seconds is not yet a hang")
+    T.eq(entry.globals, nil, "a close is not a hang yet")
     capture()
     KARTTEST.AdvanceTime(0.2)
     release()
-    entry = select(2, lastEntry())
     T.eq(entry.hung, true, "three seconds of a visible frame is a hang")
     T.eq(lines[#lines], HUNG, "the timer says the trade is stuck")
+    globalsOk(entry, "the timer hang")
+
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    local superseded = select(2, lastEntry())
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(3)
+    T.eq(superseded.hung, nil, "a new show cancels the hang timer")
+
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    local earlier = select(2, lastEntry())
+    fire("TRADE_CLOSED")
+    local later = select(2, lastEntry())
+    capture()
+    KARTTEST.AdvanceTime(3)
+    release()
+    T.eq(earlier.hung, nil, "a later close replaces the hang timer")
+    T.eq(later.hung, true, "the later close is the hang")
+    T.eq(lines[#lines], HUNG, "one close prints one hang line")
 
     local count = #ring()
     fire("TRADE_SHOW")
@@ -172,19 +278,110 @@ local ok, err = xpcall(function()
     shown = false
     KARTTEST.AdvanceTime(3)
     session = ring()[#ring()]
-    T.eq(session.hung, nil, "a frame that hides is not a hang")
+    T.eq(session.hung, nil, "a frame that hides after a close is not a second hang")
     T.eq(#ring(), count + 1, "the next show is the next trade")
 
+    shown = true
+    fire("TRADE_SHOW")
+    T.eq(sample(0.25), true, "the sampler is running")
+    shown = false
+    capture()
+    T.eq(sample(0.25), true, "the sampler sees the hide")
+    release()
+    session = ring()[#ring()]
+    T.eq(session.hung, nil, "the hide waits one second for a close")
+    T.eq(#lines, 0, "the waiting hide stays quiet")
+    capture()
+    KARTTEST.AdvanceTime(1)
+    T.eq(sample(0.25), true, "the sampler checks the hide again")
+    release()
+    entry = select(2, lastEntry())
+    T.eq(entry.event, "HIDDEN", "a hide without a close is its own entry")
+    T.eq(entry.hung, true, "a hide without a close is a hang")
+    T.eq(session.hung, true, "that hang marks the trade")
+    T.eq(lines[#lines], HUNG, "the silent hide says the trade is stuck")
+    globalsOk(entry, "the silent hide")
+    T.eq(session.show.event, "TRADE_SHOW", "the show snapshot survives the hide")
+
+    shown = true
+    fire("TRADE_SHOW")
+    T.eq(sample(0.25), true, "the next trade samples while it is shown")
+    shown = false
+    T.eq(sample(0.25), true, "the next hide is noticed")
+    fire("TRADE_CLOSED")
+    KARTTEST.AdvanceTime(1)
+    sample(0.25)
+    session = ring()[#ring()]
+    T.eq(session.hung, nil, "a close within one second is not a silent hide")
+
+    shown = true
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    local before = #session.entries
+    T.eq(sample(0.1), true, "a short tick reaches the sampler")
+    T.eq(#session.entries, before, "the sampler waits a quarter second")
+    T.eq(sample(0.2), true, "the quarter second elapses")
+    entry = select(2, lastEntry())
+    T.eq(entry.event, "MOUSE_FOCUS", "a new frame under the mouse is stored")
+    T.eq(entry.focus, "TradeFrameTradeButton", "the top focus is stored by name")
+    T.eq(entry.globals, nil, "a mouse sample is not a hang")
+    local focused = #session.entries
+    T.eq(sample(0.25), true, "the same frame is sampled again")
+    T.eq(#session.entries, focused, "the same frame is written once")
+    foci[1] = cover
+    T.eq(sample(0.25), true, "a changed frame is sampled")
+    entry = select(2, lastEntry())
+    T.eq(entry.focus, "RCLootCouncilFrame", "a nameless frame uses its debug name")
+    local secretName = "SecretCover"
+    KARTTEST.secretValues[secretName] = true
+    foci[1] = { GetName = function() return secretName end }
+    T.eq(sample(0.25), true, "a secret focus is sampled")
+    KARTTEST.secretValues[secretName] = nil
+    T.eq(#session.entries, focused + 1, "a secret focus name is not stored")
+    foci[1] = button
+
+    fire("TRADE_UPDATE")
+    entry = select(2, lastEntry())
+    T.eq(entry.event, "TRADE_UPDATE", "a trade update is stored")
+    T.eq(entry.shown, true, "the update records that the frame is shown")
+
+    local prevShown = frame.IsShown
+    frame.IsShown = function() return true end
+    KARTTEST.secretValues[true] = true
+    local ran, boom = pcall(function() fire("TRADE_UPDATE") end)
+    KARTTEST.secretValues[true] = nil
+    frame.IsShown = prevShown
+    if not ran then error(boom) end
+    entry = select(2, lastEntry())
+    T.eq(entry.event, "TRADE_UPDATE", "a secret shown answer still stores the update")
+    T.eq(entry.shown, false, "a secret shown answer is not stored as shown")
+
+    shown = true
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    fire("TRADE_CLOSED")
+    shown = false
+    local blocked = #session.entries
+    KARTTEST.AdvanceTime(10)
+    fire("ADDON_ACTION_BLOCKED", "RCLootCouncil", "HideUIPanel")
+    T.eq(#session.entries, blocked + 1, "a block within ten seconds stays")
+    T.eq(session.entries[#session.entries].fn, "HideUIPanel", "the late block names the function")
+    KARTTEST.AdvanceTime(0.1)
+    fire("ADDON_ACTION_FORBIDDEN", "RCLootCouncil", "CloseTrade")
+    T.eq(#session.entries, blocked + 1, "a block after ten seconds is dropped")
+
     local first = ring()[1]
-    for n = 1, 21 do fire("TRADE_SHOW") end
+    for _ = 1, 21 do fire("TRADE_SHOW") end
     T.eq(#ring(), 20, "the ring keeps twenty trades")
     T.eq(ring()[1] == first, false, "the oldest trade drops off")
 
     fire("TRADE_SHOW")
-    for n = 1, 61 do fire("TRADE_PLAYER_ITEM_CHANGED", n) end
+    local keptShow = ring()[#ring()].show
+    for _ = 1, 61 do fire("TRADE_PLAYER_ITEM_CHANGED") end
     session = ring()[#ring()]
+    T.eq(session.show, keptShow, "the show snapshot is never pushed out")
     T.eq(#session.entries, 60, "one trade keeps sixty entries")
-    T.eq(session.entries[1].event, "TRADE_PLAYER_ITEM_CHANGED", "the show drops off after sixty")
+    T.eq(session.entries[1].event, "TRADE_PLAYER_ITEM_CHANGED", "the oldest entry drops off")
 
     local kept = ring()
     capture()
@@ -194,6 +391,8 @@ local ok, err = xpcall(function()
     T.eq(type(bramor.env.KART_Probe.tradeLine), "table", "the tooltip reading has its own field")
     T.eq(lines[#lines], bramor.KART.L.PROBE_SAVED, "the client reading still says it saved")
 
+    local probe = probeFrame()
+    T.eq(type(probe:GetScript("OnUpdate")), "function", "a shown trade samples the mouse")
     capture()
     RaidSim.As(bramor, function()
         bramor.KART.TradeProbe.Command("probe trade off")
@@ -201,6 +400,8 @@ local ok, err = xpcall(function()
     release()
     T.eq(bramor.env.KART_Probe.tradeOff, true, "the slash turns the reading off")
     T.eq(lines[#lines], bramor.KART.L.PROBE_TRADE_OFF, "off says so")
+    T.eq(hears("TRADE_UPDATE"), 0, "off drops the trade events")
+    T.eq(probe:GetScript("OnUpdate"), nil, "off stops the sampler")
     local frozen = #ring()
     fire("TRADE_SHOW")
     T.eq(#ring(), frozen, "off records nothing")
@@ -210,10 +411,23 @@ local ok, err = xpcall(function()
     end)
     release()
     T.eq(bramor.env.KART_Probe.tradeOff, nil, "on clears the switch")
-    local before = ring()[#ring()]
+    T.eq(hears("TRADE_UPDATE"), 1, "on registers the trade events again")
+    local beforeOn = ring()[#ring()]
     fire("TRADE_SHOW")
     T.eq(#ring(), frozen, "on still keeps twenty trades")
-    T.eq(ring()[#ring()] == before, false, "on records again")
+    T.eq(ring()[#ring()] == beforeOn, false, "on records again")
+
+    local heard = #ring()
+    capture()
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.TradeProbe.Command("probe trade maybe"), true,
+            "an unknown probe command is handled")
+        T.eq(bramor.KART.TradeProbe.Command("probe"), false,
+            "a plain probe stays the client reading")
+    end)
+    release()
+    T.eq(lines[#lines], HELP, "an unknown probe command prints the help")
+    T.eq(#ring(), heard, "the help does not open a trade")
 
     RaidSim.As(bramor, function() bramor.KART.LCProbe.Run() end)
     T.eq(bramor.env.KART_Probe.tradeOff, nil, "a client reading does not turn the trade reading off")
@@ -221,5 +435,6 @@ end, debug.traceback)
 
 release()
 shown = false
+KARTTEST.secretValues[true] = nil
 if sim and sim.Shutdown then sim:Shutdown() end
 if not ok then error(err) end

@@ -9,10 +9,17 @@ local Probe = KART.TradeProbe
 local MAX_TRADES = 20
 local MAX_ENTRIES = 60
 local HANG_AFTER = 3
+local HIDE_GRACE = 1
+local BLOCK_AFTER = 10
+-- Four samples a second is the ceiling. The sampler runs only while the
+-- trade frame is up, plus the one second it waits for TRADE_CLOSED.
+local SAMPLE_GAP = 0.25
 
 local KAUtil = LibStub and LibStub("KAUtil-1.0")
 
 local watch = 0
+local accrued = 0
+local lastFocus
 
 local ERR_NAMES = {
     "ERR_TRADE_COMPLETE",
@@ -43,6 +50,30 @@ local CODE_NAMES = {
     "LE_GAME_ERR_TRADE_TOO_FAR",
     "LE_GAME_ERR_TRADE_EQUIPPED_BAG",
     "LE_GAME_ERR_ALREADY_TRADING",
+}
+
+-- Read with issecurevariable(name). The names stay strings. Nothing here calls them.
+local GLOBAL_NAMES = {
+    "TradeFrame_OnHide",
+    "TradeFrameCancelButton_OnClick",
+    "HideUIPanel",
+    "CloseTrade",
+    "AcceptTrade",
+    "CancelTradeAccept",
+}
+
+local EVENTS = {
+    "TRADE_SHOW",
+    "TRADE_CLOSED",
+    "TRADE_REQUEST_CANCEL",
+    "TRADE_ACCEPT_UPDATE",
+    "TRADE_PLAYER_ITEM_CHANGED",
+    "TRADE_TARGET_ITEM_CHANGED",
+    "TRADE_UPDATE",
+    "UI_INFO_MESSAGE",
+    "UI_ERROR_MESSAGE",
+    "ADDON_ACTION_BLOCKED",
+    "ADDON_ACTION_FORBIDDEN",
 }
 
 local function Secret(value)
@@ -90,9 +121,15 @@ local function Begin()
     return session
 end
 
+local function LastSession()
+    if type(KART_Probe) ~= "table" then return nil end
+    local trade = KART_Probe.trade
+    if Measurement(trade) or type(trade) ~= "table" then return nil end
+    return trade[#trade]
+end
+
 local function Current()
-    local list = Root().trade
-    local session = list[#list]
+    local session = LastSession()
     if session then return session end
     return Begin()
 end
@@ -100,8 +137,15 @@ end
 local function Now()
     if type(GetServerTime) ~= "function" then return nil end
     local ok, value = pcall(GetServerTime)
-    if ok and type(value) == "number" then return value end
+    if ok and type(value) == "number" and not Secret(value) then return value end
     return nil
+end
+
+local function Clock()
+    if type(GetTime) ~= "function" then return Now() end
+    local ok, value = pcall(GetTime)
+    if ok and type(value) == "number" and not Secret(value) then return value end
+    return Now()
 end
 
 local function Shown()
@@ -109,7 +153,8 @@ local function Shown()
         return false
     end
     local ok, value = pcall(TradeFrame.IsShown, TradeFrame)
-    return ok and value == true
+    if not ok or Secret(value) then return false end
+    return value == true
 end
 
 local function AcceptState()
@@ -126,14 +171,34 @@ local function Enabled(button)
     return value == true or value == 1
 end
 
-local function AcceptSecure()
+local function ReadSecure(a, b)
     local ask = issecurevariable
-    if type(ask) ~= "function" or type(TradeFrame) ~= "table" then return nil, nil end
-    local ok, secure, taint = pcall(ask, TradeFrame, "acceptState")
-    if not ok then return nil, nil end
+    if type(ask) ~= "function" then return nil, nil end
+    local ok, secure, taint
+    if b == nil then
+        ok, secure, taint = pcall(ask, a)
+    else
+        ok, secure, taint = pcall(ask, a, b)
+    end
+    if not ok or Secret(secure) or type(secure) ~= "boolean" then return nil, nil end
     local name = nil
     if type(taint) == "string" and not Secret(taint) then name = taint end
-    return secure == true, name
+    return secure, name
+end
+
+local function AcceptSecure()
+    if type(TradeFrame) ~= "table" then return nil, nil end
+    return ReadSecure(TradeFrame, "acceptState")
+end
+
+local function AttachGlobals(entry)
+    local globals = {}
+    for i = 1, #GLOBAL_NAMES do
+        local name = GLOBAL_NAMES[i]
+        local secure, taint = ReadSecure(name)
+        globals[name] = { secure = secure, taint = taint }
+    end
+    entry.globals = globals
 end
 
 local function RCState()
@@ -182,6 +247,10 @@ end
 
 local function Push(session, entry)
     local entries = session.entries
+    if type(entries) ~= "table" then
+        entries = {}
+        session.entries = entries
+    end
     entries[#entries + 1] = entry
     Trim(entries, MAX_ENTRIES)
     return entries[#entries]
@@ -195,6 +264,7 @@ local function SayStuck()
 end
 
 local function NoteHang(session, entry)
+    AttachGlobals(entry)
     entry.hung = true
     session.hung = true
     if session.told then return end
@@ -213,14 +283,103 @@ local function ArmHang(session, entry)
     end)
 end
 
+local frame = CreateFrame("Frame")
+
+local function StopSample()
+    accrued = 0
+    frame:SetScript("OnUpdate", nil)
+end
+
+local function FocusName()
+    local ask = GetMouseFoci
+    if type(ask) ~= "function" then return nil end
+    local ok, foci = pcall(ask)
+    if not ok or Secret(foci) or type(foci) ~= "table" then return nil end
+    local top = foci[1]
+    if Secret(top) or type(top) ~= "table" then return nil end
+    local function read(method)
+        local fn = top[method]
+        if type(fn) ~= "function" then return nil end
+        local good, value = pcall(fn, top)
+        if not good or Secret(value) or type(value) ~= "string" or value == "" then return nil end
+        return value
+    end
+    -- GetMouseFoci walks topmost first. The name is a frame, never a player.
+    return read("GetName") or read("GetDebugName")
+end
+
+local function NoteFocus(session)
+    local name = FocusName()
+    if name == nil or name == lastFocus then return end
+    lastFocus = name
+    local entry = Snapshot("MOUSE_FOCUS")
+    entry.focus = name
+    Push(session, entry)
+end
+
+local function NoteHidden(session)
+    if session.ended ~= nil or not session.saw then
+        StopSample()
+        return
+    end
+    local now = Clock()
+    if session.hideAt == nil then
+        session.hideAt = now or 0
+        return
+    end
+    if type(now) ~= "number" or now - session.hideAt < HIDE_GRACE then return end
+    local entry = Snapshot("HIDDEN")
+    NoteHang(session, entry)
+    Push(session, entry)
+    session.ended = now
+    StopSample()
+end
+
+local function OnSample(_, elapsed)
+    if not Watching() then
+        StopSample()
+        return
+    end
+    local session = LastSession()
+    if not session then
+        StopSample()
+        return
+    end
+    local step = type(elapsed) == "number" and elapsed or 0
+    accrued = accrued + step
+    if accrued < SAMPLE_GAP then return end
+    accrued = 0
+    if Shown() then
+        session.saw = true
+        session.hideAt = nil
+        NoteFocus(session)
+        return
+    end
+    NoteHidden(session)
+end
+
+local function StartSample()
+    accrued = 0
+    lastFocus = nil
+    frame:SetScript("OnUpdate", OnSample)
+end
+
 local function OnShow()
     watch = watch + 1
-    Push(Begin(), Snapshot("TRADE_SHOW"))
+    local session = Begin()
+    local entry = Snapshot("TRADE_SHOW")
+    AttachGlobals(entry)
+    session.show = entry
+    session.saw = true
+    StartSample()
 end
 
 local function OnClosed()
     local session = Current()
-    ArmHang(session, Push(session, Snapshot("TRADE_CLOSED")))
+    session.ended = Clock()
+    local entry = Snapshot("TRADE_CLOSED")
+    Push(session, entry)
+    ArmHang(session, entry)
 end
 
 local function OnPlain(event)
@@ -234,6 +393,11 @@ local function StuckText(text)
     if lower:find("handelt bereits", 1, true) then return true end
     if lower:find("already trading", 1, true) then return true end
     return false
+end
+
+local function AlreadyTrading(code, text)
+    if StuckText(text) then return true end
+    return Same(code, _G.LE_GAME_ERR_ALREADY_TRADING)
 end
 
 local function TradeCode(code)
@@ -266,7 +430,9 @@ local function OnMessage(event, code, message)
     entry.text = text
     local session = Current()
     Push(session, entry)
-    if event == "UI_ERROR_MESSAGE" and StuckText(text) then NoteHang(session, entry) end
+    if event == "UI_ERROR_MESSAGE" and AlreadyTrading(code, text) then
+        NoteHang(session, entry)
+    end
 end
 
 local function ArgName(value)
@@ -274,11 +440,23 @@ local function ArgName(value)
     return value
 end
 
+local function AcceptBlocked(session)
+    if Shown() then return true end
+    if type(session) ~= "table" or session.show == nil then return false end
+    if type(session.ended) ~= "number" then return true end
+    local now = Clock()
+    if type(now) ~= "number" then return false end
+    return now - session.ended <= BLOCK_AFTER
+end
+
 local function OnBlocked(event, addon, fn)
+    local session = LastSession()
+    if not AcceptBlocked(session) then return end
+    if not session then session = Begin() end
     local entry = Snapshot(event)
     entry.addon = ArgName(addon)
     entry.fn = ArgName(fn)
-    Push(Current(), entry)
+    Push(session, entry)
 end
 
 local function OnEvent(_, event, a, b)
@@ -296,25 +474,21 @@ local function OnEvent(_, event, a, b)
     end
 end
 
-local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", OnEvent)
-local EVENTS = {
-    "TRADE_SHOW",
-    "TRADE_CLOSED",
-    "TRADE_REQUEST_CANCEL",
-    "TRADE_ACCEPT_UPDATE",
-    "TRADE_PLAYER_ITEM_CHANGED",
-    "TRADE_TARGET_ITEM_CHANGED",
-    "UI_INFO_MESSAGE",
-    "UI_ERROR_MESSAGE",
-    "ADDON_ACTION_BLOCKED",
-    "ADDON_ACTION_FORBIDDEN",
-}
-for i = 1, #EVENTS do frame:RegisterEvent(EVENTS[i]) end
 
-function Probe.SetEnabled(on)
-    if type(KART_Probe) ~= "table" then KART_Probe = {} end
-    if on then KART_Probe.tradeOff = nil else KART_Probe.tradeOff = true end
+local function Bind(on)
+    if on then
+        for i = 1, #EVENTS do frame:RegisterEvent(EVENTS[i]) end
+    else
+        for i = 1, #EVENTS do frame:UnregisterEvent(EVENTS[i]) end
+        StopSample()
+        watch = watch + 1
+    end
+end
+
+if Watching() then Bind(true) end
+
+local function SayToggle(on)
     local L = KART.L
     if type(L) ~= "table" then return end
     if on then
@@ -324,6 +498,20 @@ function Probe.SetEnabled(on)
     end
 end
 
+local function SayHelp()
+    local L = KART.L
+    if type(L) == "table" and type(L.PROBE_TRADE_HELP) == "string" then
+        print(L.PROBE_TRADE_HELP)
+    end
+end
+
+function Probe.SetEnabled(on)
+    if type(KART_Probe) ~= "table" then KART_Probe = {} end
+    if on then KART_Probe.tradeOff = nil else KART_Probe.tradeOff = true end
+    Bind(on == true)
+    SayToggle(on == true)
+end
+
 function Probe.Command(cmd)
     if cmd == "probe trade off" then
         Probe.SetEnabled(false)
@@ -331,6 +519,10 @@ function Probe.Command(cmd)
     end
     if cmd == "probe trade on" then
         Probe.SetEnabled(true)
+        return true
+    end
+    if type(cmd) == "string" and cmd:sub(1, 6) == "probe " then
+        SayHelp()
         return true
     end
     return false

@@ -316,6 +316,7 @@ KART.L_enUS = {
     PROBE_TRADE_HUNG = "KART: Trade is stuck – the reading is saved (/reload keeps it).",
     PROBE_TRADE_OFF = "KART: Trade reading is off.",
     PROBE_TRADE_ON = "KART: Trade reading is on.",
+    PROBE_TRADE_HELP = "KART: /kart probe trade off stops the reading. /kart probe trade on starts it.",
     LH_TITLE               = "Loot History",
     LH_SEARCH_LABEL        = "Search:",
     LH_SCALE               = "Scale",
