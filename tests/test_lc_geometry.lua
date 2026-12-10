@@ -573,6 +573,11 @@ local function placeTop(window, top)
     window:SetPoint("TOPLEFT", UIParent, "CENTER", left - vw / 2, top - vh / 2)
 end
 
+local function releaseDrag(window)
+    local stop = window.GetScript and window:GetScript("OnDragStop")
+    if stop then stop(window) end
+end
+
 local function tickTrades()
     local n = 0
     for i = 1, #(KARTTEST.timers or {}) do
@@ -598,7 +603,9 @@ local function checkTradeEdge(scale)
         trade.Refresh()
         local left = window:GetLeft()
         local height = window:GetHeight()
+        bramor.env.KART_Settings.lcTradePos = nil
         placeTop(window, 2 + height)
+        releaseDrag(window)
         local parked = window:GetBottom()
         trade.Refresh()
         T.eq(math.abs((window:GetBottom() or -1) - parked) <= SLOP, true,
@@ -619,6 +626,7 @@ local function checkTradeEdge(scale)
         local top = window:GetTop()
         T.eq(type(top) == "number" and top <= vh + SLOP and top > vh - 8, true,
             tag .. " pulls a window above the screen down to the edge")
+        bramor.env.KART_Settings.lcTradePos = nil
         windows.PlaceDefault(window)
         windows.Layout()
     end)
@@ -1301,6 +1309,32 @@ local ok, err = xpcall(function()
     checkThree(0.64, 20)
     checkThree(1, 13)
     checkThree(1, 20)
+
+    -- Font 13 lifts three winners off the design top. Font 20 grows that
+    -- same window. The 16px margin stays because nobody dragged it.
+    KARTTEST.uiScale = 1
+    bramor.env.KART_Settings.lcTradePos = nil
+    layTrade(bramor, 11, 13)
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        local window = trade.Frame()
+        local vh = UIParent:GetHeight()
+        local designTop = vh / 2 - 116
+        local height13 = window:GetHeight()
+        T.eq(trade.Cards(), 3, "three winners are open before the font grows")
+        T.eq(math.abs((window:GetTop() or 0) - designTop) > 1, true,
+            "font 13 lifts three winners off the design top")
+        T.eq(window:GetBottom() >= 16 - SLOP, true, "font 13 keeps the 16px bottom")
+        bramor.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+        })
+        bramor.KART.LCWindows.Layout()
+        local bottom = window:GetBottom()
+        T.eq(window:GetHeight() > height13 + 1, true, "font 20 grows the trade window")
+        T.eq(type(bottom) == "number" and math.abs(bottom - 16) <= SLOP, true,
+            "font 20 keeps the 16px bottom after the lift")
+        T.is_nil(bramor.env.KART_Settings.lcTradePos, "a lift does not store a player position")
+    end)
 
     for _, drops in ipairs({ 1, 2, 4, 8 }) do
         prepare(drops)

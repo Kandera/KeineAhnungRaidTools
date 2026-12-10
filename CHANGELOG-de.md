@@ -22,6 +22,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.
 - **Ein gezogenes Handelsfenster bleibt liegen.** Es rückt nur zurück, wenn es den Bildschirm verließe. Der 16-px-Abstand gilt nur für den Standardplatz.
 - **Ein Council-Test färbt die Platzhalter nach Klasse.** Die sechs Namen sind Todesritter, Magier, Priester, Paladin, Schurke und Schamane im Panel, im Stimmen-Tooltip und im Handel.
 - **Ein Council-Test lässt die eigene Historie offen.** Der Stopp schließt weiter nur die Testvorschau.

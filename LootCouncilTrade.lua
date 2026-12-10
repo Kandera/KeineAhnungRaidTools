@@ -1518,10 +1518,11 @@ local function CapHeight(raw)
     return raw
 end
 
--- The 16px gap belongs to the default slot under the vote. A window the
--- player dragged stays put, and only comes back when it would leave the
--- screen. The left edge stays, so the gap to the panel stays. Overlapping
--- the vote is the fallback when the rows no longer fit under it.
+-- The 16px gap stays until the player drags. KeepOnScreen may lift the
+-- window, and a later grow still uses 16. OnDragStop stores lcTradePos;
+-- from then on the window stays put and only returns when it would leave
+-- the screen. The left edge stays, so the gap to the panel stays.
+-- Overlapping the vote is the fallback when the rows no longer fit under it.
 local function DesignAnchor()
     local vw, vh = ScreenSpan()
     local dx = tradeFrame and tradeFrame._lcDefX or -658
@@ -1529,12 +1530,15 @@ local function DesignAnchor()
     return vw / 2 + dx, vh / 2 + dy, vw, vh
 end
 
-local function ScreenMargin(left, top)
-    local designLeft, designTop = DesignAnchor()
-    if math.abs(left - designLeft) <= 1 and math.abs(top - designTop) <= 1 then
-        return 16
-    end
-    return 0
+local function PlayerMoved()
+    if tradeFrame and tradeFrame._lcDragged then return true end
+    local pos = KART_Settings and KART_Settings.lcTradePos
+    return type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number"
+end
+
+local function ScreenMargin()
+    if PlayerMoved() then return 0 end
+    return 16
 end
 
 local function KeepOnScreen()
@@ -1547,7 +1551,7 @@ local function KeepOnScreen()
     if type(left) ~= "number" then
         left = vw / 2 + (tradeFrame._lcDefX or -658)
     end
-    local margin = ScreenMargin(left, top)
+    local margin = ScreenMargin()
     local bottom = top - height
     if bottom >= margin - 0.01 and top <= vh - margin + 0.01 then return end
     local newTop = top
