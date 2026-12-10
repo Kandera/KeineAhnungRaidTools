@@ -447,19 +447,31 @@ do
 end
 
 do
+    -- The first flush nils the queue, so a second listener does not send a
+    -- second line. Counting sends stays green if the guard is gone. Counting
+    -- the registrations does not.
     local _, lm = F.NewRaid()
+    local added = 0
+    local kasc = lm.KASC
+    local orig = kasc.WhenChatOpens
+    function kasc:WhenChatOpens(fn)
+        added = added + 1
+        return orig(self, fn)
+    end
     local prevLock = C_ChatInfo.InChatMessagingLockdown
     C_ChatInfo.InChatMessagingLockdown = function() return true end
     KARTTEST.ClearChat()
     RaidSim.As(lm, function()
-        lm.KAUtil.BindChatGate(lm.KASC)
-        lm.KAUtil.BindChatGate(lm.KASC)
+        lm.KAUtil.BindChatGate(kasc)
+        lm.KAUtil.BindChatGate(kasc)
         lm.KAUtil.SendChat("bound-once", "SAY", nil, nil, true)
         C_ChatInfo.InChatMessagingLockdown = function() return false end
         KARTTEST.FireEvent("ENCOUNTER_END")
         KARTTEST.AdvanceTime(2)
     end)
+    kasc.WhenChatOpens = orig
     C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(added, 0, "binding the chat gate twice does not register the flush again")
     T.eq(#KARTTEST.chat, 1, "binding the chat gate twice sends the held line once")
 end
 
