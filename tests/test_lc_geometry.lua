@@ -280,6 +280,38 @@ local function checkCards(client, tag)
     end
 end
 
+-- The grip is the hit target on the thumb. When the track is up it has to
+-- share the thumb's top, and a scroll has to move both.
+local function gripFollows(scroll, tag)
+    if not scroll or not scroll.track or not scroll.track:IsShown() then return end
+    local grip, thumb = scroll.thumbGrip, scroll.thumb
+    T.truthy(grip and grip:IsShown(), tag .. " shows the scroll grip")
+    if not grip or not thumb or not grip:IsShown() or not thumb:IsShown() then return end
+    local function sameTop(note)
+        local gripTop, thumbTop = grip:GetTop(), thumb:GetTop()
+        T.eq(type(gripTop) == "number" and type(thumbTop) == "number"
+            and math.abs(gripTop - thumbTop) <= SLOP, true, tag .. " " .. note)
+    end
+    sameTop("grip starts with the thumb")
+    local child = scroll.child
+    local cur = scroll.GetVerticalScroll and scroll:GetVerticalScroll() or 0
+    if type(cur) ~= "number" then cur = 0 end
+    local view = scroll:GetHeight() or 0
+    local h = child and child.GetHeight and child:GetHeight() or 0
+    local range = h - view
+    if range > 8 and scroll.SetVerticalScroll and scroll.UpdateScrollVisibility then
+        local before = grip:GetTop()
+        scroll:SetVerticalScroll(range / 2)
+        scroll:UpdateScrollVisibility(h)
+        sameTop("grip follows the thumb")
+        local after = grip:GetTop()
+        T.eq(type(before) == "number" and type(after) == "number" and after < before - 1, true,
+            tag .. " grip moves down the track")
+        scroll:SetVerticalScroll(cur)
+        scroll:UpdateScrollVisibility(h)
+    end
+end
+
 local function checkWindow(client, drops, scale, content)
     local tag = string.format("drops %d scale %s font %d", drops, tostring(scale), content)
     local window = client.KART.LCVote.Window()
@@ -302,6 +334,7 @@ local function checkWindow(client, drops, scale, content)
     elseif drops >= 4 then
         T.eq(track and track:IsShown(), true, tag .. " shows the scroll track")
     end
+    gripFollows(window.scroll, tag)
 end
 
 local function lay(client, menu, content)
@@ -563,6 +596,7 @@ local function checkTrade(client, drops, scale, content, expectHint)
                 T.eq(fullyInside(hint, box), true, tag .. " keeps the hint inside the card")
             end
         end
+        gripFollows(window.scroll, tag)
     end)
 end
 
@@ -1060,6 +1094,8 @@ local function checkPanel(client, drops, scale, content)
     if row and row.tipLines and row.tipLines.tier then
         T.eq(#row.tipLines.tier, 5, tag .. " lists five tier slots")
     end
+    gripFollows(window.tableScroll, tag .. " candidates")
+    gripFollows(window.dropScroll, tag .. " drops")
 end
 
 local function checkPanelMin(client, tag)
