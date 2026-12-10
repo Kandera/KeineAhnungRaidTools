@@ -938,6 +938,7 @@ local function NewRow()
         ui:RegisterLabel(row.held)
     end
     row.name:SetWordWrap(false)
+    row.name:SetJustifyH("LEFT")
     row.clock:SetWordWrap(false)
     row.clock:SetJustifyH("RIGHT")
     row.held:SetWordWrap(false)
@@ -967,6 +968,7 @@ local function NewCard()
     card.name = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(card.name) end
     card.name:SetWordWrap(false)
+    card.name:SetJustifyH("LEFT")
     if card.name.SetMaxLines then card.name:SetMaxLines(1) end
     card.name._lcKind = "text"
     card.warn = card:CreateTexture(nil, "ARTWORK")
@@ -1004,13 +1006,16 @@ local function TakeCard()
     return NewCard()
 end
 
+-- Kopf is the name band. Polster is the 8px under the last row. A hint
+-- sits in its own band and is not part of that pad.
+local function HeadBand(m)
+    return math.max(26, m.lineH + 12)
+end
+
 local function CardHeight(group, m)
-    local head = math.max(26, m.lineH + 12)
-    local y = 6 + head
-    local n = #group.rows
-    if n > 0 then y = y + 2 + n * m.rowH + (n - 1) * 2 end
-    if group.hint then y = y + 4 + m.subH end
-    return y + 8
+    local extra = 0
+    if group.hint then extra = 4 + m.subH end
+    return HeadBand(m) + #group.rows * m.rowH + 8 + extra
 end
 
 local function FillTradeRow(widget, row, info, m, state)
@@ -1105,12 +1110,12 @@ local function PlaceButton(card, group, classed, m)
     if btn.text and btn.text.GetStringWidth then
         wide = math.max(64, (btn.text:GetStringWidth() or 0) + 16)
     end
-    local head = math.max(26, m.lineH + 12)
+    local head = HeadBand(m)
     btn:SetSize(1, math.max(18, m.btnH - 2))
     local ui = KART.UI
     if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, 16) end
     if (btn:GetWidth() or 0) < wide then btn:SetSize(wide, math.max(18, m.btnH - 2)) end
-    Point(btn, "RIGHT", card, "TOPRIGHT", -8, -(4 + head / 2))
+    Point(btn, "RIGHT", card, "TOPRIGHT", -8, -head / 2)
     -- A test can show the row. It cannot start Blizzard's trade.
     if TestSession() then
         btn.tooltipText = nil
@@ -1166,9 +1171,10 @@ local function FillCard(card, group, classed, state, m)
         card.name:SetTextColor(ClassColor(group.guid))
     end
     PlaceButton(card, group, classed, m)
-    local head = math.max(26, m.lineH + 12)
-    local mid = -(4 + head / 2)
+    local head = HeadBand(m)
+    local mid = -head / 2
     card.name:ClearAllPoints()
+    card.name:SetJustifyH("LEFT")
     card.name:SetPoint("LEFT", card, "TOPLEFT", 8, mid)
     card.name:SetHeight(m.lineH)
     if group.kind == "notHeld" or not card.tradeBtn or not card.tradeBtn:IsShown() then
@@ -1194,7 +1200,7 @@ local function FillCard(card, group, classed, state, m)
         card.warn:SetWidth(3)
         card.warn:Show()
     end
-    local y = 6 + math.max(26, m.lineH + 12) + 2
+    local y = head
     for i = 1, #group.rows do
         local widget = TakeRow()
         widget:SetParent(card)
@@ -1208,7 +1214,7 @@ local function FillCard(card, group, classed, state, m)
             FillNoteRow(widget, group.rows[i], group.kind, state, m)
         end
         widget:Show()
-        y = y + m.rowH + 2
+        y = y + m.rowH
     end
     if group.hint then
         card.hint:SetText(Format("LC_TRADE_MORE", group.hint))
@@ -1479,6 +1485,49 @@ local function PlaceCards(m)
     end
 end
 
+local function ScreenSpan()
+    local w, h = 1365.3333333333, 768
+    if UIParent and UIParent.GetWidth then
+        local ww, hh = UIParent:GetWidth(), UIParent:GetHeight()
+        if type(ww) == "number" and ww > 0 then w = ww end
+        if type(hh) == "number" and hh > 0 then h = hh end
+    end
+    return w, h
+end
+
+-- The old 236 cap hid the third winner. Grow with the rows, and stop at
+-- the screen minus the 16px margin on both ends. Past that, the scroll moves.
+local function CapHeight(raw)
+    local _, vh = ScreenSpan()
+    local cap = vh - 32
+    if cap < 110 then cap = 110 end
+    if raw < 110 then raw = 110 end
+    if raw > cap then return cap end
+    return raw
+end
+
+-- A saved or design anchor that hangs off the bottom moves up. The left
+-- edge stays, so the gap to the panel stays. Overlapping the vote window
+-- is the fallback when the rows no longer fit under it.
+local function KeepOnScreen()
+    if not tradeFrame or Minimized() then return end
+    local top = tradeFrame:GetTop()
+    local height = tradeFrame:GetHeight()
+    if type(top) ~= "number" or type(height) ~= "number" or height <= 0 then return end
+    local vw, vh = ScreenSpan()
+    local margin = 16
+    if top - height >= margin - 0.01 and top <= vh - margin + 0.01 then return end
+    local newTop = top
+    if top - height < margin then newTop = margin + height end
+    if newTop > vh - margin then newTop = vh - margin end
+    local left = tradeFrame:GetLeft()
+    if type(left) ~= "number" then
+        left = vw / 2 + (tradeFrame._lcDefX or -658)
+    end
+    tradeFrame:ClearAllPoints()
+    tradeFrame:SetPoint("TOPLEFT", UIParent, "CENTER", left - vw / 2, newTop - vh / 2)
+end
+
 local function PlaceBody(m)
     local minimized = Minimized()
     PaintChrome(minimized)
@@ -1514,10 +1563,9 @@ local function PlaceBody(m)
         end
         PlaceCards(m)
     end
-    local raw = m.headerH + 8 + lastBody + 10
-    if raw < 110 then raw = 110 end
-    if raw > 236 then raw = 236 end
+    local raw = CapHeight(m.headerH + 8 + lastBody + 10)
     tradeFrame:SetSize(tradeFrame._lcWidth or 460, raw)
+    KeepOnScreen()
     -- The bar reads the scroll height, which follows this size. Measuring
     -- before SetSize hides the bar on the way out of a minimize.
     if #groups > 0 and scroll and scroll.UpdateScrollVisibility then

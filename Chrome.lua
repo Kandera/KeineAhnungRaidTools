@@ -196,6 +196,7 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.",
             "**Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open.",
             "**Council panel.** Drops, candidates, and the pen. Ending a session that still has open drops asks first.",
             "**Loot council trade window.** Items for one winner sit on one card, and a trade with that winner fills the Blizzard window.",

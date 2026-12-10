@@ -554,8 +554,21 @@ local ok, err = xpcall(function()
         local restored = bramor.KART.LCTrade.RowTexts()[1]
         T.eq(restored and restored.name, "Plate", "restoring shows the item name")
         local track = box.scroll and box.scroll.track
-        T.eq(track and track.IsShown and track:IsShown(), true,
-            "restoring a long list shows the scroll bar")
+        -- Seven rows fit on a normal screen, so the window grows and the bar stays off.
+        -- A short screen is what turns the same list into a scroll.
+        T.eq(box:GetHeight() <= UIParent:GetHeight() - 32 + 0.5, true,
+            "a restored list stays within the screen")
+        T.eq(track and track.IsShown and track:IsShown(), false,
+            "seven items fit, so the bar stays hidden")
+        local savedScale = KARTTEST.uiScale
+        KARTTEST.uiScale = 4
+        bramor.KART.LCTrade.Refresh()
+        T.eq(box:GetHeight() <= UIParent:GetHeight() - 32 + 0.5, true,
+            "a short screen caps the window")
+        T.eq(track and track:IsShown(), true,
+            "a list past the screen shows the scroll bar")
+        KARTTEST.uiScale = savedScale
+        bramor.KART.LCTrade.Refresh()
     end)
 
     asBramor(function()
