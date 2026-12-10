@@ -1701,6 +1701,15 @@ local function FitAction(btn, m, pad)
     if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, pad) end
     local w = btn:GetWidth() or 60
     if w > 200 then btn:SetWidth(200) end
+    -- The label is centered and unsized, so its box stays the full string.
+    -- Capping the button alone lets "Stift: Merrit" plus the arrow draw
+    -- through the minimize glyph and the progress pill.
+    local label = btn.label or btn.text
+    if label then
+        local inner = (btn:GetWidth() or 60) - 8
+        if inner < 1 then inner = 1 end
+        KART.LCWindows.FitText(label, inner, m.lineH)
+    end
 end
 
 local function CapTitle(m, anchor)

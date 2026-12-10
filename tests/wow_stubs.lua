@@ -1029,16 +1029,13 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     end
     function f:GetOwner() return tipOwner, tipAnchor end
     -- Colour and hyperlink codes are not drawn. A link's visible text sits between
-    -- the |h markers. GetStringWidth is FontString.lua:115. With a font size it stays
-    -- 0.55 of that size per character, which is what the older truncation tests measure
-    -- against. Without one it stays one character per 6.
-    -- GetUnboundedStringWidth is FontString.lua:134. It is the width a badge must fit:
-    -- 0.75 of the font size per character, plus the pixel width of each |Tpath:N|t.
-    -- 0.55 was narrower than the client, so a pill that clipped "1 / 4 awarded" and
-    -- the ready-check answer still passed. No stored KART_Probe.card or linkWidth
-    -- figure exists to copy; the probe only checks that a number was written. 0.75
-    -- stays above a typical Friz average. With no font size both getters use the
-    -- 6px estimate, and this harness does not clip a line down to its SetWidth.
+    -- the |h markers. GetStringWidth is FontString.lua:115. GetUnboundedStringWidth
+    -- is FontString.lua:134. On the client they match when the line is not limited
+    -- by its box (KART_Probe.card writes both). This harness does not clip a line
+    -- down to SetWidth, so both getters return that full width: 0.75 of the font
+    -- size per visible character, plus the pixel width of each |Tpath:N|t. Without
+    -- a font size both use 6px per character plus the same texture width. 0.55 was
+    -- narrower than the client, so a title that ran into the next control still passed.
     local function visibleChars(value)
         local plain = value or ""
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
@@ -1055,18 +1052,19 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
         end
         return extra
     end
-    function f:GetStringWidth()
-        local n = visibleChars(text)
-        if f._fontSize then return n * 0.55 * f._fontSize end
-        return n * 6
-    end
-    function f:GetUnboundedStringWidth()
-        local raw = text or ""
+    local function measuredWidth(value)
+        local raw = value or ""
         local n = visibleChars(raw)
         local base
         if f._fontSize then base = n * 0.75 * f._fontSize
         else base = n * 6 end
         return base + textureWidth(raw)
+    end
+    function f:GetStringWidth()
+        return measuredWidth(text)
+    end
+    function f:GetUnboundedStringWidth()
+        return measuredWidth(text)
     end
     function f:GetStringHeight() return 12 end
     -- EditBox:SetFont is Font.lua:78. The catch-all would swallow it,

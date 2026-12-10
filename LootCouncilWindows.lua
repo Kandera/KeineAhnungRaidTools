@@ -439,7 +439,10 @@ function LCWindows.CreateBadge(parent)
         -- is the clip.
         if label.SetWordWrap then label:SetWordWrap(false) end
         if label.SetMaxLines then label:SetMaxLines(1) end
-        label:SetSize(tw, math.max(h - 4, 1))
+        -- Two pixels of air. At a crooked scale the last glyph sits on a
+        -- fraction and the client ellipsizes it when the box is exactly tw.
+        -- FontString:SetSize is ScriptRegionResizing.lua:77.
+        label:SetSize(math.ceil(tw) + 2, math.max(h - 4, 1))
         if label.SetTextColor then label:SetTextColor(1, 1, 1) end
         r, g, b = r or 0.62, g or 0.64, b or 0.68
         self:SetBackdropColor(r, g, b, bgAlpha or 0.35)

@@ -209,6 +209,7 @@ KART.InGameChangelog = {
             "**The Loot tab shows KART, RC, or OFF.** The sheet can be prepared alone. The raid leader sends it, and there is no distributor name box.",
             "**The sheet button confirms the save.** Alone it says Save the sheet. In a raid it says the sheet was sent. A refusal stays on the card.",
             "**Council badges show the full word.** The vote window minimizes while an answer is still missing.",
+            "**The pen label stays inside its button.** A long name no longer covers the minimize button, and badge text keeps a little room so the last letter is not cut off.",
         },
     },
     {
