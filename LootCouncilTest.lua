@@ -23,12 +23,23 @@ local preview
 local payloads = {}
 local seq = 0
 local historyOpen = false
+local fillToken = 0
+local bagHooks
 
 local DROPS = {
     { id = 268229, link = "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r" },
     { id = 268235, link = "|cnIQ4:|Hitem:268235::::::::90:250::6:4:42:13662:13335:12849::::::|h[Vestment of the Awakening]|h|r" },
     { id = 268208, link = "|cnIQ4:|Hitem:268208::::::::90:250::6:3:6652:13335:12849::::::|h[Strongblood's Ceremonial Cleaver]|h|r" },
     { id = 268216, link = "|cnIQ4:|Hitem:268216::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Cursed Reliquary Cincture]|h|r" },
+}
+
+-- Head and chest are tier slots. The cleaver fills both weapon slots.
+-- The cincture is the waist. A drop that is not open adds neither.
+local WORN = {
+    [DROPS[1].id] = { slots = { 1 }, tier = { 1 } },
+    [DROPS[2].id] = { slots = { 5 }, tier = { 5 } },
+    [DROPS[3].id] = { slots = { 16, 17 } },
+    [DROPS[4].id] = { slots = { 6 } },
 }
 
 local RAIDERS = {
@@ -101,12 +112,77 @@ local function Say(line)
     print(line)
 end
 
-local function Busy()
-    if driving then return true end
+-- A running or closed test is replaced. Only a real open session blocks.
+local function RealOpen()
+    if driving then return false end
     local state = LC and LC.State and LC.State()
     if type(state) ~= "table" or state.closed or state.test then return false end
     return type(state.sessionId) == "string" and state.sessionId ~= ""
 end
+
+-- luacheck: push ignore 122
+local function PullBags()
+    local saved = bagHooks
+    bagHooks = nil
+    if not saved then return end
+    local api = C_Container
+    if api then
+        api.GetContainerNumSlots = saved.slots
+        api.GetContainerItemLink = saved.link
+    end
+    if C_TooltipInfo and saved.tip then C_TooltipInfo.GetBagItem = saved.tip end
+end
+
+-- FindBag and the trade tooltip read the container. A test drop is not in the
+-- bags, so these copies exist only while the test drives. The trade line is
+-- present, which is what the window calls ready.
+local function PlantBags(state)
+    PullBags()
+    local api = C_Container
+    local tips = C_TooltipInfo
+    if not api or not api.GetContainerNumSlots or not api.GetContainerItemLink then return end
+    if not tips or not tips.GetBagItem then return end
+    local links = {}
+    local drops = type(state) == "table" and state.drops or {}
+    for _, drop in pairs(drops) do
+        if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+            links[#links + 1] = drop.link
+        end
+    end
+    if #links == 0 then return end
+    local realSlots = api.GetContainerNumSlots
+    local realLink = api.GetContainerItemLink
+    local realTip = tips.GetBagItem
+    local pattern = BIND_TRADE_TIME_REMAINING
+    local tradeLine = "2 hours"
+    if type(pattern) == "string" then
+        tradeLine = pattern:gsub("%%%d+%$s", "2 hours"):gsub("%%s", "2 hours")
+    end
+    api.GetContainerNumSlots = function(bag)
+        local n = realSlots(bag)
+        if type(n) ~= "number" then n = 0 end
+        if bag == 0 then return n + #links end
+        return n
+    end
+    api.GetContainerItemLink = function(bag, slot)
+        local n = realSlots(bag)
+        if type(n) ~= "number" then n = 0 end
+        if bag == 0 and type(slot) == "number" and slot > n and slot <= n + #links then
+            return links[slot - n]
+        end
+        return realLink(bag, slot)
+    end
+    tips.GetBagItem = function(bag, slot)
+        local n = realSlots(bag)
+        if type(n) ~= "number" then n = 0 end
+        if bag == 0 and type(slot) == "number" and slot > n and slot <= n + #links then
+            return { lines = { { leftText = tradeLine } } }
+        end
+        return realTip(bag, slot)
+    end
+    bagHooks = { slots = realSlots, link = realLink, tip = realTip }
+end
+-- luacheck: pop
 
 local function HideWindows()
     local vote = KART.LCVote
@@ -174,49 +250,127 @@ local function Inject(kind, body, guid)
     LC.AcceptWire(text, "RAID", names[guid] or guid, guid)
 end
 
-local function FillPeople(state)
+local function StillFilling(token)
+    if token ~= fillToken or not driving then return false end
+    local state = LC and LC.State and LC.State()
+    return type(state) == "table" and state.test == true and state.sessionId == testId
+end
+
+-- C_Timer.After is UITimerDocumentation.lua:8. The callback only injects.
+-- It does not broadcast, so a placeholder never reaches the wire.
+local function Later(delay, token, fn)
+    C_Timer.After(delay, function()
+        if not StillFilling(token) then return end
+        fn()
+    end)
+end
+
+local function SortedKeys(state)
     local keys = {}
-    local drops = state.drops or {}
+    local drops = type(state) == "table" and state.drops or {}
     for key in pairs(drops) do keys[#keys + 1] = key end
     table.sort(keys)
-    local first = keys[1]
-    if not first then return end
-    local note = LongNote()
+    return keys
+end
+
+-- The player holds every test drop, the way the raid leader holds the copies.
+-- Broadcast is the loopback. A later award can then show a trade line.
+local function HoldAll(state)
+    local me = UnitGUID("player")
+    local keys = SortedKeys(state)
+    for i = 1, #keys do
+        local cur = LC.State()
+        if type(cur) ~= "table" then return end
+        LC.Broadcast({
+            kind = "CL_HELD",
+            logNo = (cur.logNo or 0) + 1,
+            generation = cur.generation,
+            sessionId = cur.sessionId,
+            dropKey = keys[i],
+            playerGUID = me,
+        })
+    end
+end
+
+local function AddWorn(gear, tier, drop)
+    local worn = type(drop) == "table" and WORN[drop.itemID]
+    if not worn or type(drop.link) ~= "string" then return end
+    for i = 1, #worn.slots do gear[worn.slots[i]] = drop.link end
+    local slots = worn.tier
+    if not slots then return end
+    for i = 1, #slots do tier[slots[i]] = drop.link end
+end
+
+local function GearBody(guid, state)
+    local gear, tier = {}, {}
+    for _, drop in pairs(state.drops or {}) do AddWorn(gear, tier, drop) end
+    return {
+        kind = "CL_GEAR",
+        playerGUID = guid,
+        senderGUID = guid,
+        senderNo = 1,
+        spec = 250,
+        tier = tier,
+        gear = gear,
+    }
+end
+
+local function AnswerBody(guid, key, person, dropAt, itemID)
+    local text = "Kart " .. person .. " " .. dropAt
+    if person == 1 and itemID == DROPS[3].id then text = LongNote() end
+    return {
+        kind = "CL_ANSWER",
+        dropKey = key,
+        playerGUID = guid,
+        senderGUID = guid,
+        senderNo = 1,
+        index = ((person + dropAt) % 5) + 2,
+        note = text,
+    }
+end
+
+local function BallotBody(guid, key, person, dropAt)
+    local pick = ((person + dropAt - 2) % #RAIDERS) + 1
+    return {
+        kind = "CL_BALLOT",
+        dropKey = key,
+        playerGUID = guid,
+        senderGUID = guid,
+        senderNo = 1,
+        candidate = RAIDERS[pick].guid,
+    }
+end
+
+-- Answers land between 3 s and 8 s so the panel can draw each one.
+-- The last placeholder leaves the last drop unanswered.
+local function FillPeople(state)
+    fillToken = fillToken + 1
+    local token = fillToken
+    local keys = SortedKeys(state)
+    if #keys == 0 then return end
+    local jobs = {}
     for i = 1, #RAIDERS do
         local guid = RAIDERS[i].guid
-        local index = (i % 5) + 2
-        local text
-        if i == 1 then text = note else text = "Kart note" end
-        Inject("CL_ANSWER", {
-            kind = "CL_ANSWER",
-            dropKey = first,
-            playerGUID = guid,
-            senderGUID = guid,
-            senderNo = 1,
-            index = index,
-            note = text,
-        }, guid)
-        Inject("CL_BALLOT", {
-            kind = "CL_BALLOT",
-            dropKey = first,
-            playerGUID = guid,
-            senderGUID = guid,
-            senderNo = 1,
-            candidate = RAIDERS[1].guid,
-        }, guid)
-        Inject("CL_GEAR", {
-            kind = "CL_GEAR",
-            playerGUID = guid,
-            senderGUID = guid,
-            senderNo = 1,
-            spec = 250,
-            tier = { [5] = DROPS[2].link },
-            gear = {
-                [6] = DROPS[4].link,
-                [16] = DROPS[3].link,
-                [17] = DROPS[3].link,
-            },
-        }, guid)
+        local gear = GearBody(guid, state)
+        jobs[#jobs + 1] = function() Inject("CL_GEAR", gear, guid) end
+        for d = 1, #keys do
+            if i ~= #RAIDERS or d ~= #keys then
+                local drop = state.drops[keys[d]]
+                local itemID = type(drop) == "table" and drop.itemID
+                local answer = AnswerBody(guid, keys[d], i, d, itemID)
+                local ballot = BallotBody(guid, keys[d], i, d)
+                jobs[#jobs + 1] = function()
+                    Inject("CL_ANSWER", answer, guid)
+                    Inject("CL_BALLOT", ballot, guid)
+                end
+            end
+        end
+    end
+    local count = #jobs
+    for i = 1, count do
+        local delay = 3 + (i - 1) * (5 / count)
+        local run = jobs[i]
+        Later(delay, token, run)
     end
 end
 
@@ -251,6 +405,8 @@ local function RememberParked()
 end
 
 local function GiveUp()
+    fillToken = fillToken + 1
+    PullBags()
     local junk, prev = testId, parkedId
     driving = false
     opening = false
@@ -261,7 +417,7 @@ local function GiveUp()
 end
 
 local function Start(n)
-    if Busy() then
+    if RealOpen() then
         Say(KART.L.LC_TEST_BUSY)
         return false
     end
@@ -270,6 +426,7 @@ local function Start(n)
         Say(KART.L.LC_TEST_GROUP)
         return false
     end
+    if driving then Test.Stop() end
     if not LC or not LC.Broadcast or not LCSession or not LCSession.DropKey then return false end
     n = type(n) == "number" and math.floor(n) or DEFAULT_N
     if n < 1 then n = 1 end
@@ -289,12 +446,20 @@ local function Start(n)
         return false
     end
     state.test = true
+    -- The open already tried, before this mark existed. This call is the same
+    -- builder, once the test is marked, and a repeat sender number is old.
+    local loot = KART.LCLoot
+    if loot and loot.SendGear then loot.SendGear() end
+    PlantBags(state)
+    HoldAll(state)
     FillPeople(state)
     Say(string.format(KART.L.LC_TEST_STARTED, n))
     return true
 end
 
 function Test.Abort()
+    fillToken = fillToken + 1
+    PullBags()
     if not driving and not testId then return end
     local id, prev = testId, parkedId
     driving = false
@@ -358,16 +523,8 @@ function Test.Status()
         switchWord, testWord, sessionWord, awarded, total, writer, hash))
 end
 
-local function SortedKeys(state)
-    local keys = {}
-    local drops = state and state.drops or {}
-    for key in pairs(drops) do keys[#keys + 1] = key end
-    table.sort(keys)
-    return keys
-end
-
--- Two wins of one raider. The player holds both, so the trade window has one
--- line per drop. CL_GIVEN and CL_HELD go through Broadcast.
+-- Two wins of one raider. The player already holds every drop. CL_GIVEN and
+-- the extra CL_HELD go through Broadcast.
 local function AwardTwo()
     local state = LC.State()
     if type(state) ~= "table" or not LC.AskAward or not LC.Broadcast then return end
