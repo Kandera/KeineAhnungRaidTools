@@ -64,12 +64,12 @@ unused=$(comm -13 /tmp/kart_used.txt /tmp/kart_en.txt | wc -l)
 echo "note: $unused defined keys have no literal call site (expected -- see labelKey indirection)"
 
 # Friz Quadrata has no check, cross, or triangle. BuffCheckerWindow.lua names
-# the check and the cross. The council panel still draws its own until that
-# fix lands, so this sweep is the locale files plus the shared windows, the
-# vote window, and the trade window. Comment lines are not player text.
-glyphs=$(grep -nE '✓|✗|▾|▴|►|◄' \
+# the check and the cross in a comment, and that file is outside this sweep.
+# Every council file is in it, including the panel. Comment lines are not
+# player text.
+glyphs=$(grep -nE '✓|✗|▾|▴|►|◄|▼|▲' \
         Locales/enUS.lua Locales/deDE.lua \
-        LootCouncilWindows.lua LootCouncilVote.lua LootCouncilTrade.lua \
+        LootCouncil*.lua \
     | grep -vE ':[[:space:]]*--' || true)
 if [ -n "$glyphs" ]; then
     echo "FAIL: glyph the game font does not draw:"

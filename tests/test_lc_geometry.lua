@@ -713,6 +713,28 @@ local function checkGap(client, tag)
     insideViewport(panel, tag .. " panel")
 end
 
+-- G5. One council member has all three windows at the design anchor.
+-- Minimizing only makes a window narrower or shorter, so the open trio is
+-- the tight gap. The eight combinations still have to hold.
+local function checkTrio(client, tag)
+    local vote = client.KART.LCVote.Window()
+    local panel = client.KART.LCPanel.Window()
+    local trade = client.KART.LCTrade.Frame()
+    T.eq(vote and vote:IsShown() and panel and panel:IsShown() and trade and trade:IsShown(),
+        true, tag .. " shows the vote window, the panel, and the trade window")
+    if not vote or not panel or not trade then return end
+    T.eq(vote:GetRight() + 16 <= panel:GetLeft() + SLOP, true,
+        tag .. " keeps 16px between the vote window and the panel")
+    T.eq(trade:GetRight() + 16 <= panel:GetLeft() + SLOP, true,
+        tag .. " keeps 16px between the trade window and the panel")
+    local voteBottom = vote:GetBottom()
+    T.eq(type(voteBottom) == "number" and voteBottom + SLOP >= trade:GetTop() + 16, true,
+        tag .. " keeps 16px between the vote window and the trade window")
+    insideViewport(vote, tag .. " vote")
+    insideViewport(panel, tag .. " panel")
+    insideViewport(trade, tag .. " trade")
+end
+
 local function unionBox(widgets)
     local box
     for n = 1, #widgets do
@@ -1046,6 +1068,17 @@ local ok, err = xpcall(function()
         matrix(drops)
     end
 
+    -- Eight drops at content 20 is the tall vote. Alric opens all three.
+    RaidSim.As(alric, function()
+        local windows = alric.KART.LCWindows
+        windows.Open()
+        windows.SetMinimized(alric.KART.LCVote.Window(), false)
+        windows.SetMinimized(alric.KART.LCPanel.Window(), false)
+        windows.SetMinimized(alric.KART.LCTrade.Frame(), false)
+    end)
+    checkTrio(alric, "eight drops")
+    RaidSim.As(alric, function() alric.KART.LCTrade.Hide() end)
+
     KARTTEST.uiScale = 1
     lay(merrit, 20, 20)
     placePanel(merrit)
@@ -1253,27 +1286,35 @@ local ok, err = xpcall(function()
     KARTTEST.items[249311] = nil
     KARTTEST.items[249312] = nil
 
-    local function oneMin(voteOn, panelOn, tag)
+    local function oneMin(voteOn, panelOn, tradeOn, tag)
         RaidSim.As(alric, function()
             local windows = alric.KART.LCWindows
             local vote = alric.KART.LCVote.Window()
             local window = alric.KART.LCPanel.Window()
+            local trade = alric.KART.LCTrade.Frame()
             windows.PlaceDefault(vote)
             windows.PlaceDefault(window)
+            windows.PlaceDefault(trade)
             windows.SetMinimized(vote, voteOn)
             windows.SetMinimized(window, panelOn)
-            if panelOn then
+            windows.SetMinimized(trade, tradeOn)
+            -- The panel's own minimized checks stay on the two cases that
+            -- already covered them. The trio gap runs for every combination.
+            if panelOn and not tradeOn then
                 checkPanelMin(alric, tag)
-            else
-                checkGap(alric, tag)
+            elseif not panelOn and voteOn and not tradeOn then
                 local red, _, _, alpha = window:GetBackdropBorderColor()
                 T.eq(alpha, 1, tag .. " keeps the quiet border")
                 T.eq(red, 0.18, tag .. " keeps the quiet border color")
             end
+            checkTrio(alric, tag)
             windows.SetMinimized(vote, false)
             windows.SetMinimized(window, false)
+            windows.SetMinimized(trade, false)
         end)
     end
+    RaidSim.As(alric, function() alric.KART.LCWindows.Open() end)
+    local onOff = { false, true }
     for s = 1, #SCALES do
         KARTTEST.uiScale = SCALES[s]
         for f = 1, #FONTS do
@@ -1281,11 +1322,31 @@ local ok, err = xpcall(function()
             lay(alric, font.menu, font.content)
             placePanel(alric)
             local tag = string.format("min scale %s font %d", tostring(SCALES[s]), font.content)
-            oneMin(false, true, tag .. " panel")
-            oneMin(true, false, tag .. " vote")
-            oneMin(true, true, tag .. " both")
+            -- All eight combinations at scale 1, both fonts. The other scales
+            -- keep the open trio and the panel checks. A full pass at every
+            -- scale lays the windows out often enough to push the suite over 5s.
+            local full = SCALES[s] == 1
+            for v = 1, 2 do
+                for p = 1, 2 do
+                    for t = 1, 2 do
+                        local voteOn, panelOn, tradeOn = onOff[v], onOff[p], onOff[t]
+                        local openCase = not voteOn and not panelOn and not tradeOn
+                        local panelCase = panelOn and not tradeOn
+                        local quietCase = voteOn and not panelOn and not tradeOn
+                        if full or openCase or panelCase or quietCase then
+                            local part = tag
+                            if voteOn then part = part .. " vote" end
+                            if panelOn then part = part .. " panel" end
+                            if tradeOn then part = part .. " trade" end
+                            if openCase then part = part .. " open" end
+                            oneMin(voteOn, panelOn, tradeOn, part)
+                        end
+                    end
+                end
+            end
         end
     end
+    RaidSim.As(alric, function() alric.KART.LCTrade.Hide() end)
 
     prepare(1, 25)
     KARTTEST.uiScale = 1
