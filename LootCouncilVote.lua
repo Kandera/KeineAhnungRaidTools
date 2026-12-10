@@ -426,6 +426,13 @@ local function TakeChip(parent, row)
     btn.row = row
     btn._lcKind = "button"
     if btn.text then btn.text._lcKind = "text" end
+    -- CreateToggleChip leaves the hover color in place unless Refresh
+    -- repaints. PaintChip restores on or off, then TintChip puts the
+    -- idle border back, including the transmog edge.
+    btn.Refresh = function(self)
+        self:PaintChip(self.chipOn)
+        TintChip(self, self.index)
+    end
     btn:SetScript("OnClick", function(self)
         SendCard(self.row, self.index)
     end)

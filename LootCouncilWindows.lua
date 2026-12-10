@@ -384,6 +384,9 @@ end
 -- into the next control. SetBadge(text, r, g, b, bgAlpha).
 function LCWindows.CreateBadge(parent)
     local badge = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    -- ScriptRegion:EnableMouse is ScriptRegion.lua:34. A Frame does not
+    -- receive OnEnter until this is on, so the badge tooltip never showed.
+    badge:EnableMouse(true)
     badge._lcKind = "badge"
     badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     badge.text:SetPoint("CENTER", badge, "CENTER", 0, 0)
@@ -468,7 +471,9 @@ local function IconFileOf(link, iconFile)
 end
 
 function LCWindows.CreateItemIcon(parent, size)
-    local btn = CreateFrame("Button", nil, parent)
+    -- BackdropTemplateMixin:SetBackdrop is Backdrop.lua:53. A Button
+    -- without that inherit has no SetBackdrop, and the first icon errors.
+    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
     local side = size or 34
     btn:SetSize(side, side)
     btn._lcKind = "icon"
@@ -480,6 +485,7 @@ function LCWindows.CreateItemIcon(parent, size)
     local ui = UI()
     if ui and ui.SetPixelBackdrop then
         ui:SetPixelBackdrop(btn, WINDOW_BACKDROP)
+        btn:SetBackdropColor(0.06, 0.06, 0.08, 1)
         btn:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
     end
     btn:SetScript("OnEnter", function(self)
