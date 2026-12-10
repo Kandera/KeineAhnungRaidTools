@@ -1283,12 +1283,23 @@ local function TakeDrop(i)
     btn.icon = MakeIcon(btn, 32)
     Anchor(btn.icon, "LEFT", btn, "LEFT", 8, 0)
     -- The icon is its own button, so a click on it never reaches the row.
-    -- Shift-click still inserts the link and does not change the selection.
+    -- Its own click already inserts through ModifiedItemClick. Selection
+    -- uses the same chat-link key: that click inserts and does not select.
+    -- Shift alone selects once the new click exists. Without it, shift
+    -- still inserts and leaves the selection alone.
     btn.icon:HookScript("OnClick", function()
-        if not (IsShiftKeyDown and IsShiftKeyDown()) then
-            Panel.Select(btn.dropKey)
-            Panel.Refresh()
+        local windows = KART.LCWindows
+        local linked
+        if windows and windows.ModifiedItemClick
+            and type(IsModifiedClick) == "function"
+            and type(HandleModifiedItemClick) == "function" then
+            linked = IsModifiedClick("CHATLINK")
+        elseif type(IsShiftKeyDown) == "function" then
+            linked = IsShiftKeyDown()
         end
+        if linked then return end
+        Panel.Select(btn.dropKey)
+        Panel.Refresh()
     end)
     local ui = UI()
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")

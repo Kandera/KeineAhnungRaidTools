@@ -507,7 +507,29 @@ local function BoundFlag(bag, slot)
     return nil
 end
 
+-- C_Item.IsBoundToAccountUntilEquip is ItemDocumentation.lua:434.
+-- ItemLocation:CreateFromBagAndSlot is ItemLocation.lua:21.
+-- true is not tradable. false, a secret, a throw, or a missing API leaves
+-- the bind flag in charge, so a BoE recipe is not locked by this check.
+local function WarboundUntilEquip(bag, slot)
+    local ask = C_Item and C_Item.IsBoundToAccountUntilEquip
+    local create = ItemLocation and ItemLocation.CreateFromBagAndSlot
+    if type(ask) ~= "function" or type(create) ~= "function" then return nil end
+    local placed, where = pcall(create, ItemLocation, bag, slot)
+    if not placed or where == nil then return nil end
+    local ok, flag = pcall(ask, where)
+    if not ok or KAUtil.IsSecret(flag) then return nil end
+    if flag == true then return true end
+    return false
+end
+
+-- A test session's copies are not the player's backpack. The row is soulbound
+-- and still inside one fixed trade window, so the clock stays on.
+local TEST_TRADE_SECONDS = 7200
+
 local function BagKind(bag, slot)
+    if TestRows() then return "ready", false, TEST_TRADE_SECONDS end
+    if WarboundUntilEquip(bag, slot) == true then return "bound", false, nil end
     if BoundFlag(bag, slot) == false then return "ready", true, nil end
     local reading = LCTrade.TradeReading(bag, slot)
     if reading == nil then return "bound", false, nil end
@@ -550,13 +572,13 @@ local function Locate(itemID, link, used)
     return fb, fs, BagKind(fb, fs)
 end
 
-local function KeepSpot(key, bag, slot, kind, reading)
+local function KeepSpot(key, bag, slot, reading)
     local expires
     if type(reading) == "number" then
         local now = GetServerTime()
         if type(now) == "number" then expires = now + reading end
     end
-    spots[key] = { bag = bag, slot = slot, kind = kind, expires = expires }
+    spots[key] = { bag = bag, slot = slot, expires = expires }
 end
 
 local function ClassifyTrade(state, rows)
@@ -574,7 +596,7 @@ local function ClassifyTrade(state, rows)
             if type(drop) == "table" then
                 bag, slot, kind, unbound, reading = Locate(drop.itemID, drop.link, used)
             end
-            KeepSpot(row.dropKey, bag, slot, kind, reading)
+            KeepSpot(row.dropKey, bag, slot, reading)
             out[row.dropKey] = {
                 kind = kind, bag = bag, slot = slot, unbound = unbound or nil,
             }
@@ -975,7 +997,7 @@ local function Anchor()
 end
 
 local lastBody = 0
-local StartClock, StopClock
+local StartClock, StopClock, ExpireSpots
 
 function StopClock()
     if not tradeTicker then return end
@@ -990,13 +1012,15 @@ function StartClock()
     -- while this window is on screen. Hide cancels it.
     -- BAG_UPDATE_DELAYED is Event.lua:141 and carries no payload. While the
     -- cache is fresh the tick only lays the window out again, so the hold
-    -- clock moves and the bags stay unread.
+    -- clock moves and the bags stay unread. A saved trade window that has
+    -- ended locks that row here, still without a bag walk.
     tradeTicker = C_Timer.NewTicker(1, function()
         if not tradeFrame or not tradeFrame:IsShown() then
             StopClock()
             return
         end
         if spotsFresh then
+            if ExpireSpots then ExpireSpots() end
             LCTrade.Layout(LCTrade.token or 0)
         else
             LCTrade.Refresh()
@@ -1409,6 +1433,24 @@ function LCTrade.CardFrame(i)
 end
 
 local shownModel = { groups = {}, classed = {}, state = nil }
+
+-- The open window keeps the hold clock until the saved trade window ends.
+-- That flip uses the stored deadline only. It does not read the bags.
+function ExpireSpots()
+    local now = GetServerTime()
+    if type(now) ~= "number" then return end
+    local classed = shownModel.classed
+    if type(classed) ~= "table" then return end
+    for key, spot in pairs(spots) do
+        if type(spot) == "table" and type(spot.expires) == "number" and now >= spot.expires then
+            local info = classed[key]
+            if type(info) == "table" and info.kind == "ready" then
+                info.kind = "bound"
+                info.unbound = nil
+            end
+        end
+    end
+end
 
 local function PlaceHeaderButtons(frame, headerH)
     local minBtn = frame.minBtn

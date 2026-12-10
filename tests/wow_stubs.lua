@@ -93,7 +93,18 @@ _G.C_Container = {
     GetContainerNumSlots     = function(bag) return #(KARTTEST.bags[bag] or {}) end,
     GetContainerItemLink     = function(bag, slot) return (KARTTEST.bags[bag] or {})[slot] end,
     PickupContainerItem      = function() end,
-    GetContainerItemInfo     = function() return nil end,
+    -- Nil unless a test sets KARTTEST.bagBound[bag][slot]. "missing" is a
+    -- container table with no isBound field. Any other value is that field,
+    -- including false and a secret. Unset stays nil, which is what every
+    -- older "no trade line" test still expects.
+    GetContainerItemInfo     = function(bag, slot)
+        local opt = KARTTEST.bagBound
+        if type(opt) ~= "table" then return nil end
+        local row = opt[bag]
+        if type(row) ~= "table" or row[slot] == nil then return nil end
+        if row[slot] == "missing" then return {} end
+        return { isBound = row[slot] }
+    end,
 }
 
 -- Auras, per unit, in the order the buff check walks them. Absent until now, which is why the whole

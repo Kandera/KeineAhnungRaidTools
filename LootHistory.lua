@@ -1320,6 +1320,7 @@ local function CreateHistoryRow(f)
     row.itemHit:EnableMouse(true)
     row.itemHit:SetScript("OnMouseUp", function(self)
         local link = self:GetParent().itemLink
+        if not KAUtil.IsRealItemLink(link) then return end
         local windows = KART.LCWindows
         if windows and windows.ModifiedItemClick then
             windows.ModifiedItemClick(link)

@@ -24,6 +24,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 
 ### Behoben
 - **Ein BoE-Rezept bleibt handelbar.** Das Handelsfenster sperrt es nicht mehr, nur weil die Handelsfrist fehlt. Ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast.
+- **Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt.** Die Handelszeile sperrt, wenn die Frist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 - **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.
 - **Ein gezogenes Handelsfenster bleibt liegen.** Es rückt nur zurück, wenn es den Bildschirm verließe. Der 16-px-Abstand gilt nur für den Standardplatz.
 - **Ein Council-Test färbt die Platzhalter nach Klasse.** Die sechs Namen sind Todesritter, Magier, Priester, Paladin, Schurke und Schamane im Panel, im Stimmen-Tooltip und im Handel.
