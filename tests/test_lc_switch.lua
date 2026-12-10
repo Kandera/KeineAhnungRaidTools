@@ -246,6 +246,84 @@ local ok, err = xpcall(function()
     T.eq(editor.ButtonBoxes[1]:IsEnabled(), false, "a raider's button boxes stay locked")
     everyFlag(true, "naming the distributor keeps the path")
 
+    -- RC's ML module is still off (it enables itself later, and never in LFG).
+    -- SendCouncil must not run, and the sheet still goes out with both flags off.
+    -- The same call with the module up reports a throw and still publishes.
+    do
+        if not KARTTEST.InstallRC then dofile("tests/rc_stub.lua") end
+        local function flags()
+            local on = {}
+            for _, client in ipairs(sim.clients) do
+                on[client.name] = client.env.KART_Settings.kartCouncilActive == true
+            end
+            return on
+        end
+        local function publishOff()
+            local ok, err
+            RaidSim.As(bramor, function()
+                ok, err = pcall(bramor.KART.LC.PublishSheet, { council = false, distributor = MERRIT })
+            end)
+            return ok, err, sheets(), flags()
+        end
+        local function restoreOn()
+            RaidSim.As(bramor, function()
+                bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT })
+            end)
+            KARTTEST.RemoveRC()
+        end
+
+        local reported = {}
+        local prevHandler = geterrorhandler
+        geterrorhandler = function()
+            return function(err) reported[#reported + 1] = err end
+        end
+        KARTTEST.InstallRC()
+        local skipped = 0
+        RCLootCouncilML.IsEnabled = function() return false end
+        RCLootCouncilML.SendCouncil = function(self)
+            skipped = skipped + 1
+            return self.timers.council_cooldown
+        end
+        local bound
+        local prevTrade = bramor.KART.LCTrade
+        bramor.KART.LCTrade = { OnBound = function(on) bound = on end }
+        local beforeQuiet = sheets()
+        local quietOk, quietErr, quietSheets, quietFlags = publishOff()
+        local quietBound = bound
+        bramor.KART.LCTrade = prevTrade
+        local quietReports = #reported
+        restoreOn()
+
+        KARTTEST.InstallRC()
+        local called = 0
+        RCLootCouncilML.SendCouncil = function(self)
+            called = called + 1
+            return self.timers.council_cooldown
+        end
+        local beforeLive = sheets()
+        local liveOk, liveErr, liveSheets, liveFlags = publishOff()
+        local liveReports = #reported
+        restoreOn()
+        geterrorhandler = prevHandler
+
+        T.eq(quietOk, true, quietErr or "a disabled ML module does not fail the sheet")
+        T.eq(skipped, 0, "a disabled ML module does not call SendCouncil")
+        T.eq(quietReports, 0, "a disabled ML module reports no error")
+        T.eq(quietSheets, beforeQuiet + 1, "a disabled ML module still sends KA_SHEET")
+        T.eq(quietBound, false, "a disabled ML module still runs the trade bind")
+        for name, on in pairs(quietFlags) do
+            T.eq(on, false, "a disabled ML module turns the path off for " .. name)
+        end
+        T.eq(liveOk, true, liveErr or "SendCouncil throwing does not fail the sheet")
+        T.eq(called, 1, "an enabled ML module still calls SendCouncil")
+        T.eq(liveReports, 1, "SendCouncil's error is reported once")
+        T.eq(liveSheets, beforeLive + 1, "SendCouncil throwing still sends KA_SHEET")
+        for name, on in pairs(liveFlags) do
+            T.eq(on, false, "SendCouncil throwing still turns the path off for " .. name)
+        end
+        everyFlag(true, "the ML module cases leave the path on")
+    end
+
     local whileOn = sheets()
     local refusedOn
     RaidSim.As(alric, function()

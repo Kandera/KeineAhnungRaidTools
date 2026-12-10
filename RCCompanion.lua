@@ -84,7 +84,8 @@ local function WrappedRightClickMenu(self, ...)
     local callOk, err = pcall(originalRightClickMenu, self, ...)
     suppressAward = false
     addon.isMasterLooter = wasML
-    if not callOk then error(err) end
+    -- Level 0 keeps RC's own location. Level 1 would prefix this file.
+    if not callOk then error(err, 0) end
 end
 
 local function ShouldRelayAward(addon)
@@ -138,7 +139,8 @@ local function HookSetCellName(vf)
     if type(vf.SetCellName) ~= "function" then return end
     local originalSetCellName = vf.SetCellName
     vf.SetCellName = function(rowFrame, frame, data, cols, row, realrow, column, fShow, table, ...)
-        pcall(originalSetCellName, rowFrame, frame, data, cols, row, realrow, column, fShow, table, ...)
+        -- RC paints the cell. Its error is not ours to catch.
+        originalSetCellName(rowFrame, frame, data, cols, row, realrow, column, fShow, table, ...)
         if not RC.IsActive() then return end
         if frame and frame.text and data and data[realrow] and data[realrow].name then
             local display = RC.DisplayName(data[realrow].name)
@@ -149,7 +151,7 @@ local function HookSetCellName(vf)
                     if prefix then display = prefix .. display end
                 end
             end
-            pcall(frame.text.SetText, frame.text, display)
+            KAUtil.CallReported(frame.text.SetText, frame.text, display)
         end
     end
     if vf.scrollCols then
@@ -275,7 +277,7 @@ function RC.HookVotingHistory(vf)
         local original = vf.GetItemAwardHistory
         vf.GetItemAwardHistory = function(self, item)
             if not RC.IsActive() then return original(self, item) end
-            local ok, kart = pcall(function()
+            local ok, kart = KAUtil.CallReported(function()
                 return KART.LH and KART.LH.WinnersOf and KART.LH.WinnersOf(item)
             end)
             if ok and type(kart) == "table" and next(kart) then return kart end
@@ -285,9 +287,10 @@ function RC.HookVotingHistory(vf)
     if type(vf.UpdateMoreInfo) == "function" then
         local original = vf.UpdateMoreInfo
         vf.UpdateMoreInfo = function(self, row, data)
-            pcall(original, self, row, data)
+            -- RC draws its own lines first. Only the KART tip is reported.
+            original(self, row, data)
             if not RC.IsActive() then return end
-            pcall(RC.ShowKartAwards, self, row, data)
+            KAUtil.CallReported(RC.ShowKartAwards, self, row, data)
         end
     end
     vf._kartHistoryHooked = true
@@ -322,7 +325,21 @@ function RC.ResolvedCouncilGUIDs()
     return guids
 end
 
+-- RC enables the ML module two seconds after the roster update, and never in
+-- LFG (rclc core.lua:1669, core.lua:1989). SendCouncil reads self.timers, which
+-- exists only after OnEnable (ml_core.lua:72, ml_core.lua:237). Until then the
+-- call is skipped; the next roster or sync run tries again. A missing
+-- IsEnabled is a test double that is already past enable.
+local function MLEnabled(ml)
+    if type(ml) ~= "table" then return false end
+    local ask = ml.IsEnabled
+    if type(ask) ~= "function" then return true end
+    local ok, on = pcall(ask, ml)
+    return ok and on == true
+end
+
 local function CallMLMethod(ml, name)
+    if not MLEnabled(ml) then return end
     local fn = ml[name]
     if type(fn) ~= "function" then
         if not mlMissingWarned[name] then
@@ -331,7 +348,8 @@ local function CallMLMethod(ml, name)
         end
         return
     end
-    pcall(fn, ml)
+    -- KART started this call. An RC error is reported and the roster pass goes on.
+    KAUtil.CallReported(fn, ml)
 end
 
 -- RC's masterLooter is a Player table (name/guid/class), not a string. AceComm
@@ -394,7 +412,8 @@ function RC.RequestAward(session, winnerName, response, ...)
             end
             return
         end
-        pcall(ml.Award, ml, session, winnerName, response, ...)
+        -- RC reports its own Award errors. Do not wrap this call.
+        ml.Award(ml, session, winnerName, response, ...)
         return
     end
     if KASC.CommsRestricted() then
@@ -461,9 +480,10 @@ function RC.HandleAwardRequest(payload, ctx)
     local log = ml.AwardPopupOnClickYesCallback
     if data and type(log) == "function" then
         -- reason stays nil so Award uses the candidate response, same as RC's Yes button.
-        pcall(ml.Award, ml, session, winner, response, nil, log, data)
+        -- RC reports its own Award errors. Do not wrap this call.
+        ml.Award(ml, session, winner, response, nil, log, data)
     else
-        pcall(ml.Award, ml, session, winner, response)
+        ml.Award(ml, session, winner, response)
     end
 end
 
