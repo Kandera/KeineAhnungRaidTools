@@ -22,6 +22,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Ein Council-Test lässt die eigene Historie offen.** Der Stopp schließt weiter nur die Testvorschau.
 - **Das Handelsfenster zeigt drei Gewinner.** Es wächst mit den Karten bis zum Bildschirm, und Name und Items stehen links in der Karte.
 - **Der Loot-Reiter öffnet die Loot-Historie.** Ein Knopf unter der Statuszeile öffnet sie, egal ob der Weg KART, RC oder aus ist.
 - **Allein zeigt der Loot-Schalter den nächsten Raid.** Die Zeile darunter nennt, was jetzt aktiv ist und was gespeichert ist, wenn das auseinanderfällt. Der Chip am Loot-Reiter bleibt der aktive Weg und sagt, was vorbereitet ist. Den Schalter umlegen speichert das Blatt.

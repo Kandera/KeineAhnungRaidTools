@@ -196,6 +196,7 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**A council test leaves your own history open.** Stopping the test still closes the test preview.",
             "**The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.",
             "**Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open.",
             "**Council panel.** Drops, candidates, and the pen. Ending a session that still has open drops asks first.",

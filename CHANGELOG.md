@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **A council test leaves your own history open.** Stopping the test still closes the test preview.
 - **The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.
 - **The Loot tab opens loot history.** A button under the status line opens it, whether the path is KART, RC, or off.
 - **Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved when those differ. The Loot tab keeps the active path and says what is prepared. Turning the switch saves the sheet.

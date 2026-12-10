@@ -161,13 +161,15 @@ local function HideWindows()
     if trade and trade.Hide then trade.Hide() end
 end
 
--- The close button and Toggle both hide the window and leave historyOpen set.
--- A later stop must not toggle that hidden window open again.
+-- Only a preview this test opened may close. A history the player opened
+-- from the Loot tab has the window shown and historyOpen still false.
+-- A closed preview stays closed: Toggle on a hidden window would open it.
+-- The flag always clears, so a later stop does not inherit the preview.
 local function HideHistory()
     local lh = KART.LH
     local window = lh and lh.historyWindow
     local shown = window and window.IsShown and window:IsShown()
-    if shown and lh.Toggle then lh.Toggle() end
+    if historyOpen and shown and lh.Toggle then lh.Toggle() end
     historyOpen = false
     preview = nil
 end
