@@ -108,20 +108,45 @@ end
 -- A minimized bar stays on screen. Leaving its name in UISpecialFrames makes
 -- the next Escape hide it, and the tuck shows it again, so the game menu
 -- never opens. RegisterEscapeFrame stays the one-time hook.
+--
+-- CloseSpecialWindows walks that list with pairs (UIParentPanelManager.lua:1041).
+-- table.remove inside the Hide it just called shifts the next name out of the
+-- walk, so one Escape skips the trade window. The name comes off on the next
+-- frame. A second call while that drop is waiting does not schedule another,
+-- and putting the name back cancels the drop. C_Timer.After is
+-- UITimerDocumentation.lua:8.
+local escapeDrop = {}
+
+local function DropEscapeName(name)
+    escapeDrop[name] = nil
+    if type(UISpecialFrames) ~= "table" then return end
+    for i = #UISpecialFrames, 1, -1 do
+        if UISpecialFrames[i] == name then table.remove(UISpecialFrames, i) end
+    end
+end
+
 function LCWindows.SetEscape(frame, on)
     if not frame or not frame.GetName then return end
     local name = frame:GetName()
     if type(name) ~= "string" or name == "" then return end
     if type(UISpecialFrames) ~= "table" then return end
     if on then
+        escapeDrop[name] = nil
         for i = 1, #UISpecialFrames do
             if UISpecialFrames[i] == name then return end
         end
         table.insert(UISpecialFrames, name)
         return
     end
-    for i = #UISpecialFrames, 1, -1 do
-        if UISpecialFrames[i] == name then table.remove(UISpecialFrames, i) end
+    if escapeDrop[name] then return end
+    for i = 1, #UISpecialFrames do
+        if UISpecialFrames[i] == name then
+            escapeDrop[name] = true
+            C_Timer.After(0, function()
+                if escapeDrop[name] then DropEscapeName(name) end
+            end)
+            return
+        end
     end
 end
 

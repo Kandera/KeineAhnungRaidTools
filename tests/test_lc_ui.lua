@@ -2587,6 +2587,7 @@ local ok, err = xpcall(function()
 
             minBtn:Click()
             T.eq(alric.env.KART_Settings.lcPanelMin, true, "the minimize button saves")
+            KARTTEST.AdvanceTime(0)
             T.eq(escapeListed("KART_LCPanel"), false, "a saved minimize lets escape through")
             minBtn:Click()
             T.eq(alric.env.KART_Settings.lcPanelMin, false, "restoring clears the saved minimize")
@@ -2600,6 +2601,7 @@ local ok, err = xpcall(function()
             T.eq(window:IsShown(), true, "the first escape leaves the panel bar")
             T.eq(windows.Minimized(window), true, "the first escape minimizes the panel")
             T.eq(alric.env.KART_Settings.lcPanelMin, false, "the first escape does not save the minimize")
+            KARTTEST.AdvanceTime(0)
             T.eq(escapeListed("KART_LCPanel"), false, "the minimized panel leaves the escape list")
             local second = _G.CloseSpecialWindows()
             T.eq(second, false, "the second escape reaches the game menu")
@@ -2624,9 +2626,49 @@ local ok, err = xpcall(function()
             lcTrade.Show()
             lcTrade.ToggleMin()
             T.eq(lcTrade.Minimized(), true, "the trade button minimizes")
+            KARTTEST.AdvanceTime(0)
             T.eq(escapeListed("KART_LCTrade"), false, "a minimized trade bar lets escape through")
             lcTrade.ToggleMin()
             T.eq(escapeListed("KART_LCTrade"), true, "an open trade window takes escape again")
+            lcTrade.Hide()
+        end)
+
+        RaidSim.As(alric, function()
+            local windows = alric.KART.LCWindows
+            local panel = alric.KART.LCPanel.Window()
+            windows.SetMinimized(panel, false)
+            alric.KART.LCPanel.Show()
+            local lcTrade = alric.KART.LCTrade
+            lcTrade.Show()
+            KARTTEST.AdvanceTime(0)
+            -- CloseSpecialWindows walks with pairs. The panel drops its name
+            -- from inside Hide, so it has to sit ahead of the trade window.
+            -- That is the order that used to skip the trade window.
+            local list = _G.UISpecialFrames
+            local function pull(which)
+                for i = #list, 1, -1 do
+                    if list[i] == which then table.remove(list, i) end
+                end
+            end
+            pull("KART_LCPanel")
+            pull("KART_LCTrade")
+            list[#list + 1] = "KART_LCPanel"
+            list[#list + 1] = "KART_LCTrade"
+            _G.KART_LCPanel = panel
+            local tradeFrame = lcTrade.Frame()
+            _G.KART_LCTrade = tradeFrame
+            local openFrames = shownSpecials()
+            local first = _G.CloseSpecialWindows()
+            T.eq(first, true, "one escape handles both council windows")
+            T.eq(panel:IsShown(), true, "one escape leaves the panel bar")
+            T.eq(windows.Minimized(panel), true, "one escape minimizes the panel")
+            T.eq(lcTrade.IsShown(), false, "one escape closes the trade window")
+            KARTTEST.AdvanceTime(0)
+            T.eq(escapeListed("KART_LCPanel"), false, "the next frame drops the minimized panel")
+            local second = _G.CloseSpecialWindows()
+            T.eq(second, false, "the next escape reaches the game menu")
+            T.eq(panel:IsShown(), true, "the next escape leaves the bar")
+            restoreSpecials(openFrames, panel)
             lcTrade.Hide()
         end)
 

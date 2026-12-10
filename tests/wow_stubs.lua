@@ -2177,19 +2177,17 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
--- Blizzard_UIParentPanelManager. CloseSpecialWindows hides every shown name
--- in UISpecialFrames and returns true when it hid one, which consumes Escape.
--- Snapshot the names first: a tuck removes its own name inside the Hide callback.
+-- CloseSpecialWindows is UIParentPanelManager.lua:1041. It walks
+-- UISpecialFrames with pairs and hides every shown frame. Removing the
+-- current name inside that Hide skips the next one, so this loop does not
+-- copy the list. The client returns 1 or nil. The harness returns true when
+-- it hid one, which is what an Escape press consumes.
 function _G.CloseSpecialWindows()
     local list = _G.UISpecialFrames
     if type(list) ~= "table" then return false end
-    local names = {}
-    for i = 1, #list do
-        names[i] = list[i]
-    end
     local hid = false
-    for i = 1, #names do
-        local frame = _G[names[i]]
+    for _, name in pairs(list) do
+        local frame = _G[name]
         if frame and frame.IsShown and frame:IsShown() and frame.Hide then
             frame:Hide()
             hid = true
