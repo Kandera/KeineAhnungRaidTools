@@ -537,12 +537,26 @@ local function ShowHistory()
         },
     }
     local lh = KART.LH
-    if lh and lh.Toggle and not historyOpen then
-        lh.Toggle()
-        historyOpen = true
-    elseif lh and lh.Refresh then
-        lh.Refresh()
+    if not lh then
+        historyOpen = false
+        return
     end
+    local window = lh.historyWindow
+    local shown = window and window.IsShown and window:IsShown()
+    if shown then
+        if lh.Refresh then lh.Refresh() end
+    elseif lh.Toggle then
+        lh.Toggle()
+    end
+    window = lh.historyWindow
+    historyOpen = window and window.IsShown and window:IsShown() and true or false
+end
+
+-- The panel History button opens the same preview without hiding the panel.
+function Test.OpenPreview()
+    if not driving then return false end
+    ShowHistory()
+    return historyOpen
 end
 
 local function ShowOne(view)

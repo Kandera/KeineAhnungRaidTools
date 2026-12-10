@@ -1521,6 +1521,17 @@ local ok, err = xpcall(function()
     T.eq(alric.KART.LCPanel.IsShown(), true, "the end leaves the panel open")
     T.eq(alric.KART.LCPanel.AwardButton():IsShown(), false,
         "the end hides the award button")
+    T.eq(alric.KART.LCPanel.EndButton():IsShown(), false,
+        "the end hides end session")
+    local historyBtn = alric.KART.LCPanel.HistoryButton()
+    T.eq(historyBtn and historyBtn:IsShown(), true, "history stays after the session ends")
+    T.eq(historyBtn.tooltipText, alric.KART.L.LC_TIP_HISTORY, "history has a tooltip")
+    T.eq(historyBtn.label:GetText(), "History", "history uses the english caption")
+    RaidSim.As(alric, function() historyBtn:Click() end)
+    T.eq(alric.KART.LH.historyWindow and alric.KART.LH.historyWindow:IsShown(), true,
+        "history opens the loot history")
+    RaidSim.As(alric, function() alric.KART.LH.Toggle() end)
+    T.eq(alric.KART.LH.historyWindow:IsShown(), false, "a second toggle closes the loot history")
 
     local function laterSession()
         RaidSim.As(merrit, function()

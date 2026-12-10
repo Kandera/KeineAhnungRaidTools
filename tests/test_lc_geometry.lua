@@ -824,7 +824,7 @@ local function checkActions(client, window, tag)
     local panel = client.KART.LCPanel
     local buttons = {
         panel.BallotButton(), panel.AwardButton(), panel.CorrectButton(),
-        panel.TakeButton(), panel.EndButton(),
+        panel.TakeButton(), panel.HistoryButton(), panel.EndButton(),
     }
     local shown, bottom = {}, nil
     for n = 1, #buttons do
@@ -1394,6 +1394,36 @@ local ok, err = xpcall(function()
     end
     T.eq(listed, 25, "twenty five candidates are listed")
     T.eq(seen, true, "a candidate stays inside the scroll view")
+
+    -- Writer, large font. History sits immediately left of End session.
+    local function checkHistoryEnd(scale)
+        KARTTEST.uiScale = scale
+        local tag = string.format("history scale %s", tostring(scale))
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            local panel = merrit.KART.LCPanel
+            local window = panel.Window()
+            merrit.KART.LCWindows.SetMinimized(window, false)
+            panel.Show()
+            panel.Refresh()
+            local history, ending = panel.HistoryButton(), panel.EndButton()
+            T.eq(history and history:IsShown(), true, tag .. " shows history")
+            T.eq(ending and ending:IsShown(), true, tag .. " shows end session")
+            T.eq(history:GetRight() + 8 <= ending:GetLeft() + SLOP, true,
+                tag .. " keeps history clear of end session")
+            T.eq(ending:GetRight() <= window:GetRight() - 12 + SLOP, true,
+                tag .. " keeps end session inside the right inset")
+            T.eq(history:GetLeft() >= window:GetLeft() + 12 - SLOP, true,
+                tag .. " keeps history inside the left inset")
+            T.eq(math.abs((history:GetBottom() or 0) - (ending:GetBottom() or 0)) <= SLOP, true,
+                tag .. " lines history up with end session")
+        end)
+    end
+    checkHistoryEnd(0.64)
+    checkHistoryEnd(1)
+    KARTTEST.uiScale = 1
 
     KARTTEST.AdvanceTime(0.3)
     if os.getenv("KART_LC_UI_TIME") then
