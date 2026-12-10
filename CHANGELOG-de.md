@@ -21,6 +21,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Council-Markierungen nutzen das Bereitschafts-Häkchen.** Eine gewählte Antwort und ein übergebenes Item zeigen dieses Icon.
+- **Knöpfe und Notizfelder öffnen in deiner Schriftgröße.** Schrift 20 gilt schon beim ersten Öffnen eines Council-Fensters.
 - **Ein verworfenes empfangenes Blatt schaltet Council aus.** Der RC-Begleiter ist wieder der Weg. Ein Roster-Update, bevor diese Sitzung den Raid gesehen hat, verwirft nichts. Wer den Raid verlässt, verliert das empfangene Blatt weiter.
 - **Ein Reload behält ein in diesem Raid empfangenes Blatt, auch bevor der Raid bekannt ist.** Ein empfangenes Blatt, das älter als zwölf Stunden ist, wird nicht weitergegeben. Ein selbst gespeichertes Blatt bleibt.
 - **Ein empfangenes Blatt gilt nur für diesen Raid.** Wer den Raid verlässt, verliert es. Ein selbst gespeichertes Blatt bleibt. Leitest du danach einen Raid, geht Council aus, außer du hast selbst eines gespeichert.

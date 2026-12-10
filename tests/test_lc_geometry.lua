@@ -89,28 +89,51 @@ local function fullyInside(inner, outer)
         and inner.t <= outer.t + SLOP and inner.b >= outer.b - SLOP
 end
 
+local function kindOf(widget)
+    local kind = widget._lcKind
+    if KINDS[kind] then return kind end
+    local ty = widget.GetObjectType and widget:GetObjectType()
+    -- A template or SetFont is what draws. TakeProbe in LootCouncilTrade.lua
+    -- stacks unfonted 1x1 lines so LineText can read them. They are not text.
+    if widget._font or widget._fontObject then return "text" end
+    if ty == "Button" or ty == "CheckButton" then return "button" end
+    if ty == "EditBox" then return "edit" end
+    return nil
+end
+
 local function clipped(widget)
     local scroll = scrollOf(widget)
     if not scroll then return false end
     local inner, outer = boxOf(widget), boxOf(scroll)
     if not inner or not outer then return true end
-    return not fullyInside(inner, outer)
+    -- Only a row that has scrolled out of the viewport is cut. A widget
+    -- that sticks sideways into the track is still on screen.
+    if inner.t > outer.t + SLOP then return true end
+    if inner.b < outer.b - SLOP then return true end
+    return false
 end
 
 local function collect(root)
-    local out = {}
+    local out, seen = {}, {}
+    local function take(widget)
+        if not widget or seen[widget] then return end
+        seen[widget] = true
+        if not widget.IsVisible or not widget:IsVisible() then return end
+        local kind = kindOf(widget)
+        if not kind then return end
+        out[#out + 1] = { frame = widget, kind = kind, box = boxOf(widget), cut = clipped(widget) }
+    end
     local function walk(frame)
+        if not frame then return end
         local kids = { frame:GetChildren() }
         for n = 1, #kids do
             local child = kids[n]
-            if child and child.IsVisible and child:IsVisible() then
-                local kind = child._lcKind
-                if not kind and (child._font or child._fontObject) then kind = "text" end
-                if KINDS[kind] then
-                    out[#out + 1] = { frame = child, kind = kind, box = boxOf(child), cut = clipped(child) }
-                end
-                walk(child)
-            end
+            take(child)
+            if child and child.GetChildren then walk(child) end
+        end
+        if frame.GetRegions then
+            local regions = { frame:GetRegions() }
+            for n = 1, #regions do take(regions[n]) end
         end
     end
     walk(root)
@@ -328,6 +351,7 @@ local function checkMin(client, label)
         windows.SetMinimized(vote, false)
         T.eq(math.abs((vote:GetLeft() or 0) - left) < SLOP, true, label .. " expand keeps the left edge")
         T.eq(math.abs((vote:GetTop() or 0) - top) < SLOP, true, label .. " expand keeps the top edge")
+        T.eq(vote.scroll.track:IsShown(), true, label .. " shows the track again")
     end)
 end
 
@@ -887,6 +911,85 @@ local function escapeHas(name)
     return false
 end
 
+-- The three mutants from the review. Each one used to pass the old walker.
+local function proveWalker()
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(400, 80)
+    host:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 20, -20)
+    local title = host:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+    title:SetText("Council")
+    title:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -10)
+    title:SetSize(80, 15)
+    local headerBtn = CreateFrame("Button", nil, host)
+    headerBtn:SetSize(26, 26)
+    headerBtn:SetPoint("TOPRIGHT", host, "TOPRIGHT", -8, -8)
+    headerBtn._lcKind = "button"
+    local stray = CreateFrame("Button", nil, host)
+    stray:SetSize(26, 26)
+    stray:SetPoint("TOPRIGHT", host, "TOPRIGHT", -8, -8)
+    local function buttonGaps(items)
+        local n = 0
+        for a = 1, #items do
+            local left = items[a]
+            if left.kind == "button" and left.box then
+                for b = a + 1, #items do
+                    local right = items[b]
+                    if right.kind == "button" and right.box
+                        and left.frame:GetParent() == right.frame:GetParent()
+                        and overlaps(left.box, right.box) then
+                        n = n + 1
+                    end
+                end
+            end
+        end
+        return n
+    end
+    local function textHits(items)
+        local n = 0
+        for a = 1, #items do
+            local left = items[a]
+            if left.kind == "text" and left.box then
+                for b = 1, #items do
+                    local right = items[b]
+                    if a ~= b and hitsText(right.kind) and right.box
+                        and not ancestor(left.frame, right.frame)
+                        and not ancestor(right.frame, left.frame)
+                        and overlaps(left.box, right.box) then
+                        n = n + 1
+                    end
+                end
+            end
+        end
+        return n
+    end
+    T.eq(buttonGaps(collect(host)) >= 1, true, "a button with no kind over the header is seen")
+    local loose = host:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    loose:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+    loose:SetText("Council")
+    loose:SetPoint("TOPLEFT", host, "TOPLEFT", 14, -10)
+    T.eq(loose:GetWidth() > 20, true, "an unsized font string uses its text width")
+    T.eq(loose:GetHeight() > 10, true, "an unsized font string uses its line height")
+    T.eq(textHits(collect(host)) >= 1, true, "text with no size over the title is seen")
+    local row = CreateFrame("Frame", nil, host)
+    row:SetSize(400, 30)
+    row:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
+    local cover = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    cover:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+    cover:SetText(string.rep("W", 80))
+    cover:SetPoint("TOPLEFT", row, "TOPLEFT", 0, 0)
+    local drawn = alric.KART.LCWindows.FitText(cover)
+    for i = 1, 12 do
+        local btn = CreateFrame("Button", nil, row)
+        btn:SetSize(16, 22)
+        btn:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * 18, -2)
+        btn._lcKind = "button"
+    end
+    T.eq(drawn > 200, true, "FitText without a height keeps the measured width (" .. tostring(drawn) .. ")")
+    T.eq(textHits(collect(row)), 12, "FitText without a size is caught on every button it covers")
+    host:Hide()
+end
+
 local savedScale = KARTTEST.uiScale
 local ok, err = xpcall(function()
     local started = os.clock()
@@ -922,6 +1025,7 @@ local ok, err = xpcall(function()
         T.eq(b, 0.08, "an item icon ground is slightly blue")
         T.eq(a, 1, "an item icon ground is opaque")
     end)
+    proveWalker()
 
     for _, drops in ipairs({ 1, 2, 4, 8 }) do
         prepare(drops)
@@ -950,6 +1054,28 @@ local ok, err = xpcall(function()
             "the raid lead keeps the warning hidden")
         bramor.env.KART_Settings.lcAutoPass = true
         bramor.KART.LCVote.Hide()
+    end)
+
+    RaidSim.As(alric, function()
+        local card = alric.KART.LCVote.CardFrame(1)
+        local stripe = card and card.accent
+        T.truthy(stripe, "a vote card keeps an accent stripe")
+        if not stripe then return end
+        local ui = alric.KART.UI
+        local ar, ag, ab = ui:AccentColor()
+        ui:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            accent = { 0.2, 0.4, 0.8 },
+        })
+        local r, g, b, a = stripe:GetColorTexture()
+        T.eq(r, 0.2, "a vote accent follows a later style")
+        T.eq(g, 0.4, "a vote accent follows the green")
+        T.eq(b, 0.8, "a vote accent follows the blue")
+        T.eq(a, 1, "a vote accent stays opaque")
+        ui:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            accent = { ar, ag, ab },
+        })
     end)
 
     KARTTEST.uiScale = 1

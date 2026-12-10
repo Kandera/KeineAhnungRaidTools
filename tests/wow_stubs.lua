@@ -502,7 +502,9 @@ local function AsRegion(region, objectType)
     region.EnableMouse = nil
     region.HookScript = nil
     setmetatable(region, regionMeta)
+    region._objectType = objectType
     function region:GetObjectType() return objectType end
+    function region:IsObjectType(kind) return kind == objectType end
     return region
 end
 -- KAGS creates one real GameTooltip-templated frame at load time, named "KART_GearScanTooltip",
@@ -593,6 +595,25 @@ local function SolveAxis(constraints, explicit)
     return c.at - c.frac * size, size, false
 end
 
+-- An unsized FontString is the text, the way the client measures it.
+-- Width is the existing string metric. Height is the line height once a
+-- font or a template exists. A font-less string still errors on
+-- GetStringHeight, and a SetSize sticks.
+local function UnsizedFontAxis(frame, axis)
+    if frame._objectType ~= "FontString" then return nil end
+    if axis == "w" then
+        if frame._sizedW then return nil end
+        local sw = frame.GetStringWidth and frame:GetStringWidth() or 0
+        if type(sw) == "number" and sw > 0 then return sw end
+        return nil
+    end
+    if frame._sizedH then return nil end
+    if not frame._font and not frame._fontObject then return nil end
+    local ok, sh = pcall(frame.GetStringHeight, frame)
+    if ok and type(sh) == "number" and sh > 0 then return sh end
+    return nil
+end
+
 local function ResolveRect(frame, stack)
     if frame == _G.UIParent then
         local w, h = ViewportSize()
@@ -623,13 +644,17 @@ local function ResolveRect(frame, stack)
     end
     stack[frame] = nil
     if #horiz == 0 then return nil end
-    local left, w, wAnch = SolveAxis(horiz, frame._explicitW or 0)
-    local bottom, h, hAnch = SolveAxis(vert, frame._explicitH or 0)
+    local ew = UnsizedFontAxis(frame, "w") or frame._explicitW or 0
+    local eh = UnsizedFontAxis(frame, "h") or frame._explicitH or 0
+    local left, w, wAnch = SolveAxis(horiz, ew)
+    local bottom, h, hAnch = SolveAxis(vert, eh)
     return { l = left, b = bottom, w = w, h = h, wFromAnchors = wAnch, hFromAnchors = hAnch }
 end
 
-function _G.CreateFrame(_, name, parent, inherits)
+function _G.CreateFrame(widgetType, name, parent, inherits)
+    if type(widgetType) ~= "string" or widgetType == "" then widgetType = "Frame" end
     local f = setmetatable({}, frameMeta)
+    f._objectType = widgetType
     if name then _G[name] = f end
     -- The parent was discarded, and the catch-all answers every unknown method with the frame
     -- itself -- so GetParent returned the frame and any walk up the chain looped forever.
@@ -700,11 +725,12 @@ function _G.CreateFrame(_, name, parent, inherits)
     -- the entire column unassertable.
     local width, height = 0, 0
     f._explicitW, f._explicitH = 0, 0
-    function f:SetWidth(v) width = tonumber(v) or 0; f._explicitW = width; return f end
-    function f:SetHeight(v) height = tonumber(v) or 0; f._explicitH = height; return f end
+    function f:SetWidth(v) width = tonumber(v) or 0; f._explicitW = width; f._sizedW = true; return f end
+    function f:SetHeight(v) height = tonumber(v) or 0; f._explicitH = height; f._sizedH = true; return f end
     function f:SetSize(w, h)
         width, height = tonumber(w) or 0, tonumber(h) or 0
         f._explicitW, f._explicitH = width, height
+        f._sizedW, f._sizedH = true, true
         return f
     end
     -- Two anchors on one axis stretch the region. One anchor keeps the size from SetSize.
@@ -715,7 +741,7 @@ function _G.CreateFrame(_, name, parent, inherits)
         end
         local rect = ResolveRect(f)
         if rect and rect.wFromAnchors then return rect.w end
-        return width
+        return UnsizedFontAxis(f, "w") or width
     end
     function f:GetHeight()
         if f == _G.UIParent then
@@ -724,7 +750,7 @@ function _G.CreateFrame(_, name, parent, inherits)
         end
         local rect = ResolveRect(f)
         if rect and rect.hFromAnchors then return rect.h end
-        return height
+        return UnsizedFontAxis(f, "h") or height
     end
     function f:GetSize() return f:GetWidth(), f:GetHeight() end
 
@@ -858,9 +884,15 @@ function _G.CreateFrame(_, name, parent, inherits)
     end
     -- ScriptRegion:EnableMouseWheel is ScriptRegion.lua:42.
     function f:EnableMouseWheel(on) f._mouseWheel = on and true or false end
+    -- ScrollFrame:SetScrollChild is ScrollFrame.lua:58. One top-left anchor
+    -- here. Repeating it on every layout fights the client.
     function f:SetScrollChild(child)
         scrollChild = child
         if child and child.SetParent then child:SetParent(f) end
+        if child and child.ClearAllPoints and child.SetPoint then
+            child:ClearAllPoints()
+            child:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+        end
         return f
     end
     function f:GetScrollChild() return scrollChild end
@@ -908,10 +940,14 @@ function _G.CreateFrame(_, name, parent, inherits)
     -- run loops from them go wrong in ways that look nothing like their cause -- a name concatenated
     -- into a lookup, a region count driving a for loop.
     function f:GetName() return name end
-    function f:GetObjectType() return "Frame" end
-    function f:GetNumRegions() return 0 end
+    function f:GetObjectType() return widgetType end
+    function f:IsObjectType(kind) return kind == widgetType end
+    function f:GetNumRegions() return f._regions and #f._regions or 0 end
     function f:GetNumPoints() return #points end
-    function f:GetRegions() return nil end
+    function f:GetRegions()
+        if not f._regions or #f._regions == 0 then return end
+        return unpack(f._regions)
+    end
     function f:GetID() return 0 end
 
     -- Show/Hide fire their scripts, because closing a window is a real event in this addon and not
@@ -1014,6 +1050,25 @@ function _G.CreateFrame(_, name, parent, inherits)
     end
     function f:GetUnboundedStringWidth() return f:GetStringWidth() end
     function f:GetStringHeight() return 12 end
+    -- EditBox:SetFont is Font.lua:78. The catch-all would swallow it,
+    -- so a box registered after the style pass would still measure as 12.
+    if widgetType == "EditBox" then
+        function f:SetFont(path, size)
+            f._font = path
+            f._fontSize = size
+            return true
+        end
+        function f:SetFontObject(object)
+            f._fontObject = object
+            return true
+        end
+        function f:GetStringHeight()
+            if not f._font and not f._fontObject then
+                error("EditBox has no font")
+            end
+            return (f._fontSize or 12) + 2
+        end
+    end
 
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
     -- frame's effective scale to size its border, and RefreshPixelBorders has to hand the colors
@@ -1075,7 +1130,10 @@ function _G.CreateFrame(_, name, parent, inherits)
     -- game's regions are not frames, but every method the addon calls on one is a method a frame
     -- here already has, and a second near-identical factory would drift.
     function f:CreateTexture()
-        return AsRegion(_G.CreateFrame("Frame", nil, f), "Texture")
+        local region = AsRegion(_G.CreateFrame("Frame", nil, f), "Texture")
+        f._regions = f._regions or {}
+        f._regions[#f._regions + 1] = region
+        return region
     end
     -- A template or a later SetFont is a font. Measuring without either is the
     -- bug the council windows had: every height came back as 12.
@@ -1094,7 +1152,10 @@ function _G.CreateFrame(_, name, parent, inherits)
             end
             return (fs._fontSize or 12) + 2
         end
-        return AsRegion(fs, "FontString")
+        local region = AsRegion(fs, "FontString")
+        f._regions = f._regions or {}
+        f._regions[#f._regions + 1] = region
+        return region
     end
 
     if name == "KART_GearScanTooltip" then InstallScanTooltip(f) end

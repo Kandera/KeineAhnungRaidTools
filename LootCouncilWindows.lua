@@ -86,7 +86,7 @@ function LCWindows.SetMinimized(frame, on)
     if btn and btn.text then
         btn.text:SetText(on and "+" or "–")
         FitGlyph(btn)
-        btn.tooltipText = Text(on and "LC_RESTORE" or "LC_MINIMIZE")
+        btn.tooltipText = Text(on and "LC_TIP_RESTORE" or "LC_TIP_MIN")
     end
     if frame._lcRelayout then frame._lcRelayout() end
 end
@@ -201,7 +201,7 @@ local function MinButton(window, closeBtn)
         end)
         window.minBtn = btn
         btn._lcKind = "button"
-        btn.tooltipText = Text("LC_MINIMIZE")
+        btn.tooltipText = Text("LC_TIP_MIN")
     end
     btn:ClearAllPoints()
     btn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)

@@ -455,7 +455,9 @@ local function TakeCard(i)
         row:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
     end
     row.accent = row:CreateTexture(nil, "ARTWORK")
-    if row.accent.SetColorTexture and ui and ui.AccentColor then
+    if ui and ui.RegisterAccentTexture then
+        ui:RegisterAccentTexture(row.accent, 1)
+    elseif row.accent.SetColorTexture and ui and ui.AccentColor then
         local r, g, b = ui:AccentColor()
         row.accent:SetColorTexture(r, g, b, 1)
     end
@@ -800,7 +802,7 @@ local function SyncGlyph(minimized)
     btn.text:SetText(minimized and "+" or "–")
     LCWindows.FitText(btn.text, 16)
     if frame.close then LCWindows.FitText(frame.close.text, 16) end
-    btn.tooltipText = Text(minimized and "LC_RESTORE" or "LC_MINIMIZE")
+    btn.tooltipText = Text(minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
 end
 
 local function PlaceHeader(m, minimized, state, shown)
@@ -944,12 +946,6 @@ function Vote.Layout(token)
     local contentH = LayoutCards(m, shown)
     bottom = ApplyHeight(m, contentH, footerH, true)
     PlaceScroll(m, bottom)
-    local child = frame.scrollChild
-    if child then
-        child:ClearAllPoints()
-        child:SetPoint("TOPLEFT", frame.scroll, "TOPLEFT", 0, 0)
-        child:SetSize(CardWidth(), math.max(contentH, 1))
-    end
     if frame.scroll and frame.scroll.UpdateScrollVisibility then
         frame.scroll:UpdateScrollVisibility(contentH)
     end

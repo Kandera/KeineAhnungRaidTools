@@ -383,6 +383,48 @@ do
     T.eq(a, 0.6, "and keeps the requested alpha")
 end
 
+-- A widget registered after ApplyStyle takes that size at once. The council
+-- windows are built on first open, which is after the startup style pass.
+do
+    ns:ApplyStyle({
+        font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+        accent = { 0.2, 0.6, 1.0 },
+    })
+    local label = UIParent:CreateFontString(nil, nil, "GameFontHighlight")
+    label:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
+    ns:RegisterButtonText(label)
+    T.eq(label:GetStringHeight(), 22, "a button label takes the menu size when it registers")
+    local eb = CreateFrame("EditBox", nil, UIParent)
+    eb:SetFont("Fonts\\FRIZQT__.TTF", 11, "")
+    ns:RegisterEditBox(eb)
+    T.eq(eb:GetStringHeight(), 22, "an edit box takes the content size when it registers")
+    local r, g, b = eb:GetTextColor()
+    T.eq(r, 1, "a registered edit box is white")
+    T.eq(g, 1, "a registered edit box stays white")
+    T.eq(b, 1, "a registered edit box stays white")
+    ns:ApplyStyle({
+        font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
+        accent = { 0.2, 0.6, 1.0 },
+    })
+end
+
+do
+    ns:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", accent = { 0.2, 0.6, 1.0 } })
+    local btn = ns:CreateHeaderIconButton(UIParent, "–", function() end)
+    btn.tooltipText = "Restore"
+    btn:GetScript("OnEnter")(btn)
+    local owner = GameTooltip:GetOwner()
+    T.eq(owner, btn, "a header icon shows its tooltip")
+    T.eq(GameTooltip:GetText(), "Restore", "the tooltip is the button's text")
+    T.eq(GameTooltip:IsShown(), true, "the tooltip is shown")
+    local tr, tg, tb = btn.text:GetTextColor()
+    T.eq(tr, 0.2, "the glyph still takes the accent on enter")
+    T.eq(tg, 0.6, "the glyph green follows the accent")
+    T.eq(tb, 1.0, "the glyph blue follows the accent")
+    btn:GetScript("OnLeave")(btn)
+    T.eq(GameTooltip:IsShown(), false, "leaving the header icon hides the tooltip")
+end
+
 -- EditBox backdrops clip their bottom edge; the factory keeps the border on a sibling chrome frame.
 do
     ns:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", menuSize = 12, contentSize = 11, accent = { 0.2, 0.6, 1 } })
@@ -475,6 +517,7 @@ do
     scroll:UpdateScrollVisibility(240)
     T.eq(scroll.track:IsShown(), true, "a tall list shows the track")
     T.eq(child:GetHeight(), 240, "the child grows with the content")
+    T.eq(child:GetWidth(), 200, "the child follows the scroll width")
     T.eq(thumb:GetLeft() >= scroll:GetLeft() - 0.5, true, "the thumb stays inside the scroll")
     T.eq(thumb:GetRight() <= scroll:GetRight() + 0.5, true, "the thumb stays inside the scroll")
     T.eq(thumb:GetTop() <= scroll:GetTop() + 0.5, true, "the thumb stays below the scroll top")
@@ -488,6 +531,9 @@ do
     T.eq(thumb:GetBottom() >= scroll:GetBottom() - 0.5, true, "a moved thumb stays inside the scroll")
     wheel(scroll, 1)
     T.eq(scroll:GetVerticalScroll(), 0, "wheel up stops at the top")
+    function scroll:GetVerticalScrollRange() return 0 end
+    wheel(scroll, -1)
+    T.eq(scroll:GetVerticalScroll(), 36, "a stale scroll range does not pin the wheel")
 end
 
 do

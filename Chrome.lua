@@ -199,6 +199,8 @@ KART.InGameChangelog = {
             "**Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open.",
             "**Council panel.** Drops, candidates, and the pen. Ending a session that still has open drops asks first.",
             "**Loot council trade window.** Items for one winner sit on one card, and a trade with that winner fills the Blizzard window.",
+            "**Council marks use the ready-check icon.** Chosen answers and handed items show it. The minimize tip says Restore.",
+            "**Council buttons open at your font size.** A font of 20 is already applied the first time.",
             "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
             "**Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",

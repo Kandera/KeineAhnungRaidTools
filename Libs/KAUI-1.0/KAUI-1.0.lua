@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 16
+local MAJOR, MINOR = "KAUI-1.0", 17
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -63,8 +63,27 @@ function nsProto:RegisterLabel(fs, labelKey)
     if labelKey then self:BindLocale(fs, labelKey) end
     return fs
 end
-nsProto.RegisterEditBox         = appender("editBoxes")
-nsProto.RegisterButtonText      = appender("buttonTexts")
+-- Same contract as RegisterLabel: a button or an edit box created after the
+-- first ApplyStyle (the council windows open later) takes the current size
+-- immediately. Button labels follow menuSize. Edit boxes follow contentSize.
+local registerEditBox = appender("editBoxes")
+function nsProto:RegisterEditBox(eb)
+    registerEditBox(self, eb)
+    if eb and self.lastFont then
+        eb:SetFont(self.lastFont, self.lastContentSize or 12, "")
+        if eb.SetTextColor then eb:SetTextColor(1, 1, 1) end
+    end
+    return eb
+end
+
+local registerButtonText = appender("buttonTexts")
+function nsProto:RegisterButtonText(fs)
+    registerButtonText(self, fs)
+    if fs and self.lastFont then
+        fs:SetFont(self.lastFont, self.lastMenuSize or 11, "")
+    end
+    return fs
+end
 nsProto.RegisterCloseButtonText = appender("closeButtonTexts")
 nsProto.RegisterSliderThumb     = appender("sliderThumbs")
 nsProto.RegisterCheckVisual     = appender("checkVisuals")
@@ -428,8 +447,18 @@ function nsProto:CreateHeaderIconButton(parent, glyph, onClick)
     btn.text:SetPoint("CENTER", 0, 1)
     btn.text:SetText(glyph or "×")
     self:RegisterCloseButtonText(btn.text)
-    btn:SetScript("OnEnter", function(s) s.text:SetTextColor(self:AccentColor()) end)
-    btn:SetScript("OnLeave", function(s) s.text:SetTextColor(1, 1, 1) end)
+    -- GameTooltip:SetOwner is GameTooltip.lua:171. SetText is GameTooltip.lua:190.
+    btn:SetScript("OnEnter", function(s)
+        s.text:SetTextColor(self:AccentColor())
+        if not s.tooltipText or not GameTooltip or not GameTooltip.SetOwner then return end
+        GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
+        if GameTooltip.SetText then GameTooltip:SetText(s.tooltipText, 1, 1, 1) end
+        if GameTooltip.Show then GameTooltip:Show() end
+    end)
+    btn:SetScript("OnLeave", function(s)
+        s.text:SetTextColor(1, 1, 1)
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
     btn:SetScript("OnClick", onClick)
     return btn
 end
@@ -923,11 +952,16 @@ function nsProto:CreateScrollArea(parent, name, opts)
     scroll.child = child
     scroll.track = track
     scroll.thumb = thumb
-    -- ScrollFrame:GetVerticalScrollRange is ScrollFrame.lua:50.
     -- GetVerticalScroll is ScrollFrame.lua:46. SetVerticalScroll is ScrollFrame.lua:62.
+    -- The range is the content height minus the view. GetVerticalScrollRange
+    -- stays stale until the next frame after SetHeight, so it is not read here.
     local function RangeOf(scrollFrame)
-        local range = scrollFrame.GetVerticalScrollRange and scrollFrame:GetVerticalScrollRange()
-        if type(range) ~= "number" or range < 0 then range = 0 end
+        local h = child.GetHeight and child:GetHeight() or 0
+        if type(h) ~= "number" or h < 0 then h = 0 end
+        local view = scrollFrame.GetHeight and scrollFrame:GetHeight() or 0
+        if type(view) ~= "number" or view < 0 then view = 0 end
+        local range = h - view
+        if range < 0 then range = 0 end
         return range
     end
     local function ClampScroll(scrollFrame)
@@ -955,6 +989,8 @@ function nsProto:CreateScrollArea(parent, name, opts)
     function scroll.UpdateScrollVisibility(scrollFrame, contentHeight)
         local h = tonumber(contentHeight) or 0
         child:SetHeight(math.max(h, 1))
+        local viewW = scrollFrame.GetWidth and scrollFrame:GetWidth() or 0
+        if type(viewW) == "number" and viewW > 1 then child:SetWidth(viewW) end
         local cur, range = ClampScroll(scrollFrame)
         local view = scrollFrame:GetHeight() or 0
         local show = h > view + 0.5 and view > 1
