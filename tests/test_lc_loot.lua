@@ -736,6 +736,166 @@ local ok, err = xpcall(function()
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "later rereads do not write another hold")
     T.eq(#RaidSim.Sent(sim, "CL_HELD"), 1, "later rereads do not send another hold")
 
+    -- ===== History events read now; the timers are only the net ----------------------
+    -- LOOT_HISTORY_UPDATE_DROP / _ENCOUNTER. The 3/8/20 rescans and the two-second
+    -- reread stay for a client that never hears those events. The cases above are that client.
+    local function watchHistory()
+        local realDrops = C_LootHistory.GetSortedDropsForEncounter
+        local realOne = C_LootHistory.GetSortedInfoForDrop
+        local drops, ones = 0, 0
+        C_LootHistory.GetSortedDropsForEncounter = function(id)
+            drops = drops + 1
+            return realDrops(id)
+        end
+        if realOne then
+            C_LootHistory.GetSortedInfoForDrop = function(id, listID)
+                ones = ones + 1
+                return realOne(id, listID)
+            end
+        end
+        return {
+            reset = function()
+                drops, ones = 0, 0
+            end,
+            drops = function() return drops end,
+            ones = function() return ones end,
+            restore = function()
+                C_LootHistory.GetSortedDropsForEncounter = realDrops
+                C_LootHistory.GetSortedInfoForDrop = realOne
+            end,
+        }
+    end
+
+    local function fire(client, event, a, b)
+        RaidSim.As(client, function()
+            KARTTEST.FireEvent(event, a, b)
+        end)
+    end
+
+    reset()
+    local dropEnc = 3204
+    KARTTEST.encounterDrops[dropEnc] = {
+        { lootListID = 7, itemHyperlink = plate.link },
+    }
+    local dropAt = encounter(merrit, dropEnc, 1)
+    local dropKey = key(PLATE, 1, dropEnc, dropAt)
+    T.eq(start(), true, "the drop-event session starts with no holder yet")
+    T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), dropKey),
+        "no hold before the history drop event")
+    local watch = watchHistory()
+    local realOne = C_LootHistory.GetSortedInfoForDrop
+    if realOne then
+        C_LootHistory.GetSortedInfoForDrop = function(id, listID)
+            local row = realOne(id, listID)
+            if id == dropEnc and listID == 7 and type(row) == "table" then
+                return {
+                    lootListID = row.lootListID,
+                    itemHyperlink = row.itemHyperlink,
+                    winner = { playerGUID = BRAMOR },
+                }
+            end
+            return row
+        end
+    end
+    sheet(ALRIC)
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", dropEnc, 7)
+    T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), dropKey),
+        "a client who is not the writer does not hold on the drop event")
+    T.eq(watch.ones(), 0, "a client who is not the writer does not read that drop")
+    sheet(MERRIT)
+    watch.reset()
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", dropEnc, 7)
+    local dropHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), dropKey)
+    T.truthy(dropHeld, "the drop event holds the winner without waiting")
+    T.eq(dropHeld and dropHeld.playerGUID, BRAMOR, "the drop event holds the history winner")
+    T.eq(watch.ones(), 1, "the drop event reads that one row")
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the drop event writes one hold")
+    watch.reset()
+    KARTTEST.AdvanceTime(20)
+    T.eq(watch.drops(), 0, "the rescan timers do not run after the drop event")
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "a later timer does not write another hold")
+    watch.restore()
+
+    reset()
+    local missEnc = 3205
+    local missWinner = {}
+    KARTTEST.encounterDrops[missEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link, winner = missWinner },
+    }
+    local missAt = encounter(merrit, missEnc, 1)
+    local missKey = key(PLATE, 1, missEnc, missAt)
+    T.eq(start(), true, "the fallback session starts with no holder yet")
+    missWinner.playerGUID = BRAMOR
+    local savedOne = C_LootHistory.GetSortedInfoForDrop
+    C_LootHistory.GetSortedInfoForDrop = nil
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", missEnc, 1)
+    local missHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), missKey)
+    T.eq(missHeld and missHeld.playerGUID, BRAMOR,
+        "a missing single-drop read still holds from the encounter list")
+    C_LootHistory.GetSortedInfoForDrop = savedOne
+
+    reset()
+    local histEnc = 3206
+    KARTTEST.encounterDrops[histEnc] = {}
+    local histAt = encounter(merrit, histEnc, 1)
+    T.is_nil(queued(histEnc), "an empty list is not a kill yet")
+    KARTTEST.encounterDrops[histEnc] = {
+        { lootListID = 3, itemHyperlink = plate.link },
+    }
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", histEnc)
+    local histKill = queued(histEnc)
+    T.truthy(histKill, "the encounter event queues the list without waiting")
+    T.eq(histKill and histKill.killedAt, histAt, "the encounter event keeps the kill clock")
+    T.eq(histKill ~= nil and start() == true, true, "the encounter-event kill starts")
+    local histKey = key(PLATE, 1, histEnc, histAt)
+    KARTTEST.encounterDrops[histEnc][1].winner = { playerGUID = BRAMOR }
+    local histWatch = watchHistory()
+    KARTTEST.AdvanceTime(20)
+    T.eq(histWatch.drops(), 0, "the rescan timers do not run after the encounter event")
+    T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), histKey),
+        "a timer does not hold the winner after the encounter event")
+    histWatch.restore()
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", histEnc, 3)
+    local histHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), histKey)
+    T.eq(histHeld and histHeld.playerGUID, BRAMOR, "the later drop event holds the winner")
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the drop event writes the only hold")
+
+    reset()
+    local stillEnc = 3207
+    KARTTEST.encounterDrops[stillEnc] = {}
+    local stillAt = encounter(merrit, stillEnc, 1)
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", stillEnc)
+    T.is_nil(queued(stillEnc), "an encounter event with an empty list does not queue")
+    KARTTEST.encounterDrops[stillEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    KARTTEST.AdvanceTime(1)
+    T.is_nil(queued(stillEnc), "one second is still before the first reread")
+    KARTTEST.AdvanceTime(1)
+    local stillKill = queued(stillEnc)
+    T.truthy(stillKill, "the timer net still reads when the event saw nothing")
+    T.eq(stillKill and stillKill.killedAt, stillAt, "that reread keeps the kill clock")
+
+    reset()
+    local secretEnc = 3208
+    KARTTEST.encounterDrops[secretEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    local secretAt = encounter(merrit, secretEnc, 1)
+    local secretKey = key(PLATE, 1, secretEnc, secretAt)
+    T.eq(start(), true, "the secret-id session starts")
+    KARTTEST.encounterDrops[secretEnc][1].winner = { playerGUID = BRAMOR }
+    local secretWatch = watchHistory()
+    KARTTEST.secretValues[secretEnc] = true
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", secretEnc, 1)
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", secretEnc)
+    T.eq(secretWatch.ones(), 0, "a secret encounter id is not read as one drop")
+    T.eq(secretWatch.drops(), 0, "a secret encounter id is not read as a list")
+    T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), secretKey),
+        "a secret encounter id does not hold")
+    KARTTEST.secretValues[secretEnc] = nil
+    secretWatch.restore()
+
     -- ===== Queue until the session ends ----------------------------------------------
     reset()
     KARTTEST.encounterDrops[QA] = {
@@ -1694,12 +1854,21 @@ local ok, err = xpcall(function()
         T.eq(bramor.KART.RC.IsActive(), true, "off leaves the companion active")
         T.eq(handlers(merrit, "KARTCL"), 0, "off registers no session prefix")
         T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 0, "off registers no roll handler")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_DROP"), 0, "off registers no history drop")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_ENCOUNTER"), 0,
+            "off registers no history encounter")
         flag(true)
         T.eq(eventRows("Merrit", "ENCOUNTER_END"), encounterOff + 1, "on adds one encounter handler")
         T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 1, "on registers one roll handler")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_DROP"), 1, "on registers the history drop")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_ENCOUNTER"), 1,
+            "on registers the history encounter")
         flag(false)
         T.eq(eventRows("Merrit", "ENCOUNTER_END"), encounterOff, "off removes the encounter handler")
         T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 0, "off removes the roll handler")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_DROP"), 0, "off removes the history drop")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_ENCOUNTER"), 0,
+            "off removes the history encounter")
         T.eq(handlers(merrit, "KARTCL"), 0, "off removes the session prefix")
         T.eq(handlers(merrit, "KARTCLB"), 0, "off removes the bulk prefix")
         flag(true)
@@ -1707,6 +1876,9 @@ local ok, err = xpcall(function()
         T.eq(handlers(merrit, "KARTCLB"), 1, "on off on keeps one bulk prefix")
         T.eq(eventRows("Merrit", "ENCOUNTER_END"), encounterOff + 1, "on off on adds one encounter handler")
         T.eq(eventRows("Merrit", "START_LOOT_ROLL"), 1, "on off on keeps one roll handler")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_DROP"), 1, "on off on keeps the history drop")
+        T.eq(eventRows("Merrit", "LOOT_HISTORY_UPDATE_ENCOUNTER"), 1,
+            "on off on keeps the history encounter")
         T.eq(handlers(bramor, "KARTCL"), 1, "the leader keeps one session prefix")
 
         RaidSim.As(bystander, function()
@@ -1715,6 +1887,7 @@ local ok, err = xpcall(function()
         end)
         T.eq(handlers(bystander, "KARTCL"), 0, "a client left off has no session prefix")
         T.eq(eventRows("Sinja", "START_LOOT_ROLL"), 0, "a client left off has no roll handler")
+        T.eq(eventRows("Sinja", "LOOT_HISTORY_UPDATE_DROP"), 0, "a client left off has no history drop")
 
         RaidSim.As(bramor, function()
             T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,

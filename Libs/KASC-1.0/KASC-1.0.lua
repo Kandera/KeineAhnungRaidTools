@@ -573,10 +573,9 @@ KASC.Dispatch = Dispatch -- exposed for the offline harness
 -- than one addon message, and a second listener on the raw event would hand the chunks of a
 -- multipart message to Dispatch as if each were a message of its own.
 local frame = CreateFrame("Frame")
--- pcall'd for the same reason Core.lua guards LOOT_HISTORY_UPDATE_DROP: RegisterEvent throws on a
--- name the client does not know, this one comes from annotations for a version the live client may
--- not be on yet, and the cost of being wrong must be "this one guard is inert", never "the library
--- fails to load and takes the addon with it".
+-- pcall'd because RegisterEvent throws on a name the client does not know. LootCouncilLoot.lua
+-- registers its loot-history events the same way, and Core.lua does it for CHALLENGE_MODE_START.
+-- A name this client has not learned yet stays inert. It must not stop the library from loading.
 pcall(frame.RegisterEvent, frame, "ADDON_RESTRICTION_STATE_CHANGED")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 -- ENCOUNTER_END is the release for a hold that outlived the restriction event. It is not
