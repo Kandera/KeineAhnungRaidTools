@@ -190,6 +190,7 @@ local listenFrame, listening
 local handed, seenSession = {}, nil
 local activeTrade
 local slotSnap, snapPartner, snapTimer = {}, nil, nil
+local acceptLocked, acceptSnap, acceptPartner = false, nil, nil
 local slotsLive = false
 local tradeToken, cursorOwned = 0, false
 local stagger, closeTimer = {}, nil
@@ -359,9 +360,16 @@ local function AbortInsert()
     end
 end
 
+local function DropAccept()
+    acceptLocked = false
+    acceptSnap = nil
+    acceptPartner = nil
+end
+
 local function ClearSnap()
     slotSnap = {}
     snapPartner = nil
+    DropAccept()
     if snapTimer and snapTimer.Cancel then snapTimer:Cancel() end
     snapTimer = nil
 end
@@ -372,6 +380,7 @@ local function HoldSnap()
         snapTimer = nil
         slotSnap = {}
         snapPartner = nil
+        DropAccept()
     end)
 end
 
@@ -1670,6 +1679,9 @@ function LCTrade.Consider()
     if KART.LCTest and KART.LCTest.Quiet and KART.LCTest.Quiet() then return end
     NoteSession(state)
     if not FlagOn() or not LCTrade.IsShown() then return end
+    -- The first award already opened the window. Later rows have to land
+    -- in it. The close timer is the only other job here.
+    LCTrade.Refresh()
     if LCTrade.OpenCount() > 0 then
         CancelClose()
         return
@@ -1683,7 +1695,14 @@ local function Concerns(ev)
     if ev.kind == "CL_GIVEN" then
         return ev.holderGUID == me or ev.winnerGUID == me
     end
-    if ev.kind == "CL_HELD" then return ev.playerGUID == me end
+    if ev.kind == "CL_HELD" then
+        if ev.playerGUID == me then return true end
+        -- The give can arrive first. The holder then has nothing to show
+        -- until the hold names someone else, and that hold has to open too.
+        local state = State()
+        local award = state and LCSession.Award(state, ev.dropKey)
+        return type(award) == "table" and award.holderGUID == me
+    end
     return false
 end
 
@@ -1705,7 +1724,11 @@ function LCTrade.OnAward(ev)
     NoteSession(state)
     if not FlagOn() or not AwardOpens(ev) then return end
     CancelClose()
-    if not LCTrade.IsShown() then Reveal() end
+    if LCTrade.IsShown() then
+        LCTrade.Refresh()
+    else
+        Reveal()
+    end
 end
 
 -- TRADE_SHOW inserts only while the council switch is on, a real session is
@@ -1750,6 +1773,19 @@ local function OpenFor(state, partner)
     return n
 end
 
+-- FindBag can return a different copy than the drop link (no link, or
+-- another bonus list). PlaceOne compares the slot to the link stored here,
+-- so the link has to be the one just read from that bag slot.
+local function ReadBagLink(bag, slot)
+    local linkOf = C_Container and C_Container.GetContainerItemLink
+    if type(linkOf) ~= "function" then return nil end
+    local ok, link = pcall(linkOf, bag, slot)
+    if not ok then return nil end
+    link = KAUtil.ReadableString(link)
+    if type(link) ~= "string" or link == "" then return nil end
+    return link
+end
+
 local function QueueFor(state, partner)
     local rows = LCTrade.Rows(state, UnitGUID("player")).trade
     local classed = ClassifyTrade(state, rows)
@@ -1759,11 +1795,13 @@ local function QueueFor(state, partner)
         local info = classed[row.dropKey]
         if row.winnerGUID == partner and info and info.kind == "ready" then
             local drop = state.drops and state.drops[row.dropKey]
+            local link = ReadBagLink(info.bag, info.slot)
+            if not link and type(drop) == "table" then link = drop.link end
             queue[#queue + 1] = {
                 dropKey = row.dropKey,
                 bag = info.bag,
                 slot = info.slot,
-                link = type(drop) == "table" and drop.link or nil,
+                link = link,
             }
         end
     end
@@ -1870,12 +1908,29 @@ local function RememberSlots()
     if partner then snapPartner = partner end
 end
 
-local function SnapLinks()
+local function LinksFrom(source)
     local links = {}
+    if type(source) ~= "table" then return links end
     for slot = 1, TRADE_SLOTS do
-        if type(slotSnap[slot]) == "string" then links[#links + 1] = slotSnap[slot] end
+        if type(source[slot]) == "string" then links[#links + 1] = source[slot] end
     end
     return links
+end
+
+local function LockAccept()
+    acceptSnap = {}
+    for slot = 1, TRADE_SLOTS do
+        acceptSnap[slot] = slotSnap[slot]
+    end
+    acceptPartner = snapPartner
+    acceptLocked = true
+end
+
+-- TRADE_ACCEPT_UPDATE is playerAccepted, targetAccepted (Event.lua:1448).
+-- A secret flag is not compared. Only a readable true or 1 counts.
+local function Accepted(value)
+    if KAUtil.IsSecret(value) then return false end
+    return value == true or value == 1
 end
 
 local function ConfirmPending(slot)
@@ -1914,30 +1969,67 @@ local function DropLink(state, dropKey)
     return drop.link
 end
 
-local function ClaimRow(state, rows, link, claimed)
-    local best
+-- A plain find of "%s". "%%s" is two percent signs, so it never matches the
+-- slot and the line stays silent. A key with no slot must not reach format.
+local function NoteAmbiguous(link)
+    local line = TradeText("LC_TRADE_AMBIGUOUS")
+    if type(line) ~= "string" or not line:find("%s", 1, true) then return end
+    print("|cff00ff00KART:|r " .. string.format(line, link))
+end
+
+-- No partner and two winners for one link is not a guess. One winner, or a
+-- readable partner, keeps the previous choice.
+local function ClaimRow(state, rows, link, claimed, partner, noted)
+    local matches = {}
     for i = 1, #rows do
         local row = rows[i]
         local key = row.dropKey
         if not handed[key] and not claimed[key] and SameLink(link, DropLink(state, key)) then
-            if not best or (snapPartner and row.winnerGUID == snapPartner
-                and best.winnerGUID ~= snapPartner) then
-                best = row
+            matches[#matches + 1] = row
+        end
+    end
+    if #matches == 0 then return nil end
+    if not partner then
+        local winner
+        for i = 1, #matches do
+            local guid = matches[i].winnerGUID
+            if winner and guid ~= winner then
+                if not noted[link] then
+                    noted[link] = true
+                    NoteAmbiguous(link)
+                end
+                return nil
             end
+            if guid then winner = guid end
+        end
+        return matches[1]
+    end
+    local best
+    for i = 1, #matches do
+        local row = matches[i]
+        if not best or (row.winnerGUID == partner and best.winnerGUID ~= partner) then
+            best = row
         end
     end
     return best
 end
 
 local function FinishTrade()
-    if #SnapLinks() == 0 and slotsLive then RememberSlots() end
+    local source = slotSnap
+    if acceptLocked then
+        source = acceptSnap
+    elseif #LinksFrom(slotSnap) == 0 and slotsLive then
+        RememberSlots()
+        source = slotSnap
+    end
     local state = State()
     local rows = LCTrade.Rows(state, UnitGUID("player")).trade
-    local links = SnapLinks()
-    local claimed = {}
+    local links = LinksFrom(source)
+    local partner = acceptLocked and acceptPartner or snapPartner
+    local claimed, noted = {}, {}
     local marked = 0
     for i = 1, #links do
-        local row = ClaimRow(state, rows, links[i], claimed)
+        local row = ClaimRow(state, rows, links[i], claimed, partner, noted)
         if row then
             claimed[row.dropKey] = true
             RememberHanded(row.dropKey)
@@ -1983,10 +2075,22 @@ local function OnTradeEvent(_, event, a, b)
     elseif event == "PLAYER_REGEN_DISABLED" then
         OnCombat()
     elseif event == "TRADE_PLAYER_ITEM_CHANGED" then
-        RememberSlots()
+        -- Completion empties the slots after both sides have accepted.
+        -- That emptying is not a new offer, so the accept snapshot stays.
+        if not acceptLocked then RememberSlots() end
         if type(a) == "number" then ConfirmPending(a) end
     elseif event == "TRADE_ACCEPT_UPDATE" then
-        RememberSlots()
+        if KAUtil.IsSecret(a) or KAUtil.IsSecret(b) then return end
+        if Accepted(a) and Accepted(b) then
+            if not acceptLocked then
+                RememberSlots()
+                LockAccept()
+            end
+        else
+            -- A slot change clears both accept flags before the next offer.
+            DropAccept()
+            RememberSlots()
+        end
     elseif event == "UI_INFO_MESSAGE" then
         OnInfo(a, b)
     end
@@ -2019,9 +2123,9 @@ function LCTrade.OnBound()
 end
 
 -- LCWindows.Listen is the visible registration. Consider only refreshes a
--- window that is already open. OnAward is what opens one, and Comms does
--- not call it. Registering here and also wrapping the dispatcher would
--- run Consider twice.
+-- window that is already open. OnAward is what opens one. ApplyOrdered
+-- calls it for an accepted CL_GIVEN or CL_HELD. Registering here and also
+-- wrapping the dispatcher would run Consider twice.
 local windows = KART.LCWindows
 if windows and windows.Listen then
     windows.Listen("trade", {
