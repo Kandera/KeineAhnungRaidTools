@@ -9,7 +9,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 ## [5.0.0] - Unveröffentlicht
 ### Geändert
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Derselbe Fehler wird einmal gemeldet, und RCs eigene Vergabe bleibt unangetastet.
-- **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Eine Spott-Ansage in der Sperre entfällt.
+- **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Eine Spott-Ansage in der Sperre entfällt.
 - **Ein hängender Handel wird aufgeschrieben.** /kart probe trade off schaltet das ab.
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard (die Regler gibt es seit Juli nicht mehr).** Alte gespeicherte Werte gelten nicht mehr.
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.

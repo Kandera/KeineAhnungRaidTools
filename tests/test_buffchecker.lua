@@ -205,6 +205,205 @@ do
     T.eq(KARTTEST.chat[1] and KARTTEST.chat[1].channel, "RAID", "on the raid channel")
 end
 
+do
+    -- One gate, the one KASC already registered. Holding a line must not add
+    -- another listener for the lockdown events.
+    local _, lm = F.NewRaid()
+    local function eventCount(event)
+        local n, owner = 0, KARTTEST.frameOwner
+        for _, reg in ipairs(KARTTEST.eventFrames) do
+            if reg.event == event and reg.owner == owner then n = n + 1 end
+        end
+        return n
+    end
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    RaidSim.As(lm, function()
+        local restriction = eventCount("ADDON_RESTRICTION_STATE_CHANGED")
+        local encounter = eventCount("ENCOUNTER_END")
+        local regen = eventCount("PLAYER_REGEN_ENABLED")
+        lm.KAUtil.SendChat("held once", "RAID", nil, nil, true)
+        T.eq(eventCount("ADDON_RESTRICTION_STATE_CHANGED"), restriction,
+            "holding a chat line does not register a second restriction listener")
+        T.eq(eventCount("ENCOUNTER_END"), encounter,
+            "holding a chat line does not register a second encounter listener")
+        T.eq(eventCount("PLAYER_REGEN_ENABLED"), regen,
+            "holding a chat line does not register a second regen listener")
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(1)
+        KARTTEST.ClearChat()
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+end
+
+do
+    -- Three clicks of the same report are one line. An eleventh distinct line
+    -- drops the oldest. Two end events still send once.
+    local _, lm = F.NewRaid()
+    lm.KART.MissingBuffs = { food = { "Alric" } }
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KART.ReportMissingBuffs()
+        lm.KART.ReportMissingBuffs()
+        lm.KART.ReportMissingBuffs()
+        KARTTEST.AdvanceTime(2)
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(2)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(#KARTTEST.chat, 1, "three locked reports send one raid line")
+end
+
+do
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        for i = 1, 11 do
+            lm.KAUtil.SendChat("held-" .. i, "RAID", nil, nil, true)
+        end
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(8)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(#KARTTEST.chat, 10, "a held queue keeps ten lines")
+    local seen = {}
+    for _, m in ipairs(KARTTEST.chat) do seen[m.msg] = true end
+    T.eq(seen["held-1"], nil, "the oldest held line is the one that drops")
+    T.eq(seen["held-11"], true, "the newest held line is kept")
+end
+
+do
+    -- The button says why the raid is quiet, once per click, as a local line.
+    local _, lm = F.NewRaid()
+    lm.KART.MissingBuffs = { food = { "Alric" } }
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    local prevPrint = print
+    local printed = {}
+    print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KART.ReportMissingBuffs()
+        KARTTEST.AdvanceTime(2)
+    end)
+    print = prevPrint
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local note = table.concat(printed, "\n")
+    T.eq(#KARTTEST.chat, 0, "the notice is not a raid message")
+    T.truthy(note:find("nach dem Kampf", 1, true) or note:find("after the fight", 1, true),
+        "a locked report tells the player it will be sent after the fight")
+end
+
+do
+    -- A throw or a secret lockdown answer is held, not open.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    local prevSecret = _G.issecretvalue
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        C_ChatInfo.InChatMessagingLockdown = function() error("lockdown blew up") end
+        local sent = lm.KAUtil.SendChat("throw-line", "RAID")
+        T.eq(sent, false, "a throwing lockdown does not send")
+        T.eq(#KARTTEST.chat, 0, "a throwing lockdown leaves the raid quiet")
+        _G.issecretvalue = function(v) return v == "secret" end
+        C_ChatInfo.InChatMessagingLockdown = function() return "secret" end
+        sent = lm.KAUtil.SendChat("secret-line", "RAID")
+        T.eq(sent, false, "a secret lockdown does not send")
+        T.eq(#KARTTEST.chat, 0, "a secret lockdown leaves the raid quiet")
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    _G.issecretvalue = prevSecret
+end
+
+do
+    -- The flush checks the lock again. An end event while the lock is still up
+    -- keeps the line. A lock that returns before the timer fires drops it.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KAUtil.SendChat("still-held", "RAID", nil, nil, true)
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(2)
+        T.eq(#KARTTEST.chat, 0, "an end event while chat is held does not send")
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(2)
+        T.eq(#KARTTEST.chat, 1, "the held line goes out once the lock is open")
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+end
+
+do
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KAUtil.SendChat("relock", "RAID", nil, nil, true)
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        C_ChatInfo.InChatMessagingLockdown = function() return true end
+        KARTTEST.AdvanceTime(2)
+        T.eq(#KARTTEST.chat, 0, "a line that is locked again at the send is dropped")
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+end
+
+do
+    -- Each release path on its own: restriction event, encounter end, regen.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    local function release(event, ...)
+        C_ChatInfo.InChatMessagingLockdown = function() return true end
+        KARTTEST.ClearChat()
+        lm.KAUtil.SendChat("via-" .. event, "SAY", nil, nil, true)
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent(event, ...)
+        KARTTEST.AdvanceTime(2)
+        T.eq(#KARTTEST.chat, 1, event .. " releases a held line")
+    end
+    RaidSim.As(lm, function()
+        release("ADDON_RESTRICTION_STATE_CHANGED", 1, 0)
+        release("ENCOUNTER_END")
+        release("PLAYER_REGEN_ENABLED")
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+end
+
+do
+    -- Two held lines are half a second apart.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KAUtil.SendChat("stagger-a", "RAID", nil, nil, true)
+        lm.KAUtil.SendChat("stagger-b", "RAID", nil, nil, true)
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        local marked = KARTTEST.now
+        local before = #KARTTEST.timers
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        local delays = {}
+        for i = before + 1, #KARTTEST.timers do
+            delays[#delays + 1] = KARTTEST.timers[i].at - marked
+        end
+        table.sort(delays)
+        T.eq(delays[1], 0, "the first held line is not delayed")
+        T.eq(delays[2], 0.5, "the next held line waits half a second")
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+end
+
 -- ==========================================================================
 --  The render, and the missing-buff list it produces
 -- ==========================================================================
@@ -912,6 +1111,26 @@ do
     RaidSim.As(lm, function() lm.KART.WhisperMissingConsumables() end)
     KARTTEST.AdvanceTime(10)
     T.eq(#KARTTEST.chat, 0, "a missing rune is not whispered")
+end
+
+do
+    -- Flask and food still matter after the pull. A locked whisper is held.
+    local _, lm = F.NewRaid()
+    lm.KART.MissingBuffs = { flask = { "Alric" }, food = {}, rune = {} }
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KART.WhisperMissingConsumables()
+        KARTTEST.AdvanceTime(2)
+        T.eq(#KARTTEST.chat, 0, "a locked consumable whisper stays quiet during the pull")
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(2)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(#KARTTEST.chat, 1, "a locked consumable whisper is sent once when chat opens")
+    T.eq(KARTTEST.chat[1] and KARTTEST.chat[1].channel, "WHISPER", "still as a whisper")
 end
 
 do

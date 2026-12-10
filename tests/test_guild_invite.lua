@@ -254,6 +254,11 @@ do
     C_PartyInfo.UninviteUnit = prev
     T.eq(seen[1], "Wuusch-TarrenMill", "remove uses C_PartyInfo.UninviteUnit when it exists")
     T.eq(#KARTTEST.uninvited, 0, "and leaves the deprecated global alone")
+    KARTTEST.uninvited = {}
+    C_PartyInfo.UninviteUnit = nil
+    dlg.OnAccept(nil, { targets = { "Wuusch-TarrenMill" }, name = "Nymrissa" })
+    C_PartyInfo.UninviteUnit = prev
+    T.eq(KARTTEST.uninvited[1], "Wuusch-TarrenMill", "remove falls back to UninviteUnit when C_PartyInfo has none")
     KARTTEST.inCombat = combatBefore
     KARTTEST.activeUnit = unitBefore
     KARTTEST.solo = soloBefore

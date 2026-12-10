@@ -58,7 +58,10 @@ function KART.MaybeInviteAutoReply(sender, reasonKey, event, ...)
     -- CHAT_MSG_BN_WHISPER's sender is a BattleTag. Character WHISPER does not reach them.
     if event == "CHAT_MSG_BN_WHISPER" then
         local bnetID = select(11, ...)
-        if bnetID and C_BattleNet and C_BattleNet.SendWhisper then
+        -- C_BattleNet.SendWhisper is HasRestrictions
+        -- (BattleNetDocumentation.lua.annotated.lua:151, SecretArguments AllowedWhenUntainted).
+        -- The character whisper below is dropped while chat is held. This reply is the same.
+        if bnetID and C_BattleNet and C_BattleNet.SendWhisper and not KASC:IsChatHeld() then
             C_BattleNet.SendWhisper(bnetID, msg)
         end
         return

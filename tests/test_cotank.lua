@@ -702,8 +702,60 @@ do
     C_ChatInfo.InChatMessagingLockdown = function() return true end
     KARTTEST.ClearChat()
     KART.CT.Ask()
-    C_ChatInfo.InChatMessagingLockdown = prevLock
     T.eq(#KARTTEST.chat, 0, "a taunt line is dropped while chat is locked")
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    local owner
+    for i = #KARTTEST.eventFrames, 1, -1 do
+        local reg = KARTTEST.eventFrames[i]
+        if reg.event == "ENCOUNTER_END" and reg.owner then owner = reg.owner break end
+    end
+    local prevOwner = KARTTEST.frameOwner
+    KARTTEST.frameOwner = owner
+    KARTTEST.FireEvent("ENCOUNTER_END")
+    KARTTEST.frameOwner = prevOwner
+    KARTTEST.AdvanceTime(2)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local tauntSent = false
+    for _, m in ipairs(KARTTEST.chat) do
+        if type(m.msg) == "string" and m.msg:find("please taunt", 1, true) then
+            tauntSent = true
+        end
+    end
+    T.eq(tauntSent, false, "and a taunt line is not sent when the lockdown ends")
+end
+
+do
+    -- All five announce channels go through the chat helper.
+    TauntReady({
+        announce = true,
+        channels = { WHISPER = true, GROUP = true, RAID_WARNING = true, SAY = true, YELL = true },
+        message = "Taunt: %t",
+        ask = "%n, please taunt!",
+        onlyInGroup = true,
+        onlyInInstance = true,
+        button = true,
+    })
+    KARTTEST.SetRaid({
+        { name = "Me", realm = KARTTEST.realm, guid = "Player-1-AAAA", role = "TANK", class = "WARRIOR", classFile = "WARRIOR", leader = true },
+        { name = "Other", realm = KARTTEST.realm, guid = "Player-1-BBBB", role = "TANK", class = "PALADIN", classFile = "PALADIN" },
+    })
+    KARTTEST.activeUnit = "raid1"
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    KART.CT.SendTauntChat("taunt all", "raid2")
+    T.eq(#KARTTEST.chat, 0, "every taunt channel stays quiet while chat is locked")
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    KARTTEST.ClearChat()
+    KART.CT.SendTauntChat("taunt all", "raid2")
+    local channels = {}
+    for _, m in ipairs(KARTTEST.chat) do channels[m.channel] = true end
+    T.eq(channels.WHISPER, true, "taunt whisper is wired")
+    T.eq(channels.RAID, true, "taunt raid chat is wired")
+    T.eq(channels.RAID_WARNING, true, "taunt raid warning is wired")
+    T.eq(channels.SAY, true, "taunt say is wired")
+    T.eq(channels.YELL, true, "taunt yell is wired")
+    T.eq(#KARTTEST.chat, 5, "five taunt channels send five lines")
 end
 
 do

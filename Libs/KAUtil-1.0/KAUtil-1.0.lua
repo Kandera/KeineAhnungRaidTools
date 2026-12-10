@@ -1,7 +1,7 @@
 -- KAUtil-1.0: string, group, item-link and table helpers shared by every KA addon and by the
 -- other KA libraries. No dependencies, no user-visible strings. The only state is the
--- set of fault texts CallReported has already handed to the error handler, and the
--- chat lines SendChat is holding until a lockdown ends.
+-- set of fault texts CallReported has already handed to the error handler, the chat
+-- gate bound at load, and the chat lines SendChat is holding until that gate opens.
 local MAJOR, MINOR = "KAUtil-1.0", 9
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
@@ -264,27 +264,32 @@ function KAUtil.CallReported(fn, ...)
     return false
 end
 
--- InChatMessagingLockdown is Core/Blizzard_APIDocumentationGenerated/ChatInfoDocumentation.lua:109
--- (isRestricted, optional reason). SendChatMessage is :221 and HasRestrictions
--- (ChatInfoDocumentation.lua.annotated.lua:555). The global is the shim in live
--- Blizzard_DeprecatedChatInfo/Deprecated_ChatInfo.lua:8, loaded only while
--- loadDeprecationFallbacks is set. A missing lockdown call is an older client,
--- where chat is open. A throw or a secret answer counts as locked: the caller
--- must not send into a result it cannot read. What a locked send actually does
+-- SendChatMessage is ChatInfoDocumentation.lua.annotated.lua:221 and HasRestrictions
+-- (:555). The global is the shim in live Blizzard_DeprecatedChatInfo/Deprecated_ChatInfo.lua:8,
+-- loaded only while loadDeprecationFallbacks is set. The lock itself is not read here.
+-- KASC owns that read (Enum.ChatMessagingLockdownReason, ketho Core/Data/Enum.lua:1504:
+-- ActiveEncounter, ActiveMythicKeystoneOrChallengeMode, ActivePvPMatch). Trash combat
+-- is not a lock. This library asks the instance BindChatGate stored, and it registers
+-- no events of its own. A missing gate is an older or partial load: chat stays open.
+-- A throw or a secret answer from the gate is held. What a locked send actually does
 -- in the client is not in the annotation.
 --
--- hold keeps the line for one attempt after the lockdown ends (ENCOUNTER_END,
--- PLAYER_REGEN_ENABLED, or ADDON_RESTRICTION_STATE_CHANGED). A line that is
--- still locked at that attempt is dropped.
+-- hold keeps one line per channel, target and text. A new click replaces the old one.
+-- Ten lines is the cap; the oldest drops. KASC wakes one attempt when its gate opens.
+-- PLAYER_REGEN_ENABLED only wakes that attempt. It is not a lock end by itself.
+-- A line that is locked again at the attempt is dropped.
 local heldChat
-local holdFrame
+local chatGate
+local chatWatching
+local HELD_MAX = 10
 
-local function ChatIsLocked()
-    local ask = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
-    if type(ask) ~= "function" then return false end
-    local ok, locked = pcall(ask)
-    if not ok or KAUtil.IsSecret(locked) then return true end
-    return locked == true
+local function ChatHeld()
+    if type(chatGate) ~= "table" or type(chatGate.IsChatHeld) ~= "function" then
+        return false
+    end
+    local ok, held = pcall(chatGate.IsChatHeld, chatGate)
+    if not ok or KAUtil.IsSecret(held) then return true end
+    return held == true
 end
 
 local function DispatchChat(message, chatType, languageID, target)
@@ -297,37 +302,46 @@ end
 
 local function FlushHeldChat()
     if not heldChat or #heldChat == 0 then return end
-    if ChatIsLocked() then return end
+    if ChatHeld() then return end
     local lines = heldChat
     heldChat = nil
     for i, line in ipairs(lines) do
         C_Timer.After((i - 1) * 0.5, function()
-            if not ChatIsLocked() then
+            if not ChatHeld() then
                 DispatchChat(line[1], line[2], line[3], line[4])
             end
         end)
     end
 end
 
-local function EnsureHoldFrame()
-    if holdFrame then return end
-    holdFrame = CreateFrame("Frame")
-    holdFrame:SetScript("OnEvent", function() FlushHeldChat() end)
-    -- The restriction event is new. A client that does not know the name must
-    -- still load; ENCOUNTER_END and leaving combat cover the same end.
-    pcall(holdFrame.RegisterEvent, holdFrame, "ADDON_RESTRICTION_STATE_CHANGED")
-    holdFrame:RegisterEvent("ENCOUNTER_END")
-    holdFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+local function RememberHeld(message, chatType, languageID, target)
+    heldChat = heldChat or {}
+    for i = #heldChat, 1, -1 do
+        local line = heldChat[i]
+        if line[1] == message and line[2] == chatType and line[4] == target then
+            table.remove(heldChat, i)
+        end
+    end
+    heldChat[#heldChat + 1] = { message, chatType, languageID, target }
+    while #heldChat > HELD_MAX do
+        table.remove(heldChat, 1)
+    end
+end
+
+-- Called once from the KASC that loaded beside this copy. A second call must not
+-- register the flush again, or one open gate would send the queue twice.
+function KAUtil.BindChatGate(gate)
+    if type(gate) ~= "table" or type(gate.WhenChatOpens) ~= "function" then return end
+    chatGate = gate
+    if chatWatching then return end
+    chatWatching = true
+    gate:WhenChatOpens(FlushHeldChat)
 end
 
 function KAUtil.SendChat(message, chatType, languageID, target, hold)
     if type(message) ~= "string" or message == "" then return nil end
-    if ChatIsLocked() then
-        if hold then
-            heldChat = heldChat or {}
-            heldChat[#heldChat + 1] = { message, chatType, languageID, target }
-            EnsureHoldFrame()
-        end
+    if ChatHeld() then
+        if hold then RememberHeld(message, chatType, languageID, target) end
         return false
     end
     return DispatchChat(message, chatType, languageID, target)

@@ -106,3 +106,42 @@ do
     T.eq(ids.oil, "42", "oil id comes from C_PaperDollInfo when it exists")
     T.eq(calls, 0, "and the deprecated GetWeaponEnchantInfo is not asked")
 end
+
+do
+    -- Offhand is the second slot, and the time field is milliseconds.
+    local calls = 0
+    local prevGlobal = GetWeaponEnchantInfo
+    GetWeaponEnchantInfo = function()
+        calls = calls + 1
+        return true, 9, 0, 99
+    end
+    local created = _G.C_PaperDollInfo == nil
+    _G.C_PaperDollInfo = _G.C_PaperDollInfo or {}
+    local prevAsk = C_PaperDollInfo.GetTemporaryEnchantmentInfo
+    C_PaperDollInfo.GetTemporaryEnchantmentInfo = function(slot)
+        if slot == 16 then
+            return { enchantID = 11, remainingTimeMs = 1100, chargesRemaining = 1 }
+        elseif slot == 17 then
+            return { enchantID = 22, remainingTimeMs = 2200, chargesRemaining = 2 }
+        elseif slot == 18 then
+            return { enchantID = 33, remainingTimeMs = 3300, chargesRemaining = 3 }
+        end
+    end
+    local prevMain, prevOff, prevRanged = INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED
+    INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED = 16, 17, 18
+    local KAUtil = LibStub("KAUtil-1.0")
+    local hasMH, mhMs, _, mhID, hasOH, ohMs, _, ohID, hasR, _, _, rID = KAUtil.WeaponEnchantInfo()
+    GetWeaponEnchantInfo = prevGlobal
+    C_PaperDollInfo.GetTemporaryEnchantmentInfo = prevAsk
+    if created then _G.C_PaperDollInfo = nil end
+    INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED = prevMain, prevOff, prevRanged
+    T.eq(hasMH, true, "main hand enchant is present")
+    T.eq(mhID, 11, "main hand id comes from the main hand slot")
+    T.eq(mhMs, 1100, "main hand time is remainingTimeMs")
+    T.eq(hasOH, true, "offhand enchant is present")
+    T.eq(ohID, 22, "offhand id comes from the offhand slot")
+    T.eq(ohMs, 2200, "offhand time is remainingTimeMs")
+    T.eq(hasR, true, "ranged enchant is present")
+    T.eq(rID, 33, "ranged id comes from the ranged slot")
+    T.eq(calls, 0, "the slot read does not call GetWeaponEnchantInfo")
+end

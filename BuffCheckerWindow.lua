@@ -666,6 +666,7 @@ function KART.ReportMissingBuffs()
     local channel = IsInRaid() and "RAID" or "PARTY"
     
     local delay = 0
+    local toldHold = false
     for _, buff in ipairs(KART.BuffData) do
         local list = KART.MissingBuffs[buff.id]
         if list and #list > 0 then
@@ -682,7 +683,12 @@ function KART.ReportMissingBuffs()
             end
             for _, line in ipairs(lines or {}) do
                 C_Timer.After(delay, function()
-                    KAUtil.SendChat(line, channel, nil, nil, true)
+                    local sent = KAUtil.SendChat(line, channel, nil, nil, true)
+                    -- Chat is locked, so this is a local line, once per click.
+                    if sent == false and not toldHold then
+                        toldHold = true
+                        print("|cff00ff00KART:|r " .. (L.BC_REPORT_LATER or ""))
+                    end
                 end)
                 delay = delay + 0.5 -- Verzögerung zwischen den Nachrichten zum Schutz vor Disconnects
             end

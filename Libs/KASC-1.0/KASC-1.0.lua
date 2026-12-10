@@ -101,8 +101,11 @@ local activeRestrictions = {}
 
 -- The restriction event is not the only clock. A reload during the pull can miss
 -- it, and SeedRestrictions only asks once. These two calls are the live answer:
--- C_InstanceEncounter.IsEncounterInProgress, and C_ChatInfo.InChatMessagingLockdown.
--- Both are pcall'd. A missing or throwing API leaves the gate as it was.
+-- C_InstanceEncounter.IsEncounterInProgress, and C_ChatInfo.InChatMessagingLockdown
+-- (ChatInfoDocumentation.lua.annotated.lua:109). Both are pcall'd. A missing
+-- encounter call leaves that half as it was. A missing lockdown call is an older
+-- client, where chat is open. A lockdown throw or a secret answer is held: the
+-- caller must not send into a result it cannot read.
 local function LiveRestricted()
     local encounter = C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress
     if type(encounter) == "function" then
@@ -112,7 +115,7 @@ local function LiveRestricted()
     local lockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
     if type(lockdown) == "function" then
         local ok, locked = pcall(lockdown)
-        if ok and locked then return true end
+        if not ok or KAUtil.IsSecret(locked) or locked == true then return true end
     end
     return false
 end
@@ -124,6 +127,29 @@ local function CommsRestricted()
         or false
 end
 KASC.CommsRestricted = CommsRestricted
+
+-- Chat lines ask this same gate. The lock is Enum.ChatMessagingLockdownReason
+-- (ketho Core/Data/Enum.lua:1504): ActiveEncounter, ActiveMythicKeystoneOrChallengeMode,
+-- ActivePvPMatch. Trash combat is not one of them, and InCombatLockdown is not this
+-- lock. PLAYER_REGEN_ENABLED only wakes the chat flush. It does not release the
+-- addon queue, and it does not end the lock by itself.
+local chatOpenListeners = {}
+
+function KASC:IsChatHeld()
+    return CommsRestricted()
+end
+
+function KASC:WhenChatOpens(fn)
+    if type(fn) ~= "function" then return end
+    chatOpenListeners[#chatOpenListeners + 1] = fn
+end
+
+local function NotifyChatOpen()
+    if CommsRestricted() then return end
+    for i = 1, #chatOpenListeners do
+        pcall(chatOpenListeners[i])
+    end
+end
 
 -- The event above is the only thing that ever announced the gate, and a client that reloads or relogs
 -- DURING an encounter was not there to hear it -- which is this guild's ordinary operating state,
@@ -181,7 +207,10 @@ function KASC:OnRestrictionChanged(restrictionType, state)
     -- encounter is not what this is protecting.
     local active = (state == 2) or (state == 1) -- Active / Activating
     activeRestrictions[restrictionType] = active or nil
-    if not CommsRestricted() then FlushGuaranteed() end
+    if not CommsRestricted() then
+        FlushGuaranteed()
+        NotifyChatOpen()
+    end
 end
 
 -- The restriction event can clear while the pull is still up: Encounter goes to 0, and
@@ -189,7 +218,10 @@ end
 -- asked again, and the held sends sat until the next restriction event. ENCOUNTER_END is
 -- that ask. It still waits if chat lockdown or the other flag is holding the gate shut.
 function KASC:OnEncounterEnd()
-    if not CommsRestricted() then FlushGuaranteed() end
+    if not CommsRestricted() then
+        FlushGuaranteed()
+        NotifyChatOpen()
+    end
 end
 
 function KASC:Diagnostics()
@@ -583,6 +615,9 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 -- pcall'd: NotesSync.lua already registers it plain, and a client without it cannot run that
 -- file either. Payload is encounterID, encounterName, difficultyID, groupSize, success.
 frame:RegisterEvent("ENCOUNTER_END")
+-- Leaving combat is only a wake-up for held chat. The lock is the enum above, so a
+-- regen during an encounter must not send, and it must not flush addon messages.
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:SetScript("OnEvent", function(_, event, a, b)
     -- ADDON_RESTRICTION_STATE_CHANGED: type, state.
     if event == "ADDON_RESTRICTION_STATE_CHANGED" then
@@ -591,6 +626,8 @@ frame:SetScript("OnEvent", function(_, event, a, b)
         SeedRestrictions()
     elseif event == "ENCOUNTER_END" then
         KASC:OnEncounterEnd()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        NotifyChatOpen()
     end
 end)
 
@@ -815,3 +852,8 @@ KASC:RegisterMessage("KA_HELLO", { payload = true }, function(payload, ctx)
     peers.ACK = nil -- an internal marker, not a peer addon; consumers must never see it as one
     for _, fn in ipairs(peerCallbacks) do fn(ctx.shortName, ctx.sender, peers, solicited) end
 end)
+
+-- The chat helper in this client's KAUtil asks this instance. No second event frame.
+if type(KAUtil.BindChatGate) == "function" then
+    KAUtil.BindChatGate(KASC)
+end
