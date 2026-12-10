@@ -1,5 +1,5 @@
 -- LC6d trade window. Groups, auto-insert, and the three-second close.
--- Geometry cases wait for the basis scaffold.
+-- Geometry lives in tests/test_lc_geometry.lua.
 
 local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim

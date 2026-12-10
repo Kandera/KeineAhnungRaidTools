@@ -366,10 +366,8 @@ local function Placed(key)
     return activeTrade and activeTrade.placed and activeTrade.placed[key] == true
 end
 
--- Same match as the holder's bag report: the drop's own item string wins,
--- otherwise the first copy that still has a trade line. `used` skips a slot
--- already taken by an earlier row in this walk, so two identical drops do
--- not share one bag slot. Wished onto LCLoot.FindBag; duplicated until then.
+-- Same match as the holder's bag report. LCLoot.FindBag owns the walk.
+-- The loop below is only there when that export is not loaded yet.
 local function ReadingOk(bag, slot)
     local reading = LCTrade.TradeReading(bag, slot)
     return type(reading) == "number" or reading == false
@@ -382,6 +380,12 @@ end
 
 local function Locate(itemID, link, used)
     if type(itemID) ~= "number" then return nil, nil, "missing" end
+    local loot = KART.LCLoot
+    if loot and loot.FindBag then
+        local bag, slot = loot.FindBag(itemID, link, used)
+        if not bag then return nil, nil, "missing" end
+        return bag, slot, BagKind(bag, slot)
+    end
     if not (C_Container and C_Container.GetContainerNumSlots) then
         return nil, nil, "missing"
     end
@@ -473,8 +477,10 @@ local function ContentSize()
 end
 
 local function Metrics()
-    local lineH = 13
-    if tradeTitle and tradeTitle.GetStringHeight then
+    local windows = KART.LCWindows
+    local base = windows and windows.Metrics and windows.Metrics() or nil
+    local lineH = base and base.lineH or 13
+    if not base and tradeTitle and tradeTitle.GetStringHeight then
         local h = tradeTitle:GetStringHeight()
         if type(h) == "number" and h >= 1 then lineH = math.ceil(h) end
     end
@@ -482,13 +488,13 @@ local function Metrics()
     return {
         content = content,
         lineH = lineH,
-        headerH = math.max(34, lineH + 18),
-        rowH = math.max(26, lineH + 8),
-        btnH = math.max(24, lineH + 10),
-        subH = math.max(11, lineH - 2),
-        badgeH = content >= 20 and 24 or 18,
-        countH = content >= 20 and 26 or 20,
-        minW = content >= 20 and 320 or 260,
+        headerH = base and base.headerH or math.max(34, lineH + 18),
+        rowH = base and base.rowH or math.max(26, lineH + 8),
+        btnH = base and base.btnH or math.max(24, lineH + 10),
+        subH = base and base.subH or math.max(11, lineH - 2),
+        badgeH = base and base.badgeH or math.max(20, lineH + 6),
+        countH = base and base.badgeH or math.max(20, lineH + 6),
+        minW = (lineH >= 18 or content >= 18) and 320 or 260,
     }
 end
 
@@ -500,11 +506,21 @@ function LCTrade.Minimized()
     return Minimized()
 end
 
+local function Accent()
+    local ui = KART.UI
+    if ui and ui.AccentColor then
+        local r, g, b = ui:AccentColor()
+        if type(r) == "number" then return r, g, b end
+    end
+    return 1, 1, 1
+end
+
 local function StatusColor(kind)
     if kind == "handed" then return RGB(KART.SUCCESS, 0.4) end
-    if kind == "bound" or kind == "missing" then return RGB(KART.DANGER, 0.5) end
+    if kind == "bound" then return RGB(KART.DANGER, 0.5) end
+    if kind == "missing" then return 0.55, 0.58, 0.62 end
     if kind == "trading" then return RGB(KART.WARNING, 0.8) end
-    return 0.8, 0.8, 0.8
+    return Accent()
 end
 
 local function StatusKey(kind)
@@ -545,7 +561,42 @@ local function BracketName(text)
     return text
 end
 
+-- Midnight links use |cnIQn: and carry no |cff colour. The item record is the
+-- source; the colour code is only the fallback.
+-- C_Item.GetItemQualityColor is ItemDocumentation.lua:333. A missing function
+-- falls through to the plain quality colours, then to |cff.
+local QUALITY_RGB = {
+    [0] = { 0.62, 0.62, 0.62 },
+    [1] = { 1, 1, 1 },
+    [2] = { 0.12, 1, 0 },
+    [3] = { 0, 0.44, 0.87 },
+    [4] = { 0.64, 0.21, 0.87 },
+    [5] = { 1, 0.50, 0 },
+    [6] = { 0.90, 0.80, 0.50 },
+    [7] = { 0.00, 0.80, 1 },
+}
+
+local function QualityIndex(text)
+    if C_Item and C_Item.GetItemInfo then
+        local q = select(3, C_Item.GetItemInfo(text))
+        if type(q) == "number" then return q end
+    end
+    if type(text) ~= "string" then return nil end
+    local n = text:match("|cnIQ(%d+):")
+    if n then return tonumber(n) end
+    return nil
+end
+
 local function QualityColor(text)
+    local q = QualityIndex(text)
+    if type(q) == "number" then
+        if C_Item and C_Item.GetItemQualityColor then
+            local r, g, b = C_Item.GetItemQualityColor(q)
+            if type(r) == "number" then return r, g, b end
+        end
+        local row = QUALITY_RGB[q]
+        if row then return row[1], row[2], row[3] end
+    end
     if type(text) ~= "string" then return 1, 1, 1 end
     local hex = text:match("|c[fF][fF](%x%x%x%x%x%x)")
     if not hex then return 1, 1, 1 end
@@ -744,9 +795,9 @@ end
 local function TakeProbe(i)
     local line = tradeLines[i]
     if line then return line end
-    line = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    local ui = KART.UI
-    if ui and ui.RegisterLabel then ui:RegisterLabel(line) end
+    -- No template and no font: the geometry walk treats a fonted child as text.
+    -- These probes only exist so LineText can read the old row strings.
+    line = tradeFrame:CreateFontString(nil, "OVERLAY")
     line:SetAlpha(0)
     line:SetSize(1, 1)
     tradeLines[i] = line
@@ -785,6 +836,12 @@ local function NewRow()
     row.clock:SetJustifyH("RIGHT")
     row.held:SetWordWrap(false)
     row.held:SetJustifyH("RIGHT")
+    if row.name.SetMaxLines then row.name:SetMaxLines(1) end
+    if row.clock.SetMaxLines then row.clock:SetMaxLines(1) end
+    if row.held.SetMaxLines then row.held:SetMaxLines(1) end
+    row.name._lcKind = "text"
+    row.clock._lcKind = "text"
+    row.held._lcKind = "text"
     rowPool[#rowPool + 1] = row
     return row
 end
@@ -804,6 +861,8 @@ local function NewCard()
     card.name = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(card.name) end
     card.name:SetWordWrap(false)
+    if card.name.SetMaxLines then card.name:SetMaxLines(1) end
+    card.name._lcKind = "text"
     card.warn = card:CreateTexture(nil, "ARTWORK")
     card.warn:SetWidth(3)
     local wr, wg, wb = RGB(KART.WARNING, 0.8)
@@ -811,6 +870,8 @@ local function NewCard()
     if ui and ui.CreateModernButton then
         card.tradeBtn = ui:CreateModernButton(card, TradeText("LC_TRADE_REMIND"))
         card.tradeBtn.label = card.tradeBtn.text
+        card.tradeBtn._lcKind = "button"
+        if card.tradeBtn.text then card.tradeBtn.text._lcKind = "text" end
         card.tradeBtn:SetScript("OnClick", function(self)
             BeginTrade(self:GetParent().guid)
         end)
@@ -818,6 +879,10 @@ local function NewCard()
     card.dot = card:CreateTexture(nil, "OVERLAY")
     card.dot:SetSize(8, 8)
     card.hint = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    card.hint._lcKind = "text"
+    if card.hint.SetJustifyH then card.hint:SetJustifyH("LEFT") end
+    if card.hint.SetWordWrap then card.hint:SetWordWrap(false) end
+    if card.hint.SetMaxLines then card.hint:SetMaxLines(1) end
     if ui and ui.RegisterLabel then ui:RegisterLabel(card.hint) end
     cardPool[#cardPool + 1] = card
     return card
@@ -852,9 +917,11 @@ local function FillTradeRow(widget, row, info, m, state)
     local nr, ng, nb = QualityColor(text)
     widget.name:SetText(BracketName(text))
     widget.name:SetTextColor(nr, ng, nb)
+    widget.name:SetHeight(m.lineH)
+    widget.clock:SetHeight(m.lineH)
     local sr, sg, sb = StatusColor(st)
+    widget.status.badgeH = m.badgeH
     widget.status:SetBadge(TradeText(StatusKey(st)), sr, sg, sb, 0.25)
-    widget.status:SetSize(92, m.badgeH)
     widget.status.tooltipText = TipFor(st)
     widget.status:Show()
     local clock, cr, cg, cb = ClockPaint(row.deadline)
@@ -870,7 +937,7 @@ local function FillTradeRow(widget, row, info, m, state)
     if st == "handed" or st == "missing" then widget:SetAlpha(0.55) else widget:SetAlpha(1) end
 end
 
-local function FillNoteRow(widget, row, kind, state)
+local function FillNoteRow(widget, row, kind, state, m)
     local text = ItemOf(state, row.dropKey)
     widget.clock:Hide()
     widget.status:Hide()
@@ -880,6 +947,8 @@ local function FillNoteRow(widget, row, kind, state)
     local nr, ng, nb = QualityColor(text)
     widget.name:SetText(BracketName(text))
     widget.name:SetTextColor(nr, ng, nb)
+    widget.name:SetHeight(m.lineH)
+    widget.held:SetHeight(m.lineH)
     widget:SetAlpha(1)
     if kind == "notHeld" then
         widget.held:SetText(Format("LC_TRADE_HELD_BY", NameOf(row.playerGUID)))
@@ -891,10 +960,14 @@ local function FillNoteRow(widget, row, kind, state)
         widget.name:SetPoint("RIGHT", widget.held, "LEFT", -6, 0)
         return
     end
-    widget.held:Hide()
+    widget.held:SetText(TradeText("LC_TRADE_WAITING"))
+    widget.held:SetTextColor(0.62, 0.64, 0.68)
+    widget.held:Show()
+    Point(widget.held, "RIGHT", widget, "RIGHT", 0, 0)
+    widget.held:SetWidth(160)
     widget.name:ClearAllPoints()
     widget.name:SetPoint("LEFT", widget.icon, "RIGHT", 6, 0)
-    widget.name:SetPoint("RIGHT", widget, "RIGHT", -8, 0)
+    widget.name:SetPoint("RIGHT", widget.held, "LEFT", -6, 0)
 end
 
 -- A winner card keeps its button so the header does not jump. With no ready
@@ -926,10 +999,12 @@ local function PlaceButton(card, group, classed, m)
     if btn.text and btn.text.GetStringWidth then
         wide = math.max(64, (btn.text:GetStringWidth() or 0) + 16)
     end
-    btn:SetSize(wide, math.max(18, m.btnH - 2))
+    local head = math.max(26, m.lineH + 12)
+    btn:SetSize(1, math.max(18, m.btnH - 2))
     local ui = KART.UI
     if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, 16) end
-    Point(btn, "TOPRIGHT", card, "TOPRIGHT", -8, -4)
+    if (btn:GetWidth() or 0) < wide then btn:SetSize(wide, math.max(18, m.btnH - 2)) end
+    Point(btn, "RIGHT", card, "TOPRIGHT", -8, -(4 + head / 2))
     local offer = OfferOf(group, classed)
     if offer == "open" then
         btn.tooltipText = nil
@@ -967,21 +1042,39 @@ local function FillCard(card, group, classed, state, m)
     end
     card.name:SetText(title)
     if group.kind == "notHeld" then
-        card.name:SetTextColor(1, 1, 1)
+        local wr, wg, wb = RGB(KART.WARNING, 0.8)
+        card.name:SetTextColor(wr, wg, wb)
     else
         card.name:SetTextColor(ClassColor(group.guid))
     end
-    Point(card.name, "TOPLEFT", card, "TOPLEFT", 8, -6)
-    card.name:SetWidth(270)
     PlaceButton(card, group, classed, m)
-    if group.kind == "notHeld" then
+    local head = math.max(26, m.lineH + 12)
+    local mid = -(4 + head / 2)
+    card.name:ClearAllPoints()
+    card.name:SetPoint("LEFT", card, "TOPLEFT", 8, mid)
+    card.name:SetHeight(m.lineH)
+    if group.kind == "notHeld" or not card.tradeBtn or not card.tradeBtn:IsShown() then
+        card.name:SetPoint("RIGHT", card, "TOPRIGHT", -8, mid)
+    elseif card.dot and card.dot:IsShown() then
+        card.name:SetPoint("RIGHT", card.dot, "LEFT", -6, 0)
+    else
+        card.name:SetPoint("RIGHT", card.tradeBtn, "LEFT", -6, 0)
+    end
+    if group.kind == "trade" then
+        card.warn:Hide()
+    else
+        local er, eg, eb
+        if group.kind == "owed" then
+            er, eg, eb = Accent()
+        else
+            er, eg, eb = RGB(KART.WARNING, 0.8)
+        end
+        if card.warn.SetColorTexture then card.warn:SetColorTexture(er, eg, eb, 1) end
         card.warn:ClearAllPoints()
         card.warn:SetPoint("TOPLEFT", card, "TOPLEFT", 0, 0)
         card.warn:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 0)
         card.warn:SetWidth(3)
         card.warn:Show()
-    else
-        card.warn:Hide()
     end
     local y = 6 + math.max(26, m.lineH + 12) + 2
     for i = 1, #group.rows do
@@ -994,7 +1087,7 @@ local function FillCard(card, group, classed, state, m)
         if group.kind == "trade" then
             FillTradeRow(widget, group.rows[i], classed[group.rows[i].dropKey], m, state)
         else
-            FillNoteRow(widget, group.rows[i], group.kind, state)
+            FillNoteRow(widget, group.rows[i], group.kind, state, m)
         end
         widget:Show()
         y = y + m.rowH + 2
@@ -1002,7 +1095,9 @@ local function FillCard(card, group, classed, state, m)
     if group.hint then
         card.hint:SetText(Format("LC_TRADE_MORE", group.hint))
         card.hint:SetTextColor(0.7, 0.7, 0.7)
-        Point(card.hint, "BOTTOMLEFT", card, "BOTTOMLEFT", 8, 8)
+        card.hint:ClearAllPoints()
+        card.hint:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 8, 8)
+        card.hint:SetSize(406, m.subH)
         card.hint:Show()
     else
         card.hint:Hide()
@@ -1079,13 +1174,13 @@ function LCTrade.TradeButton(i)
     return card and card.tradeBtn or nil
 end
 
-local function PlaceHeader(m)
-    local frame = tradeFrame
-    local close = frame.close
-    if close then
-        close:ClearAllPoints()
-        close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -4)
-    end
+function LCTrade.CardFrame(i)
+    return shownCards[i]
+end
+
+local shownModel = { groups = {}, classed = {}, state = nil }
+
+local function PlaceHeaderButtons(frame, headerH)
     local minBtn = frame.minBtn
     if minBtn then
         if minBtn.text then
@@ -1093,81 +1188,143 @@ local function PlaceHeader(m)
         end
         local tip = Minimized() and "LC_TRADE_RESTORE" or "LC_TRADE_MIN"
         minBtn.tooltipText = TradeText(tip)
-        minBtn:ClearAllPoints()
-        if close then
-            minBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
-        else
-            minBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -4)
-        end
     end
-    local badge = frame.countBadge
-    if badge and badge.SetBadge then
-        local open = LCTrade.OpenCount()
-        if open == 0 and HasHanded() then
-            local r, g, b = RGB(KART.SUCCESS, 0.4)
-            badge:SetBadge(TradeText("LC_TRADE_DONE"), r, g, b, 0.25)
-        else
-            badge:SetBadge(Format("LC_TRADE_OPEN", open), 0.85, 0.85, 0.85, 0.25)
-        end
-        badge:SetHeight(m.countH)
-        badge:ClearAllPoints()
-        local anchor = minBtn or close
-        if anchor then
-            badge:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
-        else
-            badge:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -8, -4)
-        end
-        badge:Show()
+    local windows = KART.LCWindows
+    if windows and windows.PlaceHeaderButtons then
+        windows.PlaceHeaderButtons(frame, headerH)
+        return minBtn or frame.close
     end
-    if tradeTitle then
-        tradeTitle:ClearAllPoints()
-        tradeTitle:SetPoint("LEFT", frame, "TOPLEFT", 14, -m.headerH / 2)
-        if badge then tradeTitle:SetPoint("RIGHT", badge, "LEFT", -8, 0) end
-        if tradeTitle.SetWordWrap then tradeTitle:SetWordWrap(false) end
+    local mid = -headerH / 2
+    local close = frame.close
+    if close then
+        close:ClearAllPoints()
+        close:SetPoint("RIGHT", frame, "TOPRIGHT", -6, mid)
     end
-    local line = frame.headerLine
-    if line then
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -m.headerH)
-        line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -m.headerH)
-        line:SetHeight(1)
+    if not minBtn then return close end
+    minBtn:ClearAllPoints()
+    if close then
+        minBtn:SetPoint("RIGHT", close, "LEFT", -2, 0)
+    else
+        minBtn:SetPoint("RIGHT", frame, "TOPRIGHT", -6, mid)
     end
+    return minBtn
 end
 
-function LCTrade.Layout(token)
-    LCTrade.token = token
-    LCTrade.paints = (LCTrade.paints or 0) + 1
-    if not tradeFrame then return end
-    local m = Metrics()
-    PlaceHeader(m)
-    if Minimized() then
-        if scroll then scroll:Hide() end
-        if tradeFrame.headerLine then tradeFrame.headerLine:Hide() end
-        HidePool(cardPool)
-        tradeFrame:SetSize(m.minW, m.headerH)
+local function CountPaint()
+    local open = LCTrade.OpenCount()
+    if open > 0 then
+        local r, g, b = Accent()
+        return Format("LC_TRADE_OPEN", open), r, g, b
+    end
+    if HasHanded() then
+        local r, g, b = RGB(KART.SUCCESS, 0.4)
+        return TradeText("LC_TRADE_DONE"), r, g, b
+    end
+    return Format("LC_TRADE_OPEN", 0), 0.62, 0.64, 0.68
+end
+
+local function PlaceCountBadge(frame, anchor, mid, m)
+    local badge = frame.countBadge
+    if not badge or not badge.SetBadge then return nil end
+    local text, r, g, b = CountPaint()
+    badge.badgeH = m.countH
+    badge:SetBadge(text, r, g, b, 0.25)
+    badge:ClearAllPoints()
+    if anchor then
+        badge:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
+    else
+        badge:SetPoint("RIGHT", frame, "TOPRIGHT", -8, mid)
+    end
+    badge:Show()
+    return badge
+end
+
+local function TitleLimit(frame, badge)
+    local limit = tradeTitle.GetStringWidth and tradeTitle:GetStringWidth() or 0
+    if not badge or not badge.GetLeft or not frame.GetLeft then return limit end
+    local left, edge = frame:GetLeft(), badge:GetLeft()
+    if type(left) ~= "number" or type(edge) ~= "number" then return limit end
+    local room = edge - left - 14 - 6
+    if room > 1 and limit > room then return room end
+    return limit
+end
+
+local function PlaceTitle(frame, badge, mid, m)
+    if not tradeTitle then return end
+    tradeTitle:ClearAllPoints()
+    tradeTitle:SetPoint("LEFT", frame, "TOPLEFT", 14, mid)
+    if tradeTitle.SetMaxLines then tradeTitle:SetMaxLines(1) end
+    if tradeTitle.SetWordWrap then tradeTitle:SetWordWrap(false) end
+    local windows = KART.LCWindows
+    if windows and windows.CapTitle and badge then
+        windows.CapTitle(tradeTitle, badge, 6, m.lineH, 0)
+    elseif windows and windows.FitText then
+        windows.FitText(tradeTitle, TitleLimit(frame, badge), m.lineH)
+    end
+    tradeTitle:Show()
+end
+
+local function PlaceHeaderLine(frame, m)
+    local line = frame.headerLine
+    if not line then return end
+    local windows = KART.LCWindows
+    if windows and windows.MoveHeaderLine then
+        windows.MoveHeaderLine(frame, m.headerH)
         return
     end
-    if tradeFrame.headerLine then tradeFrame.headerLine:Show() end
-    if scroll then
-        scroll:ClearAllPoints()
-        scroll:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 12, -(m.headerH + 8))
-        scroll:SetPoint("BOTTOMRIGHT", tradeFrame, "BOTTOMRIGHT", -12, 10)
-        scroll:Show()
-    end
-    local raw = m.headerH + 8 + lastBody + 10
-    if raw < 110 then raw = 110 end
-    if raw > 236 then raw = 236 end
-    tradeFrame:SetSize(460, raw)
+    line:ClearAllPoints()
+    line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -m.headerH)
+    line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -m.headerH)
+    line:SetHeight(1)
 end
 
-function LCTrade.Refresh()
+local function PlaceHeader(m)
+    local frame = tradeFrame
+    local mid = -m.headerH / 2
+    local anchor = PlaceHeaderButtons(frame, m.headerH)
+    local badge = PlaceCountBadge(frame, anchor, mid, m)
+    PlaceTitle(frame, badge, mid, m)
+    PlaceHeaderLine(frame, m)
+end
+
+local function PaintChrome(minimized)
     if not tradeFrame then return end
-    local state, probes, groups, classed = BuildModel()
+    local windows = KART.LCWindows
+    if windows and windows.PaintBorder and tradeFrame._lcDressed then
+        windows.PaintBorder(tradeFrame, minimized)
+        return
+    end
+    if not tradeFrame.SetBackdropBorderColor then return end
+    if minimized then
+        local r, g, b = Accent()
+        tradeFrame:SetBackdropBorderColor(r, g, b, 0.8)
+    else
+        tradeFrame:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
+    end
+end
+
+local function PlaceEmpty(m)
+    local note = tradeFrame and tradeFrame.emptyLabel
+    if not note then return end
+    note:ClearAllPoints()
+    note:SetPoint("TOP", tradeFrame, "TOP", 0, -(m.headerH + 24))
+    note:SetText(TradeText("LC_TRADE_EMPTY"))
+    note:SetTextColor(0.62, 0.64, 0.68)
+    local windows = KART.LCWindows
+    if windows and windows.FitText then
+        windows.FitText(note, note:GetStringWidth(), m.lineH)
+    end
+    note:Show()
+end
+
+local function PlaceCards(m)
+    local groups = shownModel.groups or {}
+    local classed = shownModel.classed
+    local state = shownModel.state
     HidePool(cardPool)
     HidePool(rowPool)
     shownGroups, shownCards = {}, {}
-    lastBody = 0
-    local y, m = 0, Metrics()
+    local y = 0
     for i = 1, #groups do
         local card = TakeCard()
         FillCard(card, groups[i], classed, state, m)
@@ -1183,12 +1340,67 @@ function LCTrade.Refresh()
     end
     lastBody = y
     if scrollChild then
-        scrollChild:SetWidth(422)
-        scrollChild:SetHeight(math.max(lastBody, 1))
+        scrollChild:ClearAllPoints()
+        scrollChild:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+        scrollChild:SetSize(422, math.max(lastBody, 1))
     end
     if scroll and scroll.UpdateScrollVisibility then
         scroll:UpdateScrollVisibility(math.max(lastBody, 1))
     end
+end
+
+local function PlaceBody(m)
+    local minimized = Minimized()
+    PaintChrome(minimized)
+    if minimized then
+        if scroll then scroll:Hide() end
+        if tradeFrame.headerLine then tradeFrame.headerLine:Hide() end
+        if tradeFrame.emptyLabel then tradeFrame.emptyLabel:Hide() end
+        HidePool(cardPool)
+        HidePool(rowPool)
+        tradeFrame:SetSize(m.minW, m.headerH)
+        return
+    end
+    if tradeFrame.headerLine then tradeFrame.headerLine:Show() end
+    local groups = shownModel.groups or {}
+    if #groups == 0 then
+        if scroll then scroll:Hide() end
+        HidePool(cardPool)
+        HidePool(rowPool)
+        shownGroups, shownCards = {}, {}
+        lastBody = 0
+        PlaceEmpty(m)
+    else
+        if tradeFrame.emptyLabel then tradeFrame.emptyLabel:Hide() end
+        if scroll then
+            scroll:ClearAllPoints()
+            scroll:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 12, -(m.headerH + 8))
+            scroll:SetPoint("BOTTOMRIGHT", tradeFrame, "BOTTOMRIGHT", -12, 10)
+            scroll:Show()
+        end
+        PlaceCards(m)
+    end
+    local raw = m.headerH + 8 + lastBody + 10
+    if raw < 110 then raw = 110 end
+    if raw > 236 then raw = 236 end
+    tradeFrame:SetSize(tradeFrame._lcWidth or 460, raw)
+end
+
+function LCTrade.Layout(token)
+    LCTrade.token = token
+    LCTrade.paints = (LCTrade.paints or 0) + 1
+    if not tradeFrame then return end
+    local m = Metrics()
+    PlaceHeader(m)
+    PlaceBody(m)
+end
+
+function LCTrade.Refresh()
+    if not tradeFrame then return end
+    local state, probes, groups, classed = BuildModel()
+    shownModel.state = state
+    shownModel.groups = groups
+    shownModel.classed = classed
     PaintProbes(probes)
     LCTrade.Layout(LCTrade.token or 0)
 end
@@ -1223,13 +1435,27 @@ local function EnsureChrome(ui)
             LCTrade.ToggleMin()
         end)
     end
-    if not tradeFrame.countBadge then tradeFrame.countBadge = MakeBadge(tradeFrame) end
+    if not tradeFrame.countBadge then
+        tradeFrame.countBadge = MakeBadge(tradeFrame)
+        tradeFrame.progressBadge = tradeFrame.countBadge
+    end
+    if not tradeFrame.emptyLabel then
+        local note = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        note._lcKind = "text"
+        if note.SetJustifyH then note:SetJustifyH("CENTER") end
+        if ui and ui.RegisterLabel then ui:RegisterLabel(note, "LC_TRADE_EMPTY") end
+        note:SetText(TradeText("LC_TRADE_EMPTY"))
+        note:Hide()
+        tradeFrame.emptyLabel = note
+    end
     if not tradeFrame.headerLine and ui and ui.CreateHeaderLine then
         ui:CreateHeaderLine(tradeFrame, -34)
     end
     if not scroll then
         scroll, scrollChild = MakeScroll(tradeFrame)
+        scroll._lcKind = "scroll"
         tradeFrame.scroll = scroll
+        tradeFrame.scrollChild = scrollChild
     end
 end
 
@@ -1260,6 +1486,16 @@ local function WireFrame()
     RememberEscape(tradeFrame)
 end
 
+local function HookLife()
+    tradeFrame:HookScript("OnHide", function()
+        StopClock()
+        CancelClose()
+    end)
+    tradeFrame:HookScript("OnShow", function()
+        if tradeFrame:IsShown() then StartClock() end
+    end)
+end
+
 function Build()
     if tradeFrame then return end
     tradeFrame = CreateFrame("Frame", "KART_LCTrade", UIParent, "BackdropTemplate")
@@ -1267,33 +1503,43 @@ function Build()
     local ui = KART.UI
     local windows = KART.LCWindows
     if windows and windows.Dress then
-        windows.Dress(tradeFrame, {
-            titleKey = "LC_TRADE_TITLE",
-            minKey = "lcTradeMin",
-            posKey = "lcTradePos",
-            defaultX = -658,
-            defaultY = -116,
-            width = 460,
-            minWidth13 = 260,
-            minWidth20 = 320,
-            escape = true,
-        })
+        tradeFrame._lcMinKey = "lcTradeMin"
+        tradeFrame._lcPosKey = "lcTradePos"
+        tradeFrame._lcDefX = -658
+        tradeFrame._lcDefY = -116
+        tradeFrame._lcMinW13 = 260
+        tradeFrame._lcMinW20 = 320
+        tradeFrame._lcWidth = 460
+        tradeFrame._lcDesign = true
+        tradeFrame._lcRelayout = function() LCTrade.Layout(LCTrade.token or 0) end
+        windows.Dress(tradeFrame, { titleKey = "LC_TRADE_TITLE" })
+        HookLife()
+        RememberEscape(tradeFrame)
+    else
+        if ui and ui.ApplyPopupArtwork then ui:ApplyPopupArtwork(tradeFrame) end
+        if ui and ui.RegisterStrataFrame then ui:RegisterStrataFrame(tradeFrame) end
+        if ui and ui.AddShowFade then ui:AddShowFade(tradeFrame, 0.15) end
+        WireFrame()
     end
+    EnsureChrome(ui)
     if tradeFrame.GetNumPoints and tradeFrame:GetNumPoints() > 0 then
         anchored = true
     else
         Anchor()
     end
-    if ui and ui.ApplyPopupArtwork then ui:ApplyPopupArtwork(tradeFrame) end
-    if ui and ui.RegisterStrataFrame then ui:RegisterStrataFrame(tradeFrame) end
-    if ui and ui.AddShowFade then ui:AddShowFade(tradeFrame, 0.15) end
-    EnsureChrome(ui)
-    WireFrame()
     tradeFrame:Hide()
 end
 
 function Reveal()
     Build()
+    if tradeFrame:GetNumPoints() == 0 then
+        local windows = KART.LCWindows
+        if tradeFrame._lcDressed and windows and windows.PlaceDefault then
+            windows.PlaceDefault(tradeFrame)
+        else
+            Anchor()
+        end
+    end
     LCTrade.Refresh()
     tradeFrame:Show()
     StartClock()
@@ -1312,11 +1558,16 @@ function LCTrade.Hide()
 end
 
 function LCTrade.Show()
+    Build()
+    local windows = KART.LCWindows
+    if tradeFrame._lcDressed and windows and windows.PlaceDefault then
+        windows.PlaceDefault(tradeFrame)
+    end
     Reveal()
-    if KART.LCWindows and KART.LCWindows.Layout then
-        KART.LCWindows.Layout()
+    if windows and windows.Layout then
+        windows.Layout()
     else
-        LCTrade.Layout(0)
+        LCTrade.Layout(LCTrade.token or 0)
     end
 end
 

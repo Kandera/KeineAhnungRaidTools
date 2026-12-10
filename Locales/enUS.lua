@@ -676,6 +676,8 @@ KART.L_enUS = {
     LC_TRADE_SHORT = "Exp.",
     LC_TRADE_TIP_ALL = "All items handed over",
     LC_TRADE_TIP_NONE = "No tradeable item in your bags",
+    LC_TRADE_EMPTY = "No open handoffs.",
+    LC_TRADE_WAITING = "Waiting for the handoff",
 }
 -- English is the master language.
 

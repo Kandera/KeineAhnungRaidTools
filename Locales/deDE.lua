@@ -676,4 +676,6 @@ KART.L_deDE = {
     LC_TRADE_SHORT = "Abgel.",
     LC_TRADE_TIP_ALL = "Alle Items übergeben",
     LC_TRADE_TIP_NONE = "Kein handelbares Item in den Taschen",
+    LC_TRADE_EMPTY = "Keine offenen Übergaben.",
+    LC_TRADE_WAITING = "Wartet auf Übergabe",
 }
