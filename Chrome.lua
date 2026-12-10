@@ -211,6 +211,7 @@ KART.InGameChangelog = {
             "**Council badges show the full word.** The vote window minimizes while an answer is still missing.",
             "**The pen label stays inside its button.** A long name no longer covers the minimize button, and badge text keeps a little room so the last letter is not cut off.",
             "**One Escape handles the council panel and the trade window.** The panel minimizes, the trade window closes, and the next Escape reaches the game menu.",
+            "**Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved, and the Loot tab says what is prepared.",
         },
     },
     {

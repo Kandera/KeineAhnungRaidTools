@@ -629,7 +629,10 @@ function RC.RefreshSheetLabels()
         if widget.text then widget.text:SetText(text or "") end
         if tip then widget.tooltipText = tip end
     end
-    paint(RC.CbPath, L.LC_SET_PATH, L.LC_DESC_PATH)
+    local pathLabel = L.LC_SET_PATH
+    -- IsInGroup is Wiki.lua:7267. Alone the switch names the next raid.
+    if not IsInGroup() then pathLabel = L.LC_SET_PATH_NEXT or pathLabel end
+    paint(RC.CbPath, pathLabel, L.LC_DESC_PATH)
     local passTip = L.LC_DESC_AUTOPASS
     -- UnitIsGroupLeader is UnitDocumentation.lua:714.
     if UnitIsGroupLeader("player") and type(L.LC_AUTOPASS_LEAD) == "string" then
@@ -686,12 +689,42 @@ function RC.FillButtonBoxes()
     paintingBoxes = false
 end
 
-local function PathChecked()
-    if not IsInGroup() then
-        local saved = KART_Settings and KART_Settings.lcSheet
-        return type(saved) == "table" and saved.council == true
-    end
+-- A missing sheet counts as off. Solo compares that draft with the live flag.
+local function SavedCouncil()
+    local saved = KART_Settings and KART_Settings.lcSheet
+    return type(saved) == "table" and saved.council == true
+end
+
+local function LiveCouncil()
     return KART_Settings and KART_Settings.kartCouncilActive == true
+end
+
+local function ActivePathWord(L)
+    if LiveCouncil() then return L.LC_CHIP_KART or "KART" end
+    if RC.IsRCLoaded and RC.IsRCLoaded() then return L.LC_CHIP_RC or "RC" end
+    return L.LC_CHIP_OFF or "OFF"
+end
+
+-- The prepared word is the draft. Off means RC, which is the other path.
+local function PreparedPathWord(L)
+    if SavedCouncil() then return L.LC_CHIP_KART or "KART" end
+    return L.LC_CHIP_RC or "RC"
+end
+
+-- The loot chip keeps the live word. The tip names a saved draft that differs,
+-- and only while this character is not in a group.
+function RC.PreparedChipTip()
+    if IsInGroup() then return nil end
+    if SavedCouncil() == LiveCouncil() then return nil end
+    local L = KART.L or {}
+    local pattern = L.LC_CHIP_PREPARED
+    if type(pattern) ~= "string" then return nil end
+    return string.format(pattern, PreparedPathWord(L))
+end
+
+local function PathChecked()
+    if not IsInGroup() then return SavedCouncil() end
+    return LiveCouncil()
 end
 
 -- Solo, or the raid lead. Personal checkboxes stay on either way.
@@ -720,7 +753,10 @@ function RC.RefreshSheetReason()
         local L = KART.L or {}
         local text
         if not IsInGroup() then
-            if KART_Settings and KART_Settings.lcAutoSendSheet == false then
+            local pattern = L.LC_REASON_SOLO_PLAN
+            if SavedCouncil() ~= LiveCouncil() and type(pattern) == "string" then
+                text = string.format(pattern, ActivePathWord(L), PreparedPathWord(L))
+            elseif KART_Settings and KART_Settings.lcAutoSendSheet == false then
                 text = L.LC_REASON_SOLO_MANUAL
             else
                 text = L.LC_REASON_SOLO_AUTO
@@ -739,6 +775,7 @@ function RC.RefreshSheetReason()
     end
     if RC.RefreshSheetLabels then RC.RefreshSheetLabels() end
     if RC.LayoutSettingsCard then RC.LayoutSettingsCard() end
+    if KART.RefreshLootChip then KART.RefreshLootChip() end
 end
 
 function RC.RefreshSheetControls()
@@ -850,6 +887,8 @@ function RC.NoteSheetDone()
     if type(sentence) == "string" then
         print("|cff00ff00KART:|r " .. sentence)
     end
+    -- The save already happened. The reason line and the chip tip follow it.
+    if RC.RefreshSheetReason then RC.RefreshSheetReason() end
 end
 
 -- Each reason has its own line. Solo snaps back to the unsent draft.
@@ -961,8 +1000,7 @@ function RC.InstallSheetControls()
     end)
     if KART.UI.RegisterLocaleRefresher then
         KART.UI:RegisterLocaleRefresher(function()
-            RC.RefreshSheetLabels()
-            RC.LayoutSettingsCard()
+            if RC.RefreshSheetReason then RC.RefreshSheetReason() end
         end)
     end
     RC.RefreshSheetLabels()

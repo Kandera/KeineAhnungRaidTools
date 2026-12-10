@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved when those differ. The Loot tab keeps the active path and says what is prepared. Turning the switch saves the sheet.
 - **One Escape handles the council panel and the trade window.** While a drop is open the panel minimizes and the trade window closes, and the next Escape reaches the game menu.
 - **The pen label stays inside its button.** A long name no longer draws over the minimize button or the progress count. Badge text keeps two spare pixels, so the last letter is not cut off at an odd UI scale.
 - **Council badges show the full word.** The count and the answer, including the ready-check mark, are no longer cut off. Closing the vote window minimizes it while you still owe an answer.

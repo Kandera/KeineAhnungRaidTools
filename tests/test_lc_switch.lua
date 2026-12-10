@@ -473,6 +473,8 @@ local ok, err = xpcall(function()
         T.eq(leader.BtnResend:IsEnabled(), true, "solo leaves save available")
         T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_SAVE,
             "solo names the button save")
+        T.eq(leader.CbPath.text:GetText(), bramor.KART.L.LC_SET_PATH_NEXT,
+            "solo names the switch for the next raid")
         T.eq(leader.CbTransmog:IsEnabled(), true, "solo leaves the mark editable")
         T.eq(leader.CbAutoPass:IsEnabled(), true, "personal pass stays available while solo")
         T.eq(leader.CbAutoSend:IsEnabled(), true, "automatic send stays available while solo")
@@ -500,6 +502,66 @@ local ok, err = xpcall(function()
         T.deep_eq(bramor.env.KART_Settings.lcSheet.buttons, { "Town", "Gear" },
             "solo stores the buttons")
         T.is_nil(bramor.env.KART_Settings.lcSheet.distributor, "solo stores no distributor")
+
+        local pathChat = {}
+        bramor.env.print = function(msg) pathChat[#pathChat + 1] = tostring(msg) end
+        leader.CbPath:SetChecked(false)
+        click(bramor, leader.CbPath)
+        bramor.env.print = nil
+        T.eq(bramor.env.KART_Settings.lcSheet.council, false,
+            "the switch stores the off draft")
+        T.eq(bramor.env.KART_Settings.kartCouncilActive, flagBefore,
+            "the switch leaves the live path")
+        T.eq(leader.SheetNotice:GetText(), bramor.KART.L.LC_SHEET_SAVED_AUTO,
+            "the switch uses the same green line")
+        T.eq(pathChat[1], "|cff00ff00KART:|r " .. bramor.KART.L.LC_SHEET_SAVED_AUTO,
+            "the switch confirms in chat")
+        T.eq(sheets(), beforeSolo, "the switch does not publish")
+        T.eq(leader.PathReason:GetText(), string.format(bramor.KART.L.LC_REASON_SOLO_PLAN,
+            bramor.KART.L.LC_CHIP_KART, bramor.KART.L.LC_CHIP_RC),
+            "solo names KART now and RC prepared")
+
+        local prevLoaded = KARTTEST.rcLoaded
+        local prevAddon = _G.RCLootCouncil
+        KARTTEST.rcLoaded = nil
+        _G.RCLootCouncil = nil
+        bramor.env.KART_Settings.kartCouncilActive = false
+        pathChat = {}
+        bramor.env.print = function(msg) pathChat[#pathChat + 1] = tostring(msg) end
+        leader.CbPath:SetChecked(true)
+        click(bramor, leader.CbPath)
+        bramor.env.print = nil
+        T.eq(bramor.env.KART_Settings.lcSheet.council, true,
+            "the switch stores the on draft")
+        T.eq(bramor.env.KART_Settings.kartCouncilActive == true, false,
+            "the on draft stays off the live path")
+        T.eq(leader.PathReason:GetText(), string.format(bramor.KART.L.LC_REASON_SOLO_PLAN,
+            bramor.KART.L.LC_CHIP_OFF, bramor.KART.L.LC_CHIP_KART),
+            "solo names OFF now and KART prepared")
+        T.eq(pathChat[1], "|cff00ff00KART:|r " .. bramor.KART.L.LC_SHEET_SAVED_AUTO,
+            "turning the switch back on confirms in chat")
+
+        _G.RCLootCouncil = {}
+        KARTTEST.rcLoaded = true
+        RaidSim.As(bramor, function() leader.RefreshSheetReason() end)
+        T.eq(leader.PathReason:GetText(), string.format(bramor.KART.L.LC_REASON_SOLO_PLAN,
+            bramor.KART.L.LC_CHIP_RC, bramor.KART.L.LC_CHIP_KART),
+            "solo names RC now when RC is loaded")
+        KARTTEST.rcLoaded = nil
+        _G.RCLootCouncil = nil
+
+        bramor.env.KART_Settings.lcAutoSendSheet = false
+        RaidSim.As(bramor, function() leader.RefreshSheetReason() end)
+        T.eq(leader.PathReason:GetText(), string.format(bramor.KART.L.LC_REASON_SOLO_PLAN,
+            bramor.KART.L.LC_CHIP_OFF, bramor.KART.L.LC_CHIP_KART),
+            "a differing draft keeps the plan line when automatic send is off")
+        KARTTEST.rcLoaded = prevLoaded
+        _G.RCLootCouncil = prevAddon
+        bramor.env.KART_Settings.lcAutoSendSheet = true
+        bramor.env.KART_Settings.kartCouncilActive = flagBefore
+        RaidSim.As(bramor, function() leader.RefreshSheetReason() end)
+        T.eq(leader.PathReason:GetText(), bramor.KART.L.LC_REASON_SOLO_AUTO,
+            "a matching draft keeps the preparation line")
 
         bramor.env.KART_Settings.lcAutoSendSheet = false
         local manualChat = {}
@@ -529,6 +591,8 @@ local ok, err = xpcall(function()
         RaidSim.As(bramor, function() leader.OnRosterUpdate() end)
         T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_RESEND,
             "a formed raid names the button send")
+        T.eq(leader.CbPath.text:GetText(), bramor.KART.L.LC_SET_PATH,
+            "a formed raid names the switch for this raid")
         T.eq(sheets(), beforeReturn + 1, "forming the raid sends the saved sheet once")
         T.deep_eq(heard("buttons"), { "Town", "Gear" }, "peers receive the saved buttons")
         T.eq(heard("council"), true, "peers receive the saved path")
@@ -651,6 +715,13 @@ local ok, err = xpcall(function()
         end)
         T.eq(bramor.env.KART_Settings.lcSheet.own, true, "a solo draft is his own sheet")
         bramor.env.KART_Settings.kartCouncilActive = false
+        RaidSim.As(bramor, function() leader.RefreshSheetEnablement() end)
+        local activeWord = bramor.KART.L.LC_CHIP_OFF
+        if bramor.KART.RC.IsRCLoaded() then activeWord = bramor.KART.L.LC_CHIP_RC end
+        T.eq(leader.PathReason:GetText(), string.format(bramor.KART.L.LC_REASON_SOLO_PLAN,
+            activeWord, bramor.KART.L.LC_CHIP_KART),
+            "solo names the prepared path when the draft differs")
+        T.eq(leader.CbPath:GetChecked(), true, "an editable card keeps the draft tick while solo")
         KARTTEST.solo[bramor.unit] = nil
         leader.CbPath:SetChecked(true)
         RaidSim.As(bramor, function() leader.RefreshSheetEnablement() end)

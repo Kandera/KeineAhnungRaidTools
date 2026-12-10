@@ -303,6 +303,33 @@ KART.ModuleChipKeys = {
     [KART.BtnNotes] = "ntModuleEnabled",
 }
 -- The loot chip is not in ModuleChipKeys. That map paints ON/OFF.
+-- GameTooltip:SetOwner is GameTooltip.lua:171. SetText is GameTooltip.lua:190.
+-- The sixth argument wraps. The chip itself is a font string, so the tip
+-- sits on the loot tab, which is the row the player hovers.
+local function ShowLootChipTip(self)
+    if not self.tooltipText or not GameTooltip or not GameTooltip.SetOwner then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if GameTooltip.SetText then
+        GameTooltip:SetText(self.tooltipText, 1, 1, 1, nil, true)
+    end
+    if GameTooltip.Show then GameTooltip:Show() end
+end
+
+local function InstallLootChipTip(btn)
+    if btn._kartChipTip then return end
+    btn._kartChipTip = true
+    local enter = btn:GetScript("OnEnter")
+    local leave = btn:GetScript("OnLeave")
+    btn:SetScript("OnEnter", function(self)
+        if enter then enter(self) end
+        ShowLootChipTip(self)
+    end)
+    btn:SetScript("OnLeave", function(self)
+        if leave then leave(self) end
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
+end
+
 function KART.RefreshLootChip()
     local btn = KART.BtnLoot
     if not btn or not btn.SetChipText then return end
@@ -310,14 +337,19 @@ function KART.RefreshLootChip()
     local councilOn = KART_Settings and KART_Settings.kartCouncilActive == true
     if councilOn then
         btn:SetChipText(L.LC_CHIP_KART or "KART", true)
-        return
+    else
+        local rc = KART.RC
+        if rc and rc.IsRCLoaded and rc.IsRCLoaded() then
+            btn:SetChipText(L.LC_CHIP_RC or "RC", true)
+        else
+            btn:SetChipText(L.LC_CHIP_OFF or "OFF", false)
+        end
     end
+    local tip
     local rc = KART.RC
-    if rc and rc.IsRCLoaded and rc.IsRCLoaded() then
-        btn:SetChipText(L.LC_CHIP_RC or "RC", true)
-        return
-    end
-    btn:SetChipText(L.LC_CHIP_OFF or "OFF", false)
+    if rc and rc.PreparedChipTip then tip = rc.PreparedChipTip() end
+    btn.tooltipText = tip
+    InstallLootChipTip(btn)
 end
 function KART.RefreshModuleChips()
     local s = KART_Settings

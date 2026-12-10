@@ -275,12 +275,14 @@ do
     _G.RCLootCouncil = nil
     As(function() KART.RefreshLootChip() end)
     T.eq(btn.chip:GetText(), KART.L.LC_CHIP_OFF, "off and no RC is OFF")
+    T.is_nil(btn.tooltipText, "OFF has no prepared tip")
     T.eq(btn.chip:GetTextColor(), 0.45, "that chip is gray")
 
     KARTTEST.rcLoaded = true
     _G.RCLootCouncil = {}
     As(function() KART.RefreshLootChip() end)
     T.eq(btn.chip:GetText(), KART.L.LC_CHIP_RC, "off with RC loaded is RC")
+    T.is_nil(btn.tooltipText, "RC has no prepared tip while the draft matches")
     local ar, ag, ab = KART.UI:AccentColor()
     local cr, cg, cb = btn.chip:GetTextColor()
     T.eq(cr, ar, "RC uses the accent red")
@@ -292,6 +294,7 @@ do
     end)
     T.eq(S.kartCouncilActive, true, "the sheet turns the flag on")
     T.eq(btn.chip:GetText(), KART.L.LC_CHIP_KART, "the chip follows the sheet")
+    T.is_nil(btn.tooltipText, "a group shows the active path without a prepared tip")
     As(function()
         KART.UI:ApplyStyle({
             font = "Fonts\\FRIZQT__.TTF", accent = { 0.1, 0.2, 0.9 }, contentSize = 12,
@@ -322,6 +325,43 @@ do
     KART.L.LC_CHIP_OFF = savedOff
     As(function() KART.UI:ApplyLocaleRefreshers() end)
     T.eq(btn.chip:GetText(), savedOff, "the chip locale is restored")
+
+    T.eq(type(S.lcSheet), "table", "the sheet is stored before the prepared tip")
+    KARTTEST.solo[me.unit] = true
+    S.lcSheet.council = true
+    KARTTEST.rcLoaded = true
+    _G.RCLootCouncil = {}
+    As(function() KART.RefreshLootChip() end)
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_RC, "a prepared draft leaves the active word")
+    T.eq(btn.tooltipText, string.format(KART.L.LC_CHIP_PREPARED, KART.L.LC_CHIP_KART),
+        "a differing draft names the prepared path")
+    GameTooltip:SetText("")
+    btn:GetScript("OnEnter")(btn)
+    T.eq(GameTooltip:GetText(), btn.tooltipText, "hovering the loot tab shows that tip")
+    T.eq(GameTooltip:IsShown(), true, "the prepared tip is shown")
+    btn:GetScript("OnLeave")(btn)
+    T.eq(GameTooltip:IsShown(), false, "leaving the loot tab hides the tip")
+    local savedTip = KART.L.LC_CHIP_PREPARED
+    KART.L.LC_CHIP_PREPARED = "Prepared probe: %s"
+    As(function() KART.UI:ApplyLocaleRefreshers() end)
+    T.eq(btn.tooltipText, "Prepared probe: KART", "the prepared tip follows the locale")
+    KART.L.LC_CHIP_PREPARED = savedTip
+    As(function() KART.UI:ApplyLocaleRefreshers() end)
+    T.eq(btn.tooltipText, string.format(savedTip, KART.L.LC_CHIP_KART),
+        "the prepared tip is restored")
+    S.kartCouncilActive = true
+    S.lcSheet.council = false
+    As(function() KART.RefreshLootChip() end)
+    T.eq(btn.chip:GetText(), KART.L.LC_CHIP_KART, "the chip stays on the live path")
+    T.eq(btn.tooltipText, string.format(KART.L.LC_CHIP_PREPARED, KART.L.LC_CHIP_RC),
+        "a prepared RC path is named on the chip")
+    KARTTEST.solo[me.unit] = nil
+    As(function() KART.RefreshLootChip() end)
+    T.is_nil(btn.tooltipText, "a group drops the prepared tip")
+    S.kartCouncilActive = false
+    S.lcSheet.council = false
+    KARTTEST.rcLoaded = nil
+    _G.RCLootCouncil = nil
 
     _G.RCLootCouncil = prevRC
     KARTTEST.rcLoaded = nil
