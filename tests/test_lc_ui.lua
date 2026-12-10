@@ -109,16 +109,13 @@ local function gearFrom(guid)
     return n, no, prefix
 end
 
-local function tradeLines(client)
-    local out = {}
+local function tradeRows(client)
+    local out
     RaidSim.As(client, function()
         client.KART.LCTrade.Show()
-        for i = 1, 8 do
-            local line = client.KART.LCTrade.LineText(i)
-            if line then out[#out + 1] = line end
-        end
+        out = client.KART.LCTrade.RowTexts()
     end)
-    return out
+    return out or {}
 end
 
 local function clockText(seconds)
@@ -1097,20 +1094,21 @@ local ok, err = xpcall(function()
         }), true, "a missing line has no deadline")
     end)
 
-    lines = tradeLines(bramor)
+    lines = tradeRows(bramor)
     T.eq(#lines, 3, "the holder sees three reminders")
-    T.eq(lines[1], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. clockText(clock - GetServerTime()) .. " " .. LINK,
-        "the reminder shows the remaining time and the item link")
-    T.eq(lines[2], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. bramor.KART.L.LC_TRADE_EXPIRED .. " " .. tostring(TWIN),
-        "a deadline already past says so")
-    T.eq(lines[3], bramor.KART.L.LC_TRADE_REMIND .. " " .. tostring(OTHER),
-        "a missing clock stays empty and the line shows the item id")
-    T.eq(lines[1]:find(keyA, 1, true), nil, "the reminder hides the drop key")
-    T.eq(lines[1]:find("7200", 1, true), nil, "the parsed reminder is not two hours")
-    T.eq(lines[2]:find("7200", 1, true), nil, "four hours is not written as two")
-    T.eq(lines[3]:find("7200", 1, true), nil, "the empty clock is not two hours")
+    T.eq(lines[1].name, "Plate", "the reminder shows the item name")
+    T.eq(lines[1].clock, clockText(clock - GetServerTime()),
+        "the reminder shows the remaining time")
+    T.eq(lines[1].status, bramor.KART.L.LC_TRADE_READY, "the reminder is ready")
+    T.eq(lines[2].name, tostring(TWIN), "the second reminder shows the item id")
+    T.eq(lines[2].clock, bramor.KART.L.LC_TRADE_SHORT, "a deadline already past says so")
+    T.eq(lines[3].name, tostring(OTHER), "a missing clock still shows the item id")
+    T.eq(lines[3].clock, "—", "a missing clock stays a dash")
+    T.eq(lines[1].name:find(keyA, 1, true), nil, "the reminder hides the drop key")
+    T.eq(lines[1].clock:find("7200", 1, true), nil, "the parsed reminder is not two hours")
+    T.eq(lines[2].name:find("7200", 1, true), nil, "four hours is not written as two")
+    T.eq(lines[2].clock:find("7200", 1, true), nil, "the past clock is not two hours")
+    T.eq(lines[3].clock:find("7200", 1, true), nil, "the empty clock is not two hours")
     refill()
     RaidSim.As(merrit, function()
         local st = merrit.KART.LC.State()
@@ -1124,36 +1122,40 @@ local ok, err = xpcall(function()
             deadline = GetServerTime() + 14400,
         }), true, "a later hold can carry four hours from now")
     end)
-    lines = tradeLines(bramor)
-    T.eq(lines[2], bramor.KART.L.LC_TRADE_REMIND .. " "
-        .. clockText(merrit.KART.LCSession.Held(merrit.KART.LC.State(), keyB).deadline
-            - GetServerTime())
-        .. " " .. tostring(TWIN),
+    lines = tradeRows(bramor)
+    T.eq(lines[2].clock, clockText(
+        merrit.KART.LCSession.Held(merrit.KART.LC.State(), keyB).deadline - GetServerTime()),
         "four hours renders as h:mm")
     RaidSim.As(bramor, function()
-        local first = bramor.KART.LCTrade.LineText(1)
+        local first = bramor.KART.LCTrade.RowTexts()[1]
+        first = first and first.clock
         local paints = bramor.KART.LCTrade.paints or 0
         KARTTEST.AdvanceTime(1)
         local left = clock - GetServerTime()
-        T.eq(bramor.KART.LCTrade.LineText(1),
-            bramor.KART.L.LC_TRADE_REMIND .. " " .. clockText(left) .. " " .. LINK,
-            "the tick shows the new remaining time")
-        T.eq(bramor.KART.LCTrade.LineText(1) == first, false, "the clock moved")
+        local row = bramor.KART.LCTrade.RowTexts()[1]
+        T.eq(row and row.clock, clockText(left), "the tick shows the new remaining time")
+        T.eq(row and row.name, "Plate", "the tick keeps the item name")
+        T.eq(row.clock == first, false, "the clock moved")
         T.eq((bramor.KART.LCTrade.paints or 0) > paints, true, "an open trade window ticks")
         bramor.KART.LCTrade.Hide()
         paints = bramor.KART.LCTrade.paints or 0
         KARTTEST.AdvanceTime(2)
         T.eq(bramor.KART.LCTrade.paints or 0, paints, "a hidden trade window does not tick")
     end)
-    lines = tradeLines(sinja)
+    lines = tradeRows(sinja)
     T.eq(#lines, 3, "the winner sees three debts")
-    T.eq(lines[1], sinja.KART.L.LC_TRADE_OWED .. " Bramor " .. LINK,
-        "the debt names the holder and the item")
-    T.eq(lines[3], sinja.KART.L.LC_TRADE_OWED .. " Bramor " .. tostring(OTHER),
-        "the third debt names the holder and the item")
-    T.eq(lines[1]:find(BRAMOR, 1, true), nil, "the debt hides the holder guid")
-    T.eq(lines[1]:find(keyA, 1, true), nil, "the debt hides the drop key")
-    lines = tradeLines(merrit)
+    T.eq(lines[1].name, "Plate", "the debt shows the item name")
+    T.eq(lines[1].held, sinja.KART.L.LC_TRADE_WAITING, "the debt waits for the handoff")
+    T.eq(lines[3].name, tostring(OTHER), "the third debt shows the item")
+    T.eq(lines[3].held, sinja.KART.L.LC_TRADE_WAITING, "the third debt waits for the handoff")
+    T.eq(lines[1].name:find(BRAMOR, 1, true), nil, "the debt hides the holder guid")
+    T.eq(lines[1].name:find(keyA, 1, true), nil, "the debt hides the drop key")
+    RaidSim.As(sinja, function()
+        local card = sinja.KART.LCTrade.CardFrame(1)
+        local title = card and card.name:GetText() or ""
+        T.eq(title:find("Bramor", 1, true) ~= nil, true, "the debt names the holder")
+    end)
+    lines = tradeRows(merrit)
     T.eq(#lines, 0, "the distributor sees no trade and no debt")
     RaidSim.As(sinja, function() sinja.KART.LCTrade.Hide() end)
     RaidSim.As(merrit, function() merrit.KART.LCTrade.Hide() end)

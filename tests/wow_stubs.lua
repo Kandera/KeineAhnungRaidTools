@@ -988,7 +988,16 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     end
 
     local text = ""
-    function f:SetText(v) text = tostring(v or ""); return f end
+    -- FontString:SetText is FontString.lua:222. The client errors "Font not set"
+    -- when neither a template nor SetFont nor SetFontObject has given the line
+    -- a font. Buttons, edit boxes, and the tooltip keep the plain setter.
+    function f:SetText(v)
+        if f._objectType == "FontString" and not f._font and not f._fontObject then
+            error("FontString:SetText(): Font not set")
+        end
+        text = tostring(v or "")
+        return f
+    end
     function f:GetText() return text end
     -- EditBox:SetMaxLetters is EditBox.lua:297. The catch-all would return
     -- the frame, so a note cap could not be read back.
@@ -1161,6 +1170,20 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             fs._font = path
             fs._fontSize = size
             return true
+        end
+        -- The catch-all would swallow SetFontObject, so a later font object
+        -- would still count as missing.
+        function fs.SetFontObject(_, object)
+            fs._fontObject = object
+            return true
+        end
+        -- SetFormattedText formats, then SetText. A missing font errors
+        -- with this method's name.
+        function fs.SetFormattedText(_, fmt, ...)
+            if not fs._font and not fs._fontObject then
+                error("FontString:SetFormattedText(): Font not set")
+            end
+            return fs:SetText(string.format(fmt, ...))
         end
         -- GetStringHeight is FontString.lua:111. The drawn line is the font size plus 2.
         function fs.GetStringHeight()

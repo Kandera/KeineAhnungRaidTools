@@ -93,8 +93,7 @@ local function kindOf(widget)
     local kind = widget._lcKind
     if KINDS[kind] then return kind end
     local ty = widget.GetObjectType and widget:GetObjectType()
-    -- A template or SetFont is what draws. TakeProbe in LootCouncilTrade.lua
-    -- stacks unfonted 1x1 lines so LineText can read them. They are not text.
+    -- A template or SetFont is what draws. A FontString with neither is not text.
     if widget._font or widget._fontObject then return "text" end
     if ty == "Button" or ty == "CheckButton" then return "button" end
     if ty == "EditBox" then return "edit" end

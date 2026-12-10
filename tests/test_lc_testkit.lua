@@ -246,7 +246,7 @@ local ok, err = xpcall(function()
     T.eq(probe.locale, "deDE", "the probe stores the locale")
     T.eq(type(probe.client), "string", "the probe stores the client")
     T.eq(probe.cbor and probe.cbor.ok, true, "the stub round-trips the thin tables")
-    T.eq(probe.font and probe.font.setText, true, "SetText on a fontless line is caught")
+    T.eq(probe.font and probe.font.setText, false, "SetText on a fontless line errors")
     T.is_nil(probe.font.height, "a fontless line has no height here")
     T.eq(type(probe.linkWidth), "number", "a link has a width")
     T.eq(type(probe.card and probe.card.width), "number", "the card line has a width")
@@ -539,7 +539,7 @@ local ok, err = xpcall(function()
     local awardKeys = {}
     for key in pairs(state.drops) do awardKeys[#awardKeys + 1] = key end
     table.sort(awardKeys)
-    local openCount, readyLines, shownLines = 0, 0, 0
+    local openCount, readyLines, shownLines, paintedReady = 0, 0, 0, 0
     RaidSim.As(bramor, function()
         for i = 1, #awardKeys do
             bramor.KART.LCPanel.Select(awardKeys[i], RAIDER)
@@ -551,10 +551,14 @@ local ok, err = xpcall(function()
                 readyLines = readyLines + 1
             end
         end
-        local n = 1
-        while bramor.KART.LCTrade.LineText(n) do
-            shownLines = shownLines + 1
-            n = n + 1
+        local rows = bramor.KART.LCTrade.RowTexts()
+        shownLines = #rows
+        for i = 1, #rows do
+            local row = rows[i]
+            if row.status == bramor.KART.L.LC_TRADE_READY
+                and type(row.name) == "string" and row.name ~= "" then
+                paintedReady = paintedReady + 1
+            end
         end
     end)
     state = bramor.KART.LC.State()
@@ -565,6 +569,7 @@ local ok, err = xpcall(function()
     T.eq(readyLines, 4, "each planted copy is ready to trade")
     T.eq(bramor.KART.L.LC_TRADE_READY, "Bereit", "the ready status says Bereit")
     T.eq(shownLines, 4, "the trade window paints four lines")
+    T.eq(paintedReady, 4, "each painted row names its item and says Bereit")
     T.eq(bramor.KART.LCTrade.IsShown(), true,
         "an award to a placeholder opens the trade window")
     local handoff = false

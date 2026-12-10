@@ -472,15 +472,15 @@ function CT.EnsureAlertLine()
     f:SetMovable(true)
     f:RegisterForDrag("LeftButton")
     if f.SetClampedToScreen then f:SetClampedToScreen(true) end
-    local caster = f:CreateFontString(nil, "OVERLAY")
+    local caster = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     caster:SetJustifyH("CENTER")
     f.caster = caster
-    local verb = f:CreateFontString(nil, "OVERLAY")
+    local verb = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     verb:SetJustifyH("CENTER")
     f.verb = verb
     local icon = f:CreateTexture(nil, "ARTWORK")
     f.icon = icon
-    local target = f:CreateFontString(nil, "OVERLAY")
+    local target = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     target:SetJustifyH("CENTER")
     f.target = target
     -- A FontString has no pixels of its own. Without a region, EnableMouse still lets

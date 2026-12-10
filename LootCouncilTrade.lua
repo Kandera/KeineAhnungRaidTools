@@ -225,7 +225,6 @@ local CARD_BACKDROP = {
 }
 
 local tradeFrame, tradeTitle, tradeTicker, scroll, scrollChild
-local tradeLines = {}
 local cardPool, rowPool = {}, {}
 local shownGroups, shownCards = {}, {}
 local listenFrame, listening
@@ -281,23 +280,6 @@ local function NameOf(guid)
     local name = lc and lc.PersonName and lc.PersonName(guid) or ""
     if name == "" then name = type(guid) == "string" and guid or "" end
     return (name:gsub("|", "||"))
-end
-
-local function LineFor(state, kind, row)
-    local item = ItemOf(state, row.dropKey)
-    if kind == "owed" then
-        return TradeText("LC_TRADE_OWED") .. " " .. NameOf(row.holderGUID) .. " " .. item
-    end
-    if kind == "notHeld" then
-        return TradeText("LC_TRADE_NOT_HELD") .. " " .. item
-    end
-    local left = Remaining(row.deadline)
-    local clock = ""
-    if type(left) == "number" then
-        local shown = LCTrade.FormatLeft(left)
-        if type(shown) == "string" and shown ~= "" then clock = " " .. shown end
-    end
-    return TradeText("LC_TRADE_REMIND") .. clock .. " " .. item
 end
 
 function LCTrade.Shown()
@@ -942,32 +924,6 @@ local function HidePool(pool)
     for i = 1, #pool do pool[i]:Hide() end
 end
 
-local function TakeProbe(i)
-    local line = tradeLines[i]
-    if line then return line end
-    -- No template and no font: the geometry walk treats a fonted child as text.
-    -- These probes only exist so LineText can read the old row strings.
-    line = tradeFrame:CreateFontString(nil, "OVERLAY")
-    line:SetAlpha(0)
-    line:SetSize(1, 1)
-    tradeLines[i] = line
-    return line
-end
-
-local function PaintProbes(lines)
-    for i = 1, #lines do
-        local line = TakeProbe(i)
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", tradeFrame, "TOPLEFT", 8, -8)
-        line:SetText(lines[i])
-        line:Show()
-    end
-    for i = #lines + 1, #tradeLines do
-        tradeLines[i]:Hide()
-        tradeLines[i]:SetText("")
-    end
-end
-
 local function NewRow()
     local row = CreateFrame("Frame", nil, scrollChild)
     local ui = KART.UI
@@ -1293,16 +1249,6 @@ local function BuildModel()
     NoteSession(state)
     local rows = LCTrade.Rows(state, UnitGUID("player"))
     local classed = ClassifyTrade(state, rows.trade)
-    local probes = {}
-    for i = 1, #rows.trade do
-        probes[#probes + 1] = LineFor(state, "trade", rows.trade[i])
-    end
-    for i = 1, #rows.owed do
-        probes[#probes + 1] = LineFor(state, "owed", rows.owed[i])
-    end
-    for i = 1, #rows.notHeld do
-        probes[#probes + 1] = LineFor(state, "notHeld", rows.notHeld[i])
-    end
     local groups, winners, holders = {}, {}, {}
     for i = 1, #rows.trade do
         local row = rows.trade[i]
@@ -1322,13 +1268,35 @@ local function BuildModel()
         groups[i].count = #groups[i].rows
         groups[i].hint = HintOf(groups[i], classed)
     end
-    return state, probes, groups, classed
+    return state, groups, classed
 end
 
-function LCTrade.LineText(i)
-    local line = tradeLines[i]
-    if not line or not line:IsShown() then return nil end
-    return line:GetText()
+local function ShownText(widget)
+    if not widget or not widget.IsShown or not widget:IsShown() then return nil end
+    if not widget.GetText then return nil end
+    return widget:GetText()
+end
+
+-- The painted rows. A minimised window hides the pool, so this is empty then.
+function LCTrade.RowTexts()
+    local out = {}
+    for i = 1, #rowPool do
+        local row = rowPool[i]
+        if row:IsShown() then
+            local badge = row.status
+            local status
+            if badge and badge.IsShown and badge:IsShown() and badge.text and badge.text.GetText then
+                status = badge.text:GetText()
+            end
+            out[#out + 1] = {
+                name = row.name and row.name.GetText and row.name:GetText() or nil,
+                clock = ShownText(row.clock),
+                held = ShownText(row.held),
+                status = status,
+            }
+        end
+    end
+    return out
 end
 
 function LCTrade.TradeButton(i)
@@ -1571,11 +1539,10 @@ end
 
 function LCTrade.Refresh()
     if not tradeFrame then return end
-    local state, probes, groups, classed = BuildModel()
+    local state, groups, classed = BuildModel()
     shownModel.state = state
     shownModel.groups = groups
     shownModel.classed = classed
-    PaintProbes(probes)
     LCTrade.Layout(LCTrade.token or 0)
 end
 
