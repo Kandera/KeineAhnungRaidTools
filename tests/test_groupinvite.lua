@@ -309,6 +309,32 @@ do
 end
 
 do
+    -- The combat reply is false once the pull is over, and the other replies
+    -- answer a whisper the sender can repeat. A locked whisper is dropped.
+    local prevRoster = KARTTEST.SnapshotRoster()
+    local prevCombat = KARTTEST.inCombat
+    local prevUnit = KARTTEST.activeUnit
+    local soloBefore = KARTTEST.solo
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    KARTTEST.solo = {}
+    KARTTEST.SetRaid({
+        { name = "Kandera", realm = "TarrenMill", leader = true },
+    })
+    KARTTEST.activeUnit = "raid1"
+    KARTTEST.inCombat = true
+    KART.inviteAutoReplyAt = {}
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    Invite("inv", "Merrit-TarrenMill")
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    KARTTEST.inCombat = prevCombat
+    KARTTEST.activeUnit = prevUnit
+    KARTTEST.solo = soloBefore
+    KARTTEST.RestoreRoster(prevRoster)
+    T.eq(#KARTTEST.chat, 0, "an auto-reply is dropped while chat is locked")
+end
+
+do
     KART.inviteAutoReplyAt = {}
     KARTTEST.ClearChat()
     Invite("inv", "Kandera-TarrenMill")

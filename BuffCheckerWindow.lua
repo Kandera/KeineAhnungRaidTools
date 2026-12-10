@@ -649,7 +649,11 @@ function KART.WhisperMissingConsumables()
     for _, name in ipairs(order) do
         local msg = string.format(L.BC_WHISPER_MISSING, table.concat(byPlayer[name], ", "))
         local target = name
-        C_Timer.After(delay, function() SendChatMessage(msg, "WHISPER", nil, target) end)
+        C_Timer.After(delay, function()
+            -- The list still matters after the pull, so a locked whisper is sent once
+            -- when chat opens again.
+            KAUtil.SendChat(msg, "WHISPER", nil, target, true)
+        end)
         delay = delay + 0.5
     end
 end
@@ -677,7 +681,9 @@ function KART.ReportMissingBuffs()
                 lines = SplitNameLines(label .. ": ", list)
             end
             for _, line in ipairs(lines or {}) do
-                C_Timer.After(delay, function() SendChatMessage(line, channel) end)
+                C_Timer.After(delay, function()
+                    KAUtil.SendChat(line, channel, nil, nil, true)
+                end)
                 delay = delay + 0.5 -- Verzögerung zwischen den Nachrichten zum Schutz vor Disconnects
             end
         end

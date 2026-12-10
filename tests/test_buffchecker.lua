@@ -184,6 +184,27 @@ do
          and KARTTEST.chat[1].msg:find("Sinja", 1, true), "with both of them on it")
 end
 
+do
+    -- A buff line still matters after the pull. A locked send is held and goes
+    -- out once when chat opens again. A second lock drops that one retry.
+    local _, lm = F.NewRaid()
+    lm.KART.MissingBuffs = { food = { "Alric" } }
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KART.ReportMissingBuffs()
+        KARTTEST.AdvanceTime(10)
+        T.eq(#KARTTEST.chat, 0, "a locked buff report does not speak during the pull")
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(10)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(#KARTTEST.chat, 1, "the buff report is sent once after the lockdown ends")
+    T.eq(KARTTEST.chat[1] and KARTTEST.chat[1].channel, "RAID", "on the raid channel")
+end
+
 -- ==========================================================================
 --  The render, and the missing-buff list it produces
 -- ==========================================================================

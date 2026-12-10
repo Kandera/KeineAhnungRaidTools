@@ -76,3 +76,33 @@ do
     T.eq(enchants, "1w,3", "a wrong enchant gets a w suffix, a missing one stays bare")
     T.eq(gems, "11,11", "a slot with two empty sockets is listed twice")
 end
+
+do
+    -- Live Shared/Deprecated_12_1_0.lua:44 reads each hand from
+    -- C_PaperDollInfo.GetTemporaryEnchantmentInfo. The global stays for Forever.
+    local calls = 0
+    local prevGlobal = GetWeaponEnchantInfo
+    GetWeaponEnchantInfo = function()
+        calls = calls + 1
+        return true, 1, 0, 99
+    end
+    local created = _G.C_PaperDollInfo == nil
+    _G.C_PaperDollInfo = _G.C_PaperDollInfo or {}
+    local prevAsk = C_PaperDollInfo.GetTemporaryEnchantmentInfo
+    C_PaperDollInfo.GetTemporaryEnchantmentInfo = function(slot)
+        if slot == 16 then
+            return { enchantID = 42, remainingTimeMs = 1000, chargesRemaining = 1 }
+        end
+    end
+    local prevMain, prevOff, prevRanged = INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED
+    INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED = 16, 17, 18
+    KARTTEST.inventory = {}
+    KARTTEST.equipLocs = {}
+    local ids = KAGS.GetOwnEnchantIDs()
+    GetWeaponEnchantInfo = prevGlobal
+    C_PaperDollInfo.GetTemporaryEnchantmentInfo = prevAsk
+    if created then _G.C_PaperDollInfo = nil end
+    INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED = prevMain, prevOff, prevRanged
+    T.eq(ids.oil, "42", "oil id comes from C_PaperDollInfo when it exists")
+    T.eq(calls, 0, "and the deprecated GetWeaponEnchantInfo is not asked")
+end

@@ -29,7 +29,7 @@ ignore = { "211/addonName", "611", "612" }
 files["tests/"] = {
     -- Long linear cases are normal in a test file. The ceiling applies to addon code.
     max_cyclomatic_complexity = false,
-    globals = { "T", "KARTTEST", "NSAPI", "UIParent", "C_ChatInfo", "C_Item", "strmatch",
+    globals = { "T", "KARTTEST", "NSAPI", "UIParent", "C_ChatInfo", "C_PartyInfo", "C_Item", "strmatch",
                 "wipe", "UnitExists", "UnitName", "UnitGUID", "UnitIsPlayer", "UnitOwnerGUID",
                 "UnitIsGroupLeader",
                 "UnitIsGroupAssistant", "IsInRaid", "IsInGroup", "GetNumGroupMembers",
@@ -43,7 +43,8 @@ files["tests/"] = {
                 -- Tests stub and mutate these; the addon treats them as read-only client/neighbour
                 -- globals, so they stay in read_globals for addon files.
                 "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "RCLootCouncil", "RCLootCouncilML",
-                "GetBuildInfo",
+                "GetBuildInfo", "GetWeaponEnchantInfo", "C_PaperDollInfo",
+                "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
 }
 
@@ -116,6 +117,7 @@ read_globals = {
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
     "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "C_PaperDollInfo", "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
     "TradeFrame", "TradeFrameRecipientNameText", "TradeFrameTradeButton",

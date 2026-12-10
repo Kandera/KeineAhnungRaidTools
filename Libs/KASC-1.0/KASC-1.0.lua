@@ -642,7 +642,7 @@ end
 
 KASC:RegisterMessage("REQ_OIL", { group = true }, function()
     if OnAnswerCooldown("REQ_OIL") then return end
-    local hasMH, _, _, mhID, hasOH, _, _, ohID = GetWeaponEnchantInfo()
+    local hasMH, _, _, mhID, hasOH, _, _, ohID = KAUtil.WeaponEnchantInfo()
     -- "n" for a hand that takes no oil at all (empty, shield, caster off-hand), so the receiver
     -- can tell it apart from a weapon that is simply unoiled ("0"). Only we see our own gear.
     local outMH = KAGS.SlotNeedsOil(16) and ((hasMH and mhID) and mhID or 0) or "n"

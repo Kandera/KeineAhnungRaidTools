@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.0.0] - Unreleased
 ### Changed
+- **A buff report waits until chat is open.** It goes out once when the lock ends. A taunt callout during that lock is skipped.
 - **A stuck trade is written down.** /kart probe trade off stops that reading.
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.

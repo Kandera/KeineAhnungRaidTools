@@ -63,7 +63,9 @@ function KART.MaybeInviteAutoReply(sender, reasonKey, event, ...)
         end
         return
     end
-    SendChatMessage(msg, "WHISPER", nil, sender)
+    -- A combat reply is false once the pull is over, and the other replies
+    -- answer a whisper the sender can repeat. A locked whisper is dropped.
+    KAUtil.SendChat(msg, "WHISPER", nil, sender)
 end
 
 -- Logik für Keyword-Einladungen
@@ -202,7 +204,14 @@ function KART.HandleAutoPromote()
                     -- NSRT nickname is only used for MATCHING above; the promote targets the real
                     -- character.
                     local target = (realm and realm ~= "") and (name .. "-" .. realm) or name
-                    PromoteToAssistant(target)
+                    -- Live PartyInfoDocumentation.lua:504. The global is the shim, and
+                    -- it is missing when loadDeprecationFallbacks is off (Forever keeps it).
+                    local promote = C_PartyInfo and C_PartyInfo.PromoteToAssistant
+                    if type(promote) == "function" then
+                        promote(target)
+                    else
+                        PromoteToAssistant(target)
+                    end
                 end
             end
         end

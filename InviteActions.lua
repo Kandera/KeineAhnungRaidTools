@@ -376,7 +376,14 @@ KART.UI:RegisterStaticPopup("KART_WU_REMOVE_CONFIRM", {
         end
         local removed = 0
         for _, full in ipairs(data.targets) do
-            UninviteUnit(full)
+            -- Live PartyInfoDocumentation.lua:605, HasRestrictions. The global
+            -- is the fallback for a client that still has the shim.
+            local remove = C_PartyInfo and C_PartyInfo.UninviteUnit
+            if type(remove) == "function" then
+                remove(full)
+            else
+                UninviteUnit(full)
+            end
             removed = removed + 1
         end
         print(string.format("|cff00ff00KART:|r " .. KART.L.WU_MSG_REMOVED, removed, data.name))

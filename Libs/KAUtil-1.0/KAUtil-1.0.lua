@@ -1,6 +1,7 @@
 -- KAUtil-1.0: string, group, item-link and table helpers shared by every KA addon and by the
--- other KA libraries. No dependencies, no user-visible strings, no state.
-local MAJOR, MINOR = "KAUtil-1.0", 7
+-- other KA libraries. No dependencies, no user-visible strings. The only state is the
+-- chat lines SendChat is holding until a lockdown ends.
+local MAJOR, MINOR = "KAUtil-1.0", 8
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -230,5 +231,104 @@ function KAUtil.MergeDefaults(dst, defaults)
         elseif dst[k] == nil then
             dst[k] = v
         end
+    end
+end
+
+-- InChatMessagingLockdown is Core/Blizzard_APIDocumentationGenerated/ChatInfoDocumentation.lua:109
+-- (isRestricted, optional reason). SendChatMessage is :221 and HasRestrictions
+-- (ChatInfoDocumentation.lua.annotated.lua:555). The global is the shim in live
+-- Blizzard_DeprecatedChatInfo/Deprecated_ChatInfo.lua:8, loaded only while
+-- loadDeprecationFallbacks is set. A missing lockdown call is an older client,
+-- where chat is open. A throw or a secret answer counts as locked: the caller
+-- must not send into a result it cannot read. What a locked send actually does
+-- in the client is not in the annotation.
+--
+-- hold keeps the line for one attempt after the lockdown ends (ENCOUNTER_END,
+-- PLAYER_REGEN_ENABLED, or ADDON_RESTRICTION_STATE_CHANGED). A line that is
+-- still locked at that attempt is dropped.
+local heldChat
+local holdFrame
+
+local function ChatIsLocked()
+    local ask = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if type(ask) ~= "function" then return false end
+    local ok, locked = pcall(ask)
+    if not ok or KAUtil.IsSecret(locked) then return true end
+    return locked == true
+end
+
+local function DispatchChat(message, chatType, languageID, target)
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage
+    if type(send) ~= "function" then send = SendChatMessage end
+    if type(send) ~= "function" then return false end
+    send(message, chatType, languageID, target)
+    return true
+end
+
+local function FlushHeldChat()
+    if not heldChat or #heldChat == 0 then return end
+    if ChatIsLocked() then return end
+    local lines = heldChat
+    heldChat = nil
+    for i, line in ipairs(lines) do
+        C_Timer.After((i - 1) * 0.5, function()
+            if not ChatIsLocked() then
+                DispatchChat(line[1], line[2], line[3], line[4])
+            end
+        end)
+    end
+end
+
+local function EnsureHoldFrame()
+    if holdFrame then return end
+    holdFrame = CreateFrame("Frame")
+    holdFrame:SetScript("OnEvent", function() FlushHeldChat() end)
+    -- The restriction event is new. A client that does not know the name must
+    -- still load; ENCOUNTER_END and leaving combat cover the same end.
+    pcall(holdFrame.RegisterEvent, holdFrame, "ADDON_RESTRICTION_STATE_CHANGED")
+    holdFrame:RegisterEvent("ENCOUNTER_END")
+    holdFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+end
+
+function KAUtil.SendChat(message, chatType, languageID, target, hold)
+    if type(message) ~= "string" or message == "" then return nil end
+    if ChatIsLocked() then
+        if hold then
+            heldChat = heldChat or {}
+            heldChat[#heldChat + 1] = { message, chatType, languageID, target }
+            EnsureHoldFrame()
+        end
+        return false
+    end
+    return DispatchChat(message, chatType, languageID, target)
+end
+
+-- Temporary weapon enchants. Live Shared/Deprecated_12_1_0.lua:44 maps the old
+-- global onto C_PaperDollInfo.GetTemporaryEnchantmentInfo, one hand at a time.
+-- ketho 0.22.3 does not list that C_ function. The return shape callers already
+-- unpack is four values per hand: present, milliseconds left, charges, enchant
+-- id, main then off then ranged. Slot numbers are INVSLOT_* (Constants.lua.annotated.lua:168).
+-- Without the C_ function, or without the slot numbers, the global is the Forever path.
+function KAUtil.WeaponEnchantInfo()
+    local ask = C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo
+    local main, off, ranged = INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED
+    if type(ask) == "function" and main and off and ranged then
+        local values, offset = {}, 1
+        for _, slot in ipairs({ main, off, ranged }) do
+            local ok, info = pcall(ask, slot)
+            if ok and type(info) == "table" then
+                values[offset] = true
+                values[offset + 1] = info.remainingTimeMs
+                values[offset + 2] = info.chargesRemaining
+                values[offset + 3] = info.enchantID
+            else
+                values[offset] = false
+            end
+            offset = offset + 4
+        end
+        return unpack(values, 1, offset - 1)
+    end
+    if type(GetWeaponEnchantInfo) == "function" then
+        return GetWeaponEnchantInfo()
     end
 end

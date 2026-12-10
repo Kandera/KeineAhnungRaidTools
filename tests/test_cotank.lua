@@ -698,6 +698,31 @@ end
 
 do
     TauntReady()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    KART.CT.Ask()
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(#KARTTEST.chat, 0, "a taunt line is dropped while chat is locked")
+end
+
+do
+    TauntReady()
+    local seen = {}
+    local prevSend = C_ChatInfo.SendChatMessage
+    C_ChatInfo.SendChatMessage = function(msg, channel, _, target)
+        seen[#seen + 1] = { msg = msg, channel = channel, target = target }
+    end
+    KARTTEST.ClearChat()
+    KART.CT.Ask()
+    C_ChatInfo.SendChatMessage = prevSend
+    T.eq(#seen, 1, "taunt chat uses C_ChatInfo.SendChatMessage when it exists")
+    T.eq(seen[1] and seen[1].channel, "WHISPER", "on the whisper channel")
+    T.eq(#KARTTEST.chat, 0, "and leaves the deprecated global alone")
+end
+
+do
+    TauntReady()
     KARTTEST.sounds = {}
     KART.CT.ShowSwapLine("Other, please taunt!")
     T.truthy(KART.CT.swapLine and KART.CT.swapLine:IsShown(), "a swap ping shows a text line")
