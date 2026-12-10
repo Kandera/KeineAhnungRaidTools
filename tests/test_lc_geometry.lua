@@ -280,6 +280,47 @@ local function checkCards(client, tag)
     end
 end
 
+-- The grip is the hit target on the thumb. When the track is up it has to
+-- share the thumb's top, and a scroll has to move both.
+local function gripFollows(scroll, tag, mustMove)
+    local trackShown = scroll and scroll.track and scroll.track:IsShown() and true or false
+    if mustMove then
+        T.eq(trackShown, true, tag .. " shows the scroll track")
+    end
+    if not trackShown then return end
+    local grip, thumb = scroll.thumbGrip, scroll.thumb
+    T.truthy(grip and grip:IsShown(), tag .. " shows the scroll grip")
+    if not grip or not thumb or not grip:IsShown() or not thumb:IsShown() then return end
+    local function sameTop(note)
+        local gripTop, thumbTop = grip:GetTop(), thumb:GetTop()
+        T.eq(type(gripTop) == "number" and type(thumbTop) == "number"
+            and math.abs(gripTop - thumbTop) <= SLOP, true, tag .. " " .. note)
+    end
+    sameTop("grip starts with the thumb")
+    local child = scroll.child
+    local cur = scroll.GetVerticalScroll and scroll:GetVerticalScroll() or 0
+    if type(cur) ~= "number" then cur = 0 end
+    local view = scroll:GetHeight() or 0
+    local h = child and child.GetHeight and child:GetHeight() or 0
+    local range = h - view
+    local moved = false
+    if range > 8 and scroll.SetVerticalScroll and scroll.UpdateScrollVisibility then
+        local before = grip:GetTop()
+        scroll:SetVerticalScroll(range / 2)
+        scroll:UpdateScrollVisibility(h)
+        sameTop("grip follows the thumb")
+        local after = grip:GetTop()
+        T.eq(type(before) == "number" and type(after) == "number" and after < before - 1, true,
+            tag .. " grip moves down the track")
+        scroll:SetVerticalScroll(cur)
+        scroll:UpdateScrollVisibility(h)
+        moved = true
+    end
+    if mustMove then
+        T.eq(moved, true, tag .. " scrolls the grip")
+    end
+end
+
 local function checkWindow(client, drops, scale, content)
     local tag = string.format("drops %d scale %s font %d", drops, tostring(scale), content)
     local window = client.KART.LCVote.Window()
@@ -302,6 +343,7 @@ local function checkWindow(client, drops, scale, content)
     elseif drops >= 4 then
         T.eq(track and track:IsShown(), true, tag .. " shows the scroll track")
     end
+    gripFollows(window.scroll, tag)
 end
 
 local function lay(client, menu, content)
@@ -369,12 +411,13 @@ local function stockBags(drops)
     KARTTEST.bags = { [0] = slots }
 end
 
-local function drain()
-    if not KARTTEST.PumpComms then return end
-    for _ = 1, 80 do
+local function drain(limit)
+    if not KARTTEST.PumpComms then return true end
+    for _ = 1, limit or 80 do
         KARTTEST.now = (KARTTEST.now or 0) + 0.1
-        if KARTTEST.PumpComms(0.1) then return end
+        if KARTTEST.PumpComms(0.1) then return true end
     end
+    return false
 end
 
 local function emit(ev)
@@ -385,6 +428,42 @@ local function emit(ev)
         ev.sessionId = st and st.sessionId
         local ok, why = merrit.KART.LC.Broadcast(ev)
         T.eq(ok, true, ev.kind .. " applies (" .. tostring(why) .. ")")
+    end)
+end
+
+-- One drop per other raider. The holder then has one card per winner, and
+-- enough cards at font 20 grow past the screen so the trade track appears.
+-- Twelve gives do not fit in the shared 80-slice drain: ChatThrottleLib still
+-- holds the later awards, and the holder paints too few cards to pass the screen.
+local function awardWinners(drops)
+    stockBags(drops)
+    local raid = lastRaid or {}
+    local given = 0
+    for i = 1, #raid do
+        if given >= drops then break end
+        local guid = raid[i]
+        if guid ~= BRAMOR then
+            given = given + 1
+            local key = merrit.KART.LCSession.DropKey(249300 + given, 1, 3204, 5000)
+            emit({
+                kind = "CL_GIVEN",
+                dropKey = key,
+                winnerGUID = guid,
+                holderGUID = BRAMOR,
+                awardedBy = MERRIT,
+            })
+            emit({
+                kind = "CL_HELD",
+                dropKey = key,
+                playerGUID = BRAMOR,
+                deadline = GetServerTime() + 4000,
+            })
+        end
+    end
+    T.eq(drain(400), true, given .. " winner awards leave the queue")
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTrade.Show()
+        T.eq(bramor.KART.LCTrade.Cards(), given, given .. " winners are separate cards")
     end)
 end
 
@@ -563,6 +642,7 @@ local function checkTrade(client, drops, scale, content, expectHint)
                 T.eq(fullyInside(hint, box), true, tag .. " keeps the hint inside the card")
             end
         end
+        gripFollows(window.scroll, tag)
     end)
 end
 
@@ -834,7 +914,9 @@ local function prepare(drops, raiders, grouped)
     end)
     RaidSim.As(alric, function() alric.KART.LCVote.Show() end)
     T.eq(#alric.KART.LCVote.Cards(alric.KART.LC.State()), drops, drops .. " cards are open")
-    if grouped then awardGroups() else award(drops) end
+    if grouped == "each" then awardWinners(drops)
+    elseif grouped then awardGroups()
+    else award(drops) end
 end
 
 -- ===== Panel geometry =====
@@ -1060,6 +1142,8 @@ local function checkPanel(client, drops, scale, content)
     if row and row.tipLines and row.tipLines.tier then
         T.eq(#row.tipLines.tier, 5, tag .. " lists five tier slots")
     end
+    gripFollows(window.tableScroll, tag .. " candidates")
+    gripFollows(window.dropScroll, tag .. " drops")
 end
 
 local function checkPanelMin(client, tag)
@@ -2131,6 +2215,149 @@ local ok, err = xpcall(function()
     histFilters.player, histFilters.playerIds, histFilters.reason = nil, nil, nil
     histFilters.search, histFilters.hideBonus = "", false
     KARTTEST.uiScale = 1
+
+    -- Twelve winners at font 20 are taller than the screen, and twenty-one
+    -- candidates fill the table. All four tracks have to move the grip.
+    prepare(12, 21, "each")
+    bramor.env.KART_Settings.lcTradePos = nil
+    lay(alric, 20, 20)
+    placePanel(alric)
+    layTrade(bramor, 20, 20)
+    RaidSim.As(alric, function()
+        local windows = alric.KART.LCWindows
+        windows.SetMinimized(alric.KART.LCVote.Window(), false)
+        windows.SetMinimized(alric.KART.LCPanel.Window(), false)
+        windows.Layout()
+        alric.KART.LCPanel.Refresh()
+    end)
+    RaidSim.As(bramor, function()
+        local windows = bramor.KART.LCWindows
+        local frame = bramor.KART.LCTrade.Frame()
+        windows.SetMinimized(frame, false)
+        bramor.KART.LCTrade.Show()
+        windows.Layout()
+    end)
+    local gripTag = "font 20 crowded"
+    RaidSim.As(alric, function()
+        local panel = alric.KART.LCPanel
+        local window = panel.Window()
+        local shown = 0
+        for n = 1, #lastRaid do
+            local row = panel.CandidateRow(lastRaid[n])
+            if row and row:IsShown() then shown = shown + 1 end
+        end
+        T.eq(shown > 20, true, gripTag .. " lists more than twenty candidates")
+        gripFollows(alric.KART.LCVote.Window().scroll, gripTag .. " vote", true)
+        gripFollows(window.tableScroll, gripTag .. " candidates", true)
+        gripFollows(window.dropScroll, gripTag .. " drops", true)
+    end)
+    RaidSim.As(bramor, function()
+        local frame = bramor.KART.LCTrade.Frame()
+        local scroll = frame.scroll
+        local vh = UIParent:GetHeight()
+        local body = scroll.child and scroll.child:GetHeight() or 0
+        T.eq(math.abs(frame:GetHeight() - (vh - 32)) <= 1, true,
+            gripTag .. " trade window stops at the screen")
+        T.eq(body > vh, true, gripTag .. " trade content is taller than the screen")
+        gripFollows(scroll, gripTag .. " trade", true)
+    end)
+
+    do
+        -- A narrowed box must grow again. GetStringWidth stops at the box, so
+        -- measuring with it keeps the line at the old width.
+        local function cycle(windows, fs, label)
+            fs:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+            fs:SetWordWrap(false)
+            fs:SetText("Council")
+            fs:SetWidth(1)
+            local w13 = windows.FitText(fs, 800, 16)
+            fs:SetFont("Fonts\\FRIZQT__.TTF", 20, "")
+            local w20 = windows.FitText(fs, 800, 16)
+            T.eq(w20 > w13 + 1, true, label .. " font 20 widens a narrowed line")
+            fs:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+            fs:SetText("Council vote grows further")
+            local wider = windows.FitText(fs, 800, 16)
+            T.eq(wider > w13 + 1, true, label .. " a longer line widens the box again")
+        end
+        RaidSim.As(bramor, function()
+            local windows = bramor.KART.LCWindows
+            bramor.KART.LCVote.Show()
+            bramor.KART.LCPanel.Show()
+            bramor.KART.LCTrade.Show()
+            local hist = bramor.KART.LH.historyWindow
+            if not hist or not hist:IsShown() then bramor.KART.LH.Toggle() end
+            hist = bramor.KART.LH.historyWindow
+            local lines = {
+                { fs = bramor.KART.LCVote.Window().title, label = "vote" },
+                { fs = bramor.KART.LCPanel.Window().title, label = "panel" },
+                { fs = bramor.KART.LCTrade.Frame().title, label = "trade" },
+                { fs = hist.title, label = "history" },
+            }
+            for i = 1, #lines do
+                cycle(windows, lines[i].fs, lines[i].label)
+            end
+            local state = bramor.KART.LC.State()
+            if type(state) == "table" then state.test = true end
+            local vote = bramor.KART.LCVote.Window()
+            bramor.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            })
+            vote.title:SetWidth(8)
+            if vote.testTag then vote.testTag:SetWidth(8) end
+            windows.Layout()
+            local title = vote.title
+            local full = title:GetUnboundedStringWidth()
+            T.eq(title:GetText(), bramor.KART.L.LC_VOTE_TITLE,
+                "the test-session title keeps its words at font 13")
+            T.eq(title:GetWidth() + SLOP >= full, true,
+                "the test-session title is not shortened when it fits at font 13")
+            bramor.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            vote.title:SetWidth(8)
+            windows.Layout()
+            full = title:GetUnboundedStringWidth()
+            T.eq(title:GetWidth() + SLOP >= full, true,
+                "the test-session title is not shortened when it fits at font 20")
+            local tag = vote.testTag
+            T.eq(tag and tag:IsShown() or false, true, "the test session shows its tag")
+            T.eq(tag and tag:GetText() or "", "[TEST]",
+                "the tag keeps the full suffix when it fits")
+            local tagFull = tag and tag:GetUnboundedStringWidth() or 0
+            T.eq(tag and tag:GetWidth() + SLOP >= tagFull, true,
+                "the test tag is not shortened when it fits at font 20")
+            -- A tight row keeps the title. The suffix is what shortens, and
+            -- it hides only once the title itself does not fit.
+            T.eq(type(windows.FitTitle), "function",
+                "a tight row can fit the title before the suffix")
+            if windows.FitTitle and tag then
+                title:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+                title:SetText(bramor.KART.L.LC_VOTE_TITLE)
+                tag:SetFont("Fonts\\FRIZQT__.TTF", 10, "")
+                tag:SetText("[TEST]")
+                tag:Show()
+                local titleFull = title:GetUnboundedStringWidth()
+                local suffixFull = tag:GetUnboundedStringWidth()
+                windows.FitTitle(title, tag, titleFull + suffixFull + 6, 16)
+                T.eq(title:GetWidth() + SLOP >= titleFull, true,
+                    "a roomy row keeps the full title")
+                T.eq(tag:IsShown(), true, "a roomy row keeps the suffix")
+                T.eq(tag:GetWidth() + SLOP >= suffixFull, true,
+                    "a roomy row keeps the full suffix")
+                windows.FitTitle(title, tag, titleFull + 10, 16)
+                T.eq(title:GetWidth() + SLOP >= titleFull, true,
+                    "a tight row keeps the title and shortens the suffix")
+                T.eq(tag:IsShown(), true, "a tight row still shows a short suffix")
+                T.eq(tag:GetWidth() + 1 < suffixFull, true,
+                    "a tight row shortens the suffix before the title")
+                windows.FitTitle(title, tag, titleFull - 8, 16)
+                T.eq(title:GetWidth() + SLOP < titleFull, true,
+                    "a title that does not fit is the one that shortens")
+                T.eq(tag:IsShown(), false,
+                    "a title that does not fit hides the suffix")
+            end
+        end)
+    end
 
     KARTTEST.AdvanceTime(0.3)
     if os.getenv("KART_LC_UI_TIME") then

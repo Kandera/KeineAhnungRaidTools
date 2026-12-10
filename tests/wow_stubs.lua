@@ -653,6 +653,41 @@ local function ResolveRect(frame, stack)
     return { l = left, b = bottom, w = w, h = h, wFromAnchors = wAnch, hFromAnchors = hAnch }
 end
 
+-- OnShow / OnHide follow visibility, not the frame's own shown flag.
+-- UIHANDLER OnHide (warcraft.wiki.gg): hiding any parent hides the whole child
+-- hierarchy, and each shown child gets OnHide. wowprogramming OnShow: the
+-- handler runs when the frame becomes visible, including because a parent was
+-- shown, and does not run just because the frame was created shown.
+-- wowprogramming OnHide: the handler runs when visibility changes to hidden,
+-- including because a parent was hidden. IsShown() on the child stays as it was.
+local function fireScripts(frame, script)
+    if not frame or not frame.GetScript then return end
+    local handler = frame:GetScript(script)
+    if handler then handler(frame) end
+    if not frame.GetScriptHooks then return end
+    local hooks = frame:GetScriptHooks(script)
+    if not hooks then return end
+    for i = 1, #hooks do hooks[i](frame) end
+end
+
+local function propagateVisibility(frame, script, depth)
+    if depth > 40 then return end
+    local kids = frame._children
+    if not kids or #kids == 0 then return end
+    local copy = {}
+    for i = 1, #kids do copy[i] = kids[i] end
+    for i = 1, #copy do
+        local child = copy[i]
+        if child and child.IsShown and child:IsShown()
+            and child.GetParent and child:GetParent() == frame then
+            fireScripts(child, script)
+            if child.IsShown and child:IsShown() then
+                propagateVisibility(child, script, depth + 1)
+            end
+        end
+    end
+end
+
 -- Font name attributes from FrameXML FontStyles.xml. A typo or an
 -- empty string is what the client rejects.
 local FONT_TEMPLATES = {
@@ -1021,24 +1056,55 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- only a rendering concern: Escape closes anything registered in UISpecialFrames without running
     -- any button handler, so OnHide is the ONLY place a dialog can notice it was dismissed rather
     -- than answered. A stub that swallowed it made that whole class of bug invisible.
+    -- They fire only when visibility changes. A parent hide reaches every shown child without
+    -- clearing that child's shown flag; a later parent show reaches those same children.
     local shown = true
-    local function fire(f_, script)
-        local handler = f_:GetScript(script)
-        if handler then handler(f_) end
-        for _, hook in ipairs(f_:GetScriptHooks(script) or {}) do hook(f_) end
-    end
     function f:Show()
-        local was = shown; shown = true
-        if not was then fire(f, "OnShow") end
+        if shown then return f end
+        shown = true
+        if not f:IsVisible() then return f end
+        fireScripts(f, "OnShow")
+        propagateVisibility(f, "OnShow", 0)
         return f
     end
     function f:Hide()
-        local was = shown; shown = false
-        if was then fire(f, "OnHide") end
+        if not shown then return f end
+        local wasVisible = f:IsVisible()
+        shown = false
+        if not wasVisible then return f end
+        fireScripts(f, "OnHide")
+        propagateVisibility(f, "OnHide", 0)
         return f
     end
     function f:SetShown(v) if v then return f:Show() end return f:Hide() end
     function f:IsShown() return shown end
+    -- Slider and StatusBar values are numbers. The catch-all used to answer
+    -- GetValue with the frame, and the first real OnShow (parent shown) then
+    -- did math.floor on that table. SetValue does not fire OnValueChanged:
+    -- tests call that script themselves, and a fresh slider's SetValue(min)
+    -- is the no-op the settings slider already documents.
+    if widgetType == "Slider" or widgetType == "StatusBar" then
+        local value, vmin, vmax = 0, 0, 0
+        function f:SetMinMaxValues(minV, maxV)
+            vmin = tonumber(minV) or 0
+            vmax = tonumber(maxV) or vmin
+            if value < vmin then value = vmin end
+            if value > vmax then value = vmax end
+            return f
+        end
+        function f:GetMinMaxValues() return vmin, vmax end
+        function f:SetValue(v)
+            v = tonumber(v)
+            if not v then return f end
+            if v < vmin then v = vmin end
+            if v > vmax then v = vmax end
+            value = v
+            return f
+        end
+        function f:GetValue() return value end
+        function f:SetValueStep() return f end
+        function f:SetObeyStepOnDrag() return f end
+    end
     -- IsShown is ScriptRegion.lua:179. IsVisible is ScriptRegion.lua:183:
     -- shown, and every parent shown.
     function f:IsVisible()
@@ -1121,11 +1187,12 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Colour and hyperlink codes are not drawn. A link's visible text sits between
     -- the |h markers. GetStringWidth is FontString.lua:115. GetUnboundedStringWidth
     -- is FontString.lua:134. On the client they match when the line is not limited
-    -- by its box (KART_Probe.card writes both). This harness does not clip a line
-    -- down to SetWidth, so both getters return that full width: 0.75 of the font
-    -- size per visible character, plus the pixel width of each |Tpath:N|t. Without
-    -- a font size both use 6px per character plus the same texture width. 0.55 was
-    -- narrower than the client, so a title that ran into the next control still passed.
+    -- by its box. Once word wrap is off and a width is set, GetStringWidth is the
+    -- rendered width, at most that box. GetUnboundedStringWidth stays the full
+    -- line. Both use 0.75 of the font size per visible character, plus the pixel
+    -- width of each |Tpath:N|t. Without a font size both use 6px per character
+    -- plus the same texture width. 0.55 was narrower than the client, so a title
+    -- that ran into the next control still passed.
     local function visibleChars(value)
         local plain = value or ""
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
@@ -1151,7 +1218,13 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
         return base + textureWidth(raw)
     end
     function f:GetStringWidth()
-        return measuredWidth(text)
+        local full = measuredWidth(text)
+        -- A set width with wrapping off is the client: the getter cannot see
+        -- past the box, so a later layout that trusts it never grows the line.
+        if wordWrap == false and f._sizedW and width > 0 and full > width then
+            return width
+        end
+        return full
     end
     function f:GetUnboundedStringWidth()
         return measuredWidth(text)

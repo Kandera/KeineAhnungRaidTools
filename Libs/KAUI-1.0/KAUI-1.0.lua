@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 17
+local MAJOR, MINOR = "KAUI-1.0", 18
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -687,10 +687,19 @@ end
 
 -- Grow a modern button so its label is not clipped by the rounded mask.
 function nsProto:FitButtonToLabel(btn, pad)
-    if not btn or not btn.text or not btn.text.GetStringWidth then return end
+    local text = btn and btn.text
+    if not text then return end
+    -- GetUnboundedStringWidth is FontString.lua:134. GetStringWidth
+    -- (FontString.lua:115) stops at the current box, so a font change
+    -- would leave the button at the old width.
+    local measured
+    if text.GetUnboundedStringWidth then measured = text:GetUnboundedStringWidth() end
+    if type(measured) ~= "number" then
+        measured = text.GetStringWidth and text:GetStringWidth() or 0
+    end
     pad = pad or 24
     local extra = btn.swatch and 20 or 0
-    local need = (btn.text:GetStringWidth() or 0) + pad + extra
+    local need = (measured or 0) + pad + extra
     local w, h = btn:GetSize()
     if need > (w or 0) then
         btn:SetSize(need, h)
@@ -950,9 +959,19 @@ function nsProto:CreateScrollArea(parent, name, opts)
     thumb._lcKind = "thumb"
     if thumb.SetColorTexture then thumb:SetColorTexture(1, 1, 1, alpha) end
     self:RegisterAccentTexture(thumb, alpha)
+    -- A texture cannot take a drag. The grip is the hit target and follows the thumb.
+    local grip = CreateFrame("Button", nil, track)
+    grip:SetSize(thumbW, thumbH)
+    grip:SetPoint("TOP", track, "TOP", 0, -4)
+    grip:EnableMouse(true)
+    if grip.RegisterForDrag then grip:RegisterForDrag("LeftButton") end
+    -- Same kind as the texture, so the council walker keeps the grip with the thumb.
+    grip._lcKind = "thumb"
+    grip:Hide()
     scroll.child = child
     scroll.track = track
     scroll.thumb = thumb
+    scroll.thumbGrip = grip
     -- GetVerticalScroll is ScrollFrame.lua:46. SetVerticalScroll is ScrollFrame.lua:62.
     -- The range is the content height minus the view. GetVerticalScrollRange
     -- stays stale until the next frame after SetHeight, so it is not read here.
@@ -986,7 +1005,66 @@ function nsProto:CreateScrollArea(parent, name, opts)
         if range > 0 and travel > 0 then y = -4 - (cur / range) * travel end
         thumb:ClearAllPoints()
         thumb:SetPoint("TOP", track, "TOP", 0, y)
+        grip:SetHeight(drawn)
+        grip:ClearAllPoints()
+        grip:SetPoint("TOP", track, "TOP", 0, y)
     end
+    local grab = 0
+    local function CursorY()
+        if type(GetCursorPosition) ~= "function" then return nil end
+        local _, cy = GetCursorPosition()
+        if type(cy) ~= "number" then return nil end
+        local scale = track.GetEffectiveScale and track:GetEffectiveScale() or 1
+        if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+        return cy / scale
+    end
+    local function ReleaseDrag()
+        grip:SetScript("OnUpdate", nil)
+    end
+    -- Thumb top follows the pointer. Fraction of the travel is the scroll fraction.
+    local function ApplyCursor()
+        if scroll.IsVisible and not scroll:IsVisible() then
+            ReleaseDrag()
+            return
+        end
+        local range = RangeOf(scroll)
+        local top = track.GetTop and track:GetTop()
+        if type(top) ~= "number" or range <= 0 then return end
+        local cursor = CursorY()
+        if type(cursor) ~= "number" then return end
+        local drawn = thumb.GetHeight and thumb:GetHeight() or thumbH
+        local view = scroll.GetHeight and scroll:GetHeight() or 0
+        local room = view - 8
+        if room < 8 then room = 8 end
+        if drawn > room then drawn = room end
+        local travel = room - drawn
+        if travel < 1 then return end
+        local thumbTop = cursor + grab
+        local frac = ((top - 4) - thumbTop) / travel
+        if frac < 0 then frac = 0 end
+        if frac > 1 then frac = 1 end
+        if scroll.SetVerticalScroll then scroll:SetVerticalScroll(frac * range) end
+        scroll:UpdateScrollVisibility(child:GetHeight())
+    end
+    grip:SetScript("OnMouseDown", function()
+        local cursor = CursorY()
+        local thumbTop = thumb.GetTop and thumb:GetTop()
+        if type(cursor) == "number" and type(thumbTop) == "number" then
+            grab = thumbTop - cursor
+        else
+            grab = 0
+        end
+    end)
+    grip:SetScript("OnDragStart", function(gripBtn)
+        gripBtn:SetScript("OnUpdate", function() ApplyCursor() end)
+    end)
+    grip:SetScript("OnDragStop", function(gripBtn)
+        ReleaseDrag()
+        ApplyCursor()
+    end)
+    -- A parent hide runs OnHide on shown children (UIHANDLER OnHide). The grip
+    -- hears the window close, so the ancestors do not each need a hook.
+    grip:HookScript("OnHide", ReleaseDrag)
     function scroll.UpdateScrollVisibility(scrollFrame, contentHeight)
         local h = tonumber(contentHeight) or 0
         child:SetHeight(math.max(h, 1))
@@ -997,6 +1075,7 @@ function nsProto:CreateScrollArea(parent, name, opts)
         local show = h > view + 0.5 and view > 1
         track:SetShown(show)
         thumb:SetShown(show)
+        grip:SetShown(show)
         if not show then return end
         PlaceThumb(scrollFrame, cur, range)
     end
