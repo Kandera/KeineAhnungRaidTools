@@ -1002,6 +1002,35 @@ local ok, err = xpcall(function()
     T.eq(tradeShown(bramor), true, "the award after someone else's hold opens the holder")
     T.eq(tradeShown(sinja), true, "that award opens the winner")
 
+    hideTrades()
+    refill()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-corrected",
+        encounter = ENC, killedAt = AT, drops = drops(1),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(1), winnerGUID = SINJA,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = keyOf(1), playerGUID = BRAMOR,
+        deadline = GetServerTime() + 4000,
+    })
+    drain()
+    hideTrades()
+    T.eq(tradeShown(bramor), false, "the holder is closed before the correction")
+    T.eq(tradeShown(sinja), false, "the first winner is closed before the correction")
+    T.eq(tradeShown(corvin), false, "the next winner is closed before the correction")
+    send({
+        kind = "CL_CORRECTED", dropKey = keyOf(1), winnerGUID = CORVIN,
+    })
+    drain()
+    T.eq(tradeShown(corvin), true, "a correction opens the new winner")
+    T.eq(tradeShown(bramor), true, "a correction opens the holder")
+    T.eq(tradeShown(sinja), false, "a correction leaves the previous winner closed")
+
     resetTrade()
     openSession("trade-fallback", 1)
     asBramor(function()

@@ -1689,11 +1689,20 @@ function LCTrade.Consider()
     if HasHanded() and not closeTimer then ArmClose() end
 end
 
+-- A correction names the new winner and leaves the holder on the award.
+local function NamedHolder(ev)
+    if type(ev.holderGUID) == "string" then return ev.holderGUID end
+    local state = State()
+    local award = state and LCSession.Award(state, ev.dropKey)
+    return award and award.holderGUID
+end
+
 local function Concerns(ev)
     local me = PlayerKey(UnitGUID("player"))
     if not me or type(ev) ~= "table" then return false end
-    if ev.kind == "CL_GIVEN" then
-        return ev.holderGUID == me or ev.winnerGUID == me
+    -- A reason-only correction names no winner, so it opens nobody.
+    if ev.kind == "CL_GIVEN" or (ev.kind == "CL_CORRECTED" and PlayerKey(ev.winnerGUID)) then
+        return ev.winnerGUID == me or NamedHolder(ev) == me
     end
     if ev.kind == "CL_HELD" then
         if ev.playerGUID == me then return true end
@@ -1708,14 +1717,17 @@ end
 
 local function AwardOpens(ev)
     local me = PlayerKey(UnitGUID("player"))
-    if ev.kind == "CL_GIVEN" and ev.winnerGUID == me and ev.winnerGUID ~= ev.holderGUID then
+    -- The owed row does not count. The new winner still opens, the same way
+    -- a give opens the person it names, as long as that person is not the holder.
+    if (ev.kind == "CL_GIVEN" or ev.kind == "CL_CORRECTED")
+        and ev.winnerGUID == me and ev.winnerGUID ~= NamedHolder(ev) then
         return true
     end
     return LCTrade.OpenCount() > 0
 end
 
--- Called when a CL_GIVEN or CL_HELD for this client is applied. A closed
--- window stays closed for every other event.
+-- Called when a CL_GIVEN, CL_HELD, or CL_CORRECTED for this client is applied.
+-- A closed window stays closed for every other event.
 function LCTrade.OnAward(ev)
     if not Concerns(ev) then return end
     local state = State()
@@ -2124,8 +2136,8 @@ end
 
 -- LCWindows.Listen is the visible registration. Consider only refreshes a
 -- window that is already open. OnAward is what opens one. ApplyOrdered
--- calls it for an accepted CL_GIVEN or CL_HELD. Registering here and also
--- wrapping the dispatcher would run Consider twice.
+-- calls it for an accepted CL_GIVEN, CL_HELD, or CL_CORRECTED. Registering
+-- here and also wrapping the dispatcher would run Consider twice.
 local windows = KART.LCWindows
 if windows and windows.Listen then
     windows.Listen("trade", {
