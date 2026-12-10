@@ -375,6 +375,33 @@ T.eq(calls, 1, "RC's own more-info still runs")
 T.eq(tip.shown, true, "KART redraws the voting tooltip")
 T.eq(lines[2], "Latest items won", "the tooltip lists latest items from KART")
 
+-- A fault in KART's own hook is reported once and the hook returns.
+-- RC's Award is not wrapped: its error has to leave the call.
+local reported = {}
+local prevHandler = geterrorhandler
+geterrorhandler = function()
+    return function(err) reported[#reported + 1] = err end
+end
+local savedShow = RC.ShowKartAwards
+RC.ShowKartAwards = function() error("kart tip failed once") end
+local continued = pcall(function() fake:UpdateMoreInfo(1, { { name = "Ann" } }) end)
+T.eq(continued, true, "a KART tooltip error leaves RC's more-info running")
+T.eq(#reported, 1, "a KART tooltip error reaches the error handler")
+T.truthy(type(reported[1]) == "string" and reported[1]:find("kart tip failed once", 1, true),
+    "the handler receives the KART error")
+fake:UpdateMoreInfo(1, { { name = "Ann" } })
+T.eq(#reported, 1, "the same KART tooltip error is reported once per session")
+RC.ShowKartAwards = savedShow
+local savedAward = RCLootCouncilML.Award
+RCLootCouncil.isMasterLooter = true
+RCLootCouncil.db.profile.council = { "Player-1-BBBB" }
+RCLootCouncilML.Award = function() error("rc award failed") end
+local awardOk = pcall(RC.HandleAwardRequest, "1:Ann-TarrenMill:1",
+    { sender = "Bob-TarrenMill", channel = "WHISPER" })
+T.eq(awardOk, false, "RC's own Award error is not wrapped")
+RCLootCouncilML.Award = savedAward
+geterrorhandler = prevHandler
+
 local rcCalls = {}
 local previousRc = SlashCmdList and SlashCmdList.ACECONSOLE_RC
 SlashCmdList = SlashCmdList or {}

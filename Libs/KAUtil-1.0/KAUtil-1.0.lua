@@ -1,6 +1,7 @@
 -- KAUtil-1.0: string, group, item-link and table helpers shared by every KA addon and by the
--- other KA libraries. No dependencies, no user-visible strings, no state.
-local MAJOR, MINOR = "KAUtil-1.0", 7
+-- other KA libraries. No dependencies, no user-visible strings. The only state is the
+-- set of fault texts CallReported has already handed to the error handler.
+local MAJOR, MINOR = "KAUtil-1.0", 8
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -231,4 +232,33 @@ function KAUtil.MergeDefaults(dst, defaults)
             dst[k] = v
         end
     end
+end
+
+-- xpcall is Core/Lua/basic.lua:350. The handler is the second argument, and
+-- the call's own arguments follow it. geterrorhandler is Core/Data/Wiki.lua:9078.
+-- A fault in our own hook is reported, then the caller continues. The same
+-- text is handed over once per addon session, so one bad row does not fill
+-- the error window. The key is the text Lua hands us, including the call
+-- site. A handler that itself throws is caught here: the loot path must not
+-- stop because the error window failed. unpack stops at the first nil
+-- (Lua 5.1). A caller that needs the result treats a missing one as failure.
+local reportedFaults = {}
+
+function KAUtil.CallReported(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local caught
+    local packed = { xpcall(fn, function(err)
+        caught = err
+    end, ...) }
+    if packed[1] then return unpack(packed) end
+    local key = tostring(caught)
+    if not reportedFaults[key] then
+        reportedFaults[key] = true
+        local getter = geterrorhandler
+        if type(getter) == "function" then
+            local report = getter()
+            if type(report) == "function" then pcall(report, caught) end
+        end
+    end
+    return false
 end

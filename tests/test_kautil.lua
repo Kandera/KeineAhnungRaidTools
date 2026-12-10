@@ -133,3 +133,32 @@ local fresh = {}
 KAUtil.MergeDefaults(fresh, defaults)
 fresh.nested.x = 42
 T.eq(defaults.nested.x, 1, "MergeDefaults deep-copies table defaults instead of sharing them")
+
+-- CallReported ----------------------------------------------------------------------
+do
+    local ok, n = KAUtil.CallReported(function(x) return x + 1 end, 4)
+    T.eq(ok, true, "CallReported returns success")
+    T.eq(n, 5, "CallReported returns the call's result")
+    T.eq(KAUtil.CallReported(nil), false, "CallReported refuses a non-function")
+
+    local reported = {}
+    local prevHandler = geterrorhandler
+    geterrorhandler = function()
+        return function(err)
+            reported[#reported + 1] = err
+            error("kautil handler blew up")
+        end
+    end
+    local function once() error("kautil-once-key") end
+    local function other() error("kautil-other-key") end
+    local failed = KAUtil.CallReported(once)
+    T.eq(failed, false, "a reported fault returns false")
+    T.eq(#reported, 1, "CallReported hands the fault to the error handler")
+    T.truthy(type(reported[1]) == "string" and reported[1]:find("kautil-once-key", 1, true),
+        "the handler receives the fault text")
+    KAUtil.CallReported(once)
+    T.eq(#reported, 1, "the same fault is handed over once per session")
+    KAUtil.CallReported(other)
+    T.eq(#reported, 2, "a different fault is handed over too")
+    geterrorhandler = prevHandler
+end
