@@ -1,7 +1,8 @@
 -- KAUtil-1.0: string, group, item-link and table helpers shared by every KA addon and by the
 -- other KA libraries. No dependencies, no user-visible strings. The only state is the
 -- set of fault texts CallReported has already handed to the error handler, the chat
--- gate bound at load, and the chat lines SendChat is holding until that gate opens.
+-- gate bound at load, the chat lines SendChat is holding until that gate opens, and
+-- the report click token BeginHeldReport last issued for each channel.
 local MAJOR, MINOR = "KAUtil-1.0", 9
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
@@ -274,14 +275,20 @@ end
 -- A throw or a secret answer from the gate is held. What a locked send actually does
 -- in the client is not in the annotation.
 --
--- hold keeps one line per channel, target and text. A new click replaces the old one.
--- Ten lines is the cap; the oldest drops. KASC wakes one attempt when its gate opens.
--- PLAYER_REGEN_ENABLED only wakes that attempt. It is not a lock end by itself.
--- A line that is locked again at the attempt is dropped.
+-- hold true keeps one generic line per channel, target and text (kind "hold"), at most ten.
+-- A report click calls BeginHeldReport first. That drops the held report lines of that
+-- channel only and returns a token. Each line of the click is kind "report" and carries
+-- the token; a stale token is ignored, so an older click does not send or announce.
+-- Report lines have their own cap of ten. A whisper is kind "whisper": the same target
+-- and the same text are one line, at most forty, and a whisper never drops a report.
+-- KASC wakes one attempt when its gate opens. PLAYER_REGEN_ENABLED only wakes that
+-- attempt. It is not a lock end by itself. A line that is locked again at the attempt
+-- is dropped.
 local heldChat
 local chatGate
 local chatWatching
-local HELD_MAX = 10
+local reportEpoch = {}
+local HELD_MAX, REPORT_MAX, WHISPER_MAX = 10, 10, 40
 
 local function ChatHeld()
     if type(chatGate) ~= "table" or type(chatGate.IsChatHeld) ~= "function" then
@@ -314,18 +321,47 @@ local function FlushHeldChat()
     end
 end
 
-local function RememberHeld(message, chatType, languageID, target)
-    heldChat = heldChat or {}
-    for i = #heldChat, 1, -1 do
-        local line = heldChat[i]
-        if line[1] == message and line[2] == chatType and line[4] == target then
+local function CountKind(kind)
+    local n = 0
+    for i = 1, #heldChat do
+        if heldChat[i][5] == kind then n = n + 1 end
+    end
+    return n
+end
+
+local function DropOldestKind(kind)
+    for i = 1, #heldChat do
+        if heldChat[i][5] == kind then
             table.remove(heldChat, i)
+            return
         end
     end
-    heldChat[#heldChat + 1] = { message, chatType, languageID, target }
-    while #heldChat > HELD_MAX do
-        table.remove(heldChat, 1)
+end
+
+local function RememberLine(message, chatType, languageID, target, kind, same, max)
+    heldChat = heldChat or {}
+    for i = #heldChat, 1, -1 do
+        if same(heldChat[i]) then table.remove(heldChat, i) end
     end
+    heldChat[#heldChat + 1] = { message, chatType, languageID, target, kind }
+    while CountKind(kind) > max do DropOldestKind(kind) end
+end
+
+-- Drops the held report lines of this channel and returns the token the new click
+-- must pass. Another channel's report lines stay. A timer that still holds the
+-- previous token does not queue.
+function KAUtil.BeginHeldReport(chatType)
+    local epoch = (reportEpoch[chatType] or 0) + 1
+    reportEpoch[chatType] = epoch
+    if heldChat then
+        for i = #heldChat, 1, -1 do
+            local line = heldChat[i]
+            if line[5] == "report" and line[2] == chatType then
+                table.remove(heldChat, i)
+            end
+        end
+    end
+    return epoch
 end
 
 -- Called once from the KASC that loaded beside this copy. A second call must not
@@ -338,13 +374,30 @@ function KAUtil.BindChatGate(gate)
     gate:WhenChatOpens(FlushHeldChat)
 end
 
-function KAUtil.SendChat(message, chatType, languageID, target, hold)
+function KAUtil.SendChat(message, chatType, languageID, target, hold, reportToken)
     if type(message) ~= "string" or message == "" then return nil end
-    if ChatHeld() then
-        if hold then RememberHeld(message, chatType, languageID, target) end
-        return false
+    -- A report line from an older click is neither sent nor queued. nil matches nil,
+    -- so a report that never called BeginHeldReport still queues.
+    if hold == "report" and reportToken ~= reportEpoch[chatType] then return nil end
+    if not ChatHeld() then
+        return DispatchChat(message, chatType, languageID, target)
     end
-    return DispatchChat(message, chatType, languageID, target)
+    if hold == "report" then
+        RememberLine(message, chatType, languageID, target, "report", function(line)
+            return line[5] == "report" and line[1] == message
+                and line[2] == chatType and line[4] == target
+        end, REPORT_MAX)
+    elseif hold == "whisper" then
+        RememberLine(message, chatType, languageID, target, "whisper", function(line)
+            return line[5] == "whisper" and line[1] == message and line[4] == target
+        end, WHISPER_MAX)
+    elseif hold then
+        RememberLine(message, chatType, languageID, target, "hold", function(line)
+            return line[5] == "hold" and line[1] == message
+                and line[2] == chatType and line[4] == target
+        end, HELD_MAX)
+    end
+    return false
 end
 
 -- Temporary weapon enchants. Live Shared/Deprecated_12_1_0.lua:44 maps the old

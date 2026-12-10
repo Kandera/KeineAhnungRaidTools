@@ -161,6 +161,7 @@ KART.L_enUS = {
     BC_MISSING = "KART: Missing ",
     BC_WHISPER_MISSING = "KART: missing %s",
     BC_REPORT_LATER = "The report will be sent after the fight.",
+    BC_WHISPER_LATER = "%d whispers will be sent after the fight.",
     BC_ALL_CONSUMABLES_OK = "Everyone has flask and food.",
     STATUS_RAID = "in the raid",
     STATUS_FLASK_FOOD = "without flask/food",

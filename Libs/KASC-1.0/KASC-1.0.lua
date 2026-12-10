@@ -148,7 +148,9 @@ end
 local function NotifyChatOpen()
     if CommsRestricted() then return end
     for i = 1, #chatOpenListeners do
-        pcall(chatOpenListeners[i])
+        -- CallReported hands a throw to the error window and returns, so one
+        -- listener cannot skip the rest. WhenChatOpens is our own observer.
+        KAUtil.CallReported(chatOpenListeners[i])
     end
 end
 

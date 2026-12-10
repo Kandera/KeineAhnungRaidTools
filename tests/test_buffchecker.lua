@@ -303,6 +303,222 @@ do
 end
 
 do
+    -- One click, two lines, one local notice.
+    local _, lm = F.NewRaid()
+    lm.KART.MissingBuffs = { food = { "Alric" }, flask = { "Sinja" } }
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    local prevPrint = print
+    local printed = {}
+    print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KART.ReportMissingBuffs()
+        KARTTEST.AdvanceTime(2)
+    end)
+    print = prevPrint
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(#printed, 1, "one report click says so once")
+end
+
+do
+    -- A second report is the new list. The previous raid lines do not go out.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KART.MissingBuffs = { food = { "Alric" }, flask = { "Sinja" } }
+        lm.KART.ReportMissingBuffs()
+        lm.KART.MissingBuffs = { food = { "Alric" }, flask = {} }
+        lm.KART.ReportMissingBuffs()
+        KARTTEST.AdvanceTime(2)
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(2)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local seen = {}
+    for _, m in ipairs(KARTTEST.chat) do seen[m.msg] = true end
+    local hasSinja = false
+    for _, m in ipairs(KARTTEST.chat) do
+        if type(m.msg) == "string" and m.msg:find("Sinja", 1, true) then hasSinja = true end
+    end
+    T.eq(#KARTTEST.chat, 1, "a new report replaces the held report")
+    T.eq(hasSinja, false, "the previous report line does not go out")
+    T.truthy(seen[next(seen)] and tostring(seen[next(seen)]):find("Alric", 1, true)
+        or (KARTTEST.chat[1] and KARTTEST.chat[1].msg:find("Alric", 1, true)),
+        "the new report names who is still missing")
+end
+
+do
+    -- Report lines and whispers have their own caps. A whisper never drops a report.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KAUtil.SendChat("report-stays", "RAID", nil, nil, "report")
+        for i = 1, 41 do
+            lm.KAUtil.SendChat("whisper-" .. i, "WHISPER", nil, "Raider" .. i, "whisper")
+        end
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(25)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local seen = {}
+    for _, m in ipairs(KARTTEST.chat) do seen[m.msg] = true end
+    T.eq(seen["report-stays"], true, "whispers do not drop a held report")
+    T.eq(seen["whisper-1"], nil, "the oldest whisper is the one that drops")
+    T.eq(seen["whisper-41"], true, "the newest whisper is kept")
+    local whispers = 0
+    for _, m in ipairs(KARTTEST.chat) do
+        if m.channel == "WHISPER" then whispers = whispers + 1 end
+    end
+    T.eq(whispers, 40, "a held whisper queue keeps forty lines")
+end
+
+do
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KAUtil.SendChat("whisper-stays", "WHISPER", nil, "Alric", "whisper")
+        for i = 1, 11 do
+            lm.KAUtil.SendChat("report-" .. i, "RAID", nil, nil, "report")
+        end
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(8)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local seen = {}
+    for _, m in ipairs(KARTTEST.chat) do seen[m.msg] = true end
+    T.eq(seen["whisper-stays"], true, "report lines do not drop a held whisper")
+    T.eq(seen["report-1"], nil, "the oldest report line is the one that drops")
+    T.eq(seen["report-11"], true, "the newest report line is kept")
+end
+
+do
+    -- Same text to two people is two whispers. The same text to one person is one.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KAUtil.SendChat("same-text", "WHISPER", nil, "Alric", "whisper")
+        lm.KAUtil.SendChat("same-text", "WHISPER", nil, "Sinja", "whisper")
+        lm.KAUtil.SendChat("same-text", "WHISPER", nil, "Alric", "whisper")
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(2)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local targets = {}
+    for _, m in ipairs(KARTTEST.chat) do targets[m.target] = true end
+    T.eq(#KARTTEST.chat, 2, "the same whisper text to two people is kept twice")
+    T.eq(targets.Alric, true, "the target stays in the duplicate check")
+    T.eq(targets.Sinja, true, "a different target is not a duplicate")
+end
+
+do
+    local _, lm = F.NewRaid()
+    lm.KART.MissingBuffs = { flask = { "Alric", "Sinja" }, food = {}, rune = {} }
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    local prevPrint = print
+    local printed = {}
+    print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KART.WhisperMissingConsumables()
+        KARTTEST.AdvanceTime(2)
+    end)
+    print = prevPrint
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local note = table.concat(printed, "\n")
+    T.eq(#KARTTEST.chat, 0, "the whisper notice is not a chat line")
+    T.eq(#printed, 1, "one whisper click says so once")
+    T.truthy(note:find("2", 1, true)
+        and (note:find("nach dem Kampf", 1, true) or note:find("after the fight", 1, true)),
+        "the notice counts the whispers that wait")
+end
+
+do
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    RaidSim.As(lm, function()
+        lm.KAUtil.BindChatGate(lm.KASC)
+        lm.KAUtil.BindChatGate(lm.KASC)
+        lm.KAUtil.SendChat("bound-once", "SAY", nil, nil, true)
+        C_ChatInfo.InChatMessagingLockdown = function() return false end
+        KARTTEST.FireEvent("ENCOUNTER_END")
+        KARTTEST.AdvanceTime(2)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(#KARTTEST.chat, 1, "binding the chat gate twice sends the held line once")
+end
+
+do
+    local _, lm = F.NewRaid()
+    local prevHandler = geterrorhandler
+    local reported = 0
+    local ran = false
+    geterrorhandler = function()
+        return function() reported = reported + 1 end
+    end
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    RaidSim.As(lm, function()
+        lm.KASC:WhenChatOpens(function() error("chat listener blew up") end)
+        lm.KASC:WhenChatOpens(function() ran = true end)
+        KARTTEST.FireEvent("ENCOUNTER_END")
+    end)
+    geterrorhandler = prevHandler
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(ran, true, "a throwing chat listener does not stop the next one")
+    T.eq(reported, 1, "a throwing chat listener is reported")
+end
+
+do
+    -- A new raid report replaces the raid lines only.
+    local _, lm = F.NewRaid()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    local party, oldLine, newLine = false, true, false
+    RaidSim.As(lm, function()
+        pcall(function()
+            lm.KAUtil.SendChat("party-stays", "PARTY", nil, nil, "report")
+            local first = lm.KAUtil.BeginHeldReport("RAID")
+            lm.KAUtil.SendChat("raid-old", "RAID", nil, nil, "report", first)
+            local second = lm.KAUtil.BeginHeldReport("RAID")
+            lm.KAUtil.SendChat("raid-new", "RAID", nil, nil, "report", second)
+            C_ChatInfo.InChatMessagingLockdown = function() return false end
+            KARTTEST.FireEvent("ENCOUNTER_END")
+            KARTTEST.AdvanceTime(2)
+            for _, m in ipairs(KARTTEST.chat) do
+                if m.msg == "party-stays" then party = true end
+                if m.msg == "raid-old" then oldLine = true end
+                if m.msg == "raid-new" then newLine = true end
+            end
+            oldLine = false
+            for _, m in ipairs(KARTTEST.chat) do
+                if m.msg == "raid-old" then oldLine = true end
+            end
+        end)
+    end)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    T.eq(party, true, "a raid report leaves a party report in place")
+    T.eq(oldLine, false, "a new raid report drops the previous raid line")
+    T.eq(newLine, true, "a new raid report sends its own line")
+end
+
+do
     -- A throw or a secret lockdown answer is held, not open.
     local _, lm = F.NewRaid()
     local prevLock = C_ChatInfo.InChatMessagingLockdown

@@ -759,6 +759,45 @@ do
 end
 
 do
+    -- A locked taunt on every channel is still gone when the lock ends.
+    TauntReady({
+        announce = true,
+        channels = { WHISPER = true, GROUP = true, RAID_WARNING = true, SAY = true, YELL = true },
+        message = "taunt all",
+        ask = "%n, please taunt!",
+        onlyInGroup = true,
+        onlyInInstance = true,
+        button = true,
+    })
+    KARTTEST.SetRaid({
+        { name = "Me", realm = KARTTEST.realm, guid = "Player-1-AAAA", role = "TANK", class = "WARRIOR", classFile = "WARRIOR", leader = true },
+        { name = "Other", realm = KARTTEST.realm, guid = "Player-1-BBBB", role = "TANK", class = "PALADIN", classFile = "PALADIN" },
+    })
+    KARTTEST.activeUnit = "raid1"
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    KART.CT.SendTauntChat("taunt all", "raid2")
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    local owner
+    for i = #KARTTEST.eventFrames, 1, -1 do
+        local reg = KARTTEST.eventFrames[i]
+        if reg.event == "ENCOUNTER_END" and reg.owner then owner = reg.owner break end
+    end
+    local prevOwner = KARTTEST.frameOwner
+    KARTTEST.frameOwner = owner
+    KARTTEST.FireEvent("ENCOUNTER_END")
+    KARTTEST.frameOwner = prevOwner
+    KARTTEST.AdvanceTime(2)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local tauntSent = false
+    for _, m in ipairs(KARTTEST.chat) do
+        if type(m.msg) == "string" and m.msg:find("taunt all", 1, true) then tauntSent = true end
+    end
+    T.eq(tauntSent, false, "a locked taunt on every channel is not sent when the lockdown ends")
+end
+
+do
     TauntReady()
     local seen = {}
     local prevSend = C_ChatInfo.SendChatMessage
