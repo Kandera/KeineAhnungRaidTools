@@ -1967,6 +1967,38 @@ local ok, err = xpcall(function()
         T.eq(h20 > h13 * 1.8, true, "font 20 makes the export clearly taller")
         T.eq(scroll:GetVerticalScrollRange() + 0.01 >= h20 - view, true,
             "font 20 reaches the end of the export")
+        local json = edit:GetText()
+        local probe
+        local kids = { merrit.env.UIParent:GetChildren() }
+        for i = 1, #kids do
+            local child = kids[i]
+            if child.GetObjectType and child:GetObjectType() == "FontString"
+                and child.GetText and child:GetText() == json then
+                probe = child
+            end
+        end
+        T.truthy(probe, "the export measure string holds the json")
+        local prevHeight, prevWidth = probe.GetStringHeight, probe.SetWidth
+        local widthSeen
+        local measuredBlock = 8000
+        function probe:SetWidth(w)
+            widthSeen = w
+            return prevWidth(self, w)
+        end
+        function probe:GetStringHeight()
+            if type(widthSeen) ~= "number" or widthSeen < 40 then return 15 end
+            return measuredBlock
+        end
+        probe:SetWordWrap(false)
+        probe:SetNonSpaceWrap(false)
+        widthSeen = nil
+        RaidSim.As(merrit, function() lh.SetExportMode("new") end)
+        T.eq(probe:GetWordWrap(), true, "the measure string wraps on spaces")
+        T.eq(probe:GetNonSpaceWrap(), true, "the measure string wraps long tokens")
+        T.eq(type(widthSeen) == "number" and widthSeen >= 40, true,
+            "the measure string takes the text width")
+        T.eq(edit:GetHeight() >= measuredBlock, true, "the export keeps the measured block")
+        probe.GetStringHeight, probe.SetWidth = prevHeight, prevWidth
         edit:SetFont(fontPath or "Fonts\\FRIZQT__.TTF", fontSize or 13, "")
         dialog:Hide()
         merrit.env.KART_LootHistory = histRows

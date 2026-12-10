@@ -1099,6 +1099,11 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     local wordWrap = true
     function f:SetWordWrap(on) wordWrap = on and true or false end
     function f:GetWordWrap() return wordWrap end
+    -- FontString:SetNonSpaceWrap is FontString.lua:192. A long token with no
+    -- space stays on one line unless this is set, so a JSON line measures short.
+    local nonSpaceWrap = false
+    function f:SetNonSpaceWrap(on) nonSpaceWrap = on and true or false end
+    function f:GetNonSpaceWrap() return nonSpaceWrap end
     -- FontString:SetMaxLines is FontString.lua:190. GetMaxLines is
     -- FontString.lua:79. The catch-all would return the frame, so a
     -- one-line column could not be told from a wrapped one.

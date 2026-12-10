@@ -785,8 +785,10 @@ local function ExportLineCount(text, cols)
 end
 
 -- The client EditBox has GetFont (Font.lua:78) and no GetStringHeight.
--- A hidden FontString with that font reports the wrapped block. One line
--- means the width was not applied, so the estimate is font size × 1.2 × lines.
+-- A hidden FontString with that font reports the wrapped block. Long JSON
+-- tokens have no spaces, so the string has to break inside a word
+-- (FontString.lua:192). The box keeps the taller of that measure and the
+-- estimate: extra room is empty, a short box cuts the JSON.
 local exportProbe
 
 local function ExportProbe()
@@ -813,6 +815,7 @@ local function MeasureExportBlock(text, boxW, path, size)
     if not probe.SetFont or not probe.SetText or not probe.GetStringHeight then return nil end
     probe:SetFont(path, size, "")
     if probe.SetWordWrap then probe:SetWordWrap(true) end
+    if probe.SetNonSpaceWrap then probe:SetNonSpaceWrap(true) end
     if probe.SetWidth then probe:SetWidth(boxW) end
     probe:SetText(text)
     local h = probe:GetStringHeight()
@@ -824,9 +827,9 @@ local function ExportBlockHeight(measured, size, lines)
     local line = 14
     if type(size) == "number" and size > 0 then line = size * 1.2 end
     local fallback = line * lines
-    if type(measured) ~= "number" then return fallback end
-    if lines > 1 and measured <= line + 1 then return fallback end
-    return measured
+    if type(measured) ~= "number" or measured <= 1 then return fallback end
+    if measured > fallback then return measured end
+    return fallback
 end
 
 local function FitExportScrollText(f)
