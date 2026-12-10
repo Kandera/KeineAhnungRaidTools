@@ -1,5 +1,13 @@
 dofile("tests/rc_stub.lua")
 
+local savedKart = _G.KART
+local savedSettings = _G.KART_Settings
+local savedMenu = _G.RCLootCouncil_VotingFrame_RightclickMenu
+local savedMsa = _G.MSA_DropDownMenu_Initialize
+local savedCouncil = _G.RCLootCouncil
+local savedMl = _G.RCLootCouncilML
+_G.KART_Settings = {}
+
 do
     local toc = assert(io.open("KeineAhnungRaidTools.toc", "r")):read("*a")
     T.truthy(not toc:find("LootCouncil%.lua", 1, true),
@@ -638,4 +646,11 @@ do
     KART_Settings.kartCouncilActive = nil
     RC.HookVotingFrame = orig
 end
+
+_G.MSA_DropDownMenu_Initialize = savedMsa
+_G.RCLootCouncil_VotingFrame_RightclickMenu = savedMenu
+_G.KART_Settings = savedSettings
+_G.KART = savedKart
+_G.RCLootCouncil = savedCouncil
+_G.RCLootCouncilML = savedMl
 

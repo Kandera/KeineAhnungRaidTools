@@ -79,6 +79,7 @@ read_globals = {
     "CreateFrame", "UIParent", "GameTooltip", "GameFontHighlightSmall", "Item", "PixelUtil",
     "TooltipComparisonManager", "GameTooltip_SuppressAutomaticCompareItem",
     "InCombatLockdown", "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
+    "IsModifiedClick", "HandleModifiedItemClick",
     "ChatEdit_InsertLink",
     -- Secret values (Midnight): data the client refuses to let an addon read. Absent on older
     -- clients, which is why KAUtil.IsSecret tests for it rather than calling it outright.
@@ -134,7 +135,7 @@ read_globals = {
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
     "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",
-    "C_ChatInfo", "C_InstanceEncounter", "C_Item", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
+    "C_ChatInfo", "C_InstanceEncounter", "C_Item", "ItemLocation", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
     "C_EncodingUtil", "Enum",
     "C_MountJournal", "C_PetJournal", "C_ToyBox", "C_TooltipInfo", "C_CVar", "GetBuildInfo",
     "LE_PARTY_CATEGORY_HOME", "LE_PARTY_CATEGORY_INSTANCE",

@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **A BoE recipe stays tradable.** The trade window no longer locks it for a missing trade-time line. A chat-link click follows the key you bound.
+- **A warbound item stays locked.** The trade row locks when its window ends, and the panel icon follows the chat-link key.
 - **The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.
 - **A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.
 - **A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman in the panel, the vote tip, and the trade window.

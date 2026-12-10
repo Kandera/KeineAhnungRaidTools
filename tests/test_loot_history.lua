@@ -1,6 +1,12 @@
 local KASC = LibStub("KASC-1.0")
 KASC:Init("KART")
 
+local savedKart = _G.KART
+local savedHistory = _G.KART_LootHistory
+local savedEpoch = _G.KART_LootHistoryEpoch
+local savedCouncil = _G.RCLootCouncil
+local savedMl = _G.RCLootCouncilML
+
 local KART = {}
 _G.KART = KART
 KART.UnitLeads = function(unit) return UnitIsGroupLeader(unit) end
@@ -759,3 +765,8 @@ LH.historyWindow = nil
 KARTTEST.RestoreRoster(rosterBefore)
 KARTTEST.activeUnit = activeBefore
 _G.C_ChatInfo.SendAddonMessage = sendBefore
+_G.KART_LootHistory = savedHistory
+_G.KART_LootHistoryEpoch = savedEpoch
+_G.RCLootCouncil = savedCouncil
+_G.RCLootCouncilML = savedMl
+_G.KART = savedKart

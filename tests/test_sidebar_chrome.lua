@@ -63,6 +63,7 @@ do
 end
 
 do
+    local savedCopy = _G.CopyToClipboard
     KARTTEST.clipboard = nil
     _G.CopyToClipboard = function(text) KARTTEST.clipboard = text end
     KART.L.LINK_COPY_TITLE = "Copy this link (Ctrl+C)"
@@ -74,6 +75,7 @@ do
     T.eq(KART.UI.inputDialog.editBox:GetText(), "https://example.test/kart",
         "and the box holds the link")
     KART.UI.inputDialog:Hide()
+    _G.CopyToClipboard = savedCopy
 end
 
 do

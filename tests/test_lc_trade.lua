@@ -12,6 +12,10 @@ local SINJA = "Player-1096-0A1B2C41"
 local ENC, AT, ITEM = 3204, 5000, 249301
 local LINK = "|cff0070dd|Hitem:249301::::::::80:250::11:1:1:::::|h[Plate]|h|r"
 
+-- tests/test_lc_loot.lua used to nil this stub and leave every later secret
+-- check false. The harness function has to still be here.
+T.eq(type(_G.issecretvalue), "function", "the loot file put issecretvalue back")
+
 local sim, bramor, merrit = F.NewRaid({
     "LootCouncilSession.lua",
     "LootCouncilTrade.lua",
@@ -49,6 +53,7 @@ local function resetTrade()
     KARTTEST.inCombat = false
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime = {}
+    KARTTEST.bagBound = nil
     _G.TradeFrameRecipientNameText = nil
 end
 
@@ -126,6 +131,7 @@ local function restore()
     KARTTEST.tradeSlotLag = nil
     KARTTEST.bags = saved.bags or {}
     KARTTEST.bagTradeTime = saved.times or {}
+    KARTTEST.bagBound = nil
     KARTTEST.inCombat = saved.combat
     KARTTEST.tradePartnerUnit = saved.partner
     KARTTEST.inRange = saved.range or {}
@@ -492,6 +498,360 @@ local ok, err = xpcall(function()
         T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
             "a bound card disables its button")
     end)
+
+    -- A BoE recipe has no BIND_TRADE_TIME_REMAINING line. isBound false is what
+    -- keeps it tradable. KARTTEST.bagBound is the container stub's option:
+    -- unset stays nil, "missing" is a table with no isBound field.
+    local RECIPE_ID = 194017
+    local RECIPE = "|cffffffff|Hitem:194017::::::::80:250::11:1:1:::::|h[Recipe: Test Feast]|h|r"
+    local secretBound = { kind = "isBound" }
+    local function recipeSession(id, bound, trade)
+        resetTrade()
+        refill()
+        local key = bramor.KART.LCSession.DropKey(RECIPE_ID, 1, ENC, AT)
+        send({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = id,
+            encounter = ENC,
+            killedAt = AT,
+            drops = { { itemID = RECIPE_ID, copy = 1, link = RECIPE } },
+            raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+            writer = MERRIT,
+            sheetHash = "1:" .. MERRIT,
+        })
+        send({
+            kind = "CL_GIVEN",
+            dropKey = key,
+            winnerGUID = SINJA,
+            holderGUID = BRAMOR,
+            awardedBy = MERRIT,
+        })
+        send({
+            kind = "CL_HELD",
+            dropKey = key,
+            playerGUID = BRAMOR,
+            deadline = GetServerTime() + 4000,
+        })
+        drain()
+        KARTTEST.bags[0] = { RECIPE }
+        if bound ~= nil then KARTTEST.bagBound = { [0] = { [1] = bound } } end
+        if trade ~= nil then KARTTEST.bagTradeTime[RECIPE] = trade end
+        return key
+    end
+    local function showRecipe()
+        KARTTEST.tradePartnerUnit = "raid5"
+        tradeFrame.shown = true
+        asBramor(function() bramor.KART.LCTrade.Show() end)
+    end
+    local function recipeRow()
+        return bramor.KART.LCTrade.RowTexts()[1]
+    end
+    local recipeKey = recipeSession("trade-recipe", false)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "ready",
+            "an unbound recipe with no trade line is ready")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), true,
+            "an unbound recipe keeps the trade button")
+        T.eq(recipeRow() and recipeRow().clock, "—", "an unbound recipe draws no trade clock")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    recipeKey = recipeSession("trade-recipe-bound", true)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "bound",
+            "a bound item with no trade line stays bound")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
+            "a bound item still disables the trade button")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    recipeKey = recipeSession("trade-recipe-window", true, 1800)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "ready",
+            "a bound item with a trade line stays ready")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), true,
+            "a bound item with a trade line keeps the trade button")
+        local clock = recipeRow() and recipeRow().clock
+        T.eq(type(clock) == "string" and clock ~= "—", true,
+            "a bound item with a trade line keeps the hold clock")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    KARTTEST.secretValues[secretBound] = true
+    recipeKey = recipeSession("trade-recipe-secret", secretBound)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "bound",
+            "a secret bind flag with no trade line stays bound")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
+            "a secret bind flag still disables the trade button")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    recipeKey = recipeSession("trade-recipe-secret-line", secretBound, 1800)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "ready",
+            "a secret bind flag with a trade line stays ready")
+        local clock = recipeRow() and recipeRow().clock
+        T.eq(type(clock) == "string" and clock ~= "—", true,
+            "a secret bind flag does not paint the unbound dash")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+    KARTTEST.secretValues[secretBound] = nil
+
+    recipeKey = recipeSession("trade-recipe-missing", "missing")
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "bound",
+            "a container row with no isBound field and no trade line stays bound")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    recipeKey = recipeSession("trade-recipe-missing-line", "missing", 1800)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "ready",
+            "a missing isBound field keeps the trade line")
+        local clock = recipeRow() and recipeRow().clock
+        T.eq(type(clock) == "string" and clock ~= "—", true,
+            "a missing isBound field does not paint the unbound dash")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    recipeKey = recipeSession("trade-recipe-noinfo")
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "bound",
+            "no container answer and no trade line stays bound")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    resetTrade()
+    openSession("trade-scan", 1)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    local linkCalls = 0
+    local linkWas = _G.C_Container.GetContainerItemLink
+    _G.C_Container.GetContainerItemLink = function(bag, slot)
+        linkCalls = linkCalls + 1
+        return linkWas(bag, slot)
+    end
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local scanned = linkCalls
+    T.eq(scanned > 0, true, "opening the trade window walks the bags once")
+    asBramor(function()
+        local bag, slot, expires = bramor.KART.LCTrade.Spot(keyOf(1))
+        T.eq(bag, 0, "the cached bag is the backpack")
+        T.eq(slot, 1, "the cached slot is the first one")
+        T.eq(type(expires), "number", "the cached trade window is a deadline")
+    end)
+    KARTTEST.AdvanceTime(1)
+    T.eq(linkCalls, scanned, "the trade tick does not walk the bags again")
+    fire("BAG_UPDATE_DELAYED")
+    T.eq(linkCalls > scanned, true, "a bag update walks the bags again")
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+    local hidden = linkCalls
+    fire("BAG_UPDATE_DELAYED")
+    T.eq(linkCalls, hidden, "a hidden trade window does not walk the bags")
+    _G.C_Container.GetContainerItemLink = linkWas
+
+    -- A test session's copies are not the player's backpack. The container
+    -- says unbound, which would paint a dash. The session still answers a
+    -- fixed soulbound-with-window and never asks the container.
+    resetTrade()
+    openSession("trade-fixed-window", 1)
+    fillBags(1)
+    KARTTEST.bagBound = { [0] = { [1] = false } }
+    KARTTEST.bagTradeTime[LINK] = nil
+    local infoCalls = 0
+    local infoWas = _G.C_Container.GetContainerItemInfo
+    _G.C_Container.GetContainerItemInfo = function(bag, slot)
+        infoCalls = infoCalls + 1
+        return infoWas(bag, slot)
+    end
+    local testWas = bramor.KART.LCTest
+    bramor.KART.LCTest = {
+        Copies = function()
+            return { { link = LINK, tip = { lines = {} } } }
+        end,
+    }
+    asBramor(function() bramor.KART.LC.State().test = true end)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    asBramor(function()
+        T.eq(infoCalls, 0, "a test session does not read the backpack")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "a test copy stays ready")
+        local row = bramor.KART.LCTrade.RowTexts()[1]
+        local clock = row and row.clock
+        T.eq(type(clock) == "string" and clock ~= "—", true,
+            "a test copy keeps a trade clock")
+        T.eq(row and row.status, bramor.KART.L.LC_TRADE_READY,
+            "a test copy says it is ready")
+        local _, _, expires = bramor.KART.LCTrade.Spot(keyOf(1))
+        T.eq(expires, GetServerTime() + 7200, "a test copy uses the fixed trade window")
+    end)
+    asBramor(function()
+        bramor.KART.LCTrade.Hide()
+        bramor.KART.LC.State().test = nil
+    end)
+    bramor.KART.LCTest = testWas
+    _G.C_Container.GetContainerItemInfo = infoWas
+    KARTTEST.bagBound = nil
+
+    -- The open window locks the row when the saved trade window ends.
+    -- AdvanceTime moves GetServerTime. The tick must not walk the bags.
+    resetTrade()
+    openSession("trade-expire", 1)
+    fillBags(1, 3)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    linkCalls = 0
+    _G.C_Container.GetContainerItemLink = function(bag, slot)
+        linkCalls = linkCalls + 1
+        return linkWas(bag, slot)
+    end
+    infoCalls = 0
+    _G.C_Container.GetContainerItemInfo = function(bag, slot)
+        infoCalls = infoCalls + 1
+        return infoWas(bag, slot)
+    end
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    scanned = linkCalls
+    local infoAt = infoCalls
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), true,
+            "a fresh trade window leaves the button on")
+        T.eq(bramor.KART.LCTrade.RowTexts()[1].status, bramor.KART.L.LC_TRADE_READY,
+            "a fresh trade window says ready")
+    end)
+    KARTTEST.AdvanceTime(1)
+    T.eq(linkCalls, scanned, "a tick before the window ends does not walk links")
+    T.eq(infoCalls, infoAt, "a tick before the window ends does not read bind")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), true,
+            "a tick before the window ends leaves the button on")
+    end)
+    KARTTEST.AdvanceTime(2)
+    T.eq(linkCalls, scanned, "the ended window does not walk the bags")
+    T.eq(infoCalls, infoAt, "the ended window does not read the container")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
+            "an ended trade window turns the button off")
+        T.eq(bramor.KART.LCTrade.RowTexts()[1].status, bramor.KART.L.LC_TRADE_BOUND,
+            "an ended trade window says the item is not tradable")
+    end)
+    _G.C_Container.GetContainerItemLink = linkWas
+    _G.C_Container.GetContainerItemInfo = infoWas
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+
+    -- Warbound until equipped is not tradable, even when isBound is false.
+    -- A recipe is not that, so a false answer stays ready. C_Item is
+    -- ItemDocumentation.lua:434. ItemLocation:CreateFromBagAndSlot is
+    -- Blizzard_ObjectAPI/Mainline/ItemLocation.lua.annotated.lua:9.
+    local warWas = _G.C_Item.IsBoundToAccountUntilEquip
+    local locWas = _G.ItemLocation
+    local warAnswer = true
+    _G.ItemLocation = {
+        CreateFromBagAndSlot = function(_, bag, slot)
+            return { bag = bag, slot = slot }
+        end,
+    }
+    _G.C_Item.IsBoundToAccountUntilEquip = function()
+        return warAnswer
+    end
+    recipeKey = recipeSession("trade-warbound", false)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "bound",
+            "warbound until equipped is not tradable")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), false,
+            "warbound until equipped turns the trade button off")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+    warAnswer = false
+    recipeKey = recipeSession("trade-warbound-recipe", false)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "ready",
+            "a recipe is not warbound until equipped")
+        T.eq(bramor.KART.LCTrade.TradeButton(1):IsEnabled(), true,
+            "a recipe keeps the trade button")
+        T.eq(bramor.KART.LCTrade.RowTexts()[1].clock, "—",
+            "a recipe still draws no trade clock")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+    local secretWar = { kind = "warbound" }
+    KARTTEST.secretValues[secretWar] = true
+    warAnswer = secretWar
+    recipeKey = recipeSession("trade-warbound-secret", false)
+    showRecipe()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(recipeKey), "ready",
+            "a secret warbound answer does not lock a recipe")
+        T.eq(bramor.KART.LCTrade.RowTexts()[1].clock, "—",
+            "a secret warbound answer keeps the unbound dash")
+    end)
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
+    KARTTEST.secretValues[secretWar] = nil
+    _G.C_Item.IsBoundToAccountUntilEquip = warWas
+    _G.ItemLocation = locWas
+
+    -- The trade file's own icon is the fallback used when the shared windows
+    -- are not loaded. A rebound chat-link key has to insert without shift.
+    resetTrade()
+    openSession("trade-chatlink", 1)
+    fillBags(1)
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local handled, inserted = {}, {}
+    local savedClick = {
+        mod = _G.IsModifiedClick,
+        handle = _G.HandleModifiedItemClick,
+        insert = _G.ChatEdit_InsertLink,
+        shift = KARTTEST.modifiers.shift,
+    }
+    KARTTEST.modifiers.shift = false
+    _G.IsModifiedClick = function(action) return action == "CHATLINK" end
+    _G.HandleModifiedItemClick = function(link)
+        handled[#handled + 1] = link
+        return true
+    end
+    _G.ChatEdit_InsertLink = function(link)
+        inserted[#inserted + 1] = link
+    end
+    local icon
+    asBramor(function()
+        local function walk(node)
+            if not node or not node.GetNumChildren then return nil end
+            for i = 1, node:GetNumChildren() do
+                local child = select(i, node:GetChildren())
+                if child.GetScript and child:GetScript("OnMouseUp") and type(child.link) == "string" then
+                    return child
+                end
+                local found = walk(child)
+                if found then return found end
+            end
+            return nil
+        end
+        icon = walk(bramor.KART.LCTrade.CardFrame(1))
+    end)
+    T.truthy(icon, "the trade fallback icon accepts a click")
+    icon:GetScript("OnMouseUp")(icon)
+    T.eq(handled[1], LINK, "a rebound chat-link click inserts from the trade icon")
+    T.eq(#inserted, 0, "a rebound chat-link click does not use the shift alias")
+    _G.IsModifiedClick = savedClick.mod
+    _G.HandleModifiedItemClick = savedClick.handle
+    _G.ChatEdit_InsertLink = savedClick.insert
+    KARTTEST.modifiers.shift = savedClick.shift
+    asBramor(function() bramor.KART.LCTrade.Hide() end)
 
     resetTrade()
     openSession("trade-cursor", 1)
