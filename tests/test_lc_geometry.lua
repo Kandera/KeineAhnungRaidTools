@@ -411,6 +411,23 @@ local ok, err = xpcall(function()
     T.is_nil(alric.KART.LCVote.AutoBox, "the vote window has no auto-pass box")
     T.eq(escapeHas("KART_LCVote"), false, "escape does not close the vote window")
 
+    -- BackdropTemplateMixin:SetBackdrop is Backdrop.lua:53. Without the
+    -- inherit the method is nil and the call errors, which is what the
+    -- client does. CreateItemIcon used to be that button.
+    local bare = CreateFrame("Button", nil, UIParent)
+    local bareOk, bareErr = pcall(function() bare:SetBackdrop({}) end)
+    T.eq(bareOk, false, "SetBackdrop without BackdropTemplate errors")
+    T.eq(type(bareErr) == "string" and bareErr:find("SetBackdrop", 1, true) ~= nil, true,
+        "the missing backdrop names SetBackdrop")
+    RaidSim.As(alric, function()
+        local icon = alric.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        local r, g, b, a = icon:GetBackdropColor()
+        T.eq(r, 0.06, "an item icon starts on a dark ground")
+        T.eq(g, 0.06, "an item icon ground stays neutral")
+        T.eq(b, 0.08, "an item icon ground is slightly blue")
+        T.eq(a, 1, "an item icon ground is opaque")
+    end)
+
     for _, drops in ipairs({ 1, 4, 8 }) do
         prepare(drops)
         matrix(drops)

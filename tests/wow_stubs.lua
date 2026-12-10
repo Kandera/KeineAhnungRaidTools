@@ -455,8 +455,29 @@ function _G.GetServerTime() return time() end
 -- frame, so the split is reliable here.
 local frameMeta
 local function methodStub() end
+-- BackdropTemplateMixin:SetBackdrop is Backdrop.lua:53. The color setters
+-- are Backdrop.lua:71 and :85. A frame that does not inherit
+-- BackdropTemplate has none of these. The catch-all must not answer
+-- them, or a missing inherit stays a silent no-op instead of the
+-- client error "attempt to call method 'SetBackdrop' (a nil value)".
+local BACKDROP_ONLY = {
+    SetBackdrop = true,
+    GetBackdrop = true,
+    SetBackdropColor = true,
+    GetBackdropColor = true,
+    SetBackdropBorderColor = true,
+    GetBackdropBorderColor = true,
+}
+local function inheritsBackdrop(inherits)
+    if type(inherits) ~= "string" then return false end
+    for token in inherits:gmatch("[^,%s]+") do
+        if token == "BackdropTemplate" then return true end
+    end
+    return false
+end
 frameMeta = {
     __index = function(_, k)
+        if BACKDROP_ONLY[k] then return nil end
         if type(k) == "string" and k:match("^%u") then return methodStub end
         return nil
     end,
@@ -586,7 +607,7 @@ local function ResolveRect(frame, stack)
     return { l = left, b = bottom, w = w, h = h, wFromAnchors = wAnch, hFromAnchors = hAnch }
 end
 
-function _G.CreateFrame(_, name, parent, _)
+function _G.CreateFrame(_, name, parent, inherits)
     local f = setmetatable({}, frameMeta)
     if name then _G[name] = f end
     -- The parent was discarded, and the catch-all answers every unknown method with the frame
@@ -975,14 +996,18 @@ function _G.CreateFrame(_, name, parent, _)
     function f:GetEffectiveScale() return KARTTEST.uiScale * scale end
 
     local backdrop, bg, edge
-    function f:SetBackdrop(t) backdrop = t; return f end
-    function f:GetBackdrop() return backdrop end
-    -- `return bg and unpack(bg)` would truncate to a single value: these getters return all four
-    -- components or nothing at all, like the real ones.
-    function f:SetBackdropColor(...) bg = { ... }; return f end
-    function f:GetBackdropColor() if bg then return unpack(bg) end end
-    function f:SetBackdropBorderColor(...) edge = { ... }; return f end
-    function f:GetBackdropBorderColor() if edge then return unpack(edge) end end
+    -- Only BackdropTemplate frames have these. Everyone else errors on
+    -- the call, the same way the client does.
+    if inheritsBackdrop(inherits) then
+        function f:SetBackdrop(t) backdrop = t; return f end
+        function f:GetBackdrop() return backdrop end
+        -- `return bg and unpack(bg)` would truncate to a single value: these getters return all
+        -- four components or nothing at all, like the real ones.
+        function f:SetBackdropColor(...) bg = { ... }; return f end
+        function f:GetBackdropColor() if bg then return unpack(bg) end end
+        function f:SetBackdropBorderColor(...) edge = { ... }; return f end
+        function f:GetBackdropBorderColor() if edge then return unpack(edge) end end
+    end
 
     -- Colour is the whole answer for a column that has no text: the buff-check grid says "you are
     -- missing this" by tinting an icon red and "this is about to run out" by tinting it amber, and

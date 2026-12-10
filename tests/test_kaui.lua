@@ -168,7 +168,7 @@ end
 
 do
     KARTTEST.uiScale = 768 / 1080 -- what WoW picks itself: one unit is exactly one pixel
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     ApproxEq(f:GetBackdrop().edgeSize, 1,
         "a scale matching the resolution leaves the border at exactly 1 unit -- nobody else changes")
@@ -176,12 +176,12 @@ end
 
 do
     KARTTEST.uiScale = 768 / 1440 -- scaled for 1440p, rendered on 1080p: 0.75 pixels per unit
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     ApproxEq(f:GetBackdrop().edgeSize, 4 / 3,
         "a 0.75-pixel unit widens the border to 4/3 units, which is one whole pixel (B23)")
 
-    local thick = CreateFrame("Frame")
+    local thick = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(thick, { bgFile = "x", edgeFile = "y", edgeSize = 2 })
     ApproxEq(thick:GetBackdrop().edgeSize, 8 / 3, "a 2-unit border scales the same way")
 end
@@ -189,7 +189,7 @@ end
 -- The frame's own scale counts too: the Loot Council windows carry one, set by their size slider.
 do
     KARTTEST.uiScale = 768 / 1440
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     f:SetScale(4 / 3) -- brings the effective scale back to pixel-perfect
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     ApproxEq(f:GetBackdrop().edgeSize, 1,
@@ -201,7 +201,7 @@ end
 -- leave every registered frame black. The scale slider calls this on every drag.
 do
     KARTTEST.uiScale = 768 / 1080
-    local f = CreateFrame("Frame")
+    local f = CreateFrame("Frame", nil, nil, "BackdropTemplate")
     ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
     f:SetBackdropColor(0.1, 0.2, 0.3, 0.9)
     f:SetBackdropBorderColor(0.4, 0.5, 0.6, 1)
