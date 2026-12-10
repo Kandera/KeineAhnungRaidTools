@@ -484,6 +484,27 @@ frameMeta = {
     __call = function(_, first) return first end,
 }
 methodStub = function(first) return first end
+-- FontString and Texture are regions. SetScript, EnableMouse and HookScript
+-- are nil on them, so the call is "attempt to call method 'SetScript'
+-- (a nil value)", the same error the client raises. The catch-all would
+-- answer those names and hide a tip bound to the text.
+local REGION_SCRIPT = { SetScript = true, EnableMouse = true, HookScript = true }
+local regionMeta = {
+    __index = function(_, k)
+        if REGION_SCRIPT[k] then return nil end
+        if type(k) == "string" and k:match("^%u") then return methodStub end
+        return nil
+    end,
+    __call = function(_, first) return first end,
+}
+local function AsRegion(region, objectType)
+    region.SetScript = nil
+    region.EnableMouse = nil
+    region.HookScript = nil
+    setmetatable(region, regionMeta)
+    function region:GetObjectType() return objectType end
+    return region
+end
 -- KAGS creates one real GameTooltip-templated frame at load time, named "KART_GearScanTooltip",
 -- and reads its lines back out of _G["KART_GearScanTooltipTextLeft"<i>]:GetText(). Give that one
 -- frame real ClearLines/SetInventoryItem/NumLines behavior, driven by a settable table of lines
@@ -876,8 +897,11 @@ function _G.CreateFrame(_, name, parent, inherits)
     -- nothing at all. IsShown() rather than the upvalue, which is declared further down this function.
     function f:Click(button)
         if not enabled or not mouseEnabled or not f:IsShown() then return end
+        local which = button or "LeftButton"
         local onClick = f:GetScript("OnClick")
-        if onClick then onClick(f, button or "LeftButton") end
+        if onClick then onClick(f, which) end
+        -- HookScript runs after SetScript, the same order as OnShow.
+        for _, hook in ipairs(f:GetScriptHooks("OnClick") or {}) do hook(f, which) end
     end
 
     -- Getters that must answer with something other than a frame, or callers that build strings and
@@ -954,6 +978,12 @@ function _G.CreateFrame(_, name, parent, inherits)
     local wordWrap = true
     function f:SetWordWrap(on) wordWrap = on and true or false end
     function f:GetWordWrap() return wordWrap end
+    -- FontString:SetMaxLines is FontString.lua:190. GetMaxLines is
+    -- FontString.lua:79. The catch-all would return the frame, so a
+    -- one-line column could not be told from a wrapped one.
+    local maxLines = 0
+    function f:SetMaxLines(n) maxLines = n end
+    function f:GetMaxLines() return maxLines end
     -- GameTooltip:SetOwner is GameTooltip.lua:171. The catch-all would
     -- return the frame, so a test could not see who owns the tooltip.
     local tipOwner, tipAnchor
@@ -1044,7 +1074,9 @@ function _G.CreateFrame(_, name, parent, inherits)
     -- Built from CreateFrame so they answer the same getters (alpha, shown, text, colour) -- the
     -- game's regions are not frames, but every method the addon calls on one is a method a frame
     -- here already has, and a second near-identical factory would drift.
-    function f:CreateTexture() return _G.CreateFrame("Frame", nil, f) end
+    function f:CreateTexture()
+        return AsRegion(_G.CreateFrame("Frame", nil, f), "Texture")
+    end
     -- A template or a later SetFont is a font. Measuring without either is the
     -- bug the council windows had: every height came back as 12.
     function f:CreateFontString(_, _, template)
@@ -1062,7 +1094,7 @@ function _G.CreateFrame(_, name, parent, inherits)
             end
             return (fs._fontSize or 12) + 2
         end
-        return fs
+        return AsRegion(fs, "FontString")
     end
 
     if name == "KART_GearScanTooltip" then InstallScanTooltip(f) end
@@ -2112,8 +2144,8 @@ function KARTTEST.AcceptPopup(which)
 end
 -- Context menus. This was an empty stub, which meant the initializer -- the function that builds
 -- every entry the menu will contain -- was never called: eight menus across the addon, and not one
--- of their bodies had ever run. The addon uses exactly two of Blizzard's root-description methods,
--- so answering them honestly is cheap.
+-- of their bodies had ever run. The addon uses CreateTitle, CreateButton, CreateRadio and
+-- CreateDivider, so answering them honestly is cheap.
 --
 -- Entries are recorded in the order they are created, which is the order they appear on screen, and
 -- a button's function is kept so a test can click it.
@@ -2124,6 +2156,10 @@ local function NewMenuNode()
     local node = { entries = {} }
     function node:CreateTitle(text)
         table.insert(self.entries, { kind = "title", text = text })
+    end
+    -- SharedMenuDescriptionProxy:CreateDivider is SharedMenuDescriptionProxy.lua:24.
+    function node:CreateDivider()
+        table.insert(self.entries, { kind = "divider" })
     end
     function node:CreateButton(text, fn)
         local entry = NewMenuNode()
