@@ -94,6 +94,37 @@ local function DropMark()
     return ""
 end
 
+-- Sort marks stay smaller than the line so Los, Tier and Votes still fit.
+-- Down is DropArrow. Up is the matching scroll texture. Friz Quadrata has
+-- neither triangle. UI-ChatIcon-ScrollUp-Up is Blizzard_Shared_StoreUITemplates.xml.
+local UP_ARROW = "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up"
+
+local function SortSize()
+    local windows = KART.LCWindows
+    local m = windows and windows.Metrics and windows.Metrics()
+    local h = type(m) == "table" and m.lineH
+    if type(h) ~= "number" then h = 12 end
+    return math.max(10, h - 2)
+end
+
+local function IconText(path, size)
+    local n = tonumber(size)
+    if not n or n < 1 then n = 14 end
+    n = math.floor(n)
+    if n < 1 then n = 14 end
+    return "|T" .. path .. ":" .. n .. "|t"
+end
+
+local function SortMark(down)
+    local size = SortSize()
+    local windows = KART.LCWindows
+    if down and windows and windows.DropArrow then return windows.DropArrow(size) end
+    if not down and windows and windows.UpArrow then return windows.UpArrow(size) end
+    local path = UP_ARROW
+    if down then path = "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up" end
+    return IconText(path, size)
+end
+
 local function KA()
     return LibStub("KAUI-1.0")
 end
@@ -1511,7 +1542,7 @@ local function PaintHeaders()
         local label = Text(col.label)
         local active = col.sort and col.key == sortKey
         if active then
-            label = label .. (sortDir < 0 and " ▼" or " ▲")
+            label = label .. " " .. SortMark(sortDir < 0)
             btn.label:SetTextColor(ar, ag, ab)
         else
             btn.label:SetTextColor(0.62, 0.64, 0.68)

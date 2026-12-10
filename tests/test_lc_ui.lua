@@ -803,6 +803,22 @@ local ok, err = xpcall(function()
             accent = { 1, 1, 1 },
         })
         alric.KART.LCWindows.Layout()
+        local lineH = alric.KART.LCWindows.Metrics().lineH
+        local sortSize = math.max(10, lineH - 2)
+        local upArrow = "|TInterface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up:"
+            .. math.floor(sortSize) .. "|t"
+        local answerText = headerLabel("Answer"):GetText()
+        T.eq(answerText:find(upArrow, 1, true) ~= nil, true,
+            "an ascending header uses the up arrow")
+        T.eq(answerText:find("▲", 1, true), nil, "an ascending header has no triangle")
+        T.eq(answerText:find("▼", 1, true), nil, "an ascending header has no down triangle")
+        headerLabel("Answer"):GetParent():Click()
+        local downArrow = alric.KART.LCWindows.DropArrow(sortSize)
+        local flipped = headerLabel("Answer"):GetText()
+        T.eq(flipped:find(downArrow, 1, true) ~= nil, true,
+            "a descending header uses the down arrow")
+        T.eq(flipped:find("▼", 1, true), nil, "a descending header has no triangle")
+        headerLabel("Answer"):GetParent():Click()
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
         st.log[#st.log] = nil
