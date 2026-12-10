@@ -594,8 +594,9 @@ local ok, err = xpcall(function()
             "the row counts the votes")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote.who, "Alric",
             "the row names who voted")
-        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).tipLines.vote[1], "Alric",
-            "the vote tooltip lists the voter")
+        local voteTip = alric.KART.LCPanel.CandidateRow(CORVIN).tipLines.vote[1]
+        local voteName = type(voteTip) == "table" and voteTip.text or voteTip
+        T.eq(voteName, "Alric", "the vote tooltip lists the voter")
         local function listed(tipRows, text)
             if type(tipRows) ~= "table" then return false end
             for i = 1, #tipRows do

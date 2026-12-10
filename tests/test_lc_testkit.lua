@@ -466,6 +466,83 @@ local ok, err = xpcall(function()
         if not (rows and rows[LAST]) then waiting = waiting + 1 end
     end
     T.eq(waiting, 1, "one placeholder leaves one drop waiting")
+    local PLACE = {
+        ["Player-1096-0C0A7E01"] = "DEATHKNIGHT",
+        ["Player-1096-0C0A7E02"] = "MAGE",
+        ["Player-1096-0C0A7E03"] = "PRIEST",
+        ["Player-1096-0C0A7E04"] = "PALADIN",
+        ["Player-1096-0C0A7E05"] = "ROGUE",
+        ["Player-1096-0C0A7E06"] = "SHAMAN",
+    }
+    local NAME_CLASS = {
+        KartRaider01 = "DEATHKNIGHT", KartRaider02 = "MAGE", KartRaider03 = "PRIEST",
+        KartRaider04 = "PALADIN", KartRaider05 = "ROGUE", KartRaider06 = "SHAMAN",
+    }
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Refresh()
+        local hues = {}
+        for guid, token in pairs(PLACE) do
+            T.eq(bramor.KART.LCTest.ClassFile(guid), token, token .. " is the stand-in class")
+            local row = bramor.KART.LCPanel.CandidateRow(guid)
+            T.truthy(row and row.cols and row.cols.name, token .. " has a name column")
+            if row and row.cols and row.cols.name then
+                local r, g, b = row.cols.name:GetTextColor()
+                local want = RAID_CLASS_COLORS[token]
+                T.eq(r, want.r, token .. " name uses the class red")
+                T.eq(g, want.g, token .. " name uses the class green")
+                T.eq(b, want.b, token .. " name uses the class blue")
+                hues[r] = true
+            end
+        end
+        local hueCount = 0
+        for _ in pairs(hues) do hueCount = hueCount + 1 end
+        T.eq(hueCount, 6, "the six stand-ins use six colors")
+        local voted, voteRow
+        for guid in pairs(PLACE) do
+            local row = bramor.KART.LCPanel.CandidateRow(guid)
+            local tips = row and row.tipLines and row.tipLines.vote
+            if type(tips) == "table" and #tips > 0 then
+                voted = tips
+                voteRow = row
+                break
+            end
+        end
+        T.truthy(voted, "a stand-in has a vote tooltip")
+        if not voted or not voteRow then return end
+        local function matches(line)
+            local token = type(line) == "table" and NAME_CLASS[line.text]
+            if not token then return false end
+            local want = RAID_CLASS_COLORS[token]
+            return line.r == want.r and line.g == want.g and line.b == want.b
+        end
+        local stored = false
+        for i = 1, #voted do
+            if matches(voted[i]) then stored = true end
+        end
+        T.eq(stored, true, "the vote tooltip stores a stand-in in class color")
+        local kids = { voteRow:GetChildren() }
+        local hit
+        for i = 1, #kids do
+            if kids[i].tipKey == "vote" then hit = kids[i] end
+        end
+        T.truthy(hit and hit.GetScript and hit:GetScript("OnEnter"), "the vote column has a tip")
+        if not hit or not hit.GetScript("OnEnter") then return end
+        local seen = {}
+        local prevSet, prevAdd = GameTooltip.SetText, GameTooltip.AddLine
+        GameTooltip.SetText = function(_, text, r, g, b)
+            seen[#seen + 1] = { text = text, r = r, g = g, b = b }
+        end
+        GameTooltip.AddLine = function(_, text, r, g, b)
+            seen[#seen + 1] = { text = text, r = r, g = g, b = b }
+        end
+        hit:GetScript("OnEnter")(hit)
+        GameTooltip.SetText, GameTooltip.AddLine = prevSet, prevAdd
+        local painted = false
+        for i = 1, #seen do
+            if matches(seen[i]) then painted = true end
+        end
+        T.eq(painted, true, "the vote tooltip paints a stand-in in class color")
+    end)
     T.truthy(answerOf(state, CLEAVER, RAIDER), "a placeholder answered")
     local secondAnswer = answerOf(state, CLEAVER, "Player-1096-0C0A7E02")
     T.eq(answerOf(state, CLEAVER, RAIDER).index ~= secondAnswer.index, true,
@@ -574,6 +651,13 @@ local ok, err = xpcall(function()
                 readyLines = readyLines + 1
             end
         end
+        local card = bramor.KART.LCTrade.CardFrame(1)
+        local nr, ng, nb
+        if card and card.name then nr, ng, nb = card.name:GetTextColor() end
+        local dk = RAID_CLASS_COLORS.DEATHKNIGHT
+        T.eq(nr, dk and dk.r, "the trade card uses the stand-in class red")
+        T.eq(ng, dk and dk.g, "the trade card uses the stand-in class green")
+        T.eq(nb, dk and dk.b, "the trade card uses the stand-in class blue")
         local rows = bramor.KART.LCTrade.RowTexts()
         shownLines = #rows
         for i = 1, #rows do

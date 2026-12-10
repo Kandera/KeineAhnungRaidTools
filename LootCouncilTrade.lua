@@ -738,10 +738,22 @@ local function QualityColor(text)
     return r / 255, g / 255, b / 255
 end
 
-local function ClassColor(guid)
+local function ClassFile(guid)
     local unit = UnitOf(guid)
-    if not unit then return 1, 1, 1 end
-    local _, file = UnitClass(unit)
+    if unit and UnitClass then
+        local _, file = UnitClass(unit)
+        if type(file) == "string" and file ~= "" then return file end
+    end
+    local test = KART.LCTest
+    if test and test.ClassFile then
+        local file = test.ClassFile(guid)
+        if type(file) == "string" and file ~= "" then return file end
+    end
+    return nil
+end
+
+local function ClassColor(guid)
+    local file = ClassFile(guid)
     local row = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
     if type(row) == "table" then return row.r or 1, row.g or 1, row.b or 1 end
     return 1, 1, 1
@@ -1506,24 +1518,41 @@ local function CapHeight(raw)
     return raw
 end
 
--- A saved or design anchor that hangs off the bottom moves up. The left
--- edge stays, so the gap to the panel stays. Overlapping the vote window
--- is the fallback when the rows no longer fit under it.
+-- The 16px gap belongs to the default slot under the vote. A window the
+-- player dragged stays put, and only comes back when it would leave the
+-- screen. The left edge stays, so the gap to the panel stays. Overlapping
+-- the vote is the fallback when the rows no longer fit under it.
+local function DesignAnchor()
+    local vw, vh = ScreenSpan()
+    local dx = tradeFrame and tradeFrame._lcDefX or -658
+    local dy = tradeFrame and tradeFrame._lcDefY or -116
+    return vw / 2 + dx, vh / 2 + dy, vw, vh
+end
+
+local function ScreenMargin(left, top)
+    local designLeft, designTop = DesignAnchor()
+    if math.abs(left - designLeft) <= 1 and math.abs(top - designTop) <= 1 then
+        return 16
+    end
+    return 0
+end
+
 local function KeepOnScreen()
     if not tradeFrame or Minimized() then return end
     local top = tradeFrame:GetTop()
     local height = tradeFrame:GetHeight()
     if type(top) ~= "number" or type(height) ~= "number" or height <= 0 then return end
-    local vw, vh = ScreenSpan()
-    local margin = 16
-    if top - height >= margin - 0.01 and top <= vh - margin + 0.01 then return end
-    local newTop = top
-    if top - height < margin then newTop = margin + height end
-    if newTop > vh - margin then newTop = vh - margin end
     local left = tradeFrame:GetLeft()
+    local _, _, vw, vh = DesignAnchor()
     if type(left) ~= "number" then
         left = vw / 2 + (tradeFrame._lcDefX or -658)
     end
+    local margin = ScreenMargin(left, top)
+    local bottom = top - height
+    if bottom >= margin - 0.01 and top <= vh - margin + 0.01 then return end
+    local newTop = top
+    if bottom < margin then newTop = margin + height end
+    if newTop > vh - margin then newTop = vh - margin end
     tradeFrame:ClearAllPoints()
     tradeFrame:SetPoint("TOPLEFT", UIParent, "CENTER", left - vw / 2, newTop - vh / 2)
 end

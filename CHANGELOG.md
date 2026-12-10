@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.
+- **A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman in the panel, the vote tip, and the trade window.
 - **A council test leaves your own history open.** Stopping the test still closes the test preview.
 - **The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.
 - **The Loot tab opens loot history.** A button under the status line opens it, whether the path is KART, RC, or off.

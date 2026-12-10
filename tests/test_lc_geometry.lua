@@ -566,6 +566,64 @@ local function checkTrade(client, drops, scale, content, expectHint)
     end)
 end
 
+local function placeTop(window, top)
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    local left = window:GetLeft() or 0
+    window:ClearAllPoints()
+    window:SetPoint("TOPLEFT", UIParent, "CENTER", left - vw / 2, top - vh / 2)
+end
+
+local function tickTrades()
+    local n = 0
+    for i = 1, #(KARTTEST.timers or {}) do
+        local entry = KARTTEST.timers[i]
+        if entry.every == 1 and entry.fn then
+            entry.fn()
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- A 2px gap is the player's choice. Only a window that has left the screen
+-- comes back, and it comes back to the edge rather than to the 16px slot.
+local function checkTradeEdge(scale)
+    local tag = "trade edge scale " .. tostring(scale)
+    KARTTEST.uiScale = scale
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        local windows = bramor.KART.LCWindows
+        local window = trade.Frame()
+        if not window:IsShown() then trade.Show() end
+        trade.Refresh()
+        local left = window:GetLeft()
+        local height = window:GetHeight()
+        placeTop(window, 2 + height)
+        local parked = window:GetBottom()
+        trade.Refresh()
+        T.eq(math.abs((window:GetBottom() or -1) - parked) <= SLOP, true,
+            tag .. " keeps a 2px gap after refresh")
+        T.eq(tickTrades() >= 1, true, tag .. " has a trade ticker")
+        T.eq(math.abs((window:GetBottom() or -1) - parked) <= SLOP, true,
+            tag .. " keeps a 2px gap after the ticker")
+        T.eq(math.abs((window:GetLeft() or 0) - (left or 0)) <= SLOP, true,
+            tag .. " keeps the left edge")
+        placeTop(window, height - 40)
+        trade.Refresh()
+        local bottom = window:GetBottom()
+        T.eq(type(bottom) == "number" and bottom >= -SLOP and bottom < 8, true,
+            tag .. " pulls an off-screen window to the edge")
+        local _, vh = UIParent:GetWidth(), UIParent:GetHeight()
+        placeTop(window, vh + 40)
+        trade.Refresh()
+        local top = window:GetTop()
+        T.eq(type(top) == "number" and top <= vh + SLOP and top > vh - 8, true,
+            tag .. " pulls a window above the screen down to the edge")
+        windows.PlaceDefault(window)
+        windows.Layout()
+    end)
+end
+
 local function checkTradeMin(client, label)
     RaidSim.As(client, function()
         local windows = client.KART.LCWindows
@@ -1352,6 +1410,8 @@ local ok, err = xpcall(function()
     checkTrade(bramor, 8, 1, 13, true)
     checkMin(alric, "font 13 after the style round trip")
     checkTradeMin(bramor, "trade font 13 after the style round trip")
+    checkTradeEdge(0.64)
+    checkTradeEdge(1)
 
     KARTTEST.uiScale = 768 / 1080
     RaidSim.As(alric, function()
