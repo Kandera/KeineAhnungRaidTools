@@ -1893,9 +1893,18 @@ local ok, err = xpcall(function()
         T.eq(frame:IsShown(), false, "close on the bar hides the history")
         T.eq(settings.lcHistoryMin, true, "close on the bar keeps the history flag")
         frame:Show()
+        -- The stub answers Slider:GetValue with the frame. A number installed
+        -- here is what makes SetValue run, and removing that call fails this.
+        local slider = frame.scaleSlider
+        local setValue
+        local prevGet, prevSet = slider.GetValue, slider.SetValue
+        function slider:GetValue() return 150 end
+        function slider:SetValue(value) setValue = value end
         RaidSim.As(merrit, function()
             merrit.env.SlashCmdList.KART("council resetpos")
         end)
+        slider.GetValue, slider.SetValue = prevGet, prevSet
+        T.eq(setValue, 100, "resetpos sets the history slider")
         T.eq(frame.minBtn.text:GetText(), "–", "resetpos shows the minimize glyph")
         T.eq(frame.minBtn.tooltipText, "Minimieren", "resetpos says minimize")
         T.is_nil(settings.lcHistoryWindowPos, "resetpos clears the history point")
@@ -1943,7 +1952,67 @@ local ok, err = xpcall(function()
         T.eq(scroll:GetVerticalScrollRange() > 0, true, "the export wheel has somewhere to go")
         T.eq(dialog.editBox:GetHighlightText(), dialog.editBox:GetText(),
             "ctrl+c selects the whole export")
+        local edit = dialog.editBox
+        local fontPath, fontSize = edit:GetFont()
+        local function exportBlock(size)
+            edit:SetFont(fontPath or "Fonts\\FRIZQT__.TTF", size, "")
+            RaidSim.As(merrit, function() lh.SetExportMode("all") end)
+            return edit:GetHeight()
+        end
+        local h13 = exportBlock(13)
+        local view = scroll:GetHeight()
+        T.eq(scroll:GetVerticalScrollRange() + 0.01 >= h13 - view, true,
+            "font 13 reaches the end of the export")
+        local h20 = exportBlock(20)
+        T.eq(h20 > h13 * 1.8, true, "font 20 makes the export clearly taller")
+        T.eq(scroll:GetVerticalScrollRange() + 0.01 >= h20 - view, true,
+            "font 20 reaches the end of the export")
+        edit:SetFont(fontPath or "Fonts\\FRIZQT__.TTF", fontSize or 13, "")
         dialog:Hide()
+        merrit.env.KART_LootHistory = histRows
+        lh._lastFilterSig = nil
+
+        local function checkHistoryPageClear(scale)
+            local tag = string.format("history page scale %s", tostring(scale))
+            KARTTEST.uiScale = scale
+            RaidSim.As(merrit, function()
+                merrit.KART.UI:ApplyStyle({
+                    font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+                })
+                merrit.env.KART_LootHistory = historyRows(500, true)
+                lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+                lh.filters.search, lh.filters.hideBonus = "", false
+                lh._lastFilterSig = nil
+                lh.currentPage = 1
+                if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+                frame:Show()
+                lh.Layout()
+                lh.currentPage = 10
+                lh.Refresh()
+            end)
+            local pageLabel = frame.pageIndicator
+            local text = pageLabel:GetText() or ""
+            local page = tonumber(text:match("(%d+)"))
+            local pages = tonumber(text:match("(%d+)%s*$"))
+            T.eq(page ~= nil and page >= 10, true, tag .. " is on page 10 or later")
+            T.eq(text, string.format("%d/%d", page or 0, pages or 0),
+                tag .. " uses the short page label")
+            local value = frame.scaleSlider and frame.scaleSlider.valueText
+            local prev = frame.prevPageBtn
+            T.eq(value and prev and prev:GetLeft() + SLOP >= value:GetRight(), true,
+                tag .. " keeps the page label clear of the scale")
+            local nxt, exportBtn = frame.nextPageBtn, frame.btnExport
+            T.eq(nxt and exportBtn and nxt:GetRight() <= exportBtn:GetLeft() + SLOP, true,
+                tag .. " keeps the page label clear of export")
+        end
+        checkHistoryPageClear(0.64)
+        checkHistoryPageClear(1)
+        KARTTEST.uiScale = 1
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            })
+        end)
         merrit.env.KART_LootHistory = histRows
         lh._lastFilterSig = nil
 

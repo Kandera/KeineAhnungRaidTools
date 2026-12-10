@@ -1171,12 +1171,13 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             f._fontObject = object
             return true
         end
-        function f:GetStringHeight()
-            if not f._font and not f._fontObject then
-                error("EditBox has no font")
-            end
-            return (f._fontSize or 12) + 2
+        -- EditBox:GetFont is Font.lua:78. EditBox.lua:71 forwards it.
+        -- The client has no EditBox:GetStringHeight (EditBox.lua has no such
+        -- method). The frame method would answer 12 and look like a measurement.
+        function f:GetFont()
+            return f._font, f._fontSize, ""
         end
+        f.GetStringHeight = nil
         function f:HighlightText(startPos, endPos)
             if startPos == nil and endPos == nil then
                 highlightAll = true

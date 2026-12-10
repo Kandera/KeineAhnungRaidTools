@@ -784,6 +784,51 @@ local function ExportLineCount(text, cols)
     return lines
 end
 
+-- The client EditBox has GetFont (Font.lua:78) and no GetStringHeight.
+-- A hidden FontString with that font reports the wrapped block. One line
+-- means the width was not applied, so the estimate is font size × 1.2 × lines.
+local exportProbe
+
+local function ExportProbe()
+    if exportProbe then return exportProbe end
+    if not UIParent or not UIParent.CreateFontString then return nil end
+    local fs = UIParent:CreateFontString(nil, "OVERLAY")
+    if not fs then return nil end
+    if fs.Hide then fs:Hide() end
+    exportProbe = fs
+    return fs
+end
+
+local function ExportFont(edit)
+    if not edit.GetFont then return nil, nil end
+    local path, size = edit:GetFont()
+    if type(path) ~= "string" or path == "" then path = nil end
+    if type(size) ~= "number" or size <= 0 then size = nil end
+    return path, size
+end
+
+local function MeasureExportBlock(text, boxW, path, size)
+    local probe = ExportProbe()
+    if not probe or not path or not size then return nil end
+    if not probe.SetFont or not probe.SetText or not probe.GetStringHeight then return nil end
+    probe:SetFont(path, size, "")
+    if probe.SetWordWrap then probe:SetWordWrap(true) end
+    if probe.SetWidth then probe:SetWidth(boxW) end
+    probe:SetText(text)
+    local h = probe:GetStringHeight()
+    if type(h) ~= "number" or h <= 1 then return nil end
+    return h
+end
+
+local function ExportBlockHeight(measured, size, lines)
+    local line = 14
+    if type(size) == "number" and size > 0 then line = size * 1.2 end
+    local fallback = line * lines
+    if type(measured) ~= "number" then return fallback end
+    if lines > 1 and measured <= line + 1 then return fallback end
+    return measured
+end
+
 local function FitExportScrollText(f)
     local edit = f and f.editBox
     local scroll = f and f.scrollFrame
@@ -795,18 +840,16 @@ local function FitExportScrollText(f)
         boxW = edit.GetWidth and edit:GetWidth() or 40
         if type(boxW) ~= "number" or boxW < 40 then boxW = 40 end
     end
-    local font = edit._fontSize
+    local path, size = ExportFont(edit)
     local charW = 6
-    if type(font) == "number" and font > 0 then charW = font * 0.75 end
+    if size then charW = size * 0.75 end
     if charW < 1 then charW = 1 end
     local cols = math.floor(boxW / charW)
     if cols < 1 then cols = 1 end
-    local lineH = 14
-    if edit.GetStringHeight then
-        local ok, h = pcall(edit.GetStringHeight, edit)
-        if ok and type(h) == "number" and h > 1 then lineH = h end
-    end
-    local textH = ExportLineCount(edit:GetText() or "", cols) * lineH
+    local text = edit:GetText() or ""
+    local lines = ExportLineCount(text, cols)
+    local measured = MeasureExportBlock(text, boxW, path, size)
+    local textH = ExportBlockHeight(measured, size, lines)
     if textH < 20 then textH = 20 end
     edit:SetSize(boxW, textH)
     scroll:UpdateScrollVisibility(textH + 8)
@@ -1297,7 +1340,8 @@ local function PlacePaging(f, m, leftLimit, rightLimit, indCap)
     local x = math.floor((footerW - group) / 2)
     if x < leftLimit then x = leftLimit end
     if x + group > rightLimit then x = rightLimit - group end
-    if x < 0 then x = 0 end
+    -- A group wider than the gap used to fall through to x = 0 and cover the scale.
+    if x < leftLimit then x = leftLimit end
     Anchor(prev, "BOTTOMLEFT", f.footer, "BOTTOMLEFT", x, 8)
     Anchor(ind, "LEFT", prev, "RIGHT", 6, 0)
     Anchor(nxt, "LEFT", ind, "RIGHT", 6, 0)
@@ -1338,21 +1382,60 @@ local function PlaceFooter(f, m)
     PlacePaging(f, m, leftLimit, rightLimit, indCap)
 end
 
+local function IndicatorWidth(ind)
+    local w = 1
+    if not ind or not ind.GetStringWidth then return w end
+    local got = ind:GetStringWidth()
+    if type(got) == "number" and got > w then return got end
+    return w
+end
+
+local function PageClusterRoom(f, leftLimit, rightLimit)
+    local prev, nxt = f.prevPageBtn, f.nextPageBtn
+    local prevW = prev and prev.GetWidth and prev:GetWidth() or 28
+    local nextW = nxt and nxt.GetWidth and nxt:GetWidth() or 28
+    if type(prevW) ~= "number" or prevW < 1 then prevW = 28 end
+    if type(nextW) ~= "number" or nextW < 1 then nextW = 28 end
+    local room = rightLimit - leftLimit - prevW - nextW - 12
+    if room < 1 then room = 1 end
+    return room
+end
+
+-- "Seite 10 / 32" and "Page 10 / 32" both become "10/32". An already short
+-- label is left alone. The numbers are the ones already on the indicator.
+local function ShortPageLabel(text)
+    if type(text) ~= "string" then return nil end
+    local page, pages = text:match("^%D*(%d+)%D+(%d+)%D*$")
+    if not page then return nil end
+    local short = page .. "/" .. pages
+    if short == text then return nil end
+    return short
+end
+
 -- Layout fits the indicator while it is still empty, and FitText's floor is
--- 1px. A later Refresh fills in "Seite 1 / N" and has to grow the box itself.
+-- 1px. A later Refresh fills in "Seite 1 / N" and has to grow the box itself,
+-- but not past the scale percent box. What does not fit is shown as "37/39".
 local function FitPageIndicator(f)
     local cap = f._lcPageCap
     local ind = f.pageIndicator
     local m = f._lcPageMetrics
     if not ind or not m or type(cap) ~= "number" then return end
-    local sw = 1
-    if ind.GetStringWidth then
-        local w = ind:GetStringWidth()
-        if type(w) == "number" and w > sw then sw = w end
+    local leftLimit = f._lcPageLeft or 0
+    local rightLimit = f._lcPageRight
+    if type(rightLimit) ~= "number" then rightLimit = leftLimit + cap end
+    local room = PageClusterRoom(f, leftLimit, rightLimit)
+    local sw = IndicatorWidth(ind)
+    if sw > room then
+        local short = ShortPageLabel(ind:GetText())
+        if short then
+            ind:SetText(short)
+            sw = IndicatorWidth(ind)
+        end
     end
     local maxW = cap
     if sw > maxW then maxW = sw end
-    PlacePaging(f, m, f._lcPageLeft or 0, f._lcPageRight or maxW, maxW)
+    if maxW > room then maxW = room end
+    PlacePaging(f, m, leftLimit, rightLimit, maxW)
 end
 
 local function SyncHistoryGlyph(f, minimized)
