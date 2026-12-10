@@ -84,7 +84,8 @@ local function WrappedRightClickMenu(self, ...)
     local callOk, err = pcall(originalRightClickMenu, self, ...)
     suppressAward = false
     addon.isMasterLooter = wasML
-    if not callOk then error(err) end
+    -- Level 0 keeps RC's own location. Level 1 would prefix this file.
+    if not callOk then error(err, 0) end
 end
 
 local function ShouldRelayAward(addon)
@@ -324,7 +325,21 @@ function RC.ResolvedCouncilGUIDs()
     return guids
 end
 
+-- RC enables the ML module two seconds after the roster update, and never in
+-- LFG (rclc core.lua:1669, core.lua:1989). SendCouncil reads self.timers, which
+-- exists only after OnEnable (ml_core.lua:72, ml_core.lua:237). Until then the
+-- call is skipped; the next roster or sync run tries again. A missing
+-- IsEnabled is a test double that is already past enable.
+local function MLEnabled(ml)
+    if type(ml) ~= "table" then return false end
+    local ask = ml.IsEnabled
+    if type(ask) ~= "function" then return true end
+    local ok, on = pcall(ask, ml)
+    return ok and on == true
+end
+
 local function CallMLMethod(ml, name)
+    if not MLEnabled(ml) then return end
     local fn = ml[name]
     if type(fn) ~= "function" then
         if not mlMissingWarned[name] then
@@ -333,8 +348,8 @@ local function CallMLMethod(ml, name)
         end
         return
     end
-    -- RC reports this itself. A throw leaves this call.
-    fn(ml)
+    -- KART started this call. An RC error is reported and the roster pass goes on.
+    KAUtil.CallReported(fn, ml)
 end
 
 -- RC's masterLooter is a Player table (name/guid/class), not a string. AceComm

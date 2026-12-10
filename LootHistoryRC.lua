@@ -292,10 +292,8 @@ function LH.HookTrackAndLog(ml)
         LH._loggedThisCall = false
         local ok, result = pcall(orig, self, winner, link, responseID, boss, reason, session, candData, owner)
         if not LH._loggedThisCall then
-            local logged, err = pcall(LH.OnTrackWithoutHistory, winner, link, responseID, boss, reason, session, candData, owner)
-            if not logged then
-                print("|cffff0000KART:|r loot history: " .. tostring(err))
-            end
+            -- Our own row. RC's TrackAndLogLoot below is rethrown with its stack.
+            KAUtil.CallReported(LH.OnTrackWithoutHistory, winner, link, responseID, boss, reason, session, candData, owner)
         end
         if not ok then error(result, 0) end
         return result

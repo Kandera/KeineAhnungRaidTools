@@ -181,6 +181,44 @@ do
     T.eq(KART_LootHistory[1].reason, "Free", "the reason RC skipped is the one we kept")
 end
 
+-- A KART fault in the track hook reaches the error handler. RC's own track error
+-- still leaves the call, without this file's name in front of it.
+do
+    local reported = {}
+    local printed = {}
+    local prevHandler = geterrorhandler
+    local prevPrint = print
+    geterrorhandler = function()
+        return function(err) reported[#reported + 1] = err end
+    end
+    print = function(...)
+        printed[#printed + 1] = tostring((...))
+    end
+    local savedTrack = LH.OnTrackWithoutHistory
+    local function trackBoom() error("kart track once") end
+    LH.OnTrackWithoutHistory = trackBoom
+    local ml = { TrackAndLogLoot = function() return "kept" end }
+    LH.HookTrackAndLog(ml)
+    local trackOk, trackResult = pcall(ml.TrackAndLogLoot, ml, "Ann", "item:k", 1, "Boss")
+    pcall(ml.TrackAndLogLoot, ml, "Ann", "item:k", 1, "Boss")
+    LH.OnTrackWithoutHistory = savedTrack
+    local kartPrints = #printed
+    local rcMl = { TrackAndLogLoot = function() error("rc track plain") end }
+    LH.HookTrackAndLog(rcMl)
+    local rcOk, rcErr = pcall(rcMl.TrackAndLogLoot, rcMl, "Ann", "item:r", 1, "Boss")
+    print = prevPrint
+    geterrorhandler = prevHandler
+    T.eq(trackOk, true, "a KART history error leaves RC's track")
+    T.eq(trackResult, "kept", "RC's track result still returns")
+    T.eq(#reported, 1, "a KART history error reaches the error handler")
+    T.truthy(type(reported[1]) == "string" and reported[1]:find("kart track once", 1, true),
+        "the handler receives the history error")
+    T.eq(kartPrints, 0, "a KART history error is not printed")
+    T.eq(rcOk, false, "RC's TrackAndLogLoot error still leaves the call")
+    T.truthy(type(rcErr) == "string" and not rcErr:find("LootHistoryRC.lua", 1, true),
+        "RC's track error is not attributed to KART")
+end
+
 -- Authority and epoch ---------------------------------------------------------------------
 KARTTEST.SetRaid({
     { name = "Lead", guid = "Player-1-AAAA", leader = true },

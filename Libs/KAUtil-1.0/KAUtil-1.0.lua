@@ -236,29 +236,29 @@ end
 
 -- xpcall is Core/Lua/basic.lua:350. The handler is the second argument, and
 -- the call's own arguments follow it. geterrorhandler is Core/Data/Wiki.lua:9078.
--- A fault in our own hook is reported, then the caller continues. The same
--- text is handed over once per addon session, so one bad row does not fill
--- the error window. The key is the text Lua hands us, including the call
--- site. A handler that itself throws is caught here: the loot path must not
--- stop because the error window failed. unpack stops at the first nil
--- (Lua 5.1). A caller that needs the result treats a missing one as failure.
+-- The report runs inside that handler, while the throwing frame is still on
+-- the stack, so the error window can read it. The same text is handed over
+-- once per addon session, so one bad row does not fill the error window. The
+-- key is the text Lua hands us, including the call site. The handler itself
+-- must not throw: a broken error window must not stop the loot path. unpack
+-- stops at the first nil (Lua 5.1). A caller that needs the result treats a
+-- missing one as failure.
 local reportedFaults = {}
+
+local function ReportOnce(err)
+    local key = tostring(err)
+    if reportedFaults[key] then return end
+    reportedFaults[key] = true
+    local getter = geterrorhandler
+    if type(getter) ~= "function" then return end
+    local got, report = pcall(getter)
+    if not got or type(report) ~= "function" then return end
+    pcall(report, err)
+end
 
 function KAUtil.CallReported(fn, ...)
     if type(fn) ~= "function" then return false end
-    local caught
-    local packed = { xpcall(fn, function(err)
-        caught = err
-    end, ...) }
+    local packed = { xpcall(fn, ReportOnce, ...) }
     if packed[1] then return unpack(packed) end
-    local key = tostring(caught)
-    if not reportedFaults[key] then
-        reportedFaults[key] = true
-        local getter = geterrorhandler
-        if type(getter) == "function" then
-            local report = getter()
-            if type(report) == "function" then pcall(report, caught) end
-        end
-    end
     return false
 end

@@ -142,10 +142,16 @@ do
     T.eq(KAUtil.CallReported(nil), false, "CallReported refuses a non-function")
 
     local reported = {}
+    local sawThrow = false
     local prevHandler = geterrorhandler
     geterrorhandler = function()
         return function(err)
             reported[#reported + 1] = err
+            for level = 1, 16 do
+                local info = debug.getinfo(level, "nS")
+                if not info then break end
+                if info.name == "error" and info.what == "C" then sawThrow = true end
+            end
             error("kautil handler blew up")
         end
     end
@@ -153,6 +159,7 @@ do
     local function other() error("kautil-other-key") end
     local failed = KAUtil.CallReported(once)
     T.eq(failed, false, "a reported fault returns false")
+    T.eq(sawThrow, true, "the handler still sees the throwing frame")
     T.eq(#reported, 1, "CallReported hands the fault to the error handler")
     T.truthy(type(reported[1]) == "string" and reported[1]:find("kautil-once-key", 1, true),
         "the handler receives the fault text")

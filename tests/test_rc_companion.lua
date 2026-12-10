@@ -204,6 +204,7 @@ T.eq(RC.DisplayName("raid1"), "||cff00ff00Evil||r",
 KARTTEST.SetRaid({ { name = "Bob", guid = "Player-1-BBBB", nickname = "Bobby" } })
 
 local originalMenu = function()
+    if KARTTEST.rcMenuBoom then error("rc menu plain") end
     if not RCLootCouncil.isMasterLooter then return end
     KARTTEST.rcMenuOpened = true
 end
@@ -300,6 +301,13 @@ T.eq(RCLootCouncilML.Award, mlAward, "ML Award is restored so KART is not on the
 RCLootCouncil.isMasterLooter = false
 RCLootCouncil.isCouncil = true
 RC.SyncAwardWrap()
+KARTTEST.rcMenuBoom = true
+local menuOk, menuErr = pcall(vf.RightClickMenu, vf)
+KARTTEST.rcMenuBoom = nil
+T.eq(menuOk, false, "RC's menu error still leaves the call")
+T.truthy(type(menuErr) == "string" and not menuErr:find("RCCompanion.lua", 1, true),
+    "RC's menu error is not attributed to KART")
+T.eq(RCLootCouncil.isMasterLooter, false, "the menu wrap restores the ML flag")
 RCLootCouncil.isMasterLooter = true
 RCLootCouncil:NewMLCheck()
 T.eq(RCLootCouncilML.Award, mlAward,
@@ -364,7 +372,10 @@ local fake = {
         content = {},
         itemText = { GetText = function() return "|Hitem:9|h[Blade]|h" end },
     },
-    UpdateMoreInfo = function() calls = calls + 1 end,
+    UpdateMoreInfo = function()
+        calls = calls + 1
+        if KARTTEST.moreInfoBoom then error("rc more info") end
+    end,
     GetItemAwardHistory = function() return { from = "rc" } end,
 }
 RC.HookVotingHistory(fake)
@@ -392,10 +403,56 @@ T.truthy(type(reported[1]) == "string" and reported[1]:find("kart tip failed onc
 fake:UpdateMoreInfo(1, { { name = "Ann" } })
 T.eq(#reported, 1, "the same KART tooltip error is reported once per session")
 RC.ShowKartAwards = savedShow
+
+local paint = frame.text.SetText
+local paints = 0
+frame.text.SetText = function(self, text)
+    paints = paints + 1
+    if paints % 2 == 0 then error("kart cell text once") end
+    self._text = text
+end
+local cellOk = pcall(vf.scrollCols[1].DoCellUpdate, nil, frame, data, vf.scrollCols, 1, 2)
+T.eq(cellOk, true, "a KART cell text error leaves RC's paint running")
+T.eq(#reported, 2, "a KART cell text error reaches the error handler")
+pcall(vf.scrollCols[1].DoCellUpdate, nil, frame, data, vf.scrollCols, 1, 2)
+T.eq(#reported, 2, "the same cell text error is reported once per session")
+frame.text.SetText = function() error("rc cell paint") end
+local paintOk, paintErr = pcall(vf.scrollCols[1].DoCellUpdate, nil, frame, data, vf.scrollCols, 1, 2)
+frame.text.SetText = paint
+T.eq(paintOk, false, "RC's own cell paint stays unwrapped")
+T.truthy(type(paintErr) == "string" and paintErr:find("rc cell paint", 1, true),
+    "RC's cell paint error is the one that leaves")
+T.eq(#reported, 2, "RC's cell paint is not reported as a KART fault")
+
+local savedWinners = KART.LH.WinnersOf
+KART.LH.WinnersOf = function() error("kart winners once") end
+local winners = fake:GetItemAwardHistory("|Hitem:9|h[Blade]|h")
+T.eq(winners.from, "rc", "a KART winner error falls back to RC's history")
+T.eq(#reported, 3, "a KART winner error reaches the error handler")
+fake:GetItemAwardHistory("|Hitem:9|h[Blade]|h")
+T.eq(#reported, 3, "the same winner error is reported once per session")
+KART.LH.WinnersOf = savedWinners
+
+local beforeMore = #reported
+KARTTEST.moreInfoBoom = true
+local moreOk = pcall(function() fake:UpdateMoreInfo(1, { { name = "Ann" } }) end)
+KARTTEST.moreInfoBoom = nil
+T.eq(moreOk, false, "RC's own more-info stays unwrapped")
+T.eq(#reported, beforeMore, "RC's more-info error is not reported as a KART fault")
+
 local savedAward = RCLootCouncilML.Award
 RCLootCouncil.isMasterLooter = true
 RCLootCouncil.db.profile.council = { "Player-1-BBBB" }
 RCLootCouncilML.Award = function() error("rc award failed") end
+local requestOk = pcall(RC.RequestAward, 1, "Ann-TarrenMill", 1)
+T.eq(requestOk, false, "RequestAward leaves RC's Award unwrapped")
+RCLootCouncilML.lootTable = { [1] = { link = "item:1" } }
+RCLootCouncilML.AwardPopupOnClickYesCallback = function() end
+local loggedOk = pcall(RC.HandleAwardRequest, "1:Ann-TarrenMill:1",
+    { sender = "Bob-TarrenMill", channel = "WHISPER" })
+T.eq(loggedOk, false, "the logged Award stays unwrapped")
+RCLootCouncilML.AwardPopupOnClickYesCallback = nil
+RCLootCouncilML.lootTable = nil
 local awardOk = pcall(RC.HandleAwardRequest, "1:Ann-TarrenMill:1",
     { sender = "Bob-TarrenMill", channel = "WHISPER" })
 T.eq(awardOk, false, "RC's own Award error is not wrapped")
