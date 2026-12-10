@@ -652,8 +652,11 @@ end
 -- function stays under the complexity ceiling. Returns true when it handled cmd.
 local function CouncilCommand(cmd)
     if KART.IS_FOREVER then return false end
-    if cmd == "probe" then
-        if KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
+    if cmd == "probe" or cmd:sub(1, 6) == "probe " then
+        if KART.TradeProbe and KART.TradeProbe.Command and KART.TradeProbe.Command(cmd) then
+            return true
+        end
+        if cmd == "probe" and KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
         return true
     end
     if cmd ~= "council" and cmd:sub(1, 8) ~= "council " then return false end
@@ -709,6 +712,7 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
             print("  /kart council test - " .. KART.L.HELP_COUNCIL_TEST)
             print("  /kart council status - " .. KART.L.HELP_COUNCIL_STATUS)
             print("  /kart probe - " .. KART.L.HELP_PROBE)
+            print("  /kart probe trade off - " .. KART.L.HELP_PROBE_TRADE)
         end
         print("  /kart help (h) - " .. KART.L.HELP_HELP)
     else

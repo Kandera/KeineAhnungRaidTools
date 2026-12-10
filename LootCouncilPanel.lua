@@ -2344,8 +2344,11 @@ if SlashCmdList and not SlashCmdList.KART then
         local text = msg or ""
         if KAUtil and KAUtil.TrimString then text = KAUtil.TrimString(text) end
         local lower = text:lower()
-        if lower == "probe" then
-            if KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
+        if lower == "probe" or lower:sub(1, 6) == "probe " then
+            if KART.TradeProbe and KART.TradeProbe.Command and KART.TradeProbe.Command(lower) then
+                return
+            end
+            if lower == "probe" and KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
             return
         end
         if lower == "council" then
