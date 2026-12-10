@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An error in the RC companion reaches the error window.** The same error is reported once, and RC's own award call is left alone.
 - **A stuck trade is written down.** /kart probe trade off stops that reading.
 - **Council window scrollbars can be dragged.**
+- **Escape and the close button hide the council panel.** They do not leave the minimized bar. The minimize button still does.
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 

@@ -8,12 +8,10 @@
 -- council member's by the same ask. A ballot stays on that list.
 -- End asks first when a drop is still open. Neither button starts a
 -- takeover timer, and neither one changes who holds the items.
--- While that session is still open and a drop is still open, the close
--- button and Escape minimize the panel for the writer and the council.
--- That tuck is not saved. The minimized bar leaves UISpecialFrames, so the
--- next Escape reaches the game menu. A hide while UIParent is hidden is
--- not a player close. A real close waits until the session has ended or
--- every drop is awarded.
+-- Escape and the close button hide the panel. They do not leave the bar,
+-- and they do not write lcPanelMin. Only the minimize button does. A hide
+-- while UIParent is hidden is the same hide. The vote window is separate:
+-- its close still minimizes while an answer is missing.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -218,17 +216,6 @@ local function OpenDropCount(state)
         if not AwardOf(state, keys[i]) then n = n + 1 end
     end
     return n
-end
-
--- The bar stays up for anyone who is running this session. A raider who is
--- neither the writer nor on the council list still closes the window.
-local function ShouldTuck()
-    if not On() then return false end
-    local state = State()
-    if type(state) ~= "table" or state.closed or not state.sessionId then return false end
-    if OpenDropCount(state) < 1 then return false end
-    if AmWriter(state) or InCouncil(state) then return true end
-    return false
 end
 
 -- ===== Text columns =====
@@ -1772,7 +1759,7 @@ local function PlaceHeader(m)
     if minBtn.text then minBtn.text:SetText(frame.minimized and "+" or "–") end
     minBtn.tooltipText = Text(frame.minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
     if closeBtn then
-        closeBtn.tooltipText = Text(ShouldTuck() and "LC_TIP_MIN" or "BTN_CLOSE")
+        closeBtn.tooltipText = Text("BTN_CLOSE")
     end
     FitBadge(progressBadge, m)
     FitBadge(penBadge, m)
@@ -2023,35 +2010,18 @@ local function ToggleSort(key)
     Panel.Refresh()
 end
 
--- Escape hides through UISpecialFrames. That hide has no button handler, so
--- the panel puts the bar back when the session still has an open drop.
--- The tuck is not written to lcPanelMin. Only the minimize button saves.
-local function KeepBar()
-    if not frame then return end
-    local windows = KART.LCWindows
-    if windows and windows.HoldMinimized then windows.HoldMinimized(frame) end
-end
-
+-- Escape hides through UISpecialFrames. The close button hides too.
+-- Neither leaves the bar, and neither writes lcPanelMin. Only the
+-- minimize button saves that. A hide while UIParent is hidden is the
+-- same hide: no bar, no saved flag.
 local function OnCloseClick()
-    if ShouldTuck() then
-        KeepBar()
-        return
-    end
     if not frame or not frame:IsShown() then return end
     closing = true
     frame:Hide()
 end
 
 local function OnPanelHide()
-    if closing then
-        closing = false
-        return
-    end
-    -- Alt+Z and a cutscene hide UIParent. That is not the player closing
-    -- the panel, so it must not tuck and must not save.
-    if UIParent and UIParent.IsShown and not UIParent:IsShown() then return end
-    if not ShouldTuck() then return end
-    KeepBar()
+    if closing then closing = false end
 end
 
 local function AlignHead(label, btn, align, width)
