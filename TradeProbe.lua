@@ -11,9 +11,12 @@ local MAX_ENTRIES = 60
 local HANG_AFTER = 3
 local HIDE_GRACE = 1
 local BLOCK_AFTER = 10
--- Four samples a second is the ceiling. The sampler runs only while the
--- trade frame is up, plus the one second it waits for TRADE_CLOSED.
+-- Four samples a second is the ceiling. A blocked trade stays sampled too,
+-- until a close arrives after the frame was seen, or the hide grace ends
+-- without the frame ever having been visible.
 local SAMPLE_GAP = 0.25
+-- A real next trade waits on the server. Fifty milliseconds is still this one.
+local NEST_GAP = 0.05
 
 local KAUtil = LibStub and LibStub("KAUtil-1.0")
 
@@ -21,7 +24,8 @@ local watch = 0
 local accrued = 0
 local lastFocus
 -- The close RC fires from inside TRADE_SHOW, and the entry it wrote.
--- Same GetTime means the same frame. A later trade is a later frame.
+-- GetTimePreciseSec within NEST_GAP is that same moment. Without that
+-- function, equal GetTime is the fallback. A later trade is a later moment.
 local closeStamp
 local closeEntry
 local closeHost
@@ -151,6 +155,23 @@ local function Clock()
     local ok, value = pcall(GetTime)
     if ok and type(value) == "number" and not Secret(value) then return value end
     return Now()
+end
+
+-- Nesting is a gap, not a frame counter. GetTime can stay still across frames.
+local function Precise()
+    if type(GetTimePreciseSec) ~= "function" then return Clock() end
+    local ok, value = pcall(GetTimePreciseSec)
+    if ok and type(value) == "number" and not Secret(value) then return value end
+    return Clock()
+end
+
+local function Nested(thenAt, now)
+    if type(GetTimePreciseSec) ~= "function" then
+        return type(thenAt) == "number" and thenAt == now
+    end
+    if type(thenAt) ~= "number" or type(now) ~= "number" then return false end
+    local gap = now - thenAt
+    return gap >= 0 and gap <= NEST_GAP
 end
 
 local function Shown()
@@ -341,8 +362,12 @@ local function NoteFocus(session)
     Push(session, entry)
 end
 
+-- A hang needs the frame to have been visible once. A close only cancels
+-- that hang when it arrives after that sighting. An unseen trade stops
+-- after the grace instead of hanging, and the check stays after the grace
+-- so deleting it still reaches the hang.
 local function NoteHidden(session)
-    if session.ended ~= nil or not session.saw then
+    if session.closedAfterShown then
         StopSample()
         return
     end
@@ -352,6 +377,10 @@ local function NoteHidden(session)
         return
     end
     if type(now) ~= "number" or now - session.hideAt < HIDE_GRACE then return end
+    if not session.seenShown then
+        StopSample()
+        return
+    end
     local entry = Snapshot("HIDDEN")
     NoteHang(session, entry)
     Push(session, entry)
@@ -374,7 +403,7 @@ local function OnSample(_, elapsed)
     if accrued < SAMPLE_GAP then return end
     accrued = 0
     if Shown() then
-        session.saw = true
+        session.seenShown = true
         session.hideAt = nil
         NoteFocus(session)
         return
@@ -414,10 +443,7 @@ local function DropEmpty(session)
 end
 
 local function TakeNested(session, now)
-    if closeEntry == nil then return false end
-    if type(closeStamp) ~= "number" or type(now) ~= "number" or closeStamp ~= now then
-        return false
-    end
+    if closeEntry == nil or not Nested(closeStamp, now) then return nil end
     local host = closeHost
     local entry = closeEntry
     closeStamp, closeEntry, closeHost = nil, nil, nil
@@ -425,38 +451,43 @@ local function TakeNested(session, now)
     DropEmpty(host)
     entry.blocked = true
     session.blocked = true
-    Push(session, entry)
-    return true
+    return Push(session, entry)
 end
 
 local function OnShow()
     watch = watch + 1
-    local now = Clock()
+    local now = Precise()
     local session = Begin()
     local entry = Snapshot("TRADE_SHOW")
     AttachGlobals(entry)
     session.show = entry
+    session.openedAt = now
     Touch(session)
-    if TakeNested(session, now) then
-        StopSample()
-        return
-    end
-    session.saw = true
+    local moved = TakeNested(session, now)
+    -- The show above cancelled the close's timer. Arm it again when that
+    -- close belongs to this session and the frame is actually up.
     StartSample()
+    if moved and Shown() then ArmHang(session, moved) end
 end
 
 local function OnClosed()
-    local now = Clock()
+    local now = Precise()
     local session = LastSession()
     if type(session) ~= "table" or session.show == nil then
         session = Begin()
     end
     if session.ended == nil then
-        session.ended = now
+        session.ended = Clock()
         Touch(session)
     end
     local entry = Snapshot("TRADE_CLOSED")
     Push(session, entry)
+    if session.show ~= nil and Nested(session.openedAt, now) then
+        entry.blocked = true
+        session.blocked = true
+    end
+    -- A close before the first sighting must not swallow a later hide.
+    if session.seenShown then session.closedAfterShown = true end
     closeStamp = now
     closeEntry = entry
     closeHost = session
@@ -467,6 +498,9 @@ local function OnPlain(event)
     local session = Current()
     Touch(session)
     Push(session, Snapshot(event))
+    if event == "TRADE_UPDATE" and session.blocked and not session.closedAfterShown then
+        StartSample()
+    end
 end
 
 local function StuckText(text)

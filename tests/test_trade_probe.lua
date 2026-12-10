@@ -89,6 +89,17 @@ local function sample(elapsed)
     return true
 end
 
+local function hasFocus(session)
+    local entries = session and session.entries
+    if type(entries) ~= "table" then return false end
+    for i = 1, #entries do
+        if entries[i].event == "MOUSE_FOCUS" then return true end
+    end
+    return false
+end
+
+local preciseClock = _G.GetTimePreciseSec
+
 local function globalsOk(entry, note)
     T.eq(type(entry.globals), "table", note .. " reads the trade functions")
     for i = 1, #GLOBALS do
@@ -121,6 +132,9 @@ local ok, err = xpcall(function()
         "the file load does not bind before saved variables exist")
     T.truthy(text:find("IsForbidden", 1, true), "the probe skips a forbidden mouse frame")
     T.eq(text:find("nestedClose", 1, true), nil, "a nested close is not a sticky flag")
+    T.truthy(text:find("GetTimePreciseSec", 1, true), "the probe measures a nested close with a precise clock")
+    T.truthy(text:find("NEST_GAP", 1, true), "the nested window is one named gap")
+    T.truthy(text:find("seenShown", 1, true), "a hang waits until the frame was seen shown")
     local coreHandle = assert(io.open("Core.lua", "r"))
     local core = coreHandle:read("*a")
     coreHandle:close()
@@ -265,7 +279,7 @@ local ok, err = xpcall(function()
     fire("TRADE_SHOW")
     fire("TRADE_CLOSED")
     local superseded = select(2, lastEntry())
-    -- A later trade is a later frame. The same GetTime would be RC's nested close.
+    -- A tenth of a second is past the 0.05s window, so this show is the next trade.
     KARTTEST.AdvanceTime(0.1)
     fire("TRADE_SHOW")
     KARTTEST.AdvanceTime(3)
@@ -371,7 +385,8 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(3)
     release()
     session = ring()[#ring()]
-    T.eq(session.blocked, nil, "a show before the close is a normal trade")
+    T.eq(session.blocked, true, "a close in the same moment as its show is blocked")
+    T.eq(session.entries[#session.entries].blocked, true, "that close is marked blocked")
     T.eq(session.hung, true, "the normal order still hangs")
     T.eq(lines[#lines], HUNG, "the normal order still says the trade is stuck")
 
@@ -416,7 +431,7 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(3)
     release()
     session = ring()[#ring()]
-    T.eq(session.blocked, nil, "a show before the close leaves the new trade unblocked")
+    T.eq(session.blocked, true, "a close in the same moment as its show is blocked after an earlier trade")
     T.eq(session.hung, true, "a show before the close still hangs after an earlier trade")
     T.eq(#finished.entries, keptCount, "the earlier trade is not rewritten")
     T.eq(finished.entries[#finished.entries], keptClose, "the earlier close is not moved")
@@ -431,6 +446,8 @@ local ok, err = xpcall(function()
     shown = true
     capture()
     fire("TRADE_SHOW")
+    -- Past the nested window, so the assertion is about the old close alone.
+    KARTTEST.AdvanceTime(0.2)
     fire("TRADE_CLOSED")
     KARTTEST.AdvanceTime(3)
     release()
@@ -452,6 +469,69 @@ local ok, err = xpcall(function()
     T.eq(session.blocked, nil, "a later show is not blocked by a double close")
     T.eq(#doubled.entries, doubledCount, "both closes stay on the finished trade")
     T.eq(doubled.entries[doubledCount], doubledClose, "the second close stays put")
+
+    bramor.env.KART_Probe.trade = {}
+    shown = false
+    capture()
+    fire("TRADE_CLOSED")
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    T.eq(session.blocked, true, "a close before the show is blocked")
+    T.eq(sample(0.25), true, "the sampler runs on a blocked trade")
+    KARTTEST.AdvanceTime(1)
+    T.eq(sample(0.25), true, "the sampler checks a blocked trade that stays hidden")
+    release()
+    T.eq(session.hung, nil, "a blocked trade that was never shown does not hang")
+    T.eq(hasFocus(session), false, "a blocked trade that was never shown has no mouse frame")
+    T.eq(#lines, 0, "a blocked trade that was never shown stays quiet")
+
+    shown = true
+    foci[1] = button
+    fire("TRADE_UPDATE")
+    T.eq(sample(0.25), true, "a trade update starts the sampler again")
+    T.eq(hasFocus(session), true, "the re-shown trade records the mouse frame")
+    shown = false
+    T.eq(sample(0.25), true, "the re-shown trade notices the hide")
+    capture()
+    KARTTEST.AdvanceTime(1)
+    T.eq(sample(0.25), true, "the re-shown trade checks the hide again")
+    release()
+    entry = select(2, lastEntry())
+    T.eq(entry.event, "HIDDEN", "a blocked trade that hides after it was shown records the hide")
+    T.eq(entry.hung, true, "a blocked trade that hides after it was shown hangs")
+    T.eq(session.hung, true, "that hang marks the blocked trade")
+    T.eq(lines[#lines], HUNG, "the re-shown trade says it is stuck")
+    T.eq(hasFocus(session), true, "the mouse frame is still stored after the hang")
+
+    shown = true
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.04)
+    fire("TRADE_CLOSED")
+    T.eq(ring()[#ring()].blocked, true, "a close within 0.05s of the show is blocked")
+
+    KARTTEST.AdvanceTime(0.2)
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    fire("TRADE_CLOSED")
+    session = ring()[#ring()]
+    T.eq(session.blocked, nil, "a close 0.2s after the show is not blocked")
+    entry = session.entries[#session.entries]
+    KARTTEST.AdvanceTime(0.2)
+    fire("TRADE_SHOW")
+    T.eq(ring()[#ring()].blocked, nil, "a show 0.2s after a close is not blocked")
+    T.eq(session.entries[#session.entries], entry, "a close 0.2s later stays on its trade")
+
+    _G.GetTimePreciseSec = nil
+    shown = true
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.04)
+    fire("TRADE_CLOSED")
+    T.eq(ring()[#ring()].blocked, nil, "without a precise clock a later tick is not blocked")
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    T.eq(ring()[#ring()].blocked, true, "without a precise clock the same tick is blocked")
+    _G.GetTimePreciseSec = preciseClock
+    KARTTEST.AdvanceTime(0.2)
 
     shown = true
     fire("TRADE_SHOW")
@@ -654,5 +734,6 @@ end, debug.traceback)
 release()
 shown = false
 KARTTEST.secretValues[true] = nil
+_G.GetTimePreciseSec = preciseClock
 if sim and sim.Shutdown then sim:Shutdown() end
 if not ok then error(err) end

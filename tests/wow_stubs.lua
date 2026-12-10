@@ -414,6 +414,8 @@ function _G.GetNormalizedRealmName() return KARTTEST.realm end
 -- Time --------------------------------------------------------------------------------
 KARTTEST.now = 1000
 function _G.GetTime() return KARTTEST.now end
+-- Same clock as GetTime, so AdvanceTime moves the nested-close gap too.
+function _G.GetTimePreciseSec() return KARTTEST.now end
 
 -- Wall clock, and it moves with KARTTEST.AdvanceTime like every other clock here. It used to be
 -- os.time directly, which meant the one deadline in this addon that is measured in WALL clock -- the

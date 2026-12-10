@@ -127,7 +127,7 @@ read_globals = {
     "GetLootRollItemLink", "GetLootRollItemInfo", "RollOnLoot", "ConfirmLootRoll",
     "LOOT_ROLL_TYPE_PASS", "LOOT_ROLL_TYPE_NEED", "LOOT_ROLL_TYPE_GREED", "LOOT_ROLL_TYPE_DISENCHANT",
     -- Chat / time / misc
-    "SendChatMessage", "GetTime", "LoggingCombat", "hooksecurefunc",
+    "SendChatMessage", "GetTime", "GetTimePreciseSec", "LoggingCombat", "hooksecurefunc",
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
     "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",
