@@ -81,6 +81,7 @@ function LCWindows.SetMinimized(frame, on)
     if key and type(KART_Settings) == "table" then
         KART_Settings[key] = on and true or false
     end
+    frame.minimized = on and true or false
     local btn = frame.minBtn
     if btn and btn.text then
         btn.text:SetText(on and "+" or "–")
@@ -221,6 +222,25 @@ local function EnsureTitle(window, titleKey)
     return title
 end
 
+-- The caller may set the same fields before Dress. Options fill whatever
+-- is still empty, so an older call that only passes a title keeps working.
+local function TakeOpts(window, opts)
+    if type(opts) ~= "table" then return end
+    if type(opts.posKey) == "string" then window._lcPosKey = opts.posKey end
+    if type(opts.minKey) == "string" then window._lcMinKey = opts.minKey end
+    if type(opts.minWidth13) == "number" then window._lcMinW13 = opts.minWidth13 end
+    if type(opts.minWidth20) == "number" then window._lcMinW20 = opts.minWidth20 end
+    if type(opts.width) == "number" then window._lcWidth = opts.width end
+    if type(opts.anchor) == "table" then
+        if type(opts.anchor.x) == "number" then window._lcDefX = opts.anchor.x end
+        if type(opts.anchor.y) == "number" then window._lcDefY = opts.anchor.y end
+    end
+    if opts.escape == true and not window._lcEscape and KART.RegisterEscapeFrame then
+        window._lcEscape = true
+        KART.RegisterEscapeFrame(window)
+    end
+end
+
 -- No options: today's panel and trade. Options: the design header.
 function LCWindows.Dress(window, opts)
     if not window then return end
@@ -234,6 +254,7 @@ function LCWindows.Dress(window, opts)
         return
     end
     if window._lcDressed then return end
+    TakeOpts(window, opts)
     ArmSavedDrag(window)
     local ui = UI()
     if ui and ui.ApplyPopupArtwork then ui:ApplyPopupArtwork(window) end
@@ -248,6 +269,7 @@ function LCWindows.Dress(window, opts)
     end
     Track(window)
     window._lcDressed = true
+    LCWindows.PlaceHeaderButtons(window, LCWindows.Metrics().headerH)
 end
 
 local function LineOf(fs, fallback)
@@ -290,7 +312,7 @@ function LCWindows.Metrics()
         dropHeadH = math.max(58, lineH + subH + 26),
         actionBarH = math.max(40, btnH + 16),
         scrollTrackW = 14,
-        badgeH = math.max(20, lineH + 4),
+        badgeH = math.max(20, lineH + 6),
     }
     LCWindows.last = m
     return m
@@ -301,6 +323,52 @@ function LCWindows.MinWidth(frame, metrics)
     if not frame then return 0 end
     if m.headerH >= 40 then return frame._lcMinW20 or 0 end
     return frame._lcMinW13 or 0
+end
+
+-- Close and minimize sit on the header midline. TOPRIGHT -4 put the glyph
+-- top on the same line only while the header was 34px tall.
+-- SetPoint is ScriptRegionResizing.lua:63.
+function LCWindows.PlaceHeaderButtons(frame, headerH)
+    if not frame then return end
+    local closeBtn = frame.close or frame.closeBtn
+    if not closeBtn then return end
+    local y = -(tonumber(headerH) or 34) / 2
+    closeBtn:ClearAllPoints()
+    closeBtn:SetPoint("RIGHT", frame, "TOPRIGHT", -6, y)
+    if frame.minBtn then
+        frame.minBtn:ClearAllPoints()
+        frame.minBtn:SetPoint("RIGHT", closeBtn, "LEFT", -2, 0)
+    end
+end
+
+-- Minimized windows take the accent edge. An open window uses the quiet border.
+function LCWindows.PaintBorder(frame, minimized)
+    if not frame or not frame._lcDressed or not frame.SetBackdropBorderColor then return end
+    frame.minimized = minimized and true or false
+    if minimized then
+        local r, g, b = 0.45, 0.55, 0.85
+        local ui = UI()
+        if ui and ui.AccentColor then r, g, b = ui:AccentColor() end
+        frame:SetBackdropBorderColor(r, g, b, 0.8)
+        return
+    end
+    frame:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
+end
+
+-- Cap a left-anchored title so it stops `gap` px before `stop`, after leaving
+-- `reserved` px for a tag that sits between them.
+function LCWindows.CapTitle(title, stop, gap, height, reserved)
+    if not title then return 0 end
+    local left = title.GetLeft and title:GetLeft()
+    local edge = stop and stop.GetLeft and stop:GetLeft()
+    local room
+    if type(left) == "number" and type(edge) == "number" then
+        room = edge - left - (gap or 6) - (reserved or 0)
+    end
+    if type(room) ~= "number" or room < 1 then
+        room = title.GetStringWidth and title:GetStringWidth() or 1
+    end
+    return LCWindows.FitText(title, room, height)
 end
 
 function LCWindows.MoveHeaderLine(frame, headerH)
@@ -328,7 +396,9 @@ function LCWindows.CreateBadge(parent)
     function badge:SetBadge(text, r, g, b, bgAlpha)
         local label = self.text
         label:SetText(text or "")
-        local h = self.badgeH or 20
+        local floorH = LCWindows.Metrics().badgeH
+        local h = self.badgeH or floorH
+        if type(h) ~= "number" or h < floorH then h = floorH end
         local tw = label.GetStringWidth and label:GetStringWidth() or 0
         if type(tw) ~= "number" or tw < 1 then tw = 8 end
         local w = tw + 16
@@ -339,10 +409,21 @@ function LCWindows.CreateBadge(parent)
         local inner = w - 8
         if inner < 1 then inner = 1 end
         LCWindows.FitText(label, inner, math.max(h - 4, 1))
+        if label.SetTextColor then label:SetTextColor(1, 1, 1) end
         r, g, b = r or 0.62, g or 0.64, b or 0.68
         self:SetBackdropColor(r, g, b, bgAlpha or 0.35)
         self:SetBackdropBorderColor(r, g, b, 0.9)
     end
+    -- GameTooltip:SetOwner is GameTooltip.lua:171. SetText is GameTooltip.lua:190.
+    badge:SetScript("OnEnter", function(self)
+        if not self.tooltipText or not GameTooltip or not GameTooltip.SetOwner then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if GameTooltip.SetText then GameTooltip:SetText(self.tooltipText, 1, 1, 1) end
+        if GameTooltip.Show then GameTooltip:Show() end
+    end)
+    badge:SetScript("OnLeave", function()
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
     return badge
 end
 
@@ -352,12 +433,48 @@ end
 -- IsShiftKeyDown is InputDocumentation.lua:86.
 -- ChatEdit_InsertLink is the InsertLink alias (Deprecated_ChatFrame.lua:43);
 -- ChatFrameUtil.InsertLink is ChatFrameUtilOverrides.lua:1.
+-- C_Item.GetItemInfo's 3rd return is the quality (ItemDocumentation.lua:224).
+-- A Midnight link carries the same number as |cnIQn: before the item is cached.
+local function LinkQuality(link)
+    if type(link) ~= "string" then return nil end
+    if C_Item and C_Item.GetItemInfo then
+        local quality = select(3, C_Item.GetItemInfo(link))
+        if type(quality) == "number" then return quality end
+    end
+    local tagged = link:match("|cnIQ(%d+):")
+    if tagged then return tonumber(tagged) end
+    return nil
+end
+
+-- C_Item.GetItemQualityColor is ItemDocumentation.lua:339.
+local function QualityColor(quality)
+    if type(quality) == "number" and C_Item and C_Item.GetItemQualityColor then
+        local r, g, b = C_Item.GetItemQualityColor(quality)
+        if type(r) == "number" and type(g) == "number" and type(b) == "number" then
+            return r, g, b
+        end
+    end
+    return 0.18, 0.18, 0.22
+end
+
+-- C_Item.GetItemInfoInstant's 5th return is the icon file id (ItemDocumentation.lua:248).
+local function IconFileOf(link, iconFile)
+    if type(iconFile) == "number" then return iconFile end
+    if type(link) == "string" and C_Item and C_Item.GetItemInfoInstant then
+        local file = select(5, C_Item.GetItemInfoInstant(link))
+        if type(file) == "number" then return file end
+    end
+    return 134400
+end
+
 function LCWindows.CreateItemIcon(parent, size)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(size or 34, size or 34)
+    local side = size or 34
+    btn:SetSize(side, side)
     btn._lcKind = "icon"
     local tex = btn:CreateTexture(nil, "ARTWORK")
-    tex:SetAllPoints(btn)
+    tex:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+    tex:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
     if KAUI.CropSpellIcon then KAUI.CropSpellIcon(tex) end
     btn.icon = tex
     local ui = UI()
@@ -382,8 +499,36 @@ function LCWindows.CreateItemIcon(parent, size)
     end)
     function btn:SetItem(link, iconFile)
         self.link = link
-        local file = iconFile or 134400
-        tex:SetTexture(file)
+        tex:SetTexture(IconFileOf(link, iconFile))
+        local r, g, b = QualityColor(LinkQuality(link))
+        if self.SetBackdropBorderColor then self:SetBackdropBorderColor(r, g, b, 1) end
+    end
+    -- FontString:SetFont is FontString.lua:161. The mark stays at 10px so a
+    -- later style pass cannot grow it into the item name.
+    function btn:SetMark(text)
+        local mark = self.mark
+        if not mark then
+            mark = CreateFrame("Frame", nil, self, "BackdropTemplate")
+            mark._lcKind = "badge"
+            if ui and ui.SetPixelBackdrop then ui:SetPixelBackdrop(mark, WINDOW_BACKDROP) end
+            mark:SetBackdropColor(0.05, 0.05, 0.06, 0.92)
+            mark:SetBackdropBorderColor(0, 0, 0, 0.8)
+            mark.text = mark:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            mark.text._lcKind = "text"
+            mark.text:SetPoint("CENTER", mark, "CENTER", 0, 0)
+            self.mark = mark
+        end
+        if type(text) ~= "string" or text == "" then
+            mark:Hide()
+            return
+        end
+        if mark.text.SetFont then mark.text:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
+        mark.text:SetText(text)
+        local tw = LCWindows.FitText(mark.text, math.max(side - 8, 1), 12)
+        mark:SetSize(tw + 6, 14)
+        mark:ClearAllPoints()
+        mark:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -1, 1)
+        mark:Show()
     end
     return btn
 end

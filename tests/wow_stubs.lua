@@ -795,11 +795,27 @@ function _G.CreateFrame(_, name, parent, _)
     end
 
     local vScroll = 0
-    function f:SetVerticalScroll(value) vScroll = tonumber(value) or 0 end
-    function f:GetVerticalScroll() return vScroll end
     -- The council list is a scroll child. The catch-all used to swallow
     -- SetScrollChild, so a test could not tell the list from the viewport.
     local scrollChild
+    function f:SetVerticalScroll(value) vScroll = tonumber(value) or 0 end
+    function f:GetVerticalScroll() return vScroll end
+    -- ScrollFrame:GetVerticalScrollRange is ScrollFrame.lua:50. The catch-all
+    -- would return the frame, so a wheel step could not be clamped.
+    function f:GetVerticalScrollRange()
+        local content, view = 0, 0
+        if scrollChild and scrollChild.GetHeight then
+            local h = scrollChild:GetHeight()
+            if type(h) == "number" then content = h end
+        end
+        local vh = f:GetHeight()
+        if type(vh) == "number" then view = vh end
+        local range = content - view
+        if range < 0 then range = 0 end
+        return range
+    end
+    -- ScriptRegion:EnableMouseWheel is ScriptRegion.lua:42.
+    function f:EnableMouseWheel(on) f._mouseWheel = on and true or false end
     function f:SetScrollChild(child)
         scrollChild = child
         if child and child.SetParent then child:SetParent(f) end
@@ -898,6 +914,13 @@ function _G.CreateFrame(_, name, parent, _)
     local maxLetters
     function f:SetMaxLetters(n) maxLetters = n end
     function f:GetMaxLetters() return maxLetters end
+    -- EditBox:HasFocus is EditBox.lua:168. SetFocus is EditBox.lua:255.
+    -- ClearFocus is EditBox.lua:37. The catch-all would return the frame,
+    -- and a note guard would then treat every box as focused.
+    local focused = false
+    function f:SetFocus() focused = true end
+    function f:ClearFocus() focused = false end
+    function f:HasFocus() return focused end
     -- FontString:SetJustifyH is FontString.lua:182. The catch-all would
     -- return the frame, so a left-aligned column could not be told from
     -- a centered label.

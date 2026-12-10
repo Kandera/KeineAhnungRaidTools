@@ -479,6 +479,15 @@ do
     T.eq(thumb:GetRight() <= scroll:GetRight() + 0.5, true, "the thumb stays inside the scroll")
     T.eq(thumb:GetTop() <= scroll:GetTop() + 0.5, true, "the thumb stays below the scroll top")
     T.eq(thumb:GetBottom() >= scroll:GetBottom() - 0.5, true, "the thumb stays above the scroll bottom")
+    local wheel = scroll:GetScript("OnMouseWheel")
+    T.eq(type(wheel), "function", "the scroll area listens for the wheel")
+    wheel(scroll, -1)
+    T.eq(scroll:GetVerticalScroll(), 36, "wheel down moves the list by one step")
+    local _, _, _, _, thumbY = thumb:GetPoint(1)
+    T.eq(type(thumbY) == "number" and thumbY < -4, true, "the thumb follows the scroll")
+    T.eq(thumb:GetBottom() >= scroll:GetBottom() - 0.5, true, "a moved thumb stays inside the scroll")
+    wheel(scroll, 1)
+    T.eq(scroll:GetVerticalScroll(), 0, "wheel up stops at the top")
 end
 
 do

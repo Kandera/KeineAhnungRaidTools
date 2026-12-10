@@ -835,28 +835,37 @@ end
 -- KAUtil-1.0.lua:175, BAUSTEINE "Compare two drops"). GetItemInfo's base link
 -- is not the drop: bonus ids differ. Otherwise a copy that still has a trade
 -- line. A bound older copy is neither.
-local function FindBag(itemID, want)
+-- The drop's own item string wins. Otherwise the first copy that still has
+-- a trade line. `used` is keyed by bag * 1000 + slot so two identical drops
+-- do not share one bag slot. A missing table keeps the single-copy search.
+function LCLoot.FindBag(itemID, want, used)
     if not C_Container or not C_Container.GetContainerNumSlots then return nil end
+    if type(used) ~= "table" then used = nil end
     local wantString = KAUtil.GetItemString(want)
     local fallbackBag, fallbackSlot
     for bag = 0, 4 do
         local n = C_Container.GetContainerNumSlots(bag) -- ContainerDocumentation.lua:121
         if type(n) == "number" then
             for slot = 1, n do
-                local link = C_Container.GetContainerItemLink(bag, slot) -- :81
-                if LinkItemID(link) == itemID then
-                    if wantString and KAUtil.GetItemString(link) == wantString then
-                        return bag, slot
-                    end
-                    if not fallbackBag and TradePresent(bag, slot) then
-                        fallbackBag, fallbackSlot = bag, slot
+                local id = bag * 1000 + slot
+                if not (used and used[id]) then
+                    local link = C_Container.GetContainerItemLink(bag, slot) -- :81
+                    if LinkItemID(link) == itemID then
+                        if wantString and KAUtil.GetItemString(link) == wantString then
+                            if used then used[id] = true end
+                            return bag, slot
+                        end
+                        if not fallbackBag and TradePresent(bag, slot) then
+                            fallbackBag, fallbackSlot = bag, slot
+                        end
                     end
                 end
             end
         end
     end
-    if fallbackBag then return fallbackBag, fallbackSlot end
-    return nil
+    if not fallbackBag then return nil end
+    if used then used[fallbackBag * 1000 + fallbackSlot] = true end
+    return fallbackBag, fallbackSlot
 end
 
 -- The holder reports the copy in their own bags. Confirming a roll does not
@@ -867,7 +876,7 @@ function LCLoot.ReportSelf(dropKey)
     local drop = state and state.drops and state.drops[dropKey]
     if type(drop) ~= "table" or type(drop.itemID) ~= "number" then return false end
     local clock
-    local bag, slot = FindBag(drop.itemID, drop.link)
+    local bag, slot = LCLoot.FindBag(drop.itemID, drop.link)
     local trade = KART.LCTrade
     if bag and trade and trade.TradeReading then
         clock = trade.TradeReading(bag, slot)
