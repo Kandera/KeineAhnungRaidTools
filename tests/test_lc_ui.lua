@@ -584,6 +584,62 @@ local ok, err = xpcall(function()
             "the row names who voted")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).tipLines.vote[1], "Alric",
             "the vote tooltip lists the voter")
+        local function listed(tipRows, text)
+            if type(tipRows) ~= "table" then return false end
+            for i = 1, #tipRows do
+                if tipRows[i] == text then return true end
+            end
+            return false
+        end
+        local function sinjaNames()
+            return alric.KART.LCPanel.CandidateRow(SINJA).tipLines.name
+        end
+        local function nameHit()
+            local kids = { alric.KART.LCPanel.CandidateRow(SINJA):GetChildren() }
+            for i = 1, #kids do
+                if kids[i].tipKey == "name" then return kids[i] end
+            end
+        end
+        st.loadouts[SINJA].spec = "Blood"
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), "Blood"), false, "a text spec stays off the name tip")
+        st.loadouts[SINJA].spec = 250
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), "250"), false, "a spec id is not shown raw")
+        alric.env.GetSpecializationInfoByID = function(id)
+            return id, "Blood", "", 0, "TANK", "DEATHKNIGHT", "Death Knight"
+        end
+        alric.KART.LCPanel.Refresh()
+        T.eq(sinjaNames()[1], "Blood", "a spec id becomes the spec name")
+        local hit = nameHit()
+        hit:GetScript("OnEnter")(hit)
+        T.eq(GameTooltip:GetText(), "Blood", "the name tip shows the spec name")
+        hit:GetScript("OnLeave")()
+        st.loadouts[SINJA].spec = "250"
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), "Blood"), false, "a text spec id is not looked up")
+        st.loadouts[SINJA].spec = 250
+        alric.env.GetSpecializationInfoByID = function() return 250, "" end
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), ""), false, "an empty spec name stays off the tip")
+        local secret = "HiddenSpec"
+        local prevSecret = _G.issecretvalue
+        _G.issecretvalue = function(value)
+            return KARTTEST.secretValues[value] == true
+        end
+        KARTTEST.secretValues[secret] = true
+        alric.env.GetSpecializationInfoByID = function() return 250, secret end
+        alric.KART.LCPanel.Refresh()
+        T.eq(listed(sinjaNames(), secret), false, "a secret spec name stays off the tip")
+        hit = nameHit()
+        hit:GetScript("OnEnter")(hit)
+        T.eq(GameTooltip:GetText() == secret, false, "the name tip does not print a secret spec")
+        hit:GetScript("OnLeave")()
+        KARTTEST.secretValues[secret] = nil
+        _G.issecretvalue = prevSecret
+        alric.env.GetSpecializationInfoByID = nil
+        st.loadouts[SINJA].spec = nil
+        alric.KART.LCPanel.Refresh()
         local tierHit
         local kids = { sinjaRow:GetChildren() }
         for i = 1, #kids do
@@ -608,6 +664,12 @@ local ok, err = xpcall(function()
         local _, _, _, leftA = chip:GetBackdropColor()
         T.eq(enteredA == idleA, false, "hover changes the vote chip")
         T.eq(leftA, idleA, "leaving the vote chip restores the idle color")
+        local mark = alric.KART.LCWindows.CheckIcon(alric.KART.LCWindows.Metrics().lineH)
+        local corvinMine = alric.KART.LCPanel.CandidateRow(CORVIN).mine.text:GetText()
+        T.eq(corvinMine, mark, "a lit vote chip uses the ready-check mark")
+        T.eq(alric.KART.LCPanel.CandidateRow(SINJA).mine.text:GetText(), "+",
+            "an unlit vote chip stays a plus")
+        T.eq(corvinMine:find("✓", 1, true), nil, "the vote chip has no check glyph")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.answer:GetText(), "BIS",
             "the row shows Corvin's answer")
         alric.KART.LCPanel.CandidateRow(ALRIC):Click()
@@ -682,6 +744,65 @@ local ok, err = xpcall(function()
             "a smaller content size shrinks the row")
         T.eq(select(5, alric.KART.LCPanel.CandidateRow(MERRIT):GetPoint(1)), -26,
             "the next row closes up with the smaller font")
+        local function headerLabel(word)
+            local card = alric.KART.LCPanel.Window().tableCard
+            local heads = { card:GetChildren() }
+            for i = 1, #heads do
+                local cols = { heads[i]:GetChildren() }
+                for j = 1, #cols do
+                    local label = cols[j].label
+                    local text = label and label:GetText()
+                    if type(text) == "string" and text:find(word, 1, true) then
+                        return label
+                    end
+                end
+            end
+        end
+        local accent = { 0.2, 0.55, 0.9 }
+        local beforeLayouts = alric.KART.LCPanel.layouts
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+            accent = accent,
+        })
+        alric.KART.LCWindows.Layout()
+        T.eq(alric.KART.LCPanel.layouts, beforeLayouts + 1,
+            "an accent change lays the panel out once")
+        local picked = alric.KART.LCPanel.CandidateRow(ALRIC)
+        local edgeR, edgeG, edgeB = picked:GetBackdropBorderColor()
+        T.eq(edgeR == accent[1] and edgeG == accent[2] and edgeB == accent[3], true,
+            "the selected row takes the new accent without a refresh")
+        local barR, barG, barB = picked.bar:GetColorTexture()
+        T.eq(barR == accent[1] and barG == accent[2] and barB == accent[3], true,
+            "the selected row bar takes the new accent")
+        local quietR, quietG, quietB = alric.KART.LCPanel.CandidateRow(SINJA):GetBackdropBorderColor()
+        T.eq(quietR == 0.18 and quietG == 0.18 and quietB == 0.22, true,
+            "an idle row keeps the quiet border")
+        local voteR, voteG, voteB = alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetTextColor()
+        T.eq(voteR == accent[1] and voteG == accent[2] and voteB == accent[3], true,
+            "a vote count takes the new accent")
+        local idleR, idleG, idleB = alric.KART.LCPanel.CandidateRow(SINJA).cols.vote:GetTextColor()
+        T.eq(idleR == 0.62 and idleG == 0.64 and idleB == 0.68, true,
+            "a row with no votes stays gray")
+        local chipR, chipG, chipB = alric.KART.LCPanel.CandidateRow(CORVIN).mine:GetBackdropBorderColor()
+        T.eq(chipR == accent[1] and chipG == accent[2] and chipB == accent[3], true,
+            "the lit vote chip takes the new accent")
+        local headR, headG, headB = headerLabel("Answer"):GetTextColor()
+        T.eq(headR == accent[1] and headG == accent[2] and headB == accent[3], true,
+            "the active sort header takes the new accent")
+        local noteR, noteG, noteB = headerLabel("Note"):GetTextColor()
+        T.eq(noteR == 0.62 and noteG == 0.64 and noteB == 0.68, true,
+            "an idle header stays gray")
+        local dropR, dropG, dropB = alric.KART.LCPanel.DropButton(keyA):GetBackdropBorderColor()
+        T.eq(dropR == accent[1] and dropG == accent[2] and dropB == accent[3], true,
+            "the selected drop takes the new accent")
+        local awardR, awardG, awardB = alric.KART.LCPanel.AwardButton():GetBackdropBorderColor()
+        T.eq(awardR == accent[1] and awardG == accent[2] and awardB == accent[3], true,
+            "the enabled award button takes the new accent")
+        alric.KART.UI:ApplyStyle({
+            font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
+            accent = { 1, 1, 1 },
+        })
+        alric.KART.LCWindows.Layout()
         KARTTEST.equipLocs[TWIN] = nil
         st.loadouts[SINJA] = nil
         st.log[#st.log] = nil
@@ -698,6 +819,10 @@ local ok, err = xpcall(function()
         merrit.KART.LCPanel.Refresh()
         T.eq(merrit.KART.LCPanel.PenButton():IsShown(), true,
             "the writer keeps the pen in the header")
+        local penText = merrit.KART.LCPanel.PenButton().label:GetText()
+        local arrow = merrit.KART.LCWindows.DropArrow(merrit.KART.LCWindows.Metrics().lineH)
+        T.eq(penText:find(arrow, 1, true) ~= nil, true, "the pen ends with the dropdown arrow")
+        T.eq(penText:find("▾", 1, true), nil, "the pen has no dropdown glyph")
         local hand = merrit.KART.LCPanel.HandButton(BRAMOR)
         T.truthy(hand, "the pen list still names a raider")
         T.eq(hand:IsShown(), false, "the pen is not a row in the list")
@@ -866,6 +991,13 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.Refresh()
         T.eq(alric.KART.LCPanel.AwardedText(), "Already awarded to Sinja",
             "the asker sees who already won")
+        local wonMark = alric.KART.LCWindows.CheckIcon(alric.KART.LCWindows.Metrics().lineH)
+        local wonName = alric.KART.LCPanel.CandidateRow(SINJA).cols.name:GetText()
+        T.eq(wonName:find(wonMark, 1, true) == 1, true, "the winner's name starts with the ready-check mark")
+        T.eq(wonName:find("✓", 1, true), nil, "the winner's name has no check glyph")
+        local dropText = alric.KART.LCPanel.DropButton(keyA).status:GetText()
+        T.eq(dropText:find(wonMark, 1, true) == 1, true, "an awarded drop starts with the ready-check mark")
+        T.eq(dropText:find("✓", 1, true), nil, "the drop status has no check glyph")
     end)
     RaidSim.As(bramor, function()
         bramor.KART.LCPanel.Show()

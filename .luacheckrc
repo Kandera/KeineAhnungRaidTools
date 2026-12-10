@@ -112,7 +112,7 @@ read_globals = {
     "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetDifficultyInfo",
     "IsEncounterInProgress",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GuildControlGetNumRanks", "GuildControlGetRankName",
-    "C_SpecializationInfo", "C_Spell", "SOUNDKIT", "PlaySound",
+    "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
     "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
