@@ -111,9 +111,9 @@ local ok, err = xpcall(function()
     T.is_nil(leader.DistributorLabel, "the card has no distributor label")
     T.eq(leader.BtnResend.text:GetText(), bramor.KART.L.LC_BTN_RESEND,
         "the send button uses the locale")
-    T.eq(leader.BtnHistory.text:GetText(), bramor.KART.L.LC_BTN_HISTORY,
+    T.eq(leader.BtnHistory.text:GetText(), bramor.KART.L.LC_BTN_LOOT_HISTORY,
         "the history button uses the locale")
-    T.eq(editor.BtnHistory.text:GetText(), merrit.KART.L.LC_BTN_HISTORY,
+    T.eq(editor.BtnHistory.text:GetText(), merrit.KART.L.LC_BTN_LOOT_HISTORY,
         "a raider's history button uses the locale")
     T.eq(leader.BtnHistory:IsEnabled(), true, "the history button stays available")
     T.eq(editor.BtnHistory:IsEnabled(), true, "a locked card still opens history")

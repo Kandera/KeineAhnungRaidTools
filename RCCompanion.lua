@@ -666,7 +666,7 @@ function RC.RefreshSheetLabels()
         if UnitIsGroupLeader("player") then leadNote = L.LC_AUTOPASS_LEAD or "" end
         RC.AutoPassLead:SetText(leadNote)
     end
-    paint(RC.BtnHistory, L.LC_BTN_HISTORY, L.LC_DESC_HISTORY)
+    paint(RC.BtnHistory, L.LC_BTN_LOOT_HISTORY, L.LC_DESC_HISTORY)
     FitSheetButton(RC.BtnResend)
     FitSheetButton(RC.BtnHistory)
 end
@@ -1035,7 +1035,7 @@ function RC.BuildSettingsCard()
     -- CreateModernButton is the settings button. The click opens history on
     -- every path. It is not a sheet control, so a locked card leaves it on.
     RC.BtnHistory = KART.UI:CreateModernButton(card,
-        L.LC_BTN_HISTORY or "", L.LC_DESC_HISTORY)
+        L.LC_BTN_LOOT_HISTORY or "", L.LC_DESC_HISTORY)
     RC.BtnHistory:SetSize(220, 28)
     RC.BtnHistory:SetScript("OnClick", function()
         if KART.LH and KART.LH.Toggle then KART.LH.Toggle() end
