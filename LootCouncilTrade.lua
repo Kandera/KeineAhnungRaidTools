@@ -476,26 +476,53 @@ local function ContentSize()
     return 13
 end
 
-local function Metrics()
-    local windows = KART.LCWindows
-    local base = windows and windows.Metrics and windows.Metrics() or nil
-    local lineH = base and base.lineH or 13
-    if not base and tradeTitle and tradeTitle.GetStringHeight then
-        local h = tradeTitle:GetStringHeight()
-        if type(h) == "number" and h >= 1 then lineH = math.ceil(h) end
-    end
-    local content = ContentSize()
+local function MinWidthFor(lineH, content)
+    if lineH >= 18 or content >= 18 then return 320 end
+    return 260
+end
+
+local function MetricsFrom(base, content)
+    local lineH = base.lineH
+    local badgeH = base.badgeH or math.max(20, lineH + 6)
     return {
         content = content,
         lineH = lineH,
-        headerH = base and base.headerH or math.max(34, lineH + 18),
-        rowH = base and base.rowH or math.max(26, lineH + 8),
-        btnH = base and base.btnH or math.max(24, lineH + 10),
-        subH = base and base.subH or math.max(11, lineH - 2),
-        badgeH = base and base.badgeH or math.max(20, lineH + 6),
-        countH = base and base.badgeH or math.max(20, lineH + 6),
-        minW = (lineH >= 18 or content >= 18) and 320 or 260,
+        headerH = base.headerH,
+        rowH = base.rowH,
+        btnH = base.btnH,
+        subH = base.subH,
+        badgeH = badgeH,
+        countH = badgeH,
+        minW = MinWidthFor(lineH, content),
     }
+end
+
+local function MetricsAlone(content)
+    local lineH = 13
+    if tradeTitle and tradeTitle.GetStringHeight then
+        local h = tradeTitle:GetStringHeight()
+        if type(h) == "number" and h >= 1 then lineH = math.ceil(h) end
+    end
+    local badgeH = math.max(20, lineH + 6)
+    return {
+        content = content,
+        lineH = lineH,
+        headerH = math.max(34, lineH + 18),
+        rowH = math.max(26, lineH + 8),
+        btnH = math.max(24, lineH + 10),
+        subH = math.max(11, lineH - 2),
+        badgeH = badgeH,
+        countH = badgeH,
+        minW = MinWidthFor(lineH, content),
+    }
+end
+
+local function Metrics()
+    local windows = KART.LCWindows
+    local base = windows and windows.Metrics and windows.Metrics()
+    local content = ContentSize()
+    if type(base) == "table" then return MetricsFrom(base, content) end
+    return MetricsAlone(content)
 end
 
 local function Minimized()
