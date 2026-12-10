@@ -5,6 +5,7 @@ KART.LCTest = KART.LCTest or {}
 local Test = KART.LCTest
 local LC = KART.LC
 local LCSession = KART.LCSession
+local KAUtil = LibStub("KAUtil-1.0")
 
 -- A solo session through the one send site. Placeholder names stay in this
 -- file. Nothing here writes the saved history, the export, or KART_LCSession,
@@ -50,6 +51,9 @@ local RAIDERS = {
     { name = "KartRaider05", guid = "Player-1096-0C0A7E05" },
     { name = "KartRaider06", guid = "Player-1096-0C0A7E06" },
 }
+
+-- The player plus the first three placeholders. The other three only answer.
+local COUNCIL_N = 3
 
 function Test.Driving()
     if not driving then return false end
@@ -180,6 +184,12 @@ local function People()
     return list
 end
 
+local function CouncilPeople()
+    local list = { UnitGUID("player") }
+    for i = 1, COUNCIL_N do list[#list + 1] = RAIDERS[i].guid end
+    return list
+end
+
 -- math.random(m, n) is Core/Lua/math.lua:244.
 local function Lots(drops, killedAt, raid)
     local lots = {}
@@ -256,13 +266,34 @@ local function HoldAll(state)
     end
 end
 
+-- Wiki.lua:5076. A secret value is not a link the panel can show.
+local function WornLink(slot)
+    if type(GetInventoryItemLink) ~= "function" then return nil end
+    local link = KAUtil.ReadableString(GetInventoryItemLink("player", slot))
+    if type(link) ~= "string" or link == "" then return nil end
+    return link
+end
+
+-- The drop itself is never this row's gear. An empty or secret slot stays empty,
+-- which the panel paints as a dash.
 local function AddWorn(gear, tier, drop)
     local worn = type(drop) == "table" and WORN[drop.itemID]
     if not worn or type(drop.link) ~= "string" then return end
-    for i = 1, #worn.slots do gear[worn.slots[i]] = drop.link end
+    local function keep(slot)
+        local link = WornLink(slot)
+        if link and link ~= drop.link then return link end
+        return nil
+    end
+    for i = 1, #worn.slots do
+        local link = keep(worn.slots[i])
+        if link then gear[worn.slots[i]] = link end
+    end
     local slots = worn.tier
     if not slots then return end
-    for i = 1, #slots do tier[slots[i]] = drop.link end
+    for i = 1, #slots do
+        local link = keep(slots[i])
+        if link then tier[slots[i]] = link end
+    end
 end
 
 local function GearBody(guid, state)
@@ -322,10 +353,10 @@ local function FillPeople(state)
                 local drop = state.drops[keys[d]]
                 local itemID = type(drop) == "table" and drop.itemID
                 local answer = AnswerBody(guid, keys[d], i, d, itemID)
-                local ballot = BallotBody(guid, keys[d], i, d)
+                local ballot = i <= COUNCIL_N and BallotBody(guid, keys[d], i, d) or nil
                 jobs[#jobs + 1] = function()
                     Inject("CL_ANSWER", answer, guid)
-                    Inject("CL_BALLOT", ballot, guid)
+                    if ballot then Inject("CL_BALLOT", ballot, guid) end
                 end
             end
         end
@@ -354,7 +385,7 @@ local function OpenBody(n)
         drops = drops,
         raid = raid,
         writer = me,
-        sheetHash = LC.HashWithCouncil and LC.HashWithCouncil(raid) or nil,
+        sheetHash = LC.HashWithCouncil and LC.HashWithCouncil(CouncilPeople()) or nil,
         lots = Lots(drops, killedAt, raid),
     }
 end
