@@ -115,6 +115,11 @@ local ok, err = xpcall(function()
     T.truthy(text:find("issecurevariable", 1, true), "the probe reads whether acceptState is secure")
     T.truthy(text:find("GetMouseFoci", 1, true), "the probe reads the frame under the mouse")
     T.truthy(text:find("UnregisterEvent", 1, true), "off unregisters the events")
+    T.truthy(text:find('RegisterEvent("ADDON_LOADED")', 1, true),
+        "the probe binds after the addon has loaded")
+    T.eq(text:find("if Watching() then Bind(true) end", 1, true), nil,
+        "the file load does not bind before saved variables exist")
+    T.truthy(text:find("IsForbidden", 1, true), "the probe skips a forbidden mouse frame")
     local coreHandle = assert(io.open("Core.lua", "r"))
     local core = coreHandle:read("*a")
     coreHandle:close()
@@ -157,6 +162,10 @@ local ok, err = xpcall(function()
 
     T.eq(bramor.KART.L.PROBE_TRADE_HUNG, HUNG, "the German line is the stuck-trade sentence")
     T.eq(bramor.KART.L.PROBE_TRADE_HELP, HELP, "the German help names both switches")
+    T.eq(hears("TRADE_UPDATE"), 0, "the file load does not register a trade event")
+    fire("ADDON_LOADED", "RCLootCouncil")
+    T.eq(hears("TRADE_UPDATE"), 0, "another addon's load does not start the reading")
+    fire("ADDON_LOADED", "KeineAhnungRaidTools")
     T.eq(hears("TRADE_UPDATE"), 1, "TRADE_UPDATE is part of the reading")
 
     shown = false
@@ -314,6 +323,55 @@ local ok, err = xpcall(function()
     session = ring()[#ring()]
     T.eq(session.hung, nil, "a close within one second is not a silent hide")
 
+    -- HIDE_GRACE is 1. Half a second stays quiet, so a grace of 0 goes red.
+    shown = true
+    fire("TRADE_SHOW")
+    T.eq(sample(0.25), true, "the grace trade samples while it is shown")
+    shown = false
+    T.eq(sample(0.25), true, "the grace trade notices the hide")
+    session = ring()[#ring()]
+    T.eq(session.hung, nil, "the first hidden sample is not a hang")
+    capture()
+    KARTTEST.AdvanceTime(0.5)
+    T.eq(sample(0.25), true, "half a second is not the hide grace")
+    release()
+    T.eq(session.hung, nil, "half a second of hiding is not a hang")
+    T.eq(#lines, 0, "half a second of hiding stays quiet")
+    fire("TRADE_CLOSED")
+    KARTTEST.AdvanceTime(3)
+    T.eq(session.hung, nil, "a close after half a second is not a hang")
+
+    -- The close has to arrive with no show on the books. An older trade would
+    -- take the close as its own.
+    bramor.env.KART_Probe.trade = {}
+    local traded = #ring()
+    shown = false
+    capture()
+    fire("TRADE_CLOSED")
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(3)
+    release()
+    T.eq(#ring(), traded + 1, "a close before the show still records one trade")
+    session = ring()[#ring()]
+    T.eq(session.blocked, true, "a close before the show is blocked")
+    T.eq(session.hung, nil, "a blocked trade does not hang")
+    entry = select(2, lastEntry())
+    T.eq(entry.event, "TRADE_CLOSED", "the early close is stored")
+    T.eq(entry.blocked, true, "the early close is marked blocked")
+    T.eq(entry.hung, nil, "the early close is not a hang")
+    T.eq(#lines, 0, "a blocked trade stays quiet")
+
+    shown = true
+    capture()
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    KARTTEST.AdvanceTime(3)
+    release()
+    session = ring()[#ring()]
+    T.eq(session.blocked, nil, "a show before the close is a normal trade")
+    T.eq(session.hung, true, "the normal order still hangs")
+    T.eq(lines[#lines], HUNG, "the normal order still says the trade is stuck")
+
     shown = true
     fire("TRADE_SHOW")
     session = ring()[#ring()]
@@ -338,6 +396,23 @@ local ok, err = xpcall(function()
     T.eq(sample(0.25), true, "a secret focus is sampled")
     KARTTEST.secretValues[secretName] = nil
     T.eq(#session.entries, focused + 1, "a secret focus name is not stored")
+    foci[1] = {
+        IsForbidden = function() return true end,
+        GetName = function() return "ForbiddenFrame" end,
+    }
+    local guarded = #session.entries
+    T.eq(sample(0.25), true, "a forbidden focus is sampled")
+    T.eq(#session.entries, guarded, "a forbidden focus is not stored")
+    foci[1] = {
+        IsForbidden = function() error("forbidden blew up") end,
+        GetName = function() return "BlewUp" end,
+    }
+    T.eq(sample(0.25), true, "a focus check that throws is sampled")
+    T.eq(#session.entries, guarded, "a focus check that throws is not stored")
+    foci[1] = { GetName = function() return "PlainFrame" end }
+    T.eq(sample(0.25), true, "a focus without IsForbidden is sampled")
+    entry = select(2, lastEntry())
+    T.eq(entry.focus, "PlainFrame", "a focus without IsForbidden is stored")
     foci[1] = button
 
     fire("TRADE_UPDATE")
@@ -369,6 +444,48 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(0.1)
     fire("ADDON_ACTION_FORBIDDEN", "RCLootCouncil", "CloseTrade")
     T.eq(#session.entries, blocked + 1, "a block after ten seconds is dropped")
+
+    shown = true
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    T.eq(session.ended, nil, "an open trade has not ended")
+    shown = false
+    local openBlocks = #session.entries
+    KARTTEST.AdvanceTime(10)
+    fire("ADDON_ACTION_BLOCKED", "RCLootCouncil", "HideUIPanel")
+    T.eq(#session.entries, openBlocks + 1,
+        "a block ten seconds after the last event stays without a close")
+    KARTTEST.AdvanceTime(0.1)
+    fire("ADDON_ACTION_FORBIDDEN", "RCLootCouncil", "CloseTrade")
+    T.eq(#session.entries, openBlocks + 1,
+        "a block after ten seconds is dropped without a close")
+
+    shown = true
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    session = ring()[#ring()]
+    session.seen = nil
+    shown = false
+    local aged = #session.entries
+    fire("ADDON_ACTION_BLOCKED", "RCLootCouncil", "HideUIPanel")
+    T.eq(#session.entries, aged + 1, "a saved row without a stamp uses the close time")
+    KARTTEST.AdvanceTime(10.1)
+    fire("ADDON_ACTION_FORBIDDEN", "RCLootCouncil", "CloseTrade")
+    T.eq(#session.entries, aged + 1, "the close time still expires after ten seconds")
+
+    shown = true
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    T.eq(session.ended, nil, "the window is open when the client reloads")
+    fire("ADDON_LOADED", "KeineAhnungRaidTools")
+    T.eq(session.ended, "reload", "a reload closes an open trade")
+    shown = false
+    local reloaded = #session.entries
+    fire("ADDON_ACTION_BLOCKED", "RCLootCouncil", "HideUIPanel")
+    T.eq(#session.entries, reloaded + 1, "a block just after reload still belongs to the trade")
+    KARTTEST.AdvanceTime(10.1)
+    fire("ADDON_ACTION_FORBIDDEN", "RCLootCouncil", "CloseTrade")
+    T.eq(#session.entries, reloaded + 1, "a reload does not keep blocks forever")
 
     local first = ring()[1]
     for _ = 1, 21 do fire("TRADE_SHOW") end
@@ -431,6 +548,26 @@ local ok, err = xpcall(function()
 
     RaidSim.As(bramor, function() bramor.KART.LCProbe.Run() end)
     T.eq(bramor.env.KART_Probe.tradeOff, nil, "a client reading does not turn the trade reading off")
+
+    capture()
+    RaidSim.As(bramor, function()
+        bramor.KART.TradeProbe.Command("probe trade off")
+    end)
+    release()
+    T.eq(hears("TRADE_UPDATE"), 0, "off drops the trade events before a reload")
+    RaidSim.As(bramor, function()
+        local saved = bramor.env.KART_Probe
+        bramor.env.KART_Probe = nil
+        local chunk = assert(loadfile("TradeProbe.lua"))
+        setfenv(chunk, bramor.env)
+        chunk("KeineAhnungRaidTools", bramor.KART)
+        T.eq(hears("TRADE_UPDATE"), 0, "loading does not register before saved variables exist")
+        bramor.env.KART_Probe = saved
+        saved.tradeOff = true
+        KARTTEST.FireEvent("ADDON_LOADED", "KeineAhnungRaidTools")
+    end)
+    T.eq(hears("TRADE_UPDATE"), 0, "a reload with the reading off stays unregistered")
+    T.eq(bramor.env.KART_Probe.tradeOff, true, "the reload keeps the reading off")
 end, debug.traceback)
 
 release()

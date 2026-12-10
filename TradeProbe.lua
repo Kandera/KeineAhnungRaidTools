@@ -20,6 +20,9 @@ local KAUtil = LibStub and LibStub("KAUtil-1.0")
 local watch = 0
 local accrued = 0
 local lastFocus
+-- TRADE_CLOSED can arrive before this frame's TRADE_SHOW when another addon
+-- closes the trade inside its own show handler.
+local nestedClose = false
 
 local ERR_NAMES = {
     "ERR_TRADE_COMPLETE",
@@ -245,6 +248,12 @@ local function Snapshot(event)
     }
 end
 
+local function Touch(session)
+    if type(session) ~= "table" then return end
+    local now = Clock()
+    if type(now) == "number" then session.seen = now end
+end
+
 local function Push(session, entry)
     local entries = session.entries
     if type(entries) ~= "table" then
@@ -290,13 +299,26 @@ local function StopSample()
     frame:SetScript("OnUpdate", nil)
 end
 
+-- CanAccessObject in DebugObjectUtil.lua: a secure caller may look, and
+-- IsForbidden stays inside pcall. A frame without the method is readable.
+local function FocusAllowed(top)
+    local ask = top.IsForbidden
+    if type(ask) ~= "function" then return true end
+    local ok, allowed = pcall(function()
+        if type(issecure) == "function" and issecure() then return true end
+        return not ask(top)
+    end)
+    if not ok or Secret(allowed) then return false end
+    return allowed == true
+end
+
 local function FocusName()
     local ask = GetMouseFoci
     if type(ask) ~= "function" then return nil end
     local ok, foci = pcall(ask)
     if not ok or Secret(foci) or type(foci) ~= "table" then return nil end
     local top = foci[1]
-    if Secret(top) or type(top) ~= "table" then return nil end
+    if Secret(top) or type(top) ~= "table" or not FocusAllowed(top) then return nil end
     local function read(method)
         local fn = top[method]
         if type(fn) ~= "function" then return nil end
@@ -370,20 +392,37 @@ local function OnShow()
     local entry = Snapshot("TRADE_SHOW")
     AttachGlobals(entry)
     session.show = entry
+    Touch(session)
+    if nestedClose then
+        nestedClose = false
+        session.blocked = true
+        local closed = Snapshot("TRADE_CLOSED")
+        closed.blocked = true
+        Push(session, closed)
+        return
+    end
     session.saw = true
     StartSample()
 end
 
 local function OnClosed()
-    local session = Current()
+    local session = LastSession()
+    if type(session) ~= "table" or session.show == nil then
+        nestedClose = true
+        return
+    end
+    nestedClose = false
     session.ended = Clock()
+    Touch(session)
     local entry = Snapshot("TRADE_CLOSED")
     Push(session, entry)
     ArmHang(session, entry)
 end
 
 local function OnPlain(event)
-    Push(Current(), Snapshot(event))
+    local session = Current()
+    Touch(session)
+    Push(session, Snapshot(event))
 end
 
 local function StuckText(text)
@@ -429,6 +468,7 @@ local function OnMessage(event, code, message)
     if type(code) == "number" and not Secret(code) then entry.code = code end
     entry.text = text
     local session = Current()
+    Touch(session)
     Push(session, entry)
     if event == "UI_ERROR_MESSAGE" and AlreadyTrading(code, text) then
         NoteHang(session, entry)
@@ -440,13 +480,19 @@ local function ArgName(value)
     return value
 end
 
+local function BlockMark(session)
+    if type(session.seen) == "number" then return session.seen end
+    if type(session.ended) == "number" then return session.ended end
+    return nil
+end
+
 local function AcceptBlocked(session)
     if Shown() then return true end
     if type(session) ~= "table" or session.show == nil then return false end
-    if type(session.ended) ~= "number" then return true end
+    local mark = BlockMark(session)
     local now = Clock()
-    if type(now) ~= "number" then return false end
-    return now - session.ended <= BLOCK_AFTER
+    if type(mark) ~= "number" or type(now) ~= "number" then return false end
+    return now - mark <= BLOCK_AFTER
 end
 
 local function OnBlocked(event, addon, fn)
@@ -459,7 +505,30 @@ local function OnBlocked(event, addon, fn)
     Push(session, entry)
 end
 
+-- Assigned below. The handler runs only after the file has finished loading.
+local Bind
+
+local function CloseOpen()
+    if type(KART_Probe) ~= "table" then return end
+    local trade = KART_Probe.trade
+    if Measurement(trade) or type(trade) ~= "table" then return end
+    for i = 1, #trade do
+        local session = trade[i]
+        if type(session) == "table" and session.ended == nil then
+            session.ended = "reload"
+        end
+    end
+end
+
 local function OnEvent(_, event, a, b)
+    -- KART_Probe is still nil while this file loads. Sync after SavedVariables.
+    -- ADDON_LOADED stays registered: turning the probe off must not drop it.
+    if event == "ADDON_LOADED" then
+        if a ~= addonName then return end
+        CloseOpen()
+        Bind(Watching())
+        return
+    end
     if not Watching() then return end
     if event == "TRADE_SHOW" then
         OnShow()
@@ -475,8 +544,9 @@ local function OnEvent(_, event, a, b)
 end
 
 frame:SetScript("OnEvent", OnEvent)
+frame:RegisterEvent("ADDON_LOADED")
 
-local function Bind(on)
+Bind = function(on)
     if on then
         for i = 1, #EVENTS do frame:RegisterEvent(EVENTS[i]) end
     else
@@ -485,8 +555,6 @@ local function Bind(on)
         watch = watch + 1
     end
 end
-
-if Watching() then Bind(true) end
 
 local function SayToggle(on)
     local L = KART.L
