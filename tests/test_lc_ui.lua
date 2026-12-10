@@ -266,6 +266,28 @@ local ok, err = xpcall(function()
         local bare = alric.env.UIParent:CreateFontString()
         local measured = pcall(function() bare:GetStringHeight() end)
         T.eq(measured, false, "a FontString without a font errors")
+        local function scriptDenied(widget, method)
+            local ok, err = pcall(function()
+                if method == "EnableMouse" then
+                    widget:EnableMouse(true)
+                elseif method == "HookScript" then
+                    widget:HookScript("OnEnter", function() end)
+                else
+                    widget:SetScript("OnEnter", function() end)
+                end
+            end)
+            local kind = widget:GetObjectType()
+            T.eq(ok, false, method .. " is missing on a " .. kind)
+            T.eq(type(err) == "string" and err:find("nil value", 1, true) ~= nil, true,
+                method .. " on a " .. kind .. " errors like the client")
+        end
+        scriptDenied(bare, "SetScript")
+        scriptDenied(bare, "EnableMouse")
+        scriptDenied(bare, "HookScript")
+        local bareTex = alric.env.UIParent:CreateTexture()
+        scriptDenied(bareTex, "SetScript")
+        scriptDenied(bareTex, "EnableMouse")
+        scriptDenied(bareTex, "HookScript")
         local vote = alric.KART.LCVote.Window()
         local panel = alric.env.KART_LCPanel
         T.eq(vote.title:GetNumPoints() > 0, true, "the vote window places the title")
@@ -465,6 +487,13 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.DropButton(keyC):Click()
         local dropKey = alric.KART.LCPanel.Selected()
         T.eq(dropKey, keyC, "a click selects that drop")
+        alric.KART.LCPanel.DropButton(keyA).icon:Click()
+        T.eq(alric.KART.LCPanel.Selected(), keyA, "a click on the drop icon selects the drop")
+        KARTTEST.modifiers.shift = true
+        alric.KART.LCPanel.DropButton(keyC).icon:Click()
+        T.eq(alric.KART.LCPanel.Selected(), keyA, "shift-click on the icon keeps the drop")
+        KARTTEST.modifiers.shift = false
+        alric.KART.LCPanel.DropButton(keyC):Click()
         T.eq(alric.KART.LCPanel.SelectedWinner(), nil, "a new drop starts with no candidate")
         local row = alric.KART.LCPanel.CandidateRow(SINJA)
         T.truthy(row, "the drop lists Sinja")
@@ -536,6 +565,30 @@ local ok, err = xpcall(function()
             "the row names who voted")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).tipLines.vote[1], "Alric",
             "the vote tooltip lists the voter")
+        local tierHit
+        local kids = { sinjaRow:GetChildren() }
+        for i = 1, #kids do
+            if kids[i].tipKey == "tier" then tierHit = kids[i] end
+        end
+        T.truthy(tierHit, "the tier tip sits on a frame")
+        local columnScript = pcall(function()
+            sinjaRow.cols.tier:SetScript("OnEnter", function() end)
+        end)
+        T.eq(columnScript, false, "the tier column cannot take a script")
+        tierHit:GetScript("OnEnter")(tierHit)
+        T.eq(GameTooltip:IsShown(), true, "the tier tip opens from the frame")
+        T.eq(sinjaRow.hot, true, "the row stays hot over the tier text")
+        tierHit:GetScript("OnLeave")()
+        T.eq(sinjaRow.hot, false, "leaving the tier text clears the row")
+        T.eq(GameTooltip:IsShown(), false, "leaving the tier text hides the tip")
+        local chip = sinjaRow.mine
+        local _, _, _, idleA = chip:GetBackdropColor()
+        chip:GetScript("OnEnter")(chip)
+        local _, _, _, enteredA = chip:GetBackdropColor()
+        chip:GetScript("OnLeave")(chip)
+        local _, _, _, leftA = chip:GetBackdropColor()
+        T.eq(enteredA == idleA, false, "hover changes the vote chip")
+        T.eq(leftA, idleA, "leaving the vote chip restores the idle color")
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.answer:GetText(), "BIS",
             "the row shows Corvin's answer")
         alric.KART.LCPanel.CandidateRow(ALRIC):Click()

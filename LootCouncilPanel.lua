@@ -786,12 +786,17 @@ local function PaintSelect(widget, on)
     widget:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
 end
 
-local function BindTip(fs, key)
-    fs:EnableMouse(true)
-    fs.tipKey = key
-    fs:SetScript("OnEnter", function(self)
-        local row = self:GetParent()
-        local lines = row and row.tipLines and row.tipLines[key]
+local function BindTip(btn, fs, key)
+    -- A FontString has no SetScript. The first candidate row would error
+    -- with "attempt to call method 'SetScript' (a nil value)".
+    local hit = CreateFrame("Frame", nil, btn)
+    hit:SetAllPoints(fs)
+    hit:EnableMouse(true)
+    hit.tipKey = key
+    hit:SetScript("OnEnter", function(self)
+        btn.hot = true
+        PaintSelect(btn, btn.picked)
+        local lines = btn.tipLines and btn.tipLines[key]
         if type(lines) ~= "table" or #lines == 0 then return end
         if not GameTooltip or not GameTooltip.SetOwner then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -801,12 +806,13 @@ local function BindTip(fs, key)
         end
         if GameTooltip.Show then GameTooltip:Show() end
     end)
-    fs:SetScript("OnLeave", function()
+    hit:SetScript("OnLeave", function()
+        btn.hot = false
+        PaintSelect(btn, btn.picked)
         if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
     end)
-    fs:SetScript("OnMouseUp", function(_, button)
-        local row = fs:GetParent()
-        if row and row.Click then row:Click(button) end
+    hit:SetScript("OnMouseUp", function(_, button)
+        if btn.Click then btn:Click(button) end
     end)
 end
 
@@ -823,7 +829,7 @@ local function BindColumns(btn)
             fs:SetPoint("LEFT", btn, "LEFT", COL_X[col.key] + 4, 0)
             if ui and ui.RegisterLabel then ui:RegisterLabel(fs) end
             if col.key == "name" or col.key == "tier" or col.key == "vote" then
-                BindTip(fs, col.key)
+                BindTip(btn, fs, col.key)
             end
             cols[col.key] = fs
         end
@@ -1072,6 +1078,10 @@ local function TakeRow(i)
     if btn.mine.text then btn.mine.text._lcKind = "text" end
     btn.mine:SetSize(36, 20)
     Anchor(btn.mine, "LEFT", btn, "LEFT", COL_X.mine + 5, 0)
+    -- CreateToggleChip restores the idle color only when Refresh exists.
+    btn.mine.Refresh = function(self)
+        if self.PaintChip then self:PaintChip(self.chipOn) end
+    end
     btn.mine:SetScript("OnClick", function()
         Panel.Select(btn.dropKey, btn.guid)
         SendBallot()
@@ -1142,6 +1152,14 @@ local function TakeDrop(i)
     btn.bar:Hide()
     btn.icon = MakeIcon(btn, 32)
     Anchor(btn.icon, "LEFT", btn, "LEFT", 8, 0)
+    -- The icon is its own button, so a click on it never reaches the row.
+    -- Shift-click still inserts the link and does not change the selection.
+    btn.icon:HookScript("OnClick", function()
+        if not (IsShiftKeyDown and IsShiftKeyDown()) then
+            Panel.Select(btn.dropKey)
+            Panel.Refresh()
+        end
+    end)
     local ui = UI()
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     btn.label:SetJustifyH("LEFT")
