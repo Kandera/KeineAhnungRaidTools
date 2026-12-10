@@ -240,6 +240,20 @@ local function fire(event, a, b)
     asBramor(function() KARTTEST.FireEvent(event, a, b) end)
 end
 
+local function hideTrades()
+    for _, client in ipairs(sim.clients) do
+        RaidSim.As(client, function() client.KART.LCTrade.Hide() end)
+    end
+end
+
+local function tradeShown(client)
+    local on = false
+    RaidSim.As(client, function()
+        on = client.KART.LCTrade.IsShown() and true or false
+    end)
+    return on
+end
+
 local function headerH()
     local frame = bramor.KART.LCTrade.Frame()
     local h = frame.title:GetStringHeight()
@@ -830,6 +844,278 @@ local ok, err = xpcall(function()
     asBramor(function()
         T.eq(bramor.KART.LCTrade.RowStatus(reloadKey), "handed",
             "the reloaded handoff is still handed over")
+    end)
+
+    -- Reset drops the live log the way a new chunk has none. Consider drops
+    -- the trade locals the way a new chunk does. Entering the world loads
+    -- the saved row and clears a saved distributor, so the raid leader is
+    -- the writer. A Merrit open after only Bramor reloaded is the harness:
+    -- Merrit still believes he holds the pen. Reloading every client and
+    -- letting the leader open is the real next session.
+    local function reloadClient(client)
+        RaidSim.As(client, function()
+            KARTTEST.FireEvent("PLAYER_LOGOUT")
+            client.KART.LC.Reset()
+            client.KART.LCTrade.Consider()
+            KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+        end)
+    end
+    for _, client in ipairs(sim.clients) do
+        if client ~= bramor then reloadClient(client) end
+    end
+    local function sendAs(client, ev)
+        RaidSim.As(client, function()
+            local st = client.KART.LC.State()
+            if ev.kind ~= "CL_OPENED" then
+                ev.logNo = (st and st.logNo or 0) + 1
+                ev.generation = st and st.generation or 1
+                ev.sessionId = st and st.sessionId
+            end
+            local ok, why = client.KART.LC.Broadcast(ev)
+            T.eq(ok, true, ev.kind .. " applies (" .. tostring(why) .. ")")
+        end)
+    end
+    local nextAt = GetServerTime()
+    local nextKey = bramor.KART.LCSession.DropKey(ITEM, 2, ENC, nextAt)
+    refill()
+    sendAs(bramor, {
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-after-reload",
+        encounter = ENC, killedAt = nextAt,
+        drops = { { itemID = ITEM, copy = 2, link = LINK } },
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = BRAMOR, sheetHash = "1:" .. BRAMOR,
+    })
+    sendAs(bramor, {
+        kind = "CL_GIVEN", dropKey = nextKey, winnerGUID = SINJA,
+        holderGUID = BRAMOR, awardedBy = BRAMOR,
+    })
+    sendAs(bramor, {
+        kind = "CL_HELD", dropKey = nextKey, playerGUID = BRAMOR,
+        deadline = GetServerTime() + 4000,
+    })
+    drain()
+    fillBags(1)
+    asBramor(function()
+        T.eq(bramor.KART.LC.State().sessionId, "trade-after-reload",
+            "the next session replaces the one restored from the reload")
+        T.eq(bramor.KART.LCTrade.RowStatus(nextKey), "ready",
+            "the next copy is not the handed row from before the reload")
+        T.is_nil(bramor.KART.LCTrade.RowStatus(reloadKey),
+            "the restored session is no longer the live one")
+    end)
+    T.eq(merrit.KART.LC.State().sessionId, "trade-after-reload",
+        "a reloaded peer takes the leader's next session")
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+            "the leader names the distributor again")
+    end)
+    drain()
+
+    local alric = sim.byName.Alric
+    local corvin = sim.byName.Corvin
+    local otherLink = "|cff0070dd|Hitem:249301::::::::80:250::11:1:9:::::|h[Other]|h|r"
+
+    resetTrade()
+    hideTrades()
+    openSession("trade-wire", 1)
+    T.eq(tradeShown(bramor), true, "an applied hold opens the holder")
+    T.eq(tradeShown(sinja), true, "an applied award opens the winner")
+    T.eq(tradeShown(merrit), false, "the distributor stays closed")
+
+    hideTrades()
+    RaidSim.As(alric, function()
+        T.eq(alric.KART.LC.SendFree({
+            kind = "CL_ANSWER",
+            dropKey = keyOf(1),
+            index = 2,
+            senderNo = 1,
+            playerGUID = ALRIC,
+        }), true, "an answer applies through comms")
+    end)
+    drain()
+    T.eq(tradeShown(bramor), false, "an answer leaves a closed window closed")
+    T.eq(tradeShown(sinja), false, "an answer leaves the winner closed")
+    asBramor(function()
+        local row = bramor.KART.LC.State().answers[keyOf(1)][ALRIC]
+        T.eq(row and row.index, 2, "the answer reached the holder")
+    end)
+
+    hideTrades()
+    refill()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-stranger",
+        encounter = ENC, killedAt = AT, drops = drops(1),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(1), winnerGUID = CORVIN,
+        holderGUID = ALRIC, awardedBy = MERRIT,
+    })
+    drain()
+    T.eq(tradeShown(bramor), false, "someone else's award leaves a closed window closed")
+    T.eq(tradeShown(sinja), false, "someone else's award leaves the other winner closed")
+    T.eq(tradeShown(corvin), true, "the winner of that award opens")
+
+    hideTrades()
+    refill()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-give-first",
+        encounter = ENC, killedAt = AT, drops = drops(1),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(1), winnerGUID = SINJA,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    drain()
+    T.eq(tradeShown(bramor), false, "the holder stays closed until the copy is held")
+    T.eq(tradeShown(sinja), true, "the winner opens on the give")
+    send({
+        kind = "CL_HELD", dropKey = keyOf(1), playerGUID = MERRIT,
+        deadline = GetServerTime() + 4000,
+    })
+    drain()
+    T.eq(tradeShown(bramor), true, "a hold by someone else opens the named holder")
+
+    hideTrades()
+    refill()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-hold-first",
+        encounter = ENC, killedAt = AT, drops = drops(1),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = keyOf(1), playerGUID = MERRIT,
+        deadline = GetServerTime() + 4000,
+    })
+    drain()
+    T.eq(tradeShown(bramor), false, "a hold before the award opens nobody")
+    T.eq(tradeShown(sinja), false, "a hold before the award leaves the winner closed")
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(1), winnerGUID = SINJA,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    drain()
+    T.eq(tradeShown(bramor), true, "the award after someone else's hold opens the holder")
+    T.eq(tradeShown(sinja), true, "that award opens the winner")
+
+    resetTrade()
+    openSession("trade-fallback", 1)
+    asBramor(function()
+        bramor.KART.LC.State().drops[keyOf(1)].link = otherLink
+    end)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    local fallbackPicks = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, fallbackPicks + 1, "a different bonus id still inserts the bag copy")
+
+    resetTrade()
+    openSession("trade-nolink", 1)
+    asBramor(function()
+        bramor.KART.LC.State().drops[keyOf(1)].link = nil
+    end)
+    fillBags(1)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    fallbackPicks = #picks
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    T.eq(#picks, fallbackPicks + 1, "a drop with no link still inserts the bag copy")
+
+    resetTrade()
+    openSession("trade-accept-snap", 1)
+    fillBags(1)
+    showTrade()
+    fire("TRADE_ACCEPT_UPDATE", true, true)
+    filled[1] = nil
+    fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "handed",
+            "emptying the slots after both sides accept still hands the item over")
+    end)
+
+    resetTrade()
+    openSession("trade-accept-cleared", 1)
+    fillBags(1)
+    showTrade()
+    fire("TRADE_ACCEPT_UPDATE", true, true)
+    fire("TRADE_ACCEPT_UPDATE", false, false)
+    filled[1] = nil
+    fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+    complete()
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "a cleared accept followed by an empty slot is not a handoff")
+    end)
+
+    resetTrade()
+    openSession("trade-one-quiet", 1)
+    fillBags(1)
+    tradeFrame.shown = true
+    filled[1] = LINK
+    fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+    local quiet = {}
+    local prevPrint = bramor.env.print
+    bramor.env.print = function(msg) quiet[#quiet + 1] = tostring(msg) end
+    complete()
+    bramor.env.print = prevPrint
+    T.eq(#quiet, 0, "one winner needs no chat line")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "handed",
+            "one matching winner is handed over without a partner name")
+    end)
+
+    resetTrade()
+    refill()
+    send({
+        kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "trade-ambiguous",
+        encounter = ENC, killedAt = AT, drops = drops(2),
+        raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+        writer = MERRIT, sheetHash = "1:" .. MERRIT,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(1), winnerGUID = SINJA,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = keyOf(1), playerGUID = BRAMOR,
+        deadline = GetServerTime() + 4000,
+    })
+    send({
+        kind = "CL_GIVEN", dropKey = keyOf(2), winnerGUID = ALRIC,
+        holderGUID = BRAMOR, awardedBy = MERRIT,
+    })
+    send({
+        kind = "CL_HELD", dropKey = keyOf(2), playerGUID = BRAMOR,
+        deadline = GetServerTime() + 4000,
+    })
+    drain()
+    fillBags(2)
+    tradeFrame.shown = true
+    filled[1] = LINK
+    fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+    local warned = {}
+    prevPrint = bramor.env.print
+    bramor.env.print = function(msg) warned[#warned + 1] = tostring(msg) end
+    complete()
+    bramor.env.print = prevPrint
+    local expect = string.format(bramor.KART.L.LC_TRADE_AMBIGUOUS, LINK)
+    T.eq(#warned, 1, "one refused link is one chat line")
+    T.eq(warned[1], "|cff00ff00KART:|r " .. expect, "the chat line names the link")
+    asBramor(function()
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(1)), "ready",
+            "an unreadable partner marks neither copy")
+        T.eq(bramor.KART.LCTrade.RowStatus(keyOf(2)), "ready",
+            "the other winner's copy stays ready too")
     end)
 end, debug.traceback)
 
