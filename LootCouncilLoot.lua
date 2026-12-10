@@ -829,6 +829,37 @@ local function LinkItemID(link)
     return tonumber(link:match("item:(%d+)"))
 end
 
+-- A test session keeps its copies on LCTest. Every other session reads the bags.
+local function TestRows()
+    local state = LC.State()
+    if type(state) ~= "table" or state.test ~= true then return nil end
+    local test = KART.LCTest
+    local rows = test and test.Copies and test.Copies()
+    if type(rows) ~= "table" then return nil end
+    return rows
+end
+
+local function BagCount(bag)
+    local rows = TestRows()
+    if rows then
+        if bag == 0 then return #rows end
+        return 0
+    end
+    if not C_Container or not C_Container.GetContainerNumSlots then return nil end
+    return C_Container.GetContainerNumSlots(bag) -- ContainerDocumentation.lua:121
+end
+
+local function BagLink(bag, slot)
+    local rows = TestRows()
+    if rows then
+        local row = bag == 0 and rows[slot]
+        if type(row) ~= "table" then return nil end
+        return row.link
+    end
+    if not C_Container or not C_Container.GetContainerItemLink then return nil end
+    return C_Container.GetContainerItemLink(bag, slot) -- :81
+end
+
 -- A number is remaining seconds. false means the trade line was there and did not parse.
 local function TradePresent(bag, slot)
     local trade = KART.LCTrade
@@ -846,17 +877,17 @@ end
 -- a trade line. `used` is keyed by bag * 1000 + slot so two identical drops
 -- do not share one bag slot. A missing table keeps the single-copy search.
 function LCLoot.FindBag(itemID, want, used)
-    if not C_Container or not C_Container.GetContainerNumSlots then return nil end
+    if not TestRows() and not (C_Container and C_Container.GetContainerNumSlots) then return nil end
     if type(used) ~= "table" then used = nil end
     local wantString = KAUtil.GetItemString(want)
     local fallbackBag, fallbackSlot
     for bag = 0, 4 do
-        local n = C_Container.GetContainerNumSlots(bag) -- ContainerDocumentation.lua:121
+        local n = BagCount(bag)
         if type(n) == "number" then
             for slot = 1, n do
                 local id = bag * 1000 + slot
                 if not (used and used[id]) then
-                    local link = C_Container.GetContainerItemLink(bag, slot) -- :81
+                    local link = BagLink(bag, slot)
                     if LinkItemID(link) == itemID then
                         if wantString and KAUtil.GetItemString(link) == wantString then
                             if used then used[id] = true end

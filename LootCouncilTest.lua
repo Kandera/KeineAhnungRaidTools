@@ -24,7 +24,7 @@ local payloads = {}
 local seq = 0
 local historyOpen = false
 local fillToken = 0
-local bagHooks
+local copies = {}
 
 local DROPS = {
     { id = 268229, link = "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r" },
@@ -120,69 +120,33 @@ local function RealOpen()
     return type(state.sessionId) == "string" and state.sessionId ~= ""
 end
 
--- luacheck: push ignore 122
-local function PullBags()
-    local saved = bagHooks
-    bagHooks = nil
-    if not saved then return end
-    local api = C_Container
-    if api then
-        api.GetContainerNumSlots = saved.slots
-        api.GetContainerItemLink = saved.link
-    end
-    if C_TooltipInfo and saved.tip then C_TooltipInfo.GetBagItem = saved.tip end
+-- FindBag and the trade tooltip read this while state.test is set. The
+-- container API stays the client's own. A row here is not a bag slot.
+function Test.Copies()
+    local state = LC and LC.State and LC.State()
+    if type(state) ~= "table" or state.test ~= true then return nil end
+    return copies
 end
 
--- FindBag and the trade tooltip read the container. A test drop is not in the
--- bags, so these copies exist only while the test drives. The trade line is
--- present, which is what the window calls ready.
-local function PlantBags(state)
-    PullBags()
-    local api = C_Container
-    local tips = C_TooltipInfo
-    if not api or not api.GetContainerNumSlots or not api.GetContainerItemLink then return end
-    if not tips or not tips.GetBagItem then return end
-    local links = {}
+local function ClearCopies()
+    copies = {}
+end
+
+local function PlantCopies(state)
+    ClearCopies()
     local drops = type(state) == "table" and state.drops or {}
-    for _, drop in pairs(drops) do
-        if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
-            links[#links + 1] = drop.link
-        end
-    end
-    if #links == 0 then return end
-    local realSlots = api.GetContainerNumSlots
-    local realLink = api.GetContainerItemLink
-    local realTip = tips.GetBagItem
     local pattern = BIND_TRADE_TIME_REMAINING
     local tradeLine = "2 hours"
     if type(pattern) == "string" then
         tradeLine = pattern:gsub("%%%d+%$s", "2 hours"):gsub("%%s", "2 hours")
     end
-    api.GetContainerNumSlots = function(bag)
-        local n = realSlots(bag)
-        if type(n) ~= "number" then n = 0 end
-        if bag == 0 then return n + #links end
-        return n
-    end
-    api.GetContainerItemLink = function(bag, slot)
-        local n = realSlots(bag)
-        if type(n) ~= "number" then n = 0 end
-        if bag == 0 and type(slot) == "number" and slot > n and slot <= n + #links then
-            return links[slot - n]
+    local tip = { lines = { { leftText = tradeLine } } }
+    for _, drop in pairs(drops) do
+        if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
+            copies[#copies + 1] = { link = drop.link, tip = tip }
         end
-        return realLink(bag, slot)
     end
-    tips.GetBagItem = function(bag, slot)
-        local n = realSlots(bag)
-        if type(n) ~= "number" then n = 0 end
-        if bag == 0 and type(slot) == "number" and slot > n and slot <= n + #links then
-            return { lines = { { leftText = tradeLine } } }
-        end
-        return realTip(bag, slot)
-    end
-    bagHooks = { slots = realSlots, link = realLink, tip = realTip }
 end
--- luacheck: pop
 
 local function HideWindows()
     local vote = KART.LCVote
@@ -406,7 +370,7 @@ end
 
 local function GiveUp()
     fillToken = fillToken + 1
-    PullBags()
+    ClearCopies()
     local junk, prev = testId, parkedId
     driving = false
     opening = false
@@ -450,7 +414,7 @@ local function Start(n)
     -- builder, once the test is marked, and a repeat sender number is old.
     local loot = KART.LCLoot
     if loot and loot.SendGear then loot.SendGear() end
-    PlantBags(state)
+    PlantCopies(state)
     HoldAll(state)
     FillPeople(state)
     Say(string.format(KART.L.LC_TEST_STARTED, n))
@@ -459,7 +423,7 @@ end
 
 function Test.Abort()
     fillToken = fillToken + 1
-    PullBags()
+    ClearCopies()
     if not driving and not testId then return end
     local id, prev = testId, parkedId
     driving = false

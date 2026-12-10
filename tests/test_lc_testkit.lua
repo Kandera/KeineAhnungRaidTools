@@ -352,6 +352,27 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.L_deDE.LC_TEST_BUSY:find("Eine echte Session läuft", 1, true) ~= nil, true,
         "the German refusal names a real session")
 
+    local function snapFns(api)
+        local ids = {}
+        if type(api) ~= "table" then return ids end
+        for key, value in pairs(api) do
+            if type(value) == "function" then ids[key] = value end
+        end
+        return ids
+    end
+    local containerFns = snapFns(C_Container)
+    local tooltipFns = snapFns(C_TooltipInfo)
+    local packBefore = C_Container.GetContainerNumSlots(0)
+    local function bagsSame(label)
+        for key, value in pairs(containerFns) do
+            T.eq(C_Container[key], value, label .. " C_Container." .. key)
+        end
+        for key, value in pairs(tooltipFns) do
+            T.eq(C_TooltipInfo[key], value, label .. " C_TooltipInfo." .. key)
+        end
+        T.eq(C_Container.GetContainerNumSlots(0), packBefore, label .. " backpack size")
+    end
+
     savedSlot = KARTTEST.inventory[1]
     KARTTEST.inventory[1] = HELM
     local sentAtOpen = #(KARTTEST.sent or {})
@@ -475,7 +496,9 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LCTrade.IsShown(), true, "the trade window shows the four lines")
     T.eq(openCount, 4, "the trade window counts four open lines")
     T.eq(readyLines, 4, "each planted copy is ready to trade")
+    T.eq(bramor.KART.L.LC_TRADE_READY, "Bereit", "the ready status says Bereit")
     T.eq(shownLines, 4, "the trade window paints four lines")
+    bagsSame("an open test")
 
     stop()
     slash("council test")
@@ -498,6 +521,7 @@ local ok, err = xpcall(function()
     T.eq(endAsked, true, "ending with open drops asks first")
     T.eq(bramor.KART.LC.State().closed, true, "the panel ends the test session")
     T.eq(bramor.KART.LCTest.Driving(), true, "ending the session leaves the test armed")
+    bagsSame("a closed test")
     local endedId = bramor.KART.LC.State().sessionId
     capture()
     slash("council test")
@@ -510,6 +534,7 @@ local ok, err = xpcall(function()
     stop()
     T.truthy(saw("Testsession geschlossen."), "stop names the close")
     T.eq(bramor.KART.LCTest.Driving(), false, "stop ends the test")
+    bagsSame("a stopped test")
     T.is_nil(bramor.KART.LC.State(), "stop removes the test session")
     T.eq(bramor.env.KART_Settings.kartCouncilActive, false, "stop leaves the switch off")
     T.eq(bramor.KART.LCVote.IsShown(), false, "stop hides the vote window")

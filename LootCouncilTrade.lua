@@ -140,13 +140,55 @@ local function TradePattern()
         :gsub("\1", "(.+)")
 end
 
+-- A test session keeps its copies on LCTest. Every other session reads the bags.
+local function TestRows()
+    local lc = KART.LC
+    local state = lc and lc.State and lc.State()
+    if type(state) ~= "table" or state.test ~= true then return nil end
+    local test = KART.LCTest
+    local rows = test and test.Copies and test.Copies()
+    if type(rows) ~= "table" then return nil end
+    return rows
+end
+
+local function BagCount(bag)
+    local rows = TestRows()
+    if rows then
+        if bag == 0 then return #rows end
+        return 0
+    end
+    if not C_Container or not C_Container.GetContainerNumSlots then return nil end
+    return C_Container.GetContainerNumSlots(bag)
+end
+
+local function BagLink(bag, slot)
+    local rows = TestRows()
+    if rows then
+        local row = bag == 0 and rows[slot]
+        if type(row) ~= "table" then return nil end
+        return row.link
+    end
+    if not C_Container or not C_Container.GetContainerItemLink then return nil end
+    return C_Container.GetContainerItemLink(bag, slot)
+end
+
+local function BagTip(bag, slot)
+    local rows = TestRows()
+    if rows then
+        local row = bag == 0 and rows[slot]
+        if type(row) ~= "table" then return nil end
+        return row.tip
+    end
+    if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return nil end
+    return C_TooltipInfo.GetBagItem(bag, slot) -- TooltipInfoDocumentation.lua:51
+end
+
 -- A number is the remaining seconds. false means the trade line was there and
 -- the clock did not parse. nil means the line is absent.
 function LCTrade.TradeReading(bag, slot)
-    if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return nil end
     local pattern = TradePattern()
     if not pattern then return nil end
-    local data = C_TooltipInfo.GetBagItem(bag, slot) -- TooltipInfoDocumentation.lua:51
+    local data = BagTip(bag, slot)
     if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
     local failed = false
     for i = 1, #data.lines do
@@ -446,18 +488,18 @@ local function Locate(itemID, link, used)
         if not bag then return nil, nil, "missing" end
         return bag, slot, BagKind(bag, slot)
     end
-    if not (C_Container and C_Container.GetContainerNumSlots) then
+    if not TestRows() and not (C_Container and C_Container.GetContainerNumSlots) then
         return nil, nil, "missing"
     end
     local want = KAUtil.GetItemString(link)
     local fb, fs
     for bag = 0, 4 do
-        local n = C_Container.GetContainerNumSlots(bag)
+        local n = BagCount(bag)
         if type(n) == "number" then
             for slot = 1, n do
                 local id = bag * 1000 + slot
                 if not used[id] then
-                    local got = C_Container.GetContainerItemLink(bag, slot)
+                    local got = BagLink(bag, slot)
                     if LinkID(got) == itemID then
                         if want and KAUtil.GetItemString(got) == want then
                             used[id] = true
@@ -1794,6 +1836,16 @@ end
 -- another bonus list). PlaceOne compares the slot to the link stored here,
 -- so the link has to be the one just read from that bag slot.
 local function ReadBagLink(bag, slot)
+    -- A test copy is not a slot the client can pick up. PlaceOne still checks
+    -- the container API, so PickupContainerItem never sees that row.
+    local rows = TestRows()
+    if rows then
+        local row = bag == 0 and rows[slot]
+        local shown = type(row) == "table" and row.link or nil
+        shown = KAUtil.ReadableString(shown)
+        if type(shown) ~= "string" or shown == "" then return nil end
+        return shown
+    end
     local linkOf = C_Container and C_Container.GetContainerItemLink
     if type(linkOf) ~= "function" then return nil end
     local ok, link = pcall(linkOf, bag, slot)
