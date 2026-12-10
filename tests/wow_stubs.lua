@@ -933,6 +933,12 @@ function _G.CreateFrame(_, name, parent, _)
     local wordWrap = true
     function f:SetWordWrap(on) wordWrap = on and true or false end
     function f:GetWordWrap() return wordWrap end
+    -- FontString:SetMaxLines is FontString.lua:190. GetMaxLines is
+    -- FontString.lua:79. The catch-all would return the frame, so a
+    -- one-line column could not be told from a wrapped one.
+    local maxLines = 0
+    function f:SetMaxLines(n) maxLines = n end
+    function f:GetMaxLines() return maxLines end
     -- GameTooltip:SetOwner is GameTooltip.lua:171. The catch-all would
     -- return the frame, so a test could not see who owns the tooltip.
     local tipOwner, tipAnchor
@@ -2087,8 +2093,8 @@ function KARTTEST.AcceptPopup(which)
 end
 -- Context menus. This was an empty stub, which meant the initializer -- the function that builds
 -- every entry the menu will contain -- was never called: eight menus across the addon, and not one
--- of their bodies had ever run. The addon uses exactly two of Blizzard's root-description methods,
--- so answering them honestly is cheap.
+-- of their bodies had ever run. The addon uses CreateTitle, CreateButton, CreateRadio and
+-- CreateDivider, so answering them honestly is cheap.
 --
 -- Entries are recorded in the order they are created, which is the order they appear on screen, and
 -- a button's function is kept so a test can click it.
@@ -2099,6 +2105,10 @@ local function NewMenuNode()
     local node = { entries = {} }
     function node:CreateTitle(text)
         table.insert(self.entries, { kind = "title", text = text })
+    end
+    -- SharedMenuDescriptionProxy:CreateDivider is SharedMenuDescriptionProxy.lua:24.
+    function node:CreateDivider()
+        table.insert(self.entries, { kind = "divider" })
     end
     function node:CreateButton(text, fn)
         local entry = NewMenuNode()

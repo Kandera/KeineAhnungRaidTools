@@ -1,5 +1,6 @@
--- LC6d geometry for the vote window. Panel and trade rules wait until those
--- frames set _lcDesign. G5, G7 and S2-S5 are skipped on purpose.
+-- LC6d geometry for the vote window and the council panel. Trade rules wait
+-- until that frame sets _lcDesign. The panel block is marked so a rebase
+-- onto the basis can keep it.
 
 local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
@@ -22,6 +23,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilPanel.lua",
 })
 local sinja = sim.byName.Sinja
+local lastRaid
 
 local SCALES = { 0.64, 0.711, 0.85, 1.0 }
 local FONTS = { { menu = 11, content = 13 }, { menu = 20, content = 20 } }
@@ -331,7 +333,7 @@ local function checkMin(client, label)
     end)
 end
 
-local function prepare(drops)
+local function prepare(drops, raiders)
     for _, client in ipairs(sim.clients) do
         client.KART.LC.Reset()
         client.env.KART_Settings.rcCouncilMembers = "Alric"
@@ -354,22 +356,256 @@ local function prepare(drops)
             link = "|cff0070dd|Hitem:" .. id .. "::::::::80:250::11:1:1:::::|h[Item " .. n .. "]|h|r",
         }
     end
+    local raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }
+    local count = raiders or 5
+    if count < 5 then count = 5 end
+    for n = 6, count do
+        raid[n] = string.format("Player-1096-%08X", 0xA1B00000 + n)
+    end
+    lastRaid = raid
+    local sessionId = "geo-" .. drops
+    if #raid > 5 then sessionId = sessionId .. "-r" .. #raid end
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED",
             logNo = 1,
             generation = 1,
-            sessionId = "geo-" .. drops,
+            sessionId = sessionId,
             encounter = 3204,
             killedAt = 5000,
             drops = list,
-            raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+            raid = raid,
             writer = MERRIT,
             sheetHash = merrit.KART.LC.SheetHash(),
         }), true, drops .. " drops open")
     end)
     RaidSim.As(alric, function() alric.KART.LCVote.Show() end)
     T.eq(#alric.KART.LCVote.Cards(alric.KART.LC.State()), drops, drops .. " cards are open")
+end
+
+-- ===== Panel geometry =====
+-- Kept in one block so a rebase onto the basis can take this section whole.
+
+local function placePanel(client)
+    RaidSim.As(client, function()
+        local panel = client.KART.LCPanel
+        if not panel.IsShown() then
+            panel.Show()
+            return
+        end
+        client.KART.LCWindows.PlaceDefault(panel.Window())
+        -- A new session paints on the next tick. The matrix reads this client
+        -- immediately, so refresh here. The font round trip calls Layout only.
+        panel.Refresh()
+    end)
+end
+
+local function insideViewport(window, tag)
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    local left, top = window:GetLeft(), window:GetTop()
+    T.eq(type(left) == "number" and left >= -SLOP and window:GetRight() <= vw + SLOP, true,
+        tag .. " stays inside the width")
+    T.eq(type(top) == "number" and window:GetBottom() >= -SLOP and top <= vh + SLOP, true,
+        tag .. " stays inside the height")
+end
+
+local function checkGap(client, tag)
+    local vote = client.KART.LCVote.Window()
+    local panel = client.KART.LCPanel.Window()
+    if not vote or not panel or not vote:IsShown() or not panel:IsShown() then return end
+    if not vote._lcDesign or not panel._lcDesign then return end
+    T.eq(vote:GetRight() + 16 <= panel:GetLeft() + SLOP, true,
+        tag .. " keeps 16px between the vote window and the panel")
+    insideViewport(vote, tag .. " vote")
+    insideViewport(panel, tag .. " panel")
+end
+
+local function unionBox(widgets)
+    local box
+    for n = 1, #widgets do
+        local widget = widgets[n]
+        if widget and widget.IsShown and widget:IsShown() then
+            local nextBox = boxOf(widget)
+            if nextBox then
+                if not box then
+                    box = { l = nextBox.l, r = nextBox.r, b = nextBox.b, t = nextBox.t }
+                else
+                    if nextBox.l < box.l then box.l = nextBox.l end
+                    if nextBox.r > box.r then box.r = nextBox.r end
+                    if nextBox.b < box.b then box.b = nextBox.b end
+                    if nextBox.t > box.t then box.t = nextBox.t end
+                end
+            end
+        end
+    end
+    return box
+end
+
+local function checkColumns(row, tag)
+    local cols = row.cols
+    local gear = unionBox({
+        row.gearIcons[1], row.gearLevels[1], row.gearIcons[2], row.gearLevels[2], cols.gear,
+    })
+    local cells = {
+        boxOf(cols.name), boxOf(cols.answer), boxOf(cols.note), gear,
+        boxOf(cols.tier), boxOf(cols.lot), boxOf(cols.vote),
+    }
+    if row.mine and row.mine:IsShown() then cells[#cells + 1] = boxOf(row.mine) end
+    local prev
+    for n = 1, #cells do
+        local box = cells[n]
+        T.truthy(box, tag .. " column " .. n .. " has a rectangle")
+        if box and prev then
+            T.eq(box.l + SLOP >= prev, true, tag .. " column " .. n .. " starts after the previous")
+        end
+        if box then prev = box.r end
+    end
+    if prev then
+        T.eq(prev <= row:GetRight() + SLOP, true, tag .. " last column stays in the row")
+    end
+    if row.mine and row.mine:IsShown() then
+        T.eq(#cells, 8, tag .. " shows eight columns")
+    end
+end
+
+local function shownCandidateRows(panel)
+    local rows = {}
+    for n = 1, #(lastRaid or {}) do
+        local row = panel.CandidateRow(lastRaid[n])
+        if row and row:IsShown() then rows[#rows + 1] = row end
+    end
+    return rows
+end
+
+local function rowHitsScroll(row, scroll)
+    local inner, outer = boxOf(row), boxOf(scroll)
+    if not inner or not outer then return false end
+    return overlaps(inner, outer)
+end
+
+local function checkHands(client, window, tag)
+    local panel = client.KART.LCPanel
+    local child = panel.ScrollChild()
+    for n = 1, #(lastRaid or {}) do
+        local hand = panel.HandButton(lastRaid[n])
+        if hand then
+            T.eq(hand:GetParent() == child, false, tag .. " keeps a hand button out of the scroll child")
+            T.eq(ancestor(hand, window.tableScroll), false, tag .. " keeps a hand button out of the scroll")
+            T.eq(hand:IsShown(), false, tag .. " keeps a hand button hidden")
+        end
+    end
+    local line = window.headerLine
+    local bottom
+    if window.penBtn and window.penBtn:IsShown() then bottom = window.penBtn:GetBottom() end
+    if not bottom and window.penBadge and window.penBadge:IsShown() then
+        bottom = window.penBadge:GetBottom()
+    end
+    if bottom and line and line:IsShown() then
+        T.eq(bottom + SLOP >= line:GetTop(), true, tag .. " keeps the pen above the header line")
+    end
+end
+
+local function checkActions(client, window, tag)
+    local panel = client.KART.LCPanel
+    local buttons = {
+        panel.BallotButton(), panel.AwardButton(), panel.CorrectButton(),
+        panel.TakeButton(), panel.EndButton(),
+    }
+    local shown, bottom = {}, nil
+    for n = 1, #buttons do
+        local btn = buttons[n]
+        if btn and btn:IsShown() then
+            shown[#shown + 1] = btn
+            local y = btn:GetBottom()
+            if not bottom then bottom = y end
+            T.eq(math.abs((y or 0) - (bottom or 0)) <= SLOP, true, tag .. " lines the action buttons up")
+        end
+    end
+    local div = window.actionDiv
+    local left, right = window:GetLeft(), window:GetRight()
+    for n = 1, #shown do
+        local btn = shown[n]
+        T.eq(btn:GetTop() <= div:GetBottom() + SLOP, true, tag .. " keeps an action under the divider")
+        T.eq(btn:GetLeft() >= left + 12 - SLOP, true, tag .. " keeps an action inside the left inset")
+        T.eq(btn:GetRight() <= right - 12 + SLOP, true, tag .. " keeps an action inside the right inset")
+        for m = n + 1, #shown do
+            local other = boxOf(shown[m])
+            local mine = boxOf(btn)
+            if mine and other then
+                T.eq(overlaps(mine, other), false, tag .. " keeps the action buttons apart")
+            end
+        end
+    end
+end
+
+local function checkPanel(client, drops, scale, content)
+    local tag = string.format("panel drops %d scale %s font %d", drops, tostring(scale), content)
+    local panel = client.KART.LCPanel
+    local window = panel.Window()
+    T.eq(window and window._lcDesign, true, tag .. " opts into the design rules")
+    if not window then return end
+    local items = collect(window)
+    checkContain(window, items, tag)
+    checkGaps(items, tag)
+    checkText(items, tag)
+    checkButtons(items, tag)
+    local metrics = client.KART.LCWindows.last
+    local wantH = metrics.headerH >= 40 and 600 or 560
+    T.eq(math.abs(window:GetWidth() - 840) <= 1, true, tag .. " is 840 wide")
+    T.eq(math.abs(window:GetHeight() - wantH) <= 1, true, tag .. " uses the formula height")
+    T.eq(window:GetHeight() <= 600 + SLOP, true, tag .. " stays within 600")
+    local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+    T.eq(math.abs(window:GetLeft() - (vw / 2 - 182)) <= 1, true, tag .. " uses the design left")
+    T.eq(math.abs(window:GetTop() - (vh / 2 + 352)) <= 1, true, tag .. " uses the design top")
+    insideViewport(window, tag)
+    local row = panel.CandidateRow(ALRIC)
+    if row and row:IsShown() then checkColumns(row, tag) end
+    checkHands(client, window, tag)
+    checkActions(client, window, tag)
+    checkGap(client, tag)
+    T.truthy(panel.Selected(), tag .. " selects a drop")
+    local rows = shownCandidateRows(panel)
+    local hit = false
+    for n = 1, #rows do
+        if rowHitsScroll(rows[n], window.tableScroll) then hit = true end
+    end
+    T.eq(hit, true, tag .. " shows a candidate in the table")
+    if #(lastRaid or {}) <= 6 then
+        T.eq(window.tableScroll.track:IsShown(), false, tag .. " hides the candidate track")
+    end
+    local dropShown = drops >= 8 and content >= 20
+    T.eq(window.dropScroll.track:IsShown(), dropShown, tag .. " drop track follows the drop count")
+    if row and row.tipLines and row.tipLines.tier then
+        T.eq(#row.tipLines.tier, 5, tag .. " lists five tier slots")
+    end
+end
+
+local function checkPanelMin(client, tag)
+    local panel = client.KART.LCPanel
+    local window = panel.Window()
+    local windows = client.KART.LCWindows
+    local metrics = windows.last
+    T.eq(math.abs(window:GetHeight() - metrics.headerH) <= SLOP, true, tag .. " uses the header height")
+    T.eq(math.abs(window:GetWidth() - windows.MinWidth(window, metrics)) <= SLOP, true,
+        tag .. " uses the min width")
+    T.eq(window.penBtn:IsShown(), false, tag .. " hides the pen")
+    T.eq(window.headerLine:IsShown(), false, tag .. " hides the header line")
+    T.eq(window.tableScroll:IsShown(), false, tag .. " hides the table")
+    local title, badge = window.title, window.progressBadge
+    local minBtn, closeBtn = window.minBtn, window.closeBtn
+    T.eq(title:GetRight() + 6 <= badge:GetLeft() + SLOP, true, tag .. " title clears the badge")
+    T.eq(badge:GetRight() + 6 <= minBtn:GetLeft() + SLOP, true, tag .. " badge clears minimize")
+    T.eq(minBtn:GetRight() + 2 <= closeBtn:GetLeft() + SLOP, true, tag .. " minimize clears close")
+    T.eq(closeBtn:GetRight() <= window:GetRight() - 4 + SLOP, true, tag .. " close stays inset")
+    local _, _, _, alpha = window:GetBackdropBorderColor()
+    T.eq(alpha, 0.8, tag .. " uses the accent border")
+    local text = badge.text and badge.text:GetText() or ""
+    T.eq(string.find(text, " / ", 1, true), nil, tag .. " uses the short count")
+    for n = 1, #(lastRaid or {}) do
+        local row = panel.CandidateRow(lastRaid[n])
+        if row then T.eq(row:IsShown(), false, tag .. " hides the candidate rows") end
+    end
+    checkGap(client, tag)
 end
 
 local function matrix(drops)
@@ -380,6 +616,8 @@ local function matrix(drops)
             local font = FONTS[f]
             lay(alric, font.menu, font.content)
             checkWindow(alric, drops, scale, font.content)
+            placePanel(alric)
+            checkPanel(alric, drops, scale, font.content)
         end
     end
 end
@@ -415,6 +653,11 @@ local ok, err = xpcall(function()
         prepare(drops)
         matrix(drops)
     end
+
+    KARTTEST.uiScale = 1
+    lay(merrit, 20, 20)
+    placePanel(merrit)
+    checkPanel(merrit, 8, 1, 20)
 
     KARTTEST.uiScale = 1
     lay(alric, 11, 13)
@@ -455,13 +698,22 @@ local ok, err = xpcall(function()
 
     lay(alric, 11, 13)
     local small = alric.KART.LCWindows.last
+    local panelRow = alric.KART.LCPanel.CandidateRow(ALRIC)
+    local takeBtn = alric.KART.LCPanel.TakeButton()
+    local rowH13 = panelRow:GetHeight()
+    local takeW13 = takeBtn:GetWidth()
+    T.eq(math.abs(rowH13 - small.rowH) <= SLOP, true, "a candidate row uses rowH at font 13")
     lay(alric, 20, 20)
     local grown = alric.KART.LCWindows.last
     T.eq(grown.headerH > small.headerH, true, "headerH grows with the font")
     T.eq(grown.btnH > small.btnH, true, "btnH grows with the font")
     T.eq(grown.editH > small.editH, true, "editH grows with the font")
     T.eq(grown.rowH > small.rowH, true, "rowH grows with the font")
+    T.eq(panelRow:GetHeight() > rowH13, true, "a candidate row grows with the font")
+    T.eq(takeBtn:GetWidth() > takeW13, true, "the take button grows with the font")
     lay(alric, 11, 13)
+    T.eq(math.abs(panelRow:GetHeight() - rowH13) <= SLOP, true, "a candidate row shrinks with the font")
+    T.eq(math.abs(takeBtn:GetWidth() - takeW13) <= SLOP, true, "the take button shrinks with the font")
     checkWindow(alric, 8, 1, 13)
     checkMin(alric, "font 13 after the style round trip")
 
@@ -482,6 +734,123 @@ local ok, err = xpcall(function()
         T.eq(math.abs(vote:GetTop() - (vh / 2 + 352)) <= 1, true, "resetpos restores the design top")
         T.eq(vote:GetHeight() > alric.KART.LCWindows.last.headerH, true, "resetpos expands the window")
     end)
+
+    T.eq(escapeHas("KART_LCPanel"), true, "escape closes the panel")
+    T.eq(escapeHas("KART_LCVote"), false, "escape still leaves the vote window open")
+
+    RaidSim.As(merrit, function()
+        merrit.KART.LCPanel.Show()
+        local pen = merrit.KART.LCPanel.PenButton()
+        T.eq(pen:IsShown(), true, "the writer sees the pen")
+        pen:Click()
+        local entries = (KARTTEST.lastMenu or {}).entries or {}
+        T.eq(entries[1] and entries[1].kind, "title", "the pen menu titles the council")
+        T.eq(entries[1] and entries[1].text, merrit.KART.L.LC_MENU_COUNCIL,
+            "the council title is localized")
+        T.eq(entries[2] and entries[2].text, "Alric", "the council group lists Alric")
+        T.eq(entries[3] and entries[3].kind, "divider", "the pen menu splits the raid")
+        T.eq(entries[4] and entries[4].text, merrit.KART.L.LC_MENU_RAID, "the raid title is localized")
+        T.eq(entries[5] and entries[5].text, "Bramor", "the raid list starts with Bramor")
+        T.eq(entries[6] and entries[6].text, "Corvin", "the raid list includes Corvin")
+        T.eq(entries[7] and entries[7].text, "Sinja", "the raid list includes Sinja")
+    end)
+
+    prepare(1, 6)
+    KARTTEST.uiScale = 1
+    lay(alric, 11, 13)
+    placePanel(alric)
+    T.eq(alric.KART.LCPanel.Window().tableScroll.track:IsShown(), false,
+        "six candidates hide the candidate track")
+    local six = 0
+    for n = 1, #lastRaid do
+        local row = alric.KART.LCPanel.CandidateRow(lastRaid[n])
+        if row and row:IsShown() then six = six + 1 end
+    end
+    T.eq(six, 6, "six candidates are listed")
+
+    local ringA = KARTTEST.AddItem({ id = 249311, name = "Ring A", ilvl = 639 })
+    local ringB = KARTTEST.AddItem({ id = 249312, name = "Ring B", ilvl = 642 })
+    KARTTEST.equipLocs[249301] = "INVTYPE_FINGER"
+    RaidSim.As(alric, function()
+        local state = alric.KART.LC.State()
+        state.loadouts = state.loadouts or {}
+        state.loadouts[ALRIC] = { gear = { [11] = ringA.link, [12] = ringB.link } }
+        alric.KART.LCPanel.Refresh()
+        local row = alric.KART.LCPanel.CandidateRow(ALRIC)
+        local other = alric.KART.LCPanel.CandidateRow(SINJA)
+        local left = row:GetLeft()
+        T.eq(row.cols.gear:IsShown(), false, "known gear hides the text")
+        T.eq(row.gearIcons[1]:IsShown() and row.gearIcons[2]:IsShown(), true, "both gear slots show an icon")
+        T.eq(row.gearIcons[1]:GetWidth(), 20, "a gear icon is 20 wide")
+        T.eq(row.gearLevels[1]:GetText(), "639", "slot 1 shows its item level")
+        T.eq(row.gearLevels[2]:GetText(), "642", "slot 2 shows its item level")
+        T.eq(math.abs(row.gearIcons[1]:GetLeft() - (left + 312)) <= 1, true, "slot 1 starts at the gear column")
+        T.eq(math.abs(row.gearIcons[2]:GetLeft() - (left + 368)) <= 1, true, "slot 2 starts 56px later")
+        T.eq(math.abs(row.gearLevels[1]:GetLeft() - (left + 335)) <= 1, true, "the item level sits 3px after the icon")
+        T.eq(overlaps(boxOf(row.gearIcons[1]), boxOf(row.gearLevels[1])), false, "an icon clears its item level")
+        T.eq(overlaps(boxOf(row.gearLevels[1]), boxOf(row.gearIcons[2])), false, "slot 1 clears slot 2")
+        T.eq(other.cols.gear:IsShown(), true, "missing gear shows the dash")
+        T.eq(other.cols.gear:GetText(), alric.KART.L.LC_DASH, "missing gear is a dash")
+        T.eq(other.gearIcons[1]:IsShown(), false, "missing gear hides the icons")
+    end)
+    KARTTEST.equipLocs[249301] = nil
+    KARTTEST.items[249311] = nil
+    KARTTEST.items[249312] = nil
+
+    local function oneMin(voteOn, panelOn, tag)
+        RaidSim.As(alric, function()
+            local windows = alric.KART.LCWindows
+            local vote = alric.KART.LCVote.Window()
+            local window = alric.KART.LCPanel.Window()
+            windows.PlaceDefault(vote)
+            windows.PlaceDefault(window)
+            windows.SetMinimized(vote, voteOn)
+            windows.SetMinimized(window, panelOn)
+            if panelOn then
+                checkPanelMin(alric, tag)
+            else
+                checkGap(alric, tag)
+                local red, _, _, alpha = window:GetBackdropBorderColor()
+                T.eq(alpha, 1, tag .. " keeps the quiet border")
+                T.eq(red, 0.18, tag .. " keeps the quiet border color")
+            end
+            windows.SetMinimized(vote, false)
+            windows.SetMinimized(window, false)
+        end)
+    end
+    for s = 1, #SCALES do
+        KARTTEST.uiScale = SCALES[s]
+        for f = 1, #FONTS do
+            local font = FONTS[f]
+            lay(alric, font.menu, font.content)
+            placePanel(alric)
+            local tag = string.format("min scale %s font %d", tostring(SCALES[s]), font.content)
+            oneMin(false, true, tag .. " panel")
+            oneMin(true, false, tag .. " vote")
+            oneMin(true, true, tag .. " both")
+        end
+    end
+
+    prepare(1, 25)
+    KARTTEST.uiScale = 1
+    lay(alric, 11, 13)
+    placePanel(alric)
+    local crowded = alric.KART.LCPanel.Window()
+    T.eq(crowded.tableScroll.track:IsShown(), true, "twenty five candidates show the candidate track")
+    T.eq(crowded.tableScroll.track:GetRight() <= crowded.tableScroll:GetRight() + SLOP, true,
+        "the candidate track stays inside the scroll")
+    T.eq(crowded.tableScroll.track:GetLeft() >= crowded.tableScroll:GetLeft() - SLOP, true,
+        "the candidate track stays inside on the left")
+    local listed, seen = 0, false
+    for n = 1, #lastRaid do
+        local row = alric.KART.LCPanel.CandidateRow(lastRaid[n])
+        if row and row:IsShown() then
+            listed = listed + 1
+            if rowHitsScroll(row, crowded.tableScroll) then seen = true end
+        end
+    end
+    T.eq(listed, 25, "twenty five candidates are listed")
+    T.eq(seen, true, "a candidate stays inside the scroll view")
 
     KARTTEST.AdvanceTime(0.3)
     if os.getenv("KART_LC_UI_TIME") then

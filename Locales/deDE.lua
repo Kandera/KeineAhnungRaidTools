@@ -690,4 +690,6 @@ KART.L_deDE = {
     LC_MENU_AWARD = "Vergeben (%s)",
     LC_MENU_CORRECT = "Korrigieren auf %s",
     LC_MENU_TAKE = "Vergabe zurücknehmen",
+    LC_MENU_COUNCIL = "Council",
+    LC_MENU_RAID = "Übriger Raid",
 }

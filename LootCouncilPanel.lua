@@ -15,7 +15,7 @@ local Panel = KART.LCPanel
 local LC = KART.LC
 local LCSession = KART.LCSession
 
-local frame, title, closeBtn, minBtn, headerLine, measure, body
+local frame, title, closeBtn, minBtn, headerLine, body
 local progressBadge, penBtn, penBadge
 local dropRail, dropRailTitle, dropScroll, dropChild
 local dropHead, dropHeadIcon, dropHeadName, dropHeadMeta, dropHeadStatus
@@ -29,6 +29,7 @@ local dropPool, dropByKey = {}, {}
 local pick
 local sortKey, sortDir = "answer", 1
 local hintKind
+local copyByKey = {}
 
 local POPUP = "KART_LC_END_CONFIRM"
 local PIXEL = {
@@ -255,9 +256,14 @@ local function GearLinks(state, dropKey, guid)
     return bits
 end
 
--- C_Item.GetItemInfo's fourth return is the base item level. A miss stays nil.
+-- Bonus level first. GetItemInfo's fourth return is only the base level.
 local function ItemLevel(link)
-    if type(link) ~= "string" or not C_Item or not C_Item.GetItemInfo then return nil end
+    if type(link) ~= "string" or link == "" or not C_Item then return nil end
+    if C_Item.GetDetailedItemLevelInfo then
+        local detailed = C_Item.GetDetailedItemLevelInfo(link)
+        if type(detailed) == "number" then return detailed end
+    end
+    if not C_Item.GetItemInfo then return nil end
     local _, _, _, ilvl = C_Item.GetItemInfo(link)
     if type(ilvl) ~= "number" then return nil end
     return ilvl
@@ -390,11 +396,14 @@ local function SyncButtons(state)
     if correctBtn:IsShown() and winner and awarded then correctBtn:Enable() else correctBtn:Disable() end
     if takeBtn:IsShown() and awarded then takeBtn:Enable() else takeBtn:Disable() end
     if endBtn:IsShown() then endBtn:Enable() else endBtn:Disable() end
-    if awardBtn:IsEnabled() and awardBtn.SetBackdropBorderColor then
+    if not awardBtn.SetBackdropBorderColor then return end
+    if awardBtn:IsEnabled() then
         local r, g, b = 1, 1, 1
         local ui = UI()
         if ui and ui.AccentColor then r, g, b = ui:AccentColor() end
         awardBtn:SetBackdropBorderColor(r, g, b, 1)
+    else
+        awardBtn:SetBackdropBorderColor(0, 0, 0, 1)
     end
 end
 
@@ -542,36 +551,20 @@ local function Correct()
 end
 
 -- ===== Metrics =====
--- GetStringHeight is the font size once a template or SetFont exists.
--- The illustrated 14/22 px assume a live font. The formula is the rule.
-
-local function LineOf(fs, fallback)
-    if not fs or not fs.GetStringHeight then return fallback end
-    local ok, h = pcall(fs.GetStringHeight, fs)
-    if not ok or type(h) ~= "number" or h < 1 then return fallback end
-    return math.ceil(h)
-end
+-- LCWindows measures a set font as size + 2. Content 13 is lineH 15.
+-- The wide panel is the 20px step, when headerH reaches 40.
 
 local function Metrics()
-    local lineH = LineOf(measure, 13)
-    local subH = math.max(11, lineH - 2)
-    local btnLine = LineOf(ballotBtn and ballotBtn.text, 12)
-    local btnH = math.max(24, btnLine + 10)
-    local wide = lineH >= 18
-    return {
-        lineH = lineH,
-        subH = subH,
-        headerH = math.max(34, lineH + 18),
-        btnH = btnH,
-        rowH = math.max(26, lineH + 8),
-        tableHeadH = math.max(24, lineH + 10),
-        dropRowH = math.max(46, lineH + subH + 16),
-        dropHeadH = math.max(58, lineH + subH + 26),
-        actionBarH = math.max(40, btnH + 16),
-        panelW = 840,
-        panelH = wide and 600 or 560,
-        minW = wide and 360 or 300,
-    }
+    local windows = KART.LCWindows
+    local m = windows.Metrics()
+    m.panelW = 840
+    m.panelH = (m.headerH >= 40) and 600 or 560
+    local minW = windows.MinWidth(frame, m)
+    if type(minW) ~= "number" or minW < 1 then
+        minW = (m.headerH >= 40) and 360 or 300
+    end
+    m.minW = minW
+    return m
 end
 
 local function Accent()
@@ -621,31 +614,6 @@ local function InsertLink(link)
     if type(insert) == "function" then insert(link) end
 end
 
--- select(5, C_Item.GetItemInfoInstant) is the icon file id. The harness
--- leaves that return empty, so the question-mark icon stands in.
-local function IconFile(link)
-    if link and C_Item and C_Item.GetItemInfoInstant then
-        local file = select(5, C_Item.GetItemInfoInstant(link))
-        if type(file) == "number" then return file end
-    end
-    return 134400
-end
-
-local function WidgetChild(owner, key, globalName)
-    local child = owner and owner[key]
-    if type(child) == "table" or type(child) == "userdata" then return child end
-    local global = globalName and _G[globalName]
-    if type(global) == "table" or type(global) == "userdata" then return global end
-    return nil
-end
-
-local function ChromeReady()
-    local windows = KART.LCWindows
-    local ui = UI()
-    return ui and ui.CreateScrollArea and windows
-        and windows.CreateBadge and windows.CreateItemIcon and windows.Dress
-end
-
 -- ===== Widgets =====
 
 local function PaintBackdrop(widget, r, g, b, a)
@@ -666,110 +634,79 @@ local function Anchor(widget, point, rel, relPoint, x, y)
 end
 
 local function MakeBadge(parent)
-    local windows = KART.LCWindows
-    if windows and windows.CreateBadge then return windows.CreateBadge(parent) end
-    local badge = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    badge:SetHeight(20)
-    badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    badge.text:SetPoint("CENTER")
-    local ui = UI()
-    if ui and ui.RegisterLabel then ui:RegisterLabel(badge.text) end
-    function badge:SetBadge(text, r, g, b, bgAlpha)
-        self.text:SetText(text or "")
-        local w = (self.text.GetStringWidth and self.text:GetStringWidth() or 0) + 16
-        if w < 20 then w = 20 end
-        self:SetSize(w, 20)
-        PaintBackdrop(self, r or 0.08, g or 0.08, b or 0.09, bgAlpha or 0.9)
-        if self.SetBackdropBorderColor then
-            self:SetBackdropBorderColor(r or 0.45, g or 0.45, b or 0.45, 1)
-        end
-    end
+    local badge = KART.LCWindows.CreateBadge(parent)
+    badge.badgeH = KART.LCWindows.Metrics().badgeH
     return badge
 end
 
-local function MakeIcon(parent, size)
-    local windows = KART.LCWindows
-    if windows and windows.CreateItemIcon then
-        return windows.CreateItemIcon(parent, size)
-    end
-    local btn = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    btn:SetSize(size, size)
-    btn.tex = btn:CreateTexture(nil, "ARTWORK")
-    btn.tex:SetAllPoints()
-    local ka = KA()
-    if ka and ka.CropSpellIcon then ka.CropSpellIcon(btn.tex) end
-    btn.mark = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    btn.mark:SetPoint("BOTTOMRIGHT", -1, 1)
-    local ui = UI()
-    if ui and ui.RegisterLabel then ui:RegisterLabel(btn.mark) end
-    function btn:SetItem(link)
-        self.link = link
-        if self.tex and self.tex.SetTexture then self.tex:SetTexture(IconFile(link)) end
-    end
-    function btn:SetMark(text)
-        if self.mark then self.mark:SetText(text or "") end
-    end
-    btn:SetScript("OnEnter", function(self)
-        if type(self.link) ~= "string" or self.link == "" then return end
-        if not GameTooltip or not GameTooltip.SetHyperlink then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetHyperlink(self.link)
-        GameTooltip:Show()
-    end)
-    btn:SetScript("OnLeave", function()
-        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-    end)
-    btn:SetScript("OnClick", function(self)
-        InsertLink(self.link)
-    end)
-    return btn
+local function PaintBadge(badge, text, r, g, b, a)
+    if not badge then return end
+    local m = KART.LCWindows.Metrics()
+    badge.badgeH = m.badgeH
+    badge._lcR, badge._lcG, badge._lcB = r, g, b
+    badge._lcA = a or 0.22
+    badge:SetBadge(text, r, g, b, badge._lcA)
 end
 
-local function AttachScrollBar(scroll, name)
-    local bar = WidgetChild(scroll, "ScrollBar", name .. "ScrollBar")
-    local thumb
+local function FitBadge(badge, m)
+    if not badge or not badge._lcR or not badge.SetBadge then return end
+    badge.badgeH = m.badgeH
+    local text = badge.text and badge.text.GetText and badge.text:GetText() or ""
+    badge:SetBadge(text, badge._lcR, badge._lcG, badge._lcB, badge._lcA)
+end
+
+-- SetMark arrives with the next basis. Until then a corner string does the same job.
+local function MakeIcon(parent, size)
+    local icon = KART.LCWindows.CreateItemIcon(parent, size)
+    if icon.SetMark then return icon end
+    local mark = icon:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    mark:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
+    mark:SetJustifyH("RIGHT")
     local ui = UI()
-    if bar and ui and ui.StripScrollbarTextures then
-        thumb = ui:StripScrollbarTextures(scroll)
+    if ui and ui.RegisterLabel then ui:RegisterLabel(mark) end
+    function icon:SetMark(text)
+        mark:SetText(text or "")
     end
-    if not bar then
-        bar = CreateFrame("Frame", name .. "ScrollBar", scroll)
-        bar:SetWidth(14)
-        thumb = bar:CreateTexture(nil, "ARTWORK")
-        thumb:SetSize(6, 28)
-        thumb:SetPoint("TOP", bar, "TOP", 0, -2)
-        function bar:GetThumbTexture() return thumb end
-        scroll.ScrollBar = bar
-    end
-    if thumb and ui and ui.RegisterAccentTexture then ui:RegisterAccentTexture(thumb, 0.6) end
-    return bar
+    return icon
 end
 
 local function MakeScroll(parent, name)
-    local ui = UI()
-    if ui and ui.CreateScrollArea then
-        return ui:CreateScrollArea(parent, name, {
-            trackWidth = 14, thumbWidth = 6, thumbHeight = 28, alpha = 0.6,
-        })
-    end
-    local scroll = CreateFrame("ScrollFrame", name, parent, "UIPanelScrollFrameTemplate")
-    local child = CreateFrame("Frame", nil, scroll)
-    scroll:SetScrollChild(child)
-    local bar = AttachScrollBar(scroll, name)
-    function scroll:UpdateScrollVisibility(contentHeight)
-        local h = contentHeight or 0
-        if h < 1 then h = 1 end
-        child:SetHeight(h)
-        if not bar then return end
-        Anchor(bar, "TOPRIGHT", self, "TOPRIGHT", 0, 0)
-        bar:SetSize(14, math.max(self:GetHeight() or 0, 1))
-        if not self:IsShown() or h <= (self:GetHeight() or 0) then
-            bar:Hide()
-        else
-            bar:Show()
+    local scroll, child, thumb = UI():CreateScrollArea(parent, name, {
+        trackWidth = 14, thumbWidth = 6, thumbHeight = 28, alpha = 0.6,
+    })
+    scroll._lcKind = "scroll"
+    -- The scroll child is not placed by SetScrollChild. Without a point the
+    -- rows have no rectangle, in the harness and on a real frame.
+    child:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
+    return scroll, child, thumb
+end
+
+local function Clip(fs)
+    if not fs then return end
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    if fs.SetMaxLines then fs:SetMaxLines(1) end
+    fs._lcKind = "text"
+end
+
+local function Use(widget, on)
+    if not widget then return end
+    widget._lcLive = on and true or false
+    if on then widget:Show() else widget:Hide() end
+end
+
+local function ShowLive(list)
+    for i = 1, #list do
+        local widget = list[i]
+        if widget then
+            if widget._lcLive then widget:Show() else widget:Hide() end
         end
     end
-    return scroll, child, bar
+end
+
+local function HideWidgets(list)
+    for i = 1, #list do
+        if list[i] then list[i]:Hide() end
+    end
 end
 
 local function ApplyTitle()
@@ -783,27 +720,10 @@ local function ApplyTitle()
     title:SetText(text)
 end
 
-local function ToggleMin()
-    if not frame then return end
-    frame.minimized = not frame.minimized
-    Settings().lcPanelMin = frame.minimized and true or false
-    Panel.Refresh()
-end
-
-local function PlaceSaved()
-    local pos = Settings().lcPanelPos
-    local ka = KA()
-    frame:ClearAllPoints()
-    if type(pos) == "table" and ka and ka.IsSavedPosOnScreen
-        and ka.IsSavedPosOnScreen(pos.x, pos.y) then
-        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
-        return
-    end
-    frame:SetPoint("TOPLEFT", UIParent, "CENTER", -182, 352)
-end
-
 local function RememberEscape()
+    if frame._lcEscape then return end
     if KART.RegisterEscapeFrame then
+        frame._lcEscape = true
         KART.RegisterEscapeFrame(frame)
         return
     end
@@ -812,60 +732,6 @@ local function RememberEscape()
         if UISpecialFrames[i] == "KART_LCPanel" then return end
     end
     table.insert(UISpecialFrames, "KART_LCPanel")
-end
-
-local function DressLocal()
-    local ui = UI()
-    frame:SetMovable(true)
-    frame:EnableMouse(true)
-    frame:SetClampedToScreen(true)
-    frame:RegisterForDrag("LeftButton")
-    frame:SetScript("OnDragStart", function(self)
-        self.dragged = true
-        self:StartMoving()
-    end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local x, y = self:GetLeft(), self:GetTop()
-        if type(x) == "number" and type(y) == "number" then
-            Settings().lcPanelPos = { x = x, y = y }
-        end
-    end)
-    frame:SetScript("OnMouseUp", function(self)
-        local dragged = self.dragged
-        self.dragged = false
-        if dragged or not self.minimized then return end
-        ToggleMin()
-    end)
-    if ui and ui.ApplyPopupArtwork then ui:ApplyPopupArtwork(frame) end
-    if ui and ui.RegisterStrataFrame then ui:RegisterStrataFrame(frame) end
-    if ui and ui.AddShowFade then ui:AddShowFade(frame) end
-    if ui and ui.SetPixelBackdrop then
-        ui:SetPixelBackdrop(frame, PIXEL)
-        frame:SetBackdropColor(0.06, 0.06, 0.07, 0.94)
-        frame:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
-    end
-    title = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    if ui and ui.RegisterLabel then ui:RegisterLabel(title) end
-    frame.title = title
-    closeBtn = ui:CreateHeaderIconButton(frame, "×", function() frame:Hide() end)
-    frame.closeBtn = closeBtn
-    minBtn = ui:CreateHeaderIconButton(frame, "–", ToggleMin)
-    frame.minBtn = minBtn
-    minBtn:HookScript("OnEnter", function(self)
-        if not GameTooltip or not GameTooltip.SetText then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        local key = frame.minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN"
-        GameTooltip:SetText(Text(key))
-        GameTooltip:Show()
-    end)
-    minBtn:HookScript("OnLeave", function()
-        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-    end)
-    headerLine = ui:CreateHeaderLine(frame, -34)
-    frame.headerLine = headerLine
-    RememberEscape()
-    PlaceSaved()
 end
 
 local function EnsurePopup()
@@ -902,6 +768,12 @@ local function PaintSelect(widget, on)
         return
     end
     if widget.bar then widget.bar:Hide() end
+    if widget.won then
+        local s = KART.SUCCESS or { 0.35, 0.75, 0.35 }
+        widget:SetBackdropColor(s[1], s[2], s[3], 0.14)
+        widget:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
+        return
+    end
     if widget.stripe then
         local ui = UI()
         if ui and ui.GetRowStripeColor then
@@ -914,6 +786,30 @@ local function PaintSelect(widget, on)
     widget:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
 end
 
+local function BindTip(fs, key)
+    fs:EnableMouse(true)
+    fs.tipKey = key
+    fs:SetScript("OnEnter", function(self)
+        local row = self:GetParent()
+        local lines = row and row.tipLines and row.tipLines[key]
+        if type(lines) ~= "table" or #lines == 0 then return end
+        if not GameTooltip or not GameTooltip.SetOwner then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if GameTooltip.SetText then GameTooltip:SetText(lines[1]) end
+        if GameTooltip.AddLine then
+            for i = 2, #lines do GameTooltip:AddLine(lines[i], 1, 1, 1, true) end
+        end
+        if GameTooltip.Show then GameTooltip:Show() end
+    end)
+    fs:SetScript("OnLeave", function()
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
+    fs:SetScript("OnMouseUp", function(_, button)
+        local row = fs:GetParent()
+        if row and row.Click then row:Click(button) end
+    end)
+end
+
 local function BindColumns(btn)
     local cols = {}
     local ui = UI()
@@ -922,10 +818,13 @@ local function BindColumns(btn)
         if col.key ~= "mine" then
             local fs = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             fs:SetJustifyH(col.align)
-            fs:SetWordWrap(false)
-            fs:SetWidth(col.w)
-            fs:SetPoint("TOPLEFT", btn, "TOPLEFT", COL_X[col.key], -2)
+            Clip(fs)
+            fs:SetWidth(col.w - 8)
+            fs:SetPoint("LEFT", btn, "LEFT", COL_X[col.key] + 4, 0)
             if ui and ui.RegisterLabel then ui:RegisterLabel(fs) end
+            if col.key == "name" or col.key == "tier" or col.key == "vote" then
+                BindTip(fs, col.key)
+            end
             cols[col.key] = fs
         end
     end
@@ -937,34 +836,95 @@ local function BindColumns(btn)
     btn.cols = cols
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     btn.label:SetText("")
+    Clip(btn.label)
+    -- The columns own the visible text. An unanchored label still counts as
+    -- a widget and has no rectangle.
+    btn.label:Hide()
     if ui and ui.RegisterLabel then ui:RegisterLabel(btn.label) end
 end
 
+-- Known levels become icon + ilvl pairs. An unknown link stays the raw text.
 local function PaintGear(btn, links)
-    local cols = btn.cols
-    local known = {}
+    btn.gearLinks = links
+    btn.gearIlvl = {}
+    local known = #links > 0
     for i = 1, #links do
         local ilvl = ItemLevel(links[i])
-        if ilvl then known[#known + 1] = tostring(ilvl) end
+        if not ilvl then
+            known = false
+            break
+        end
+        btn.gearIlvl[i] = ilvl
     end
-    if #known > 0 then
-        cols.gear:SetText(table.concat(known, " "))
-    elseif #links > 0 then
+    btn.gearKnown = known
+    for i = 1, 2 do
+        local icon = btn.gearIcons[i]
+        if icon and type(links[i]) == "string" then icon:SetItem(links[i]) end
+        local level = btn.gearLevels and btn.gearLevels[i]
+        if level and btn.gearIlvl[i] then level:SetText(tostring(btn.gearIlvl[i])) end
+    end
+    local cols = btn.cols
+    if known then
+        cols.gear:SetText("")
+        return
+    end
+    if #links > 0 then
         cols.gear:SetText(table.concat(links, " "))
     else
         cols.gear:SetText(Text("LC_DASH"))
     end
-    for i = 1, 2 do
-        local icon = btn.gearIcons[i]
-        local link = links[i]
-        if type(link) == "string" then
-            icon:SetItem(link)
-            icon:Show()
-            Anchor(icon, "TOPLEFT", btn, "TOPLEFT", COL_X.gear + (i - 1) * 22, -3)
-        else
-            icon:Hide()
+end
+
+local TIER_TIP = {
+    { slot = 1, token = "INVTYPE_HEAD" },
+    { slot = 3, token = "INVTYPE_SHOULDER" },
+    { slot = 5, token = "INVTYPE_CHEST" },
+    { slot = 7, token = "INVTYPE_LEGS" },
+    { slot = 10, token = "INVTYPE_HAND" },
+}
+
+local function UnitOf(guid)
+    local kasc = LibStub("KASC-1.0", true)
+    local id = kasc and kasc.Identity
+    if id and id.FindUnitForKey then return id.FindUnitForKey(guid) end
+    return nil
+end
+
+local function NameLines(state, dropKey, guid)
+    local lines = {}
+    local load = state and state.loadouts and state.loadouts[guid]
+    local spec = type(load) == "table" and load.spec
+    if type(spec) == "string" and spec ~= "" then lines[#lines + 1] = spec end
+    local unit = UnitOf(guid)
+    if unit and UnitClass then
+        local className = UnitClass(unit)
+        if type(className) == "string" and className ~= "" then
+            lines[#lines + 1] = className
         end
     end
+    local lot = LotNumber(state, dropKey, guid)
+    if lot then lines[#lines + 1] = tostring(lot) end
+    if #lines == 0 then return nil end
+    return lines
+end
+
+local function TierLines(state, guid)
+    local load = state and state.loadouts and state.loadouts[guid]
+    local tier = type(load) == "table" and load.tier or nil
+    local lines = {}
+    for i = 1, #TIER_TIP do
+        local row = TIER_TIP[i]
+        local label = _G[row.token]
+        if type(label) ~= "string" or label == "" then label = row.token end
+        local link = type(tier) == "table" and tier[row.slot] or nil
+        local shown = Text("LC_DASH")
+        if type(link) == "string" and link ~= "" then
+            local ilvl = ItemLevel(link)
+            shown = ilvl and (tostring(ilvl)) or link
+        end
+        lines[#lines + 1] = label .. ": " .. shown
+    end
+    return lines
 end
 
 local function PaintFacts(btn, state, dropKey, guid)
@@ -977,6 +937,7 @@ local function PaintFacts(btn, state, dropKey, guid)
     cols.lot:SetTextColor(0.62, 0.64, 0.68)
     local names = VoteNames(state, dropKey, guid)
     cols.vote:SetText(tostring(#names))
+    cols.vote.names = names
     cols.vote.who = table.concat(names, " ")
     if #names > 0 then
         local vr, vg, vb = Accent()
@@ -1012,6 +973,7 @@ local function PaintRow(btn, state, dropKey, guid)
     local cols = btn.cols
     local award = AwardOf(state, dropKey)
     local won = type(award) == "table" and award.winnerGUID == guid
+    btn.won = won and true or false
     local name = Person(guid)
     if won then name = "|cff59bf59✓|r " .. name end
     cols.name:SetText(name)
@@ -1029,6 +991,12 @@ local function PaintRow(btn, state, dropKey, guid)
     PaintGear(btn, GearLinks(state, dropKey, guid))
     PaintFacts(btn, state, dropKey, guid)
     PaintMine(btn, state, dropKey, guid)
+    local names = cols.vote.names
+    btn.tipLines = {
+        name = NameLines(state, dropKey, guid),
+        tier = TierLines(state, guid),
+        vote = (type(names) == "table" and #names > 0) and names or nil,
+    }
 end
 
 local function OpenRowMenu(row)
@@ -1077,6 +1045,7 @@ local function TakeRow(i)
     local btn = rowPool[i]
     if btn then return btn end
     btn = CreateFrame("Button", nil, scrollChild, "BackdropTemplate")
+    btn._lcKind = "button"
     btn:SetSize(592, 26)
     PaintBackdrop(btn, 0.06, 0.06, 0.07, 0.9)
     btn.bar = btn:CreateTexture(nil, "ARTWORK")
@@ -1084,10 +1053,25 @@ local function TakeRow(i)
     btn.bar:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
     btn.bar:Hide()
     BindColumns(btn)
-    btn.gearIcons = { MakeIcon(btn, 20), MakeIcon(btn, 20) }
-    btn.mine = UI():CreateToggleChip(btn, "")
+    local ui = UI()
+    btn.gearIcons, btn.gearLevels = {}, {}
+    for n = 1, 2 do
+        local icon = MakeIcon(btn, 20)
+        icon:Hide()
+        btn.gearIcons[n] = icon
+        local level = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        level:SetJustifyH("LEFT")
+        Clip(level)
+        level:SetTextColor(0.92, 0.92, 0.94)
+        if ui and ui.RegisterLabel then ui:RegisterLabel(level) end
+        level:Hide()
+        btn.gearLevels[n] = level
+    end
+    btn.mine = ui:CreateToggleChip(btn, "")
+    btn.mine._lcKind = "button"
+    if btn.mine.text then btn.mine.text._lcKind = "text" end
     btn.mine:SetSize(36, 20)
-    Anchor(btn.mine, "TOPLEFT", btn, "TOPLEFT", COL_X.mine + 5, -3)
+    Anchor(btn.mine, "LEFT", btn, "LEFT", COL_X.mine + 5, 0)
     btn.mine:SetScript("OnClick", function()
         Panel.Select(btn.dropKey, btn.guid)
         SendBallot()
@@ -1131,8 +1115,11 @@ local function TakeHand(i)
     local btn = handPool[i]
     if btn then return btn end
     btn = UI():CreateModernButton(frame, "")
+    btn._lcKind = "button"
     btn.label = btn.text
+    if btn.text then btn.text._lcKind = "text" end
     btn:SetSize(120, 24)
+    btn._lcLive = false
     btn:Hide()
     btn:SetScript("OnClick", function()
         Panel.Hand(btn.guid)
@@ -1146,6 +1133,7 @@ local function TakeDrop(i)
     local btn = dropPool[i]
     if btn then return btn end
     btn = CreateFrame("Button", nil, dropChild, "BackdropTemplate")
+    btn._lcKind = "button"
     btn:SetSize(162, 46)
     PaintBackdrop(btn, 0.06, 0.06, 0.07, 0.9)
     btn.bar = btn:CreateTexture(nil, "ARTWORK")
@@ -1157,12 +1145,12 @@ local function TakeDrop(i)
     local ui = UI()
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     btn.label:SetJustifyH("LEFT")
-    btn.label:SetWordWrap(false)
+    Clip(btn.label)
     btn.label:SetWidth(110)
-    btn.label:SetPoint("TOPLEFT", btn.icon, "TOPRIGHT", 6, -2)
+    btn.label:SetPoint("TOPLEFT", btn, "TOPLEFT", 46, -8)
     btn.status = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     btn.status:SetJustifyH("LEFT")
-    btn.status:SetWordWrap(false)
+    Clip(btn.status)
     btn.status:SetWidth(110)
     btn.status:SetPoint("TOPLEFT", btn.label, "BOTTOMLEFT", 0, -2)
     if ui and ui.RegisterLabel then
@@ -1189,6 +1177,7 @@ end
 
 local function HideRest(pool, shown)
     for i = shown + 1, #pool do
+        pool[i]._lcLive = false
         pool[i]:Hide()
     end
 end
@@ -1282,13 +1271,23 @@ local function PaintDrops(state)
         btn.itemLink = link
         btn.label:SetText(link)
         btn.status:SetText(DropStatus(state, key))
+        local award = AwardOf(state, key)
+        if type(award) == "table" then
+            local s = KART.SUCCESS or { 0.35, 0.75, 0.35 }
+            btn.status:SetTextColor(s[1], s[2], s[3])
+        else
+            btn.status:SetTextColor(0.62, 0.64, 0.68)
+        end
         btn.icon:SetItem(link)
-        btn.icon:SetMark(marks[key] or "")
+        if btn.icon.SetMark then btn.icon:SetMark(marks[key] or "") end
         btn.picked = pick and pick.dropKey == key or false
         btn.stripe = false
+        btn.won = false
         PaintSelect(btn, btn.picked)
+        btn._lcLive = true
         btn:Show()
     end
+    copyByKey = marks
     HideRest(dropPool, #keys)
     return keys
 end
@@ -1310,6 +1309,7 @@ local function PaintCandidates(state, dropKey)
         PaintRow(btn, state, dropKey, guid)
         btn.picked = pick and pick.dropKey == dropKey and pick.winnerGUID == guid or false
         PaintSelect(btn, btn.picked)
+        btn._lcLive = true
         btn:Show()
     end
     HideRest(rowPool, #raid)
@@ -1331,12 +1331,13 @@ local function PaintHands(state)
         btn.guid = guid
         handByGuid[guid] = btn
         btn.label:SetText(Text("LC_BTN_HAND") .. " " .. Person(guid))
+        btn._lcLive = false
         btn:Hide()
     end
     HideRest(handPool, #list)
 end
 
-local function PenTargets(state)
+local function PenGroups(state)
     local council, rest = {}, {}
     local raid = state and state.raid or {}
     local me = UnitGUID("player")
@@ -1356,22 +1357,30 @@ local function PenTargets(state)
     end
     table.sort(council, byName)
     table.sort(rest, byName)
-    for i = 1, #rest do council[#council + 1] = rest[i] end
-    return council
+    return council, rest
+end
+
+local function AddPenButtons(root, list)
+    for i = 1, #list do
+        local guid = list[i]
+        root:CreateButton(Person(guid), function()
+            Panel.Hand(guid)
+            Panel.Refresh()
+        end)
+    end
 end
 
 local function OpenPenMenu(owner)
     local state = State()
     if not AmWriter(state) or not MenuUtil or not MenuUtil.CreateContextMenu then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        local list = PenTargets(state)
-        for i = 1, #list do
-            local guid = list[i]
-            root:CreateButton(Person(guid), function()
-                Panel.Hand(guid)
-                Panel.Refresh()
-            end)
-        end
+        local council, rest = PenGroups(state)
+        local split = #council > 0 and #rest > 0
+        if split and root.CreateTitle then root:CreateTitle(Text("LC_MENU_COUNCIL")) end
+        AddPenButtons(root, council)
+        if split and root.CreateDivider then root:CreateDivider() end
+        if split and root.CreateTitle then root:CreateTitle(Text("LC_MENU_RAID")) end
+        AddPenButtons(root, rest)
     end)
 end
 
@@ -1379,19 +1388,11 @@ local function PaintPen(state)
     local name = Person(state and state.writer)
     local label = string.format(Text("LC_PANEL_PEN"), name)
     penBtn.label:SetText(label .. " ▾")
-    penBadge:SetBadge(label, 0.20, 0.22, 0.26, 0.9)
+    PaintBadge(penBadge, label, 0.35, 0.37, 0.42, 0.30)
     local writer = AmWriter(state)
-    local live = state and not frame.minimized
-    if writer and state and not state.closed and live then
-        penBtn:Show()
-        penBadge:Hide()
-    elseif state and live then
-        penBtn:Hide()
-        penBadge:Show()
-    else
-        penBtn:Hide()
-        penBadge:Hide()
-    end
+    local open = state and not state.closed
+    Use(penBtn, writer and open)
+    Use(penBadge, state and not (writer and open))
 end
 
 local function PaintProgress(state, keys)
@@ -1400,8 +1401,13 @@ local function PaintProgress(state, keys)
         if AwardOf(state, keys[i]) then n = n + 1 end
     end
     local key = frame.minimized and "LC_PANEL_PROGRESS_SHORT" or "LC_PANEL_PROGRESS"
-    progressBadge:SetBadge(string.format(Text(key), n, total), 0.20, 0.22, 0.26, 0.9)
-    if not state then progressBadge:Hide() else progressBadge:Show() end
+    local r, g, b, a = 0.35, 0.37, 0.42, 0.22
+    if total > 0 and n == total then
+        local s = KART.SUCCESS or { 0.35, 0.75, 0.35 }
+        r, g, b, a = s[1], s[2], s[3], 0.22
+    end
+    PaintBadge(progressBadge, string.format(Text(key), n, total), r, g, b, a)
+    Use(progressBadge, state and true)
 end
 
 local function ApplyHint(state, open, writer, council)
@@ -1416,7 +1422,7 @@ local function ApplyHint(state, open, writer, council)
         hintKind = "view"
         hint:SetText(Text("LC_PANEL_VIEW"))
     end
-    if hintKind and not frame.minimized then hint:Show() else hint:Hide() end
+    Use(hint, hintKind ~= nil)
 end
 
 local function ApplyButtons(state)
@@ -1424,17 +1430,11 @@ local function ApplyButtons(state)
     local writer = AmWriter(state)
     local council = InCouncil(state)
     local ask = open and (writer or council)
-    if open and council then ballotBtn:Show() else ballotBtn:Hide() end
-    if ask then
-        awardBtn:Show()
-        correctBtn:Show()
-        takeBtn:Show()
-    else
-        awardBtn:Hide()
-        correctBtn:Hide()
-        takeBtn:Hide()
-    end
-    if writer then endBtn:Show() else endBtn:Hide() end
+    Use(ballotBtn, open and council)
+    Use(awardBtn, ask)
+    Use(correctBtn, ask)
+    Use(takeBtn, ask)
+    Use(endBtn, writer)
     ballotBtn.label:SetText(Text("LC_BTN_BALLOT"))
     awardBtn.label:SetText(Text("LC_BTN_AWARD"))
     correctBtn.label:SetText(Text("LC_BTN_CORRECT"))
@@ -1445,12 +1445,17 @@ local function ApplyButtons(state)
 end
 
 local function PaintHeaders()
+    local ar, ag, ab = Accent()
     for i = 1, #COLS do
         local col = COLS[i]
         local btn = headByKey[col.key]
         local label = Text(col.label)
-        if col.sort and col.key == sortKey then
+        local active = col.sort and col.key == sortKey
+        if active then
             label = label .. (sortDir < 0 and " ▼" or " ▲")
+            btn.label:SetTextColor(ar, ag, ab)
+        else
+            btn.label:SetTextColor(0.62, 0.64, 0.68)
         end
         btn.label:SetText(label)
     end
@@ -1468,17 +1473,64 @@ local function PaintHead(state, dropKey)
     dropHeadName:SetText(link)
     dropHeadMeta:SetText(MetaLine(state, dropKey))
     dropHeadIcon:SetItem(link)
+    if dropHeadIcon.SetMark then dropHeadIcon:SetMark(copyByKey[dropKey] or "") end
     dropHeadIcon:Show()
     local text, color = HeadStatus(state, dropKey)
     local r, g, b = 0.35, 0.55, 0.85
     if type(color) == "table" then r, g, b = color[1], color[2], color[3] end
-    dropHeadStatus:SetBadge(text, r, g, b, 0.35)
+    PaintBadge(dropHeadStatus, text, r, g, b, 0.30)
     dropHeadStatus:Show()
 end
 
 -- ===== Layout =====
 -- UpdateStyles calls Layout, not Refresh. Move what is already showing.
 -- Do not paint the cells again.
+
+local function PlaceGear(btn, m)
+    local cols = btn.cols
+    local known = btn.gearKnown and true or false
+    for i = 1, 2 do
+        local icon = btn.gearIcons[i]
+        local level = btn.gearLevels[i]
+        local ilvl = known and btn.gearIlvl[i]
+        if ilvl and icon and level then
+            local x = COL_X.gear + (i - 1) * 56
+            icon:SetSize(20, 20)
+            Anchor(icon, "LEFT", btn, "LEFT", x, 0)
+            icon:Show()
+            level:SetSize(32, m.lineH)
+            Anchor(level, "LEFT", btn, "LEFT", x + 23, 0)
+            level:Show()
+        else
+            if icon then icon:Hide() end
+            if level then level:Hide() end
+        end
+    end
+    if known then
+        cols.gear:Hide()
+        return
+    end
+    cols.gear:Show()
+    cols.gear:SetSize(COL_W.gear - 8, m.lineH)
+end
+
+local function FitRow(btn, m)
+    local cols = btn.cols
+    for i = 1, #COLS do
+        local col = COLS[i]
+        local fs = cols[col.key]
+        if fs then fs:SetSize(col.w - 8, m.lineH) end
+    end
+    local chip = btn.mine
+    if chip then
+        local sh = 12
+        if chip.text and chip.text.GetStringHeight then sh = chip.text:GetStringHeight() end
+        local h = math.max(20, sh + 6)
+        if h > m.rowH - 2 then h = m.rowH - 2 end
+        chip:SetSize(36, h)
+    end
+    PlaceGear(btn, m)
+end
 
 local function RelayoutRows(m)
     local n = 0
@@ -1489,16 +1541,24 @@ local function RelayoutRows(m)
             Anchor(btn, "TOPLEFT", scrollChild, "TOPLEFT", 0, -(n - 1) * m.rowH)
             btn:SetSize(592, m.rowH)
             if btn.bar then btn.bar:SetHeight(m.rowH) end
+            FitRow(btn, m)
         end
     end
     scrollChild:SetWidth(592)
     local content = n * m.rowH
     if content < 1 then content = 1 end
-    if tableScroll.UpdateScrollVisibility then
-        tableScroll:UpdateScrollVisibility(content)
-    else
-        scrollChild:SetHeight(content)
-    end
+    tableScroll:UpdateScrollVisibility(content)
+end
+
+local function PlaceDropText(btn, m)
+    local block = m.lineH + 2 + m.subH
+    local pad = (m.dropRowH - block) / 2
+    if pad < 2 then pad = 2 end
+    local textW = 162 - 46 - 6
+    btn.label:SetSize(textW, m.lineH)
+    Anchor(btn.label, "TOPLEFT", btn, "TOPLEFT", 46, -pad)
+    btn.status:SetSize(textW, m.subH)
+    Anchor(btn.status, "TOPLEFT", btn.label, "BOTTOMLEFT", 0, -2)
 end
 
 local function RelayoutDrops(m)
@@ -1511,35 +1571,42 @@ local function RelayoutDrops(m)
             Anchor(btn, "TOPLEFT", dropChild, "TOPLEFT", 0, -(n - 1) * step)
             btn:SetSize(162, m.dropRowH)
             if btn.bar then btn.bar:SetHeight(m.dropRowH) end
+            PlaceDropText(btn, m)
         end
     end
     dropChild:SetWidth(162)
     local content = n * step
     if content < 1 then content = 1 end
-    if dropScroll.UpdateScrollVisibility then
-        dropScroll:UpdateScrollVisibility(content)
-    else
-        dropChild:SetHeight(content)
-    end
+    dropScroll:UpdateScrollVisibility(content)
+end
+
+local function FitAction(btn, m, pad)
+    btn:SetHeight(m.btnH)
+    btn:SetWidth(60)
+    local ui = UI()
+    if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, pad) end
+    local w = btn:GetWidth() or 60
+    if w > 200 then btn:SetWidth(200) end
+end
+
+local function CapTitle(m, anchor)
+    KART.LCWindows.CapTitle(title, anchor, 6, m.lineH, 0)
 end
 
 local function PlaceHeader(m)
     ApplyTitle()
+    Clip(title)
     Anchor(title, "LEFT", frame, "TOPLEFT", 14, -m.headerH / 2)
-    Anchor(closeBtn, "TOPRIGHT", frame, "TOPRIGHT", -6, -4)
+    KART.LCWindows.PlaceHeaderButtons(frame, m.headerH)
     closeBtn:SetSize(26, 26)
-    Anchor(minBtn, "RIGHT", closeBtn, "LEFT", -2, 0)
     minBtn:SetSize(26, 26)
     if minBtn.text then minBtn.text:SetText(frame.minimized and "+" or "–") end
+    minBtn.tooltipText = Text(frame.minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
+    FitBadge(progressBadge, m)
+    FitBadge(penBadge, m)
     local penAnchor = minBtn
     if penBtn:IsShown() then
-        penBtn:SetHeight(m.btnH)
-        local ui = UI()
-        if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(penBtn, 28) end
-        local w = penBtn:GetWidth() or 120
-        if w < 120 then w = 120 end
-        if w > 200 then w = 200 end
-        penBtn:SetWidth(w)
+        FitAction(penBtn, m, 28)
         Anchor(penBtn, "RIGHT", minBtn, "LEFT", -8, 0)
         penAnchor = penBtn
     elseif penBadge:IsShown() then
@@ -1549,50 +1616,45 @@ local function PlaceHeader(m)
     if progressBadge:IsShown() then
         Anchor(progressBadge, "RIGHT", penAnchor, "LEFT", -8, 0)
     end
+    local capAnchor = progressBadge:IsShown() and progressBadge or penAnchor
+    CapTitle(m, capAnchor)
 end
 
 local function HideBody()
-    dropRail:Hide()
-    dropHead:Hide()
-    tableCard:Hide()
-    tableScroll:Hide()
-    actionDiv:Hide()
-    hint:Hide()
-    headerLine:Hide()
-    penBtn:Hide()
-    penBadge:Hide()
-    ballotBtn:Hide()
-    awardBtn:Hide()
-    correctBtn:Hide()
-    takeBtn:Hide()
-    endBtn:Hide()
+    HideWidgets({
+        dropRail, dropScroll, dropHead, tableCard, tableHead, tableScroll,
+        actionDiv, hint, headerLine, penBtn, penBadge,
+        ballotBtn, awardBtn, correctBtn, takeBtn, endBtn,
+    })
+    HideWidgets(rowPool)
+    HideWidgets(dropPool)
+end
+
+local function FrameBorder(minimized)
+    KART.LCWindows.PaintBorder(frame, minimized)
 end
 
 local function PlaceMin(m)
     frame:SetSize(m.minW, m.headerH)
+    FrameBorder(true)
     HideBody()
+    if progressBadge._lcLive then progressBadge:Show() end
     PlaceHeader(m)
-    if progressBadge:IsShown() then
-        Anchor(progressBadge, "RIGHT", minBtn, "LEFT", -8, 0)
-    end
 end
 
 local function PlaceActions(m)
-    local ui = UI()
     local x = 12
     local buttons = { ballotBtn, awardBtn, correctBtn, takeBtn }
     for i = 1, #buttons do
         local btn = buttons[i]
-        btn:SetHeight(m.btnH)
         if btn:IsShown() then
-            if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, 20) end
+            FitAction(btn, m, 20)
             Anchor(btn, "BOTTOMLEFT", frame, "BOTTOMLEFT", x, 8)
             x = x + (btn:GetWidth() or 0) + 8
         end
     end
-    endBtn:SetHeight(m.btnH)
     if endBtn:IsShown() then
-        if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(endBtn, 20) end
+        FitAction(endBtn, m, 20)
         Anchor(endBtn, "BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 8)
     end
     actionDiv:Show()
@@ -1611,63 +1673,87 @@ local function PlaceColumns(m)
     end
 end
 
+local function PlaceDropHead(m)
+    FitBadge(dropHeadStatus, m)
+    Anchor(dropHeadIcon, "LEFT", dropHead, "LEFT", 10, 0)
+    dropHeadIcon:SetSize(36, 36)
+    Anchor(dropHeadStatus, "RIGHT", dropHead, "RIGHT", -10, 0)
+    local statusW = dropHeadStatus:IsShown() and (dropHeadStatus:GetWidth() or 0) or 0
+    if statusW > 200 then statusW = 200 end
+    local nameW = 618 - 10 - 36 - 10 - statusW - 20
+    if nameW < 1 then nameW = 1 end
+    dropHeadName:SetSize(nameW, m.lineH)
+    Anchor(dropHeadName, "TOPLEFT", dropHeadIcon, "TOPRIGHT", 10, -2)
+    dropHeadMeta:SetSize(nameW, m.subH)
+    Anchor(dropHeadMeta, "TOPLEFT", dropHeadName, "BOTTOMLEFT", 0, -3)
+end
+
+local function RestoreBody()
+    dropRail:Show()
+    dropScroll:Show()
+    dropHead:Show()
+    tableCard:Show()
+    tableHead:Show()
+    tableScroll:Show()
+    headerLine:Show()
+    ShowLive({
+        penBtn, penBadge, hint, progressBadge,
+        ballotBtn, awardBtn, correctBtn, takeBtn, endBtn,
+    })
+    ShowLive(rowPool)
+    ShowLive(dropPool)
+end
+
+local function PlaceHint(m)
+    if not hint._lcLive then return end
+    hint:Show()
+    if hintKind == "empty" then
+        Anchor(hint, "TOPLEFT", tableCard, "TOPLEFT", 12, -m.tableHeadH - 8)
+    else
+        Anchor(hint, "BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 12)
+    end
+    hint:SetSize(400, m.lineH)
+end
+
 local function PlaceNormal(m)
     frame:SetSize(m.panelW, m.panelH)
+    FrameBorder(false)
+    RestoreBody()
     PlaceHeader(m)
-    headerLine:Show()
-    headerLine:ClearAllPoints()
-    headerLine:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -m.headerH)
-    headerLine:SetSize(m.panelW - 24, 1)
+    KART.LCWindows.MoveHeaderLine(frame, m.headerH)
     local top = m.headerH + 10
     local railH = m.panelH - top - m.actionBarH - 10
     if railH < 1 then railH = 1 end
-    dropRail:Show()
     Anchor(dropRail, "TOPLEFT", frame, "TOPLEFT", 12, -top)
     dropRail:SetSize(188, railH)
     Anchor(dropRailTitle, "TOPLEFT", dropRail, "TOPLEFT", 8, -6)
     dropRailTitle:SetSize(172, m.lineH)
     local titleH = 6 + m.lineH + 4
-    dropScroll:Show()
     Anchor(dropScroll, "TOPLEFT", dropRail, "TOPLEFT", 4, -titleH)
     dropScroll:SetSize(180, math.max(railH - titleH - 4, 1))
-    dropHead:Show()
     Anchor(dropHead, "TOPLEFT", dropRail, "TOPRIGHT", 10, 0)
     dropHead:SetSize(618, m.dropHeadH)
-    Anchor(dropHeadIcon, "LEFT", dropHead, "LEFT", 10, 0)
-    dropHeadIcon:SetSize(36, 36)
-    Anchor(dropHeadStatus, "RIGHT", dropHead, "RIGHT", -10, 0)
-    Anchor(dropHeadName, "TOPLEFT", dropHeadIcon, "TOPRIGHT", 10, -2)
-    dropHeadName:SetSize(340, m.lineH)
-    Anchor(dropHeadMeta, "TOPLEFT", dropHeadName, "BOTTOMLEFT", 0, -3)
-    dropHeadMeta:SetSize(340, m.subH)
+    PlaceDropHead(m)
     local tableH = railH - m.dropHeadH - 8
     if tableH < 1 then tableH = 1 end
-    tableCard:Show()
     Anchor(tableCard, "TOPLEFT", dropHead, "BOTTOMLEFT", 0, -8)
     tableCard:SetSize(618, tableH)
     Anchor(tableHead, "TOPLEFT", tableCard, "TOPLEFT", 0, 0)
     tableHead:SetSize(618, m.tableHeadH)
     PlaceColumns(m)
-    tableScroll:Show()
     Anchor(tableScroll, "TOPLEFT", tableCard, "TOPLEFT", 8, -m.tableHeadH)
     tableScroll:SetSize(606, math.max(tableH - m.tableHeadH - 4, 1))
     PlaceActions(m)
-    if hintKind then
-        hint:Show()
-        if hintKind == "empty" then
-            Anchor(hint, "TOPLEFT", tableCard, "TOPLEFT", 12, -m.tableHeadH - 8)
-        else
-            Anchor(hint, "BOTTOMLEFT", frame, "BOTTOMLEFT", 12, 12)
-        end
-        hint:SetSize(600, m.lineH)
-    end
+    PlaceHint(m)
 end
 
 function Panel.Layout(token)
     Panel.token = token
     Panel.layouts = (Panel.layouts or 0) + 1
     if not frame then return end
+    frame.minimized = KART.LCWindows.Minimized(frame)
     local m = Metrics()
+    PaintProgress(State(), DropKeys(State()))
     if frame.minimized then
         PlaceMin(m)
     else
@@ -1693,40 +1779,70 @@ local function ToggleSort(key)
     Panel.Refresh()
 end
 
+local function ShowMinTip(self)
+    if not GameTooltip or not GameTooltip.SetOwner then return end
+    local line = self.tooltipText
+    if type(line) ~= "string" or line == "" then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if GameTooltip.SetText then GameTooltip:SetText(line, 1, 1, 1) end
+    if GameTooltip.Show then GameTooltip:Show() end
+end
+
+local function AlignHead(label, btn, align, width)
+    label:ClearAllPoints()
+    if align == "RIGHT" then
+        label:SetPoint("RIGHT", btn, "RIGHT", -4, 0)
+    elseif align == "CENTER" then
+        label:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    else
+        label:SetPoint("LEFT", btn, "LEFT", 4, 0)
+    end
+    label:SetWidth(width - 8)
+end
+
 local function Build()
     if frame then return end
     frame = CreateFrame("Frame", "KART_LCPanel", UIParent, "BackdropTemplate")
     frame:SetSize(840, 560)
     frame.minimized = Settings().lcPanelMin and true or false
-    if ChromeReady() then
-        KART.LCWindows.Dress(frame, {
-            titleKey = "LC_PANEL_TITLE",
-            posKey = "lcPanelPos",
-            minKey = "lcPanelMin",
-            minWidth13 = 300,
-            minWidth20 = 360,
-            width = 840,
-            anchor = { -182, 352 },
-            escape = true,
-        })
-        title = frame.title
-        closeBtn = frame.closeBtn
-        minBtn = frame.minBtn
-        headerLine = frame.headerLine
-    else
-        DressLocal()
-    end
+    frame._lcMinKey = "lcPanelMin"
+    frame._lcPosKey = "lcPanelPos"
+    frame._lcDefX = -182
+    frame._lcDefY = 352
+    frame._lcMinW13 = 300
+    frame._lcMinW20 = 360
+    frame._lcWidth = 840
+    frame._lcDesign = true
+    frame._lcRelayout = function() Panel.Layout(Panel.token or 0) end
+    KART.LCWindows.Dress(frame, {
+        titleKey = "LC_PANEL_TITLE",
+        posKey = "lcPanelPos",
+        minKey = "lcPanelMin",
+        minWidth13 = 300,
+        minWidth20 = 360,
+        width = 840,
+        anchor = { x = -182, y = 352 },
+        escape = true,
+    })
+    title = frame.title
+    closeBtn = frame.closeBtn or frame.close
+    minBtn = frame.minBtn
+    headerLine = frame.headerLine
+    Clip(title)
+    RememberEscape()
+    minBtn:HookScript("OnEnter", ShowMinTip)
+    minBtn:HookScript("OnLeave", function()
+        if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
+    end)
     local ui = UI()
-    measure = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    measure:SetText("Ag")
-    if ui and ui.RegisterLabel then ui:RegisterLabel(measure) end
-    measure:Hide()
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(body) end
     body:Hide()
     progressBadge = MakeBadge(frame)
     penBtn = ui:CreateModernButton(frame, "")
     penBtn.label = penBtn.text
+    penBtn._lcKind = "button"
+    if penBtn.text then penBtn.text._lcKind = "text" end
     penBtn:SetScript("OnClick", function(self) OpenPenMenu(self) end)
     penBadge = MakeBadge(frame)
     penBtn:Hide()
@@ -1736,6 +1852,7 @@ local function Build()
     dropRailTitle = dropRail:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     dropRailTitle:SetJustifyH("LEFT")
     dropRailTitle:SetTextColor(0.62, 0.64, 0.68)
+    Clip(dropRailTitle)
     if ui and ui.RegisterLabel then ui:RegisterLabel(dropRailTitle) end
     dropScroll, dropChild = MakeScroll(dropRail, "KART_LCPanelDrops")
     dropHead = CreateFrame("Frame", nil, frame, "BackdropTemplate")
@@ -1743,16 +1860,17 @@ local function Build()
     dropHeadIcon = MakeIcon(dropHead, 36)
     dropHeadName = dropHead:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     dropHeadName:SetJustifyH("LEFT")
-    dropHeadName:SetWordWrap(false)
     dropHeadMeta = dropHead:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     dropHeadMeta:SetJustifyH("LEFT")
-    dropHeadMeta:SetWordWrap(false)
     dropHeadMeta:SetTextColor(0.62, 0.64, 0.68)
+    Clip(dropHeadName)
+    Clip(dropHeadMeta)
     if ui and ui.RegisterLabel then
         ui:RegisterLabel(dropHeadName)
         ui:RegisterLabel(dropHeadMeta)
     end
     dropHeadStatus = MakeBadge(dropHead)
+    dropHeadStatus.maxW = 200
     tableCard = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     PaintBackdrop(tableCard, 0.06, 0.06, 0.07, 0.90)
     tableHead = CreateFrame("Frame", nil, tableCard, "BackdropTemplate")
@@ -1760,10 +1878,12 @@ local function Build()
     for i = 1, #COLS do
         local col = COLS[i]
         local btn = CreateFrame("Button", nil, tableHead)
+        btn._lcKind = "button"
         btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        btn.label:SetAllPoints()
         btn.label:SetJustifyH(col.align)
         btn.label:SetTextColor(0.62, 0.64, 0.68)
+        AlignHead(btn.label, btn, col.align, col.w)
+        Clip(btn.label)
         if ui and ui.RegisterLabel then ui:RegisterLabel(btn.label) end
         if col.sort then
             btn:SetScript("OnClick", function() ToggleSort(col.key) end)
@@ -1776,40 +1896,52 @@ local function Build()
     hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hint:SetJustifyH("LEFT")
     hint:SetTextColor(0.62, 0.64, 0.68)
+    Clip(hint)
     if ui and ui.RegisterLabel then ui:RegisterLabel(hint) end
     hint:Hide()
-    local function action(parentText, handler, width)
+    local function action(parentText, handler)
         local btn = ui:CreateModernButton(frame, parentText)
         btn.label = btn.text
-        btn:SetSize(width, 24)
+        btn._lcKind = "button"
+        if btn.text then btn.text._lcKind = "text" end
+        btn:SetHeight(24)
         btn:SetScript("OnClick", handler)
         return btn
     end
     ballotBtn = action(Text("LC_BTN_BALLOT"), function()
         SendBallot()
         Panel.Refresh()
-    end, 120)
-    awardBtn = action(Text("LC_BTN_AWARD"), AskSelected, 120)
+    end)
+    awardBtn = action(Text("LC_BTN_AWARD"), AskSelected)
     correctBtn = action(Text("LC_BTN_CORRECT"), function()
         Correct()
         Panel.Refresh()
-    end, 120)
+    end)
     takeBtn = action(Text("LC_BTN_TAKEBACK"), function()
         TakeBack()
         Panel.Refresh()
-    end, 140)
-    endBtn = action(Text("LC_BTN_END"), OnEndClick, 160)
+    end)
+    endBtn = action(Text("LC_BTN_END"), OnEndClick)
     local danger = KART.DANGER or { 0.85, 0.30, 0.30 }
     endBtn:HookScript("OnEnter", function(self)
         if self.SetBackdropBorderColor then
             self:SetBackdropBorderColor(danger[1], danger[2], danger[3], 1)
         end
     end)
+    endBtn:HookScript("OnLeave", function(self)
+        if self.SetBackdropBorderColor then
+            self:SetBackdropBorderColor(0, 0, 0, 1)
+        end
+    end)
     frame.dropRail = dropRail
     frame.dropHead = dropHead
+    frame.dropScroll = dropScroll
     frame.tableCard = tableCard
     frame.tableScroll = tableScroll
     frame.actionDiv = actionDiv
+    frame.progressBadge = progressBadge
+    frame.penBtn = penBtn
+    frame.penBadge = penBadge
     if ui and ui.RegisterLocaleRefresher then
         ui:RegisterLocaleRefresher(function()
             if frame and frame:IsShown() then Panel.Refresh() end
@@ -1821,6 +1953,7 @@ end
 
 function Panel.Refresh()
     if not frame then return end
+    frame.minimized = KART.LCWindows.Minimized(frame)
     local state = State()
     EnsurePick(state)
     if body then body:SetText(BodyLine(state)) end
@@ -1850,6 +1983,7 @@ function Panel.BallotButton() return ballotBtn end
 function Panel.CorrectButton() return correctBtn end
 function Panel.TakeButton() return takeBtn end
 function Panel.PenButton() return penBtn end
+function Panel.Window() return frame end
 function Panel.MinButton() return minBtn end
 function Panel.CloseButton() return closeBtn end
 
@@ -1883,6 +2017,7 @@ end
 
 function Panel.Show()
     Build()
+    KART.LCWindows.PlaceDefault(frame)
     Panel.Refresh()
     frame:Show()
     if KART.LCWindows and KART.LCWindows.Layout then

@@ -690,6 +690,8 @@ KART.L_enUS = {
     LC_MENU_AWARD = "Award (%s)",
     LC_MENU_CORRECT = "Correct to %s",
     LC_MENU_TAKE = "Take the award back",
+    LC_MENU_COUNCIL = "Council",
+    LC_MENU_RAID = "Rest of the raid",
 }
 -- English is the master language.
 
