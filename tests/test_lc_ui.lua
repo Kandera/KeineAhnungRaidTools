@@ -2420,12 +2420,15 @@ local ok, err = xpcall(function()
         T.eq(height, header, "the minimized panel keeps the header height")
         T.eq(badgeOn, true, "the progress badge stays on the bar")
         T.eq(tip, alric.KART.L.LC_TIP_MIN, "the close button offers minimize")
+        T.eq(alric.env.KART_Settings.lcPanelMin, false,
+            "the close button does not save the panel minimize")
         RaidSim.As(alric, function()
             alric.KART.LCPanel.Window():Hide()
         end)
         shown, height = barOf(alric)
         T.eq(shown, true, "escape while drops are open keeps the bar")
         T.eq(height, header, "escape does not grow the bar")
+        T.eq(alric.env.KART_Settings.lcPanelMin, false, "escape does not save the panel minimize")
         RaidSim.As(merrit, function()
             merrit.env.KART_Settings.lcPanelMin = false
             merrit.KART.LCWindows.SetMinimized(merrit.KART.LCPanel.Window(), false)
@@ -2434,6 +2437,8 @@ local ok, err = xpcall(function()
         end)
         shown = barOf(merrit)
         T.eq(shown, true, "the writer's close minimizes the panel")
+        T.eq(merrit.env.KART_Settings.lcPanelMin, false,
+            "the writer's close does not save the panel minimize")
         local st = merrit.KART.LC.State()
         local awarded = {}
         for dropKey in pairs(st.drops) do awarded[#awarded + 1] = dropKey end
@@ -2484,6 +2489,162 @@ local ok, err = xpcall(function()
         KARTTEST.equipLocs[HEAD] = keptLoc
         for _, client in ipairs(sim.clients) do
             client.env.KART_Settings.lcPanelMin = false
+        end
+    end
+
+    do
+        local function escapeListed(name)
+            local list = _G.UISpecialFrames or {}
+            for i = 1, #list do
+                if list[i] == name then return true end
+            end
+            return false
+        end
+        local function shownSpecials()
+            local list = _G.UISpecialFrames or {}
+            local frames = {}
+            for i = 1, #list do
+                local special = _G[list[i]]
+                if special and special.IsShown and special:IsShown() then
+                    frames[#frames + 1] = special
+                end
+            end
+            return frames
+        end
+        local function restoreSpecials(frames, skip)
+            for i = 1, #frames do
+                if frames[i] ~= skip and frames[i].Show then frames[i]:Show() end
+            end
+        end
+        local function openEsc(id)
+            RaidSim.As(bramor, function()
+                T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+                    "session " .. id .. " publishes the council")
+            end)
+            local hash = merrit.KART.LC.SheetHash()
+            RaidSim.As(merrit, function()
+                T.eq(merrit.KART.LC.Broadcast({
+                    kind = "CL_OPENED",
+                    logNo = 1,
+                    generation = 1,
+                    sessionId = id,
+                    encounter = 3212,
+                    killedAt = 9600,
+                    drops = { { itemID = 249310, copy = 1 } },
+                    raid = { BRAMOR, MERRIT, ALRIC, SINJA },
+                    writer = MERRIT,
+                    sheetHash = hash,
+                }), true, "session " .. id .. " opens")
+            end)
+            KARTTEST.AdvanceTime(0.3)
+        end
+
+        reset()
+        refill()
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+            client.env.KART_Settings.lcTradeMin = false
+        end
+        bramor.env.KART_Settings.rcCouncilMembers = "Alric"
+        openEsc("ui-esc")
+
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            local windows = alric.KART.LCWindows
+            T.eq(window:IsShown(), true, "an open session shows the panel")
+            T.eq(windows.Minimized(window), false, "an open session shows the panel full")
+            T.eq(window:GetHeight() > windows.Metrics().headerH, true,
+                "the open panel is taller than the bar")
+            T.eq(alric.env.KART_Settings.lcPanelMin, false, "the open panel is not a saved minimize")
+            T.eq(escapeListed("KART_LCPanel"), true, "escape closes the open panel")
+            T.eq(escapeListed("KART_LCVote"), false, "escape still leaves the vote window")
+
+            local close = window.closeBtn
+            local hooks = close:GetScriptHooks("OnEnter")
+            T.eq(not hooks or #hooks == 0, true, "the close button does not hook its own tip")
+            close:GetScript("OnEnter")(close)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "the close tip wraps")
+            T.eq(GameTooltip:TipLines()[1].text, close.tooltipText, "the close tip shows the button text")
+            close:GetScript("OnLeave")(close)
+            local minBtn = alric.KART.LCPanel.MinButton()
+            minBtn:GetScript("OnEnter")(minBtn)
+            T.eq(GameTooltip:TipLines()[1].wrap, true, "the minimize tip wraps")
+            minBtn:GetScript("OnLeave")(minBtn)
+
+            local parent = UIParent
+            parent:Hide()
+            window:Hide()
+            local stayedHidden = not window:IsShown()
+            local unsaved = alric.env.KART_Settings.lcPanelMin ~= true
+            local notHeld = not windows.Minimized(window)
+            local stillListed = escapeListed("KART_LCPanel")
+            parent:Show()
+            T.eq(stayedHidden, true, "a hide while UIParent is hidden stays hidden")
+            T.eq(unsaved, true, "a hide while UIParent is hidden does not save")
+            T.eq(notHeld, true, "a hide while UIParent is hidden does not minimize")
+            T.eq(stillListed, true, "a hide while UIParent is hidden leaves escape armed")
+            alric.KART.LCPanel.Show()
+
+            minBtn:Click()
+            T.eq(alric.env.KART_Settings.lcPanelMin, true, "the minimize button saves")
+            T.eq(escapeListed("KART_LCPanel"), false, "a saved minimize lets escape through")
+            minBtn:Click()
+            T.eq(alric.env.KART_Settings.lcPanelMin, false, "restoring clears the saved minimize")
+            T.eq(windows.Minimized(window), false, "the minimize button opens the panel")
+            T.eq(escapeListed("KART_LCPanel"), true, "an open panel takes escape again")
+
+            _G.KART_LCPanel = window
+            local openFrames = shownSpecials()
+            local first = _G.CloseSpecialWindows()
+            T.eq(first, true, "the first escape closes a window")
+            T.eq(window:IsShown(), true, "the first escape leaves the panel bar")
+            T.eq(windows.Minimized(window), true, "the first escape minimizes the panel")
+            T.eq(alric.env.KART_Settings.lcPanelMin, false, "the first escape does not save the minimize")
+            T.eq(escapeListed("KART_LCPanel"), false, "the minimized panel leaves the escape list")
+            local second = _G.CloseSpecialWindows()
+            T.eq(second, false, "the second escape reaches the game menu")
+            T.eq(window:IsShown(), true, "the second escape leaves the bar")
+            restoreSpecials(openFrames, window)
+        end)
+
+        RaidSim.As(alric, function()
+            local lcTrade = alric.KART.LCTrade
+            lcTrade.Show()
+            local frame = lcTrade.Frame()
+            T.eq(escapeListed("KART_LCTrade"), true, "escape closes the open trade window")
+            _G.KART_LCTrade = frame
+            local openFrames = shownSpecials()
+            local first = _G.CloseSpecialWindows()
+            T.eq(first, true, "the first escape closes the trade window")
+            T.eq(lcTrade.IsShown(), false, "escape closes the trade window instead of minimizing it")
+            T.eq(alric.env.KART_Settings.lcTradeMin ~= true, true, "escape does not save the trade minimize")
+            local second = _G.CloseSpecialWindows()
+            T.eq(second, false, "the next escape reaches the game menu after trade")
+            restoreSpecials(openFrames, frame)
+            lcTrade.Show()
+            lcTrade.ToggleMin()
+            T.eq(lcTrade.Minimized(), true, "the trade button minimizes")
+            T.eq(escapeListed("KART_LCTrade"), false, "a minimized trade bar lets escape through")
+            lcTrade.ToggleMin()
+            T.eq(escapeListed("KART_LCTrade"), true, "an open trade window takes escape again")
+            lcTrade.Hide()
+        end)
+
+        reset()
+        refill()
+        openEsc("ui-esc-next")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            T.eq(window:IsShown(), true, "the session after escape shows the panel")
+            T.eq(alric.KART.LCWindows.Minimized(window), false, "the session after escape opens full")
+            T.eq(alric.env.KART_Settings.lcPanelMin, false,
+                "the session after escape is not saved minimized")
+            T.eq(window:GetHeight() > alric.KART.LCWindows.Metrics().headerH, true,
+                "the session after escape is taller than the bar")
+        end)
+        for _, client in ipairs(sim.clients) do
+            client.env.KART_Settings.lcPanelMin = false
+            client.env.KART_Settings.lcTradeMin = false
         end
     end
 

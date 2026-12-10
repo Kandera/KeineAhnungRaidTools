@@ -448,11 +448,12 @@ function nsProto:CreateHeaderIconButton(parent, glyph, onClick)
     btn.text:SetText(glyph or "×")
     self:RegisterCloseButtonText(btn.text)
     -- GameTooltip:SetOwner is GameTooltip.lua:171. SetText is GameTooltip.lua:190.
+    -- The sixth argument wraps. A one-word header tip still draws as one line.
     btn:SetScript("OnEnter", function(s)
         s.text:SetTextColor(self:AccentColor())
         if not s.tooltipText or not GameTooltip or not GameTooltip.SetOwner then return end
         GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
-        if GameTooltip.SetText then GameTooltip:SetText(s.tooltipText, 1, 1, 1) end
+        if GameTooltip.SetText then GameTooltip:SetText(s.tooltipText, 1, 1, 1, nil, true) end
         if GameTooltip.Show then GameTooltip:Show() end
     end)
     btn:SetScript("OnLeave", function(s)

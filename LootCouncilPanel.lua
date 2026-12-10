@@ -9,7 +9,10 @@
 -- takeover timer, and neither one changes who holds the items.
 -- While that session is still open and a drop is still open, the close
 -- button and Escape minimize the panel for the writer and the council.
--- A real close waits until the session has ended or every drop is awarded.
+-- That tuck is not saved. The minimized bar leaves UISpecialFrames, so the
+-- next Escape reaches the game menu. A hide while UIParent is hidden is
+-- not a player close. A real close waits until the session has ended or
+-- every drop is awarded.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -1757,6 +1760,7 @@ local function PlaceMin(m)
     HideBody()
     if progressBadge._lcLive then progressBadge:Show() end
     PlaceHeader(m)
+    KART.LCWindows.SetEscape(frame, false)
 end
 
 local function PlaceActions(m)
@@ -1861,6 +1865,7 @@ local function PlaceNormal(m)
     tableScroll:SetSize(606, math.max(tableH - m.tableHeadH - 4, 1))
     PlaceActions(m)
     PlaceHint(m)
+    KART.LCWindows.SetEscape(frame, true)
 end
 
 local function RepaintAccent()
@@ -1916,27 +1921,13 @@ local function ToggleSort(key)
     Panel.Refresh()
 end
 
-local function ShowMinTip(self)
-    if not GameTooltip or not GameTooltip.SetOwner then return end
-    local line = self.tooltipText
-    if type(line) ~= "string" or line == "" then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    -- GameTooltip:SetText is GameTooltip.lua:190. The last argument wraps.
-    if GameTooltip.SetText then GameTooltip:SetText(line, 1, 1, 1, nil, true) end
-    if GameTooltip.Show then GameTooltip:Show() end
-end
-
-local function HideTip()
-    if GameTooltip and GameTooltip.Hide then GameTooltip:Hide() end
-end
-
 -- Escape hides through UISpecialFrames. That hide has no button handler, so
 -- the panel puts the bar back when the session still has an open drop.
+-- The tuck is not written to lcPanelMin. Only the minimize button saves.
 local function KeepBar()
     if not frame then return end
-    if not frame:IsShown() then frame:Show() end
     local windows = KART.LCWindows
-    if windows and windows.SetMinimized then windows.SetMinimized(frame, true) end
+    if windows and windows.HoldMinimized then windows.HoldMinimized(frame) end
 end
 
 local function OnCloseClick()
@@ -1954,6 +1945,9 @@ local function OnPanelHide()
         closing = false
         return
     end
+    -- Alt+Z and a cutscene hide UIParent. That is not the player closing
+    -- the panel, so it must not tuck and must not save.
+    if UIParent and UIParent.IsShown and not UIParent:IsShown() then return end
     if not ShouldTuck() then return end
     KeepBar()
 end
@@ -2003,11 +1997,7 @@ local function Build()
     frame:HookScript("OnHide", OnPanelHide)
     if closeBtn then
         closeBtn:SetScript("OnClick", OnCloseClick)
-        closeBtn:HookScript("OnEnter", ShowMinTip)
-        closeBtn:HookScript("OnLeave", HideTip)
     end
-    minBtn:HookScript("OnEnter", ShowMinTip)
-    minBtn:HookScript("OnLeave", HideTip)
     local ui = UI()
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(body) end

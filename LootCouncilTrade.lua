@@ -1446,6 +1446,10 @@ end
 local function PlaceBody(m)
     local minimized = Minimized()
     PaintChrome(minimized)
+    -- A minimized bar stays shown. Taking its name out of UISpecialFrames
+    -- lets the next Escape reach the game menu. An expanded window still closes.
+    local windows = KART.LCWindows
+    if windows and windows.SetEscape then windows.SetEscape(tradeFrame, not minimized) end
     if minimized then
         if scroll then scroll:Hide() end
         if tradeFrame.headerLine then tradeFrame.headerLine:Hide() end
