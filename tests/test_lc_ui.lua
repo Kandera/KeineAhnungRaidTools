@@ -304,6 +304,13 @@ local ok, err = xpcall(function()
         T.eq(labels[1], "BIS", "the first default button is BIS")
         T.eq(labels[4], "Other", "the fourth default button is Other")
         T.eq(labels[5], "Transmog", "the last default button is Transmog")
+        local mog = alric.KART.LCVote.AnswerButton(1, 6)
+        T.eq(mog.tooltipText, "Marked as transmog.", "the transmog chip explains itself")
+        local edgeR, edgeG = mog:GetBackdropBorderColor()
+        T.eq(math.abs((edgeR or 0) - 0.55) < 0.01 and math.abs((edgeG or 0) - 0.38) < 0.01,
+            true, "the transmog chip keeps a purple edge")
+        T.eq(alric.KART.LCVote.AnswerButton(1, 1).tooltipText, nil,
+            "a plain chip has no tooltip")
         local cards = alric.KART.LCVote.Cards(alric.KART.LC.State())
         T.eq(#cards, 2, "two items are two cards")
         T.eq(#cards[1].keys, 2, "two copies are one card")
@@ -1748,12 +1755,26 @@ local ok, err = xpcall(function()
             T.eq(shown:find(longNote, 1, true), nil, "the item name does not carry the note")
             T.eq(painted.noteBox:GetText(), string.rep("n", 120),
                 "the note box keeps 120 characters")
+            T.eq(window.progressBadge.text:GetText(), "1/1",
+                "a tall header uses the short count")
             alric.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 15, contentSize = 13,
             })
             alric.KART.LCWindows.Layout()
             T.eq(alric.KART.LCVote.CardFrame(1).name:GetText(), shown,
                 "a smaller font sets the same name again")
+            T.eq(window.progressBadge.text:GetText(), "1/1 answered",
+                "a short header spells out the count")
+            T.eq(window.testTag:IsShown(), false, "a live session hides the test tag")
+            painted.noteBox:SetFocus()
+            painted.noteBox:SetText("half typed")
+            painted.noteBox:GetScript("OnTextChanged")(painted.noteBox)
+            alric.KART.LCVote.Refresh()
+            T.eq(painted.noteBox:GetText(), "half typed", "a focused note is not replaced")
+            painted.noteBox:ClearFocus()
+            alric.KART.LCVote.Refresh()
+            T.eq(painted.noteBox:GetText(), "half typed",
+                "an unsent note stays after the focus leaves")
         end)
     end
     buttons()

@@ -6,8 +6,6 @@
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
-local KAUI = LibStub("KAUI-1.0")
-
 KART.LCVote = KART.LCVote or {}
 local Vote = KART.LCVote
 local LC = KART.LC
@@ -190,6 +188,50 @@ local function BoxNote(row)
     return note
 end
 
+-- An unsent note survives a layout caused by someone else's answer.
+-- It lives until this card is sent, or the session id changes.
+-- A layout SetText must not count as typing. EditBox:SetText is
+-- EditBox.lua:347. Whether that call fires OnTextChanged is unbelegt.
+local noteDrafts = { session = nil, text = {} }
+local paintingNote = false
+
+local function CardId(card)
+    local keys = card and card.keys
+    if type(keys) ~= "table" then return nil end
+    local id = keys[1]
+    if type(id) ~= "string" or id == "" then return nil end
+    return id
+end
+
+local function KeepDrafts(state)
+    local id = state and state.sessionId
+    if noteDrafts.session == id then return end
+    noteDrafts.session = id
+    noteDrafts.text = {}
+end
+
+local function RememberDraft(box)
+    if paintingNote then return end
+    local row = box and box.row
+    local id = CardId(row and row.card)
+    if not id then return end
+    KeepDrafts(State())
+    noteDrafts.text[id] = box:GetText() or ""
+end
+
+local function ForgetDraft(card)
+    local id = CardId(card)
+    if not id then return end
+    noteDrafts.text[id] = nil
+end
+
+local function DraftText(state, card)
+    KeepDrafts(state)
+    local id = CardId(card)
+    if not id then return nil end
+    return noteDrafts.text[id]
+end
+
 -- senderNo on the row is whoever arrived last. The next number for this
 -- character is the one stored under their own GUID.
 SendCard = function(row, index)
@@ -203,6 +245,7 @@ SendCard = function(row, index)
     if type(data) ~= "table" then return end
     local note = BoxNote(row)
     local keys = data.keys or {}
+    local sent = false
     for i = 1, #keys do
         local dropKey = keys[i]
         if state.drops and state.drops[dropKey] then
@@ -215,8 +258,10 @@ SendCard = function(row, index)
                 index = index,
                 note = note,
             })
+            sent = true
         end
     end
+    if sent then ForgetDraft(data) end
     Vote.Refresh()
 end
 
@@ -259,14 +304,24 @@ local function AutoPass(link)
     return rel.Usable(link) == false
 end
 
--- select is Core/Lua/basic.lua. The 5th return is the icon file id.
-local function IconFile(link)
-    if type(link) ~= "string" or link == "" or not C_Item or not C_Item.GetItemInfoInstant then
-        return 134400
+-- The localized slot name is the global string of the same name (INVTYPE_*).
+-- That global has no single annotation page (unbelegt).
+local function SlotName(equipLoc)
+    if type(equipLoc) ~= "string" or equipLoc == "" then return "" end
+    local named = _G[equipLoc]
+    if type(named) == "string" and named ~= "" then return named end
+    return ""
+end
+
+-- C_Item.GetDetailedItemLevelInfo is ItemDocumentation.lua:126.
+-- The 4th return of GetItemInfo is the base level (ItemDocumentation.lua:223).
+local function ItemLevel(link, base)
+    if type(link) == "string" and C_Item and C_Item.GetDetailedItemLevelInfo then
+        local detailed = C_Item.GetDetailedItemLevelInfo(link)
+        if type(detailed) == "number" then return detailed end
     end
-    local file = select(5, C_Item.GetItemInfoInstant(link))
-    if type(file) == "number" then return file end
-    return 134400
+    if type(base) == "number" then return base end
+    return nil
 end
 
 local function MetaLine(drop)
@@ -276,11 +331,19 @@ local function MetaLine(drop)
         if type(drop.itemID) ~= "number" then return "" end
         link = "item:" .. drop.itemID
     end
-    local _, _, _, ilvl, _, _, _, _, equipLoc = C_Item.GetItemInfo(link)
-    local slot = type(equipLoc) == "string" and equipLoc or ""
-    if slot ~= "" and type(ilvl) == "number" then return slot .. " · ilvl " .. ilvl end
-    if type(ilvl) == "number" then return "ilvl " .. ilvl end
-    return slot
+    -- 7th itemSubType, 9th itemEquipLoc (ItemDocumentation.lua:227 and :229).
+    local _, _, _, ilvl, _, _, subType, _, equipLoc = C_Item.GetItemInfo(link)
+    local parts = {}
+    local slot = SlotName(equipLoc)
+    if slot ~= "" then parts[#parts + 1] = slot end
+    if type(subType) == "string" and subType ~= "" then parts[#parts + 1] = subType end
+    local head = table.concat(parts, " · ")
+    local level = ItemLevel(link, ilvl)
+    if type(level) == "number" then
+        if head ~= "" then return head .. " · ilvl " .. level end
+        return "ilvl " .. level
+    end
+    return head
 end
 
 -- string.format is Core/Lua/string.lua:69.
@@ -297,35 +360,22 @@ local function StatusText(labels, mine, auto)
     return Text("LC_VOTE_OPEN"), false
 end
 
-local function ChipColor(index)
-    if index == 1 then return 0.48, 0.50, 0.54 end
-    if index == 2 then
-        local r, g, b = 1, 1, 1
-        if KART.UI and KART.UI.AccentColor then r, g, b = KART.UI:AccentColor() end
-        if KAUI.Lighten then return KAUI.Lighten(r, g, b, 0.25) end
-        return r, g, b
-    end
-    if index == 3 then return 0.35, 0.78, 0.50 end
-    if index == 4 then
-        local warn = KART.WARNING or { 0.90, 0.70, 0.20 }
-        return warn[1], warn[2], warn[3]
-    end
-    if index == Vote.TransmogIndex() then return 0.72, 0.56, 0.90 end
-    return 0.68, 0.72, 0.78
-end
-
+-- Idle chips stay dark. Only transmog keeps a tint, and only on the border.
+-- A chosen chip is already the accent color from PaintChip.
 local function TintChip(btn, index)
-    if not btn or not btn.SetBackdropColor then return end
-    local r, g, b = ChipColor(index)
-    if btn.chipOn then
-        btn:SetBackdropColor(r, g, b, 0.55)
-        btn:SetBackdropBorderColor(r, g, b, 1)
-        if btn.text and btn.text.SetTextColor then btn.text:SetTextColor(1, 1, 1) end
+    if not btn or btn.chipOn then
+        if btn then btn.tooltipText = nil end
         return
     end
-    btn:SetBackdropColor(0.08, 0.08, 0.08, 0.9)
-    btn:SetBackdropBorderColor(r, g, b, 0.85)
-    if btn.text and btn.text.SetTextColor then btn.text:SetTextColor(0.78, 0.80, 0.84) end
+    if btn.SetBackdropBorderColor then
+        btn:SetBackdropBorderColor(0.22, 0.24, 0.28, 1)
+    end
+    btn.tooltipText = nil
+    if index ~= Vote.TransmogIndex() then return end
+    if btn.SetBackdropBorderColor then
+        btn:SetBackdropBorderColor(0.55, 0.38, 0.78, 0.8)
+    end
+    btn.tooltipText = Text("LC_VOTE_TRANSMOG_TIP")
 end
 
 local function HideRow(row)
@@ -403,9 +453,6 @@ local function TakeCard(i)
         row.accent:SetColorTexture(r, g, b, 1)
     end
     row.icon = LCWindows.CreateItemIcon(row, 34)
-    row.copy = row.icon:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.copy._lcKind = "text"
-    if row.copy.SetFont then row.copy:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
     row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     row.name._lcKind = "text"
     if row.name.SetJustifyH then row.name:SetJustifyH("LEFT") end
@@ -433,7 +480,10 @@ local function TakeCard(i)
     if row.noteHint.SetTextColor then row.noteHint:SetTextColor(0.42, 0.44, 0.48) end
     if ui and ui.RegisterLabel then ui:RegisterLabel(row.noteHint) end
     row.noteHint:SetText(Text("LC_VOTE_NOTE_HINT"))
-    Chain(row.noteBox, "OnTextChanged", HintShown)
+    Chain(row.noteBox, "OnTextChanged", function(box)
+        HintShown(box)
+        RememberDraft(box)
+    end)
     Chain(row.noteBox, "OnEditFocusGained", function(box) if box.hint then box.hint:Hide() end end)
     Chain(row.noteBox, "OnEditFocusLost", function(box)
         HintShown(box)
@@ -558,17 +608,36 @@ local function PlaceNote(row, m, headH, zoneH, zoneW)
 end
 
 local function PaintCopy(row, n)
-    local copy = row.copy
+    if not row.icon or not row.icon.SetMark then return end
     if n <= 1 then
-        copy:Hide()
+        row.icon:SetMark(nil)
         return
     end
-    copy:SetText("×" .. n)
-    if copy.SetFont then copy:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
-    copy:ClearAllPoints()
-    copy:SetPoint("BOTTOMRIGHT", row.icon, "BOTTOMRIGHT", -1, 1)
-    LCWindows.FitText(copy, 28, 12)
-    copy:Show()
+    row.icon:SetMark("×" .. n)
+end
+
+local function StatusPaint(dim, chosen)
+    if dim then
+        local warn = KART.WARNING or { 0.90, 0.70, 0.20 }
+        return warn[1], warn[2], warn[3], 0.20, Text("LC_VOTE_AUTOPASS_TIP")
+    end
+    if type(chosen) == "number" then
+        local r, g, b = 0.45, 0.55, 0.85
+        if KART.UI and KART.UI.AccentColor then r, g, b = KART.UI:AccentColor() end
+        return r, g, b, 0.25, nil
+    end
+    return 0.35, 0.37, 0.42, 0.20, nil
+end
+
+local function PaintCardEdge(row, dim, answered)
+    if not row.SetBackdropBorderColor then return end
+    if answered and not dim then
+        local r, g, b = 0.45, 0.55, 0.85
+        if KART.UI and KART.UI.AccentColor then r, g, b = KART.UI:AccentColor() end
+        row:SetBackdropBorderColor(r, g, b, 0.45)
+        return
+    end
+    row:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
 end
 
 local function PlaceCard(row, m, cardW, y)
@@ -586,19 +655,29 @@ local function PlaceCard(row, m, cardW, y)
     local status = StatusText(labels, mine, dim)
     row.name:SetText(head)
     row.meta:SetText(MetaLine(drop))
-    row.icon:SetItem(link or head, IconFile(link or head))
+    row.icon:SetItem(link)
+    local sr, sg, sb, sa, tip = StatusPaint(dim, chosen)
     row.status.badgeH = m.badgeH
     row.status.maxW = 116
-    row.status:SetBadge(status, 0.42, 0.44, 0.48, 0.9)
+    row.status.tooltipText = tip
+    row.status:SetBadge(status, sr, sg, sb, sa)
     PaintCopy(row, #(data.keys or {}))
     PaintChips(row, labels, chosen, dim)
-    local note = mine and mine.note or ""
-    row.noteBox:SetText(NoteCap(type(note) == "string" and note or ""))
-    HintShown(row.noteBox)
+    local box = row.noteBox
+    local focused = box.HasFocus and box:HasFocus() == true
+    if not focused then
+        local note = DraftText(state, data)
+        if note == nil then note = mine and mine.note or "" end
+        paintingNote = true
+        box:SetText(NoteCap(type(note) == "string" and note or ""))
+        paintingNote = false
+    end
+    HintShown(box)
+    PaintCardEdge(row, dim, mine ~= nil)
     -- Region:SetAlpha is Region.lua:45. A full card stays up, only dimmed.
     row:SetAlpha(dim and 0.78 or 1)
     if row.accent then
-        row.accent:SetShown(mine ~= nil)
+        row.accent:SetShown(mine ~= nil and not dim)
     end
     local badgeW = row.status:GetWidth() or 0
     if badgeW < 1 then badgeW = 40 end
@@ -676,13 +755,36 @@ local function PlaceFooter(m)
     return h
 end
 
-local function ProgressText(state, shown, me, minimized)
+local function ProgressText(state, shown, me, short)
     local answered = 0
     for i = 1, #shown do
         if FirstAnswer(state, shown[i], me) then answered = answered + 1 end
     end
-    local key = minimized and "LC_VOTE_ANSWERED_SHORT" or "LC_VOTE_ANSWERED"
+    local key = short and "LC_VOTE_ANSWERED_SHORT" or "LC_VOTE_ANSWERED"
     return string.format(Text(key), answered, #shown)
+end
+
+local function TestSession(state)
+    if type(state) ~= "table" then return false end
+    if state.test == true then return true end
+    local test = KART.LCTest
+    if not test or not test.Active or test.Active() ~= true then return false end
+    local id = test.TestId and test.TestId()
+    return type(id) == "string" and state.sessionId == id
+end
+
+local function PlaceTestTag(minimized, testing)
+    local tag = frame.testTag
+    if not tag then return 0 end
+    if not testing then
+        tag:Hide()
+        return 0
+    end
+    if tag.SetFont then tag:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
+    tag:SetText(minimized and "[T]" or "[TEST]")
+    local width = LCWindows.FitText(tag, tag:GetStringWidth(), 18)
+    tag:Show()
+    return width
 end
 
 local function SyncGlyph(minimized)
@@ -695,25 +797,44 @@ local function SyncGlyph(minimized)
 end
 
 local function PlaceHeader(m, minimized, state, shown)
+    LCWindows.PlaceHeaderButtons(frame, m.headerH)
+    LCWindows.PaintBorder(frame, minimized)
+    SyncGlyph(minimized)
+    local testing = TestSession(state)
+    local short = minimized or testing or m.headerH >= 40
+    local badge = frame.progressBadge
+    if badge then
+        local me = UnitGUID("player")
+        local answered, total = 0, #shown
+        for i = 1, total do
+            if FirstAnswer(state, shown[i], me) then answered = answered + 1 end
+        end
+        local r, g, b, a = 0.62, 0.64, 0.68, 0.35
+        if total > 0 and answered == total then
+            local okc = KART.SUCCESS or { 0.35, 0.75, 0.35 }
+            r, g, b, a = okc[1], okc[2], okc[3], 0.22
+        end
+        badge.badgeH = m.badgeH
+        badge.maxW = nil
+        badge.tooltipText = nil
+        badge:SetBadge(ProgressText(state, shown, me, short), r, g, b, a)
+        badge:ClearAllPoints()
+        if frame.minBtn then badge:SetPoint("RIGHT", frame.minBtn, "LEFT", -8, 0) end
+        badge:Show()
+    end
+    local reserved = 0
+    if testing then reserved = PlaceTestTag(minimized, true) + 6 end
     local title = frame.title
     if title then
         title:ClearAllPoints()
         title:SetPoint("LEFT", frame, "TOPLEFT", 14, -m.headerH / 2)
         title:SetText(Text("LC_VOTE_TITLE"))
-        LCWindows.FitText(title, title:GetStringWidth(), m.lineH)
         title:Show()
+        LCWindows.CapTitle(title, badge, 6, m.lineH, reserved)
     end
-    SyncGlyph(minimized)
-    local badge = frame.progressBadge
-    if badge then
-        badge.badgeH = m.badgeH
-        badge.maxW = nil
-        badge:SetBadge(ProgressText(state, shown, UnitGUID("player"), minimized), 0.62, 0.64, 0.68, 0.35)
-        badge:ClearAllPoints()
-        if frame.minBtn then
-            badge:SetPoint("RIGHT", frame.minBtn, "LEFT", -8, 0)
-        end
-        badge:Show()
+    if testing and frame.testTag and title then
+        frame.testTag:ClearAllPoints()
+        frame.testTag:SetPoint("LEFT", title, "RIGHT", 6, 0)
     end
     LCWindows.MoveHeaderLine(frame, m.headerH)
     if frame.headerLine then frame.headerLine:SetShown(not minimized) end
@@ -790,13 +911,18 @@ function Vote.Layout(token)
     local state = State()
     local shown = Vote.Cards(state)
     local minimized = LCWindows.Minimized(frame)
+    -- The title cap reads the badge's left edge, so the frame already has
+    -- the width this pass will keep. Minimized is the narrow width.
+    if minimized then
+        frame:SetSize(LCWindows.MinWidth(frame, m), m.headerH)
+    else
+        frame:SetWidth(frame._lcWidth or 460)
+    end
     PlaceHeader(m, minimized, state, shown)
     if minimized then
         HideBodies()
-        frame:SetSize(LCWindows.MinWidth(frame, m), m.headerH)
         return
     end
-    frame:SetWidth(frame._lcWidth or 460)
     local footerH = PlaceFooter(m)
     local bottom = ApplyHeight(m, 0, footerH, #shown > 0)
     PlaceScroll(m, bottom)
@@ -877,6 +1003,11 @@ local function Build()
     frame._lcDesign = true
     frame._lcRelayout = function() Vote.Layout(Vote.token or 0) end
     LCWindows.Dress(frame, { titleKey = "LC_VOTE_TITLE" })
+    frame.testTag = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.testTag._lcKind = "text"
+    if frame.testTag.SetFont then frame.testTag:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
+    if frame.testTag.SetTextColor then frame.testTag:SetTextColor(0.55, 0.58, 0.62) end
+    frame.testTag:Hide()
     frame.progressBadge = LCWindows.CreateBadge(frame)
     local scroll, child = KART.UI:CreateScrollArea(frame, nil, { trackWidth = 14, alpha = 0.6 })
     scroll._lcKind = "scroll"
