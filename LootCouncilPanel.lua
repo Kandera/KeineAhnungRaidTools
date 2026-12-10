@@ -35,9 +35,6 @@ local pick
 local sortKey, sortDir = "answer", 1
 local hintKind
 local copyByKey = {}
--- Set while a caller asked the panel to close. Escape and the close button
--- leave it clear, so a hide during an open session becomes the bar instead.
-local closing = false
 
 local POPUP = "KART_LC_END_CONFIRM"
 local PIXEL = {
@@ -2016,12 +2013,7 @@ end
 -- same hide: no bar, no saved flag.
 local function OnCloseClick()
     if not frame or not frame:IsShown() then return end
-    closing = true
     frame:Hide()
-end
-
-local function OnPanelHide()
-    if closing then closing = false end
 end
 
 local function AlignHead(label, btn, align, width)
@@ -2066,7 +2058,6 @@ local function Build()
     headerLine = frame.headerLine
     Clip(title)
     RememberEscape()
-    frame:HookScript("OnHide", OnPanelHide)
     if closeBtn then
         closeBtn:SetScript("OnClick", OnCloseClick)
     end
@@ -2190,12 +2181,8 @@ local function Build()
         end)
     end
     EnsurePopup()
-    -- The first hide only parks a frame CreateFrame left shown. It is not
-    -- Escape, so it must not turn into the bar. Clear the flag again in case
-    -- the frame was already hidden and OnHide did not run.
-    closing = true
+    -- CreateFrame leaves the frame shown. This hide only parks it.
     frame:Hide()
-    closing = false
 end
 
 function Panel.Refresh()
@@ -2261,7 +2248,6 @@ end
 
 function Panel.Hide()
     if not frame or not frame:IsShown() then return end
-    closing = true
     frame:Hide()
 end
 

@@ -94,12 +94,18 @@ end
 
 -- One parent, two measured lines, one fontless line, one edit box. Created on
 -- the first reading and reused. CreateFrame is Wiki.lua:3593.
+-- The parent sits on UIParent. An unanchored line with no parent does not
+-- limit GetStringWidth, which is what an older reading recorded.
 local gauge
 local function Gauge()
     if gauge then return gauge end
-    local parent = CreateFrame("Frame")
+    local parent = CreateFrame("Frame", nil, UIParent)
     if not parent then return nil end
+    if parent.SetSize then parent:SetSize(420, 40) end
+    if parent.SetPoint then parent:SetPoint("CENTER", UIParent, "CENTER", 0, 0) end
+    if parent.Show then parent:Show() end
     gauge = {
+        parent = parent,
         link = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"),
         card = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"),
         bare = parent:CreateFontString(nil, "OVERLAY"),
@@ -147,17 +153,15 @@ local function LinkWidth()
 end
 
 -- GetUnboundedStringWidth is FontString.lua:134. SetWordWrap is FontString.lua:245.
-local function CardWidth()
+-- SetPoint is ScriptRegionResizing.lua:63.
+-- Max, 2026-12-10, client-shots/2026-12-10-lc6e-ratchet-probe.png: the column
+-- head "Date" after the font slider moved read GetWidth 24, GetStringWidth 24,
+-- GetUnboundedStringWidth 27. GetStringWidth stops at the box on an anchored
+-- shown line with wrapping off. The older card reading (width 281.6 equal to
+-- unbounded) was an unanchored line with no parent, so the limit did not apply.
+-- The read waits one frame, which is when that layout is in place.
+local function ReadCard(line)
     local out = {}
-    local lines = Gauge()
-    local line = lines and lines.card
-    if not line then return out end
-    local setWidth = Method(line, "SetWidth")
-    local setWrap = Method(line, "SetWordWrap")
-    local setText = Method(line, "SetText")
-    if setWidth then setWidth(line, 120) end
-    if setWrap then setWrap(line, false) end
-    if setText then pcall(setText, line, "KartRaider01 BIS note that is wider than the card") end
     local width = Method(line, "GetStringWidth")
     if width then
         local ok, value = pcall(width, line)
@@ -169,6 +173,35 @@ local function CardWidth()
         if ok and type(value) == "number" then out.unbounded = value end
     end
     return out
+end
+
+local function ArmCard()
+    local lines = Gauge()
+    local line = lines and lines.card
+    local parent = lines and lines.parent
+    if not line or not parent then return end
+    local setPoint = Method(line, "SetPoint")
+    local setWidth = Method(line, "SetWidth")
+    local setWrap = Method(line, "SetWordWrap")
+    local setText = Method(line, "SetText")
+    local show = Method(line, "Show")
+    local showParent = Method(parent, "Show")
+    if showParent then showParent(parent) end
+    if setPoint then setPoint(line, "LEFT", parent, "LEFT", 4, 0) end
+    if setWidth then setWidth(line, 120) end
+    if setWrap then setWrap(line, false) end
+    if setText then pcall(setText, line, "KartRaider01 BIS note that is wider than the card") end
+    if show then show(line) end
+    local function publish()
+        local row = KART_Probe
+        if type(row) ~= "table" then return end
+        row.card = ReadCard(line)
+    end
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+        C_Timer.After(0, publish)
+        return
+    end
+    publish()
 end
 
 -- One lead byte per character. There is no utf8 library.
@@ -376,7 +409,6 @@ function Probe.Run()
         font = Measure(Fontless),
         linkWidth = Measure(LinkWidth),
         durations = Measure(Durations),
-        card = Measure(CardWidth),
         letters = Measure(Letters),
         tradeLine = Measure(TradeLine),
         confirmLootRoll = "raid-only",
@@ -386,6 +418,9 @@ function Probe.Run()
         inRaidAtRoster = rosterSnap and rosterSnap.inRaid,
     }
     Store(row)
+    -- The card width is the next frame. An immediate read is the unanchored
+    -- case the client did not limit.
+    ArmCard()
     -- print is Core/Lua/basic.lua:189.
     if type(KART.L.PROBE_SAVED) == "string" then print(KART.L.PROBE_SAVED) end
     return row

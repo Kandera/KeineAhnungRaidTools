@@ -272,6 +272,8 @@ local ok, err = xpcall(function()
     local cleared = known and pcall(function() known:SetText("x") end)
     T.eq(cleared, false, "clearing the font object leaves the line without a font")
     T.eq(type(probe.linkWidth), "number", "a link has a width")
+    -- The card line is anchored and shown, then read on the next frame.
+    KARTTEST.AdvanceTime(0)
     T.eq(type(probe.card and probe.card.width), "number", "the card line has a width")
     T.eq(type(probe.card.unbounded), "number", "the card line records the full width")
     T.eq(probe.card.width <= 120, true, "a wrapped-off line reports at most its box")
