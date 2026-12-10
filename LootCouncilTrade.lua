@@ -320,6 +320,19 @@ local function State()
     return nil
 end
 
+-- A test session opens and fills this window the same way a live award does.
+-- Bind stays on FlagOn, so the test does not register Blizzard's trade events.
+local function TestSession(state)
+    if type(state) ~= "table" then state = State() end
+    if type(state) == "table" and state.test == true then return true end
+    local test = KART.LCTest
+    return test ~= nil and test.Driving ~= nil and test.Driving() == true
+end
+
+local function TradeOn(state)
+    return FlagOn() or TestSession(state)
+end
+
 local function Format(key, ...)
     local pattern = TradeText(key)
     local ok, text = pcall(string.format, pattern, ...)
@@ -380,6 +393,9 @@ local function CancelClose()
 end
 
 local function ArmClose()
+    -- The handoff button is disabled in a test, so this timer never starts.
+    -- The window stays until the close button or the test stops.
+    if TestSession() then return end
     CancelClose()
     -- C_Timer.NewTimer is UITimerDocumentation.lua:47. One shot, three seconds
     -- after the last handoff. The callback drops its own handle first so the
@@ -916,7 +932,7 @@ function StartClock()
 end
 
 local function BeginTrade(guid)
-    if InCombat() then return end
+    if TestSession() or InCombat() then return end
     local unit = UnitOf(guid)
     if not InRange(unit) or type(InitiateTrade) ~= "function" then return end
     pcall(InitiateTrade, unit)
@@ -1139,6 +1155,16 @@ local function PlaceButton(card, group, classed, m)
     if ui and ui.FitButtonToLabel then ui:FitButtonToLabel(btn, 16) end
     if (btn:GetWidth() or 0) < wide then btn:SetSize(wide, math.max(18, m.btnH - 2)) end
     Point(btn, "RIGHT", card, "TOPRIGHT", -8, -(4 + head / 2))
+    -- A test can show the row. It cannot start Blizzard's trade.
+    if TestSession() then
+        btn.tooltipText = nil
+        if btn.SetMotionScriptsWhileDisabled then btn:SetMotionScriptsWhileDisabled(true) end
+        if btn.Disable then btn:Disable() end
+        if btn.SetBackdropBorderColor then btn:SetBackdropBorderColor(0.35, 0.35, 0.35, 1) end
+        btn:Show()
+        card.dot:Hide()
+        return
+    end
     local offer = OfferOf(group, classed)
     if offer == "open" then
         btn.tooltipText = nil
@@ -1722,10 +1748,9 @@ end
 
 function LCTrade.Consider()
     local state = State()
-    if type(state) == "table" and state.test == true then return end
     if KART.LCTest and KART.LCTest.Quiet and KART.LCTest.Quiet() then return end
     NoteSession(state)
-    if not FlagOn() or not LCTrade.IsShown() then return end
+    if not TradeOn(state) or not LCTrade.IsShown() then return end
     -- The first award already opened the window. Later rows have to land
     -- in it. The close timer is the only other job here.
     LCTrade.Refresh()
@@ -1778,10 +1803,9 @@ end
 function LCTrade.OnAward(ev)
     if not Concerns(ev) then return end
     local state = State()
-    if type(state) == "table" and state.test == true then return end
     if KART.LCTest and KART.LCTest.Quiet and KART.LCTest.Quiet() then return end
     NoteSession(state)
-    if not FlagOn() or not AwardOpens(ev) then return end
+    if not TradeOn(state) or not AwardOpens(ev) then return end
     CancelClose()
     if LCTrade.IsShown() then
         LCTrade.Refresh()

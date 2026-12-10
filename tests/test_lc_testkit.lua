@@ -539,7 +539,6 @@ local ok, err = xpcall(function()
             bramor.KART.LCPanel.Select(awardKeys[i], RAIDER)
             bramor.KART.LCPanel.AwardButton():Click()
         end
-        bramor.KART.LCTrade.Show()
         openCount = bramor.KART.LCTrade.OpenCount()
         for i = 1, #awardKeys do
             if bramor.KART.LCTrade.RowStatus(awardKeys[i]) == "ready" then
@@ -560,9 +559,26 @@ local ok, err = xpcall(function()
     T.eq(readyLines, 4, "each planted copy is ready to trade")
     T.eq(bramor.KART.L.LC_TRADE_READY, "Bereit", "the ready status says Bereit")
     T.eq(shownLines, 4, "the trade window paints four lines")
+    T.eq(bramor.KART.LCTrade.IsShown(), true,
+        "an award to a placeholder opens the trade window")
+    local handoff = false
+    RaidSim.As(bramor, function()
+        local btn = bramor.KART.LCTrade.TradeButton(1)
+        handoff = btn and btn:IsEnabled() or false
+        bramor.KART.LCTrade.Hide()
+    end)
+    T.eq(handoff, false, "the handoff stays out of reach in a test")
+    T.eq(bramor.KART.LCTrade.IsShown(), false, "the close button hides the trade window")
+    slash("council")
+    T.eq(bramor.KART.LCTrade.IsShown(), true,
+        "council reopens the trade window while a line is open")
+    KARTTEST.AdvanceTime(4)
+    T.eq(bramor.KART.LCTrade.IsShown(), true,
+        "a test trade window stays open past three seconds")
     bagsSame("an open test")
 
     stop()
+    T.eq(bramor.KART.LCTrade.IsShown(), false, "stop closes the trade window")
     slash("council test")
     -- test_lc_replay.lua loads raidsim again, so AcceptPopup reads that copy's
     -- dialog table. This client's confirm is the one the click just showed.

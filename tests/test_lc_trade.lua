@@ -570,6 +570,14 @@ local ok, err = xpcall(function()
             kind = "CL_GIVEN", dropKey = keyOf(1), holderGUID = BRAMOR, winnerGUID = SINJA,
         })
         T.eq(bramor.KART.LCTrade.IsShown(), true, "the holder's own award opens it")
+        bramor.KART.LCTrade.Hide()
+        bramor.env.KART_Settings.kartCouncilActive = false
+        bramor.KART.LCTrade.OnAward({
+            kind = "CL_GIVEN", dropKey = keyOf(1), holderGUID = BRAMOR, winnerGUID = SINJA,
+        })
+        T.eq(bramor.KART.LCTrade.IsShown(), false,
+            "a live award with the switch off stays closed")
+        bramor.env.KART_Settings.kartCouncilActive = true
     end)
 
     RaidSim.As(sinja, function()
