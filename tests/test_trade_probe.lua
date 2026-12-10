@@ -533,6 +533,39 @@ local ok, err = xpcall(function()
     _G.GetTimePreciseSec = preciseClock
     KARTTEST.AdvanceTime(0.2)
 
+    -- The show cancels the close's timer. The hang exists only when it is armed again.
+    bramor.env.KART_Probe.trade = {}
+    shown = true
+    capture()
+    fire("TRADE_CLOSED")
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    T.eq(session.blocked, true, "a close in the same moment stays blocked while the frame is up")
+    KARTTEST.AdvanceTime(3)
+    release()
+    T.eq(session.hung, true, "three seconds of a visible blocked trade is a hang")
+    T.eq(lines[#lines], HUNG, "a visible blocked trade says it is stuck")
+
+    -- The close is this trade's own. Esc hides it later, with no second close.
+    shown = true
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    session = ring()[#ring()]
+    T.eq(session.blocked, true, "a close in the same moment as its show is blocked")
+    fire("TRADE_UPDATE")
+    T.eq(sample(0.25), true, "the trade update samples the blocked trade")
+    shown = false
+    T.eq(sample(0.25), true, "escape hides the frame")
+    T.eq(session.hung, nil, "escape waits one second")
+    capture()
+    KARTTEST.AdvanceTime(1)
+    T.eq(sample(0.25), true, "the hide grace elapses without a close")
+    release()
+    entry = select(2, lastEntry())
+    T.eq(entry.event, "HIDDEN", "escape without a close records the hide")
+    T.eq(session.hung, true, "escape without a close hangs the trade")
+    T.eq(lines[#lines], HUNG, "escape without a close says the trade is stuck")
+
     shown = true
     fire("TRADE_SHOW")
     session = ring()[#ring()]
