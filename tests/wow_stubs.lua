@@ -470,12 +470,15 @@ local BACKDROP_ONLY = {
     SetBackdropBorderColor = true,
     GetBackdropBorderColor = true,
 }
-local function inheritsBackdrop(inherits)
+local function inheritsToken(inherits, want)
     if type(inherits) ~= "string" then return false end
     for token in inherits:gmatch("[^,%s]+") do
-        if token == "BackdropTemplate" then return true end
+        if token == want then return true end
     end
     return false
+end
+local function inheritsBackdrop(inherits)
+    return inheritsToken(inherits, "BackdropTemplate")
 end
 frameMeta = {
     __index = function(_, k)
@@ -1284,6 +1287,19 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     end
 
     if name == "KART_GearScanTooltip" then InstallScanTooltip(f) end
+
+    -- Cooldown:SetCooldown is Cooldown.lua:110. The catch-all would answer it
+    -- with the frame and drop the start and duration, so only a cooldown records them.
+    if widgetType == "Cooldown" or inheritsToken(inherits, "CooldownFrameTemplate") then
+        function f:SetCooldown(start, duration, modRate)
+            f._cooldown = { start = start, duration = duration, modRate = modRate }
+            return f
+        end
+        function f:Clear()
+            f._cooldown = nil
+            return f
+        end
+    end
 
     return f
 end

@@ -596,3 +596,115 @@ do
     env.DBM = nil
     KART.IS_FOREVER = nil
 end
+
+-- A pull reaches every client. The break closes here, with no BRK, and the end of the
+-- break is a sound plus a server-time stamp a reload can read back.
+do
+    local function PullWatch()
+        local found
+        for i = 1, #KARTTEST.eventFrames do
+            local reg = KARTTEST.eventFrames[i]
+            local frame = reg.frame
+            if frame and frame._kartBreakPull and reg.event == "START_PLAYER_COUNTDOWN" then
+                found = frame
+            end
+        end
+        return found
+    end
+
+    local function Hear(event, ...)
+        local watch = PullWatch()
+        if not watch then return false end
+        local handler = watch:GetScript("OnEvent")
+        if handler then handler(watch, event, ...) end
+        return true
+    end
+
+    env._sounds = {}
+    env.PlaySound = function(id)
+        env._sounds[#env._sounds + 1] = id
+    end
+
+    BT.OnCancel()
+    env._brkSent = {}
+    BT.OnStart(120, 0)
+    T.truthy(PullWatch(), "the break window watches a pull countdown")
+    local sent = #env._brkSent
+    T.eq(Hear("START_PLAYER_COUNTDOWN", "guid", 8, 10, false, "Lead"), true,
+        "the pull event has a handler")
+    T.eq(BT.frame:IsShown(), false, "START_PLAYER_COUNTDOWN hides the break")
+    T.eq(#env._brkSent, sent, "that close sends no BRK")
+    T.eq(#env._sounds, 0, "a pull does not play the end sound")
+
+    env.BigWigsLoader = {}
+    BT.OnStart(60, 0)
+    Hear("START_PLAYER_COUNTDOWN")
+    T.eq(BT.frame:IsShown(), false, "a pull still closes the break while BigWigs owns /break")
+    env.BigWigsLoader = nil
+
+    BT.OnStart(4, 0)
+    T.eq(type(env.KART_Settings.breakEndsAt), "number", "a break stores when it ends")
+    T.eq(env.KART_Settings.breakEndsAt, GetServerTime() + 4,
+        "the stored end is the server time plus the break")
+    BT.OnCancel()
+    T.is_nil(env.KART_Settings.breakEndsAt, "cancel clears the saved end")
+    T.eq(#env._sounds, 0, "a manual close plays no end sound")
+
+    BT.OnStart(3, 0)
+    KARTTEST.AdvanceTime(3)
+    T.eq(#env._sounds, 1, "the timer plays the break-over sound")
+    T.eq(env._sounds[1], (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "the sound is the raid warning")
+    T.eq(BT.frame:IsShown(), false, "the timer still closes the window")
+    T.is_nil(env.KART_Settings.breakEndsAt, "the end clears the saved time")
+
+    env.PlaySound = function() error("missing kit") end
+    BT.OnStart(2, 0)
+    KARTTEST.AdvanceTime(2)
+    T.eq(BT.frame:IsShown(), false, "a missing sound still closes the break")
+    env._sounds = {}
+    env.PlaySound = function(id)
+        env._sounds[#env._sounds + 1] = id
+    end
+
+    BT.OnCancel()
+    local ends = GetServerTime() + 5
+    env.KART_Settings.breakEndsAt = ends
+    env._brkSent = {}
+    T.eq(type(BT.Restore), "function", "a reload can restore the break")
+    Hear("ADDON_LOADED", "KeineAhnungRaidTools")
+    T.eq(BT.frame:IsShown(), true, "ADDON_LOADED reopens a break that still has time")
+    T.eq(#env._brkSent, 0, "the reopen sends no BRK")
+    T.eq(env.KART_Settings.breakEndsAt, ends, "the reopen keeps the original end")
+    local starts = 0
+    local orig = BT.OnStart
+    BT.OnStart = function(...)
+        starts = starts + 1
+        return orig(...)
+    end
+    Hear("PLAYER_ENTERING_WORLD")
+    BT.OnStart = orig
+    T.eq(starts, 0, "a zone change does not start the same break again")
+    KARTTEST.AdvanceTime(5)
+    T.eq(#env._sounds, 1, "a restored break still plays when it ends")
+    T.eq(BT.frame:IsShown(), false, "a restored break still closes")
+
+    BT.OnCancel()
+    env.KART_Settings.breakEndsAt = GetServerTime() - 1
+    if type(BT.Restore) == "function" then
+        BT.Restore()
+        T.eq(BT.frame:IsShown(), false, "an expired stamp stays closed")
+        T.is_nil(env.KART_Settings.breakEndsAt, "an expired stamp is cleared")
+        env.KART_Settings.breakEndsAt = "soon"
+        BT.Restore()
+        T.is_nil(env.KART_Settings.breakEndsAt, "a non-number stamp is cleared")
+        T.eq(BT.frame:IsShown(), false, "a non-number stamp does not open")
+        env.KART_Settings.breakEndsAt = GetServerTime() + 3601
+        BT.Restore()
+        T.eq(BT.frame:IsShown(), false, "a stamp past an hour stays closed")
+        T.is_nil(env.KART_Settings.breakEndsAt, "a stamp past an hour is cleared")
+    end
+
+    env.PlaySound = nil
+    env._sounds = nil
+    BT.OnCancel()
+end

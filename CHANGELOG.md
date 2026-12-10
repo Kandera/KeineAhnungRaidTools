@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.0.0] - Unreleased
 ### Changed
+- **The break window closes when a pull starts.** It plays a sound when the time runs out, and a reload brings it back with the time that is left.
+- **The pull button shows the countdown.** A click cancels it, and the button says so when the countdown does not change.
 - **A stuck trade is written down.** /kart probe trade off stops that reading.
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.

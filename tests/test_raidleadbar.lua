@@ -336,3 +336,103 @@ do
     end)
     T.eq(KARTTEST.convertedToParty, true, "convert button turns a raid into a party")
 end
+
+-- Pull button: the running countdown, and a click that cancels it --------------------------
+do
+    S.showRaidleadBar = true
+    S.pullTimerDuration = 15
+    As(KART.UpdateRaidleadBarVisibility)
+    local btn = KART.PullBtn
+    T.truthy(btn and btn:IsShown(), "the pull button is on the bar")
+    T.eq(btn.pullSwipe and btn.pullSwipe:IsMouseEnabled(), false,
+        "the countdown swipe does not take the click")
+
+    local calls = {}
+    local result = true
+    local saved = C_PartyInfo.DoCountdown
+    C_PartyInfo.DoCountdown = function(seconds)
+        calls[#calls + 1] = seconds
+        return result
+    end
+    local printed = {}
+    me.env.print = function(msg) printed[#printed + 1] = msg end
+
+    local function swipe()
+        local child = btn.pullSwipe
+        return child and child._cooldown
+    end
+
+    As(function() KARTTEST.Click(btn, "LeftButton") end)
+    T.eq(calls[#calls], 15, "a left click starts the saved pull length")
+    As(function() KARTTEST.Click(btn, "RightButton") end)
+    T.eq(calls[#calls], 0, "a right click cancels")
+
+    As(function()
+        KARTTEST.FireEvent("START_PLAYER_COUNTDOWN", "Player-1", 8, 10, false, "Bramor")
+    end)
+    local cd = swipe()
+    T.truthy(cd, "a start paints the countdown on the button")
+    if cd then
+        T.eq(cd.duration, 10, "the swipe lasts the full countdown")
+        T.eq(cd.start, GetTime() - 2, "the swipe is already two seconds in")
+    end
+    local n = #calls
+    As(function() KARTTEST.Click(btn, "LeftButton") end)
+    T.eq(calls[n + 1], 0, "a left click during the countdown cancels it")
+
+    As(function()
+        KARTTEST.FireEvent("CANCEL_PLAYER_COUNTDOWN", "Player-1", false, "Bramor")
+    end)
+    T.is_nil(swipe(), "a cancel clears the swipe")
+    n = #calls
+    As(function() KARTTEST.Click(btn, "LeftButton") end)
+    T.eq(calls[n + 1], 15, "after the cancel a left click starts again")
+
+    result = false
+    printed = {}
+    As(function() KARTTEST.Click(btn, "LeftButton") end)
+    T.eq(#printed, 1, "a refused start is one line")
+    T.eq(printed[1], me.KART.L.RL_PULL_START_FAILED, "a refused start says so")
+    T.truthy(type(printed[1]) == "string" and printed[1] ~= "", "a refused start has a sentence")
+    printed = {}
+    As(function() KARTTEST.Click(btn, "RightButton") end)
+    T.eq(#printed, 1, "a refused cancel is one line")
+    T.eq(printed[1], me.KART.L.RL_PULL_CANCEL_FAILED, "a refused cancel says so")
+    T.truthy(type(printed[1]) == "string" and printed[1] ~= "", "a refused cancel has a sentence")
+
+    result = true
+    As(function()
+        KARTTEST.FireEvent("CANCEL_PLAYER_COUNTDOWN", "Player-1", false, "Bramor")
+    end)
+    KARTTEST.secretValues[8] = true
+    KARTTEST.secretValues[10] = true
+    As(function()
+        KARTTEST.FireEvent("START_PLAYER_COUNTDOWN", "Player-1", 8, 10, false, "Bramor")
+    end)
+    T.is_nil(swipe(), "a secret countdown is not passed to the swipe")
+    n = #calls
+    As(function() KARTTEST.Click(btn, "LeftButton") end)
+    T.eq(calls[n + 1], 0, "a secret countdown still cancels on the next left click")
+
+    KARTTEST.secretValues[8] = nil
+    As(function()
+        KARTTEST.FireEvent("CANCEL_PLAYER_COUNTDOWN", "Player-1", false, "Bramor")
+    end)
+    As(function()
+        KARTTEST.FireEvent("START_PLAYER_COUNTDOWN", "Player-1", 8, 10, false, "Bramor")
+    end)
+    cd = swipe()
+    T.truthy(cd, "a readable remaining time still swipes")
+    if cd then
+        T.eq(cd.duration, 8, "that swipe uses the remaining time")
+        T.eq(cd.start, GetTime(), "and starts full")
+    end
+    KARTTEST.secretValues[10] = nil
+    As(function()
+        KARTTEST.FireEvent("CANCEL_PLAYER_COUNTDOWN", "Player-1", false, "Bramor")
+    end)
+
+    if saved then C_PartyInfo.DoCountdown = saved else C_PartyInfo.DoCountdown = nil end
+    me.env.print = nil
+    S.pullTimerDuration = nil
+end

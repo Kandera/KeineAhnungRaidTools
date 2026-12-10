@@ -15,7 +15,7 @@ All automatic group functions on one tab:
 ### 2. Raid Lead Bar
 A compact, movable bar:
 *   **Raid Target Icons** and **World Markers.** Right-click a marker on the bar to clear that marker.
-*   **Ready Check** and a native **Pull Timer** (no BigWigs/DBM; default 10 seconds).
+*   **Ready Check** and a native **Pull Timer** (no BigWigs/DBM; default 10 seconds). The button shows a running countdown, and a click cancels it.
 *   **Look:** scale, button size, bar opacity, and layer (including under the world map). Optional combat auto-hide. Optional hide of Blizzard's raid manager while the bar is shown; Northern Sky is not touched.
 *   **Keybinds** on the Raidlead tab (Ready Check, clear world markers, Pull Timer, Buff Checker). Once set, they keep working through combat lockdown.
 
@@ -84,7 +84,7 @@ This guild runs KART as a raid requirement. On the default path, other raiders s
 The same folder loads there as **KART Forever**. What differs:
 *   **Buff Checker:** Intellect, Stamina, Mark of the Wild and a paladin blessing in their vanilla ranks; food, flask or elixir, healthstone, durability. Any weapon oil or enchant counts, and a wand needs no scope. Advanced shows item level, oil, enchants and WowUtils.
 *   **Auto combat log:** Raids and Dungeons.
-*   **Break timer:** `/kartbreak <minutes>`, with or without a boss mod. Break pictures are a switch on Settings.
+*   **Break timer:** `/kartbreak <minutes>`, with or without a boss mod. Break pictures are a switch on Settings. A pull countdown closes the window. The end plays a sound, and a reload keeps the time that is left.
 *   **CoTank:** vanilla taunts and defensives. The raid's Main Tank mark counts as a tank when nobody sets a role.
 *   Loot council and loot history stay on retail.
 

@@ -251,6 +251,8 @@ KART.L_deDE = {
     RL_READYCHECK = "Bereitschaftscheck starten",
     RL_BUFFCHECK = "Buff-Checker umschalten",
     RL_PULL_TIMER = "Pull-Timer starten",
+    RL_PULL_START_FAILED = "Der Pull-Countdown ist nicht gestartet.",
+    RL_PULL_CANCEL_FAILED = "Der Pull-Countdown ist nicht abgebrochen.",
 
     -- Tooltips (Beschreibungen)
     DESC_RL_ACTIVATE = "Aktiviert die verschiebbare Raidlead-Leiste mit Schnellzugriff auf Marker und Timer. Deaktivieren, falls nicht benötigt — spart etwas CPU.",

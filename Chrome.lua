@@ -196,6 +196,8 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**The break window closes when a pull starts.** It plays a sound when the time runs out, and a reload brings it back with the time that is left.",
+            "**The pull button shows the countdown.** A click cancels it, and the button says so when the countdown does not change.",
             "**A stuck trade is written down.** /kart probe trade off stops that reading.",
             "**The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.",
             "**A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.",
@@ -382,6 +384,7 @@ KART.InGameChangelogForever = {
             "**Notes and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode.",
+            "**The break window plays a sound when the time runs out.** A reload brings it back with the time that is left, and a pull countdown closes it.",
         },
     },
     {
