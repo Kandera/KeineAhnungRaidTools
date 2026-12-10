@@ -43,7 +43,7 @@ files["tests/"] = {
                 -- Tests stub and mutate these; the addon treats them as read-only client/neighbour
                 -- globals, so they stay in read_globals for addon files.
                 "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "RCLootCouncil", "RCLootCouncilML",
-                "GetBuildInfo", "GetWeaponEnchantInfo", "C_PaperDollInfo",
+                "GetBuildInfo", "geterrorhandler", "print", "GetWeaponEnchantInfo", "C_PaperDollInfo",
                 "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
 }
@@ -130,6 +130,7 @@ read_globals = {
     "LOOT_ROLL_TYPE_PASS", "LOOT_ROLL_TYPE_NEED", "LOOT_ROLL_TYPE_GREED", "LOOT_ROLL_TYPE_DISENCHANT",
     -- Chat / time / misc
     "SendChatMessage", "GetTime", "GetTimePreciseSec", "LoggingCombat", "hooksecurefunc",
+    "geterrorhandler",
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
     "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",

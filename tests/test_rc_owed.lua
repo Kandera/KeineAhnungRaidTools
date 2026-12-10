@@ -161,6 +161,79 @@ KARTTEST.tradeTargetItems = {}
 RCLootCouncil.TradeUI:OnEvent_UI_INFO_MESSAGE("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE)
 T.eq(#RC.OwedItems(), 0, "a trade whose slot links are gone at TRADE_COMPLETE still clears from the earlier snapshot")
 
+-- Each owed hook reports its own fault once and returns to RC.
+do
+    local reported = {}
+    local prevHandler = geterrorhandler
+    geterrorhandler = function()
+        return function(err) reported[#reported + 1] = err end
+    end
+    local function faults(tag)
+        local n = 0
+        for i = 1, #reported do
+            if type(reported[i]) == "string" and reported[i]:find(tag, 1, true) then n = n + 1 end
+        end
+        return n
+    end
+    local savedAward = RC.HandleOwedAward
+    local function awardBoom() error("owed award once") end
+    RC.HandleOwedAward = awardBoom
+    local awardOk = pcall(function()
+        RCLootCouncil.TradeUI:OnAwardReceived(1, "Bob-TarrenMill", "Lead-TarrenMill")
+    end)
+    pcall(function()
+        RCLootCouncil.TradeUI:OnAwardReceived(1, "Bob-TarrenMill", "Lead-TarrenMill")
+    end)
+    RC.HandleOwedAward = savedAward
+    T.eq(awardOk, true, "a KART owed-award error leaves RC's award hook")
+    T.eq(faults("owed award once"), 1, "an owed-award error is reported once per session")
+
+    ResetOwed()
+    KARTTEST.tradeTargetItems = { LINK }
+    KARTTEST.FireEvent("TRADE_TARGET_ITEM_CHANGED", 1)
+    KARTTEST.tradeTargetItems = {}
+    local savedLinks = RC.HandleOwedIncomingLinks
+    local function linksBoom() error("owed links once") end
+    RC.HandleOwedIncomingLinks = linksBoom
+    local linksOk = pcall(function()
+        RCLootCouncil.TradeUI:OnEvent_UI_INFO_MESSAGE("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE)
+    end)
+    pcall(function()
+        RCLootCouncil.TradeUI:OnEvent_UI_INFO_MESSAGE("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE)
+    end)
+    RC.HandleOwedIncomingLinks = savedLinks
+    T.eq(linksOk, true, "a KART owed-links error leaves RC's trade-complete hook")
+    T.eq(faults("owed links once"), 1, "an owed-links error is reported once per session")
+
+    local savedWipe = wipe
+    local function changedBoom() error("owed snap changed") end
+    wipe = changedBoom
+    local changedOk = pcall(function() KARTTEST.FireEvent("TRADE_TARGET_ITEM_CHANGED", 1) end)
+    pcall(function() KARTTEST.FireEvent("TRADE_TARGET_ITEM_CHANGED", 1) end)
+    wipe = savedWipe
+    T.eq(changedOk, true, "a snapshot error on a slot change leaves the event")
+    T.eq(faults("owed snap changed"), 1, "a slot-change snapshot error is reported once")
+
+    local continued = false
+    local savedIncoming = RC.HandleOwedIncomingLinks
+    RC.HandleOwedIncomingLinks = function() continued = true end
+    local completeWipes = 0
+    wipe = function(t)
+        completeWipes = completeWipes + 1
+        if completeWipes == 1 then error("owed snap complete") end
+        return savedWipe(t)
+    end
+    local completeOk = pcall(function()
+        RCLootCouncil.TradeUI:OnEvent_UI_INFO_MESSAGE("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE)
+    end)
+    wipe = savedWipe
+    RC.HandleOwedIncomingLinks = savedIncoming
+    T.eq(completeOk, true, "a snapshot error at trade complete leaves RC's hook")
+    T.eq(continued, true, "trade complete still hands the links over after a snapshot error")
+    T.eq(faults("owed snap complete"), 1, "a trade-complete snapshot error is reported once")
+    geterrorhandler = prevHandler
+end
+
 local store = RC.EnsureOwedStore()
 store.schemaVersion = nil
 store.items = "nope"
