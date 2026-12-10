@@ -72,6 +72,59 @@ local function UI()
     return KART.UI
 end
 
+-- Friz Quadrata has no check or dropdown glyph. The marks are texture escapes
+-- from LCWindows.CheckIcon and LCWindows.DropArrow.
+local function MarkSize()
+    local windows = KART.LCWindows
+    local m = windows and windows.Metrics and windows.Metrics()
+    local h = type(m) == "table" and m.lineH
+    if type(h) ~= "number" then return nil end
+    return h
+end
+
+local function CheckMark()
+    local windows = KART.LCWindows
+    if windows and windows.CheckIcon then return windows.CheckIcon(MarkSize()) end
+    return ""
+end
+
+local function DropMark()
+    local windows = KART.LCWindows
+    if windows and windows.DropArrow then return windows.DropArrow(MarkSize()) end
+    return ""
+end
+
+-- Sort marks stay smaller than the line so Los, Tier and Votes still fit.
+-- Down is DropArrow. Up is the matching scroll texture. Friz Quadrata has
+-- neither triangle. UI-ChatIcon-ScrollUp-Up is Blizzard_Shared_StoreUITemplates.xml.
+local UP_ARROW = "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up"
+
+local function SortSize()
+    local windows = KART.LCWindows
+    local m = windows and windows.Metrics and windows.Metrics()
+    local h = type(m) == "table" and m.lineH
+    if type(h) ~= "number" then h = 12 end
+    return math.max(10, h - 2)
+end
+
+local function IconText(path, size)
+    local n = tonumber(size)
+    if not n or n < 1 then n = 14 end
+    n = math.floor(n)
+    if n < 1 then n = 14 end
+    return "|T" .. path .. ":" .. n .. "|t"
+end
+
+local function SortMark(down)
+    local size = SortSize()
+    local windows = KART.LCWindows
+    if down and windows and windows.DropArrow then return windows.DropArrow(size) end
+    if not down and windows and windows.UpArrow then return windows.UpArrow(size) end
+    local path = UP_ARROW
+    if down then path = "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up" end
+    return IconText(path, size)
+end
+
 local function KA()
     return LibStub("KAUI-1.0")
 end
@@ -387,6 +440,19 @@ local function WinnerSelected()
     return pick and type(pick.winnerGUID) == "string"
 end
 
+-- The enabled award button keeps the accent edge. A disabled one stays black.
+local function PaintAwardEdge()
+    if not awardBtn or not awardBtn.SetBackdropBorderColor then return end
+    if awardBtn:IsEnabled() then
+        local r, g, b = 1, 1, 1
+        local ui = UI()
+        if ui and ui.AccentColor then r, g, b = ui:AccentColor() end
+        awardBtn:SetBackdropBorderColor(r, g, b, 1)
+    else
+        awardBtn:SetBackdropBorderColor(0, 0, 0, 1)
+    end
+end
+
 local function SyncButtons(state)
     if not awardBtn then return end
     local winner = WinnerSelected()
@@ -396,15 +462,7 @@ local function SyncButtons(state)
     if correctBtn:IsShown() and winner and awarded then correctBtn:Enable() else correctBtn:Disable() end
     if takeBtn:IsShown() and awarded then takeBtn:Enable() else takeBtn:Disable() end
     if endBtn:IsShown() then endBtn:Enable() else endBtn:Disable() end
-    if not awardBtn.SetBackdropBorderColor then return end
-    if awardBtn:IsEnabled() then
-        local r, g, b = 1, 1, 1
-        local ui = UI()
-        if ui and ui.AccentColor then r, g, b = ui:AccentColor() end
-        awardBtn:SetBackdropBorderColor(r, g, b, 1)
-    else
-        awardBtn:SetBackdropBorderColor(0, 0, 0, 1)
-    end
+    PaintAwardEdge()
 end
 
 function Panel.Select(dropKey, winnerGUID)
@@ -896,11 +954,25 @@ local function UnitOf(guid)
     return nil
 end
 
+-- GetSpecializationInfoByID is Wiki.lua:6650. The second return is the name.
+-- A spec id is a number. Anything else is dropped. The name is masked
+-- before a tooltip reads it. An empty or unreadable name stays off the tip.
+local function SpecName(specID)
+    if type(specID) ~= "number" then return nil end
+    if type(GetSpecializationInfoByID) ~= "function" then return nil end
+    local name = select(2, GetSpecializationInfoByID(specID))
+    local util = LibStub("KAUtil-1.0", true)
+    if not util or not util.ReadableString then return nil end
+    name = util.ReadableString(name)
+    if name == nil or name == "" then return nil end
+    return name
+end
+
 local function NameLines(state, dropKey, guid)
     local lines = {}
     local load = state and state.loadouts and state.loadouts[guid]
-    local spec = type(load) == "table" and load.spec
-    if type(spec) == "string" and spec ~= "" then lines[#lines + 1] = spec end
+    local specName = SpecName(type(load) == "table" and load.spec)
+    if specName then lines[#lines + 1] = specName end
     local unit = UnitOf(guid)
     if unit and UnitClass then
         local className = UnitClass(unit)
@@ -965,7 +1037,7 @@ local function PaintMine(btn, state, dropKey, guid)
     local by = state.ballots and state.ballots[dropKey]
     local row = by and me and by[me]
     local on = type(row) == "table" and row.candidate == guid
-    btn.mine.text:SetText(on and "✓" or "+")
+    btn.mine.text:SetText(on and CheckMark() or "+")
     if btn.mine.PaintChip then btn.mine:PaintChip(on) end
 end
 
@@ -981,7 +1053,7 @@ local function PaintRow(btn, state, dropKey, guid)
     local won = type(award) == "table" and award.winnerGUID == guid
     btn.won = won and true or false
     local name = Person(guid)
-    if won then name = "|cff59bf59✓|r " .. name end
+    if won then name = CheckMark() .. " " .. name end
     cols.name:SetText(name)
     local nr, ng, nb = ClassColor(guid)
     cols.name:SetTextColor(nr, ng, nb)
@@ -1222,7 +1294,7 @@ end
 local function DropStatus(state, dropKey)
     local award = AwardOf(state, dropKey)
     if type(award) == "table" and type(award.winnerGUID) == "string" then
-        return "✓ " .. Person(award.winnerGUID)
+        return CheckMark() .. " " .. Person(award.winnerGUID)
     end
     return Text("LC_PANEL_OPEN") .. " · " .. string.format(Text("LC_PANEL_ANSWERS"), DropAnswerCount(state, dropKey))
 end
@@ -1405,7 +1477,7 @@ end
 local function PaintPen(state)
     local name = Person(state and state.writer)
     local label = string.format(Text("LC_PANEL_PEN"), name)
-    penBtn.label:SetText(label .. " ▾")
+    penBtn.label:SetText(label .. " " .. DropMark())
     PaintBadge(penBadge, label, 0.35, 0.37, 0.42, 0.30)
     local writer = AmWriter(state)
     local open = state and not state.closed
@@ -1470,7 +1542,7 @@ local function PaintHeaders()
         local label = Text(col.label)
         local active = col.sort and col.key == sortKey
         if active then
-            label = label .. (sortDir < 0 and " ▼" or " ▲")
+            label = label .. " " .. SortMark(sortDir < 0)
             btn.label:SetTextColor(ar, ag, ab)
         else
             btn.label:SetTextColor(0.62, 0.64, 0.68)
@@ -1502,7 +1574,8 @@ end
 
 -- ===== Layout =====
 -- UpdateStyles calls Layout, not Refresh. Move what is already showing.
--- Do not paint the cells again.
+-- Paint the accent again from the fields the rows already store. A full
+-- Refresh would rebuild the list.
 
 local function PlaceGear(btn, m)
     local cols = btn.cols
@@ -1765,6 +1838,26 @@ local function PlaceNormal(m)
     PlaceHint(m)
 end
 
+local function RepaintAccent()
+    local state = State()
+    PaintHeaders()
+    for i = 1, #rowPool do
+        local btn = rowPool[i]
+        if btn:IsShown() then
+            PaintSelect(btn, btn.picked)
+            if type(btn.guid) == "string" and type(btn.dropKey) == "string" then
+                PaintFacts(btn, state, btn.dropKey, btn.guid)
+                PaintMine(btn, state, btn.dropKey, btn.guid)
+            end
+        end
+    end
+    for i = 1, #dropPool do
+        local btn = dropPool[i]
+        if btn:IsShown() then PaintSelect(btn, btn.picked) end
+    end
+    PaintAwardEdge()
+end
+
 function Panel.Layout(token)
     Panel.token = token
     Panel.layouts = (Panel.layouts or 0) + 1
@@ -1779,6 +1872,7 @@ function Panel.Layout(token)
     end
     RelayoutDrops(m)
     RelayoutRows(m)
+    RepaintAccent()
 end
 
 -- ===== Build =====
