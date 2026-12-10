@@ -9,7 +9,9 @@ local VESTMENT = 268235
 local CINCTURE = 268216
 local CLEAVER = 268208
 local SKULL = 268229
+local HELM = "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r"
 local RAIDER = "Player-1096-0C0A7E01"
+local LAST = "Player-1096-0C0A7E06"
 local FILES = {
     "LootCouncilSession.lua",
     "LootHistory.lua",
@@ -64,8 +66,7 @@ local function seed()
             equipLoc = equipLoc, bind = 1, quality = 4, ilvl = 200,
         })
     end
-    add(SKULL, "Skullguard of the Risen Sacrifice", 4, 4, "INVTYPE_HEAD",
-        "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r")
+    add(SKULL, "Skullguard of the Risen Sacrifice", 4, 4, "INVTYPE_HEAD", HELM)
     add(VESTMENT, "Vestment of the Awakening", 4, 1, "INVTYPE_ROBE",
         "|cnIQ4:|Hitem:268235::::::::90:250::6:4:42:13662:13335:12849::::::|h[Vestment of the Awakening]|h|r")
     add(CLEAVER, "Strongblood's Ceremonial Cleaver", 2, 1, "INVTYPE_WEAPON",
@@ -173,6 +174,7 @@ local function stop()
 end
 
 local prevGuild = KARTTEST.inGuildGroup
+local savedSlot
 
 local function restore()
     release()
@@ -194,6 +196,9 @@ local function restore()
     end
     KARTTEST.confirmedRolls = KARTTEST.confirmedRolls or {}
     KARTTEST.inGuildGroup = prevGuild
+    if savedSlot ~= nil or KARTTEST.inventory[1] == HELM then
+        KARTTEST.inventory[1] = savedSlot
+    end
 end
 
 local ok, err = xpcall(function()
@@ -322,12 +327,60 @@ local ok, err = xpcall(function()
     KARTTEST.secretValues[BIND_TRADE_TIME_REMAINING] = nil
     KARTTEST.bags = {}
 
+    local function namesCommands(text)
+        return type(text) == "string"
+            and text:find("/kart council test [n]", 1, true) ~= nil
+            and text:find("/kart council test vote|panel|trade|history", 1, true) ~= nil
+            and text:find("/kart council stop", 1, true) ~= nil
+    end
+    T.eq(namesCommands(bramor.KART.L_enUS.HELP_COUNCIL_TEST), true,
+        "the English help names the test commands")
+    T.eq(namesCommands(bramor.KART.L_deDE.HELP_COUNCIL_TEST), true,
+        "the German help names the test commands")
+    T.eq(namesCommands(bramor.KART.L_enUS.LC_TEST_STARTED), true,
+        "the English start line names the commands")
+    T.eq(namesCommands(bramor.KART.L_deDE.LC_TEST_STARTED), true,
+        "the German start line names the commands")
+    T.eq(bramor.KART.L_enUS.HELP_COUNCIL:find("reopen", 1, true) ~= nil, true,
+        "the English help reopens the windows")
+    T.eq(bramor.KART.L_deDE.HELP_COUNCIL:find("wieder", 1, true) ~= nil, true,
+        "the German help reopens the windows")
+    T.is_nil(bramor.KART.L_enUS.LC_TEST_BUSY:find("council stop", 1, true),
+        "the English refusal does not name stop")
+    T.is_nil(bramor.KART.L_deDE.LC_TEST_BUSY:find("council stop", 1, true),
+        "the German refusal does not name stop")
+    T.eq(bramor.KART.L_deDE.LC_TEST_BUSY:find("Eine echte Session läuft", 1, true) ~= nil, true,
+        "the German refusal names a real session")
+
+    savedSlot = KARTTEST.inventory[1]
+    KARTTEST.inventory[1] = HELM
+    local sentAtOpen = #(KARTTEST.sent or {})
     capture()
     slash("council test")
     release()
     KARTTEST.AdvanceTime(0.3)
     local state = bramor.KART.LC.State()
     T.truthy(saw("Testsession offen (4 Items)."), "the start line names four items")
+    T.truthy(saw("/kart council test [n]"), "the start line names the counted test")
+    T.truthy(saw("/kart council test vote|panel|trade|history"), "the start line names one window")
+    T.truthy(saw("/kart council stop"), "the start line names stop")
+    T.eq(#(KARTTEST.sent or {}), sentAtOpen, "the test open sends no addon message")
+    local mine = state.loadouts[bramor.guid]
+    T.eq(mine and mine.gear and mine.gear[1], HELM, "the test sends the player's own head")
+    T.eq(mine and mine.tier and mine.tier[1], HELM, "the test sends the player's own tier")
+    T.eq(mine and mine.spec, 71, "the own snapshot uses the real spec")
+    local skullKey = dropKey(state, SKULL)
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Select(skullKey)
+        bramor.KART.LCPanel.Refresh()
+    end)
+    local ownRow = bramor.KART.LCPanel.CandidateRow(bramor.guid)
+    T.eq(ownRow and ownRow.gearLinks and ownRow.gearLinks[1], HELM,
+        "the own row shows the worn head")
+    T.eq(ownRow and ownRow.cols.tier:GetText(), "1/5", "the own row shows the tier count")
+    local tierTip = ownRow and ownRow.tipLines and ownRow.tipLines.tier and ownRow.tipLines.tier[1]
+    T.eq(type(tierTip) == "string" and tierTip:find("—", 1, true) == nil, true,
+        "the own tier tip names the head")
     T.eq(bramor.KART.LCTest.Driving(), true, "the test is driving")
     T.eq(bramor.env.KART_Settings.kartCouncilActive, false, "the switch stays off")
     T.eq(flagBefore, false, "the switch started off")
@@ -341,15 +394,35 @@ local ok, err = xpcall(function()
     T.eq(nkeys(state.drops), 4, "four drops are open")
     T.eq(answerOf(state, VESTMENT, bramor.guid).index, 1, "cloth is an automatic pass")
     T.is_nil(answerOf(state, CINCTURE, bramor.guid), "plate the player can wear stays open")
+    T.eq(#bramor.KART.LCTest.Payloads() > 0, true, "the loopback saw a payload")
+    local wired = #bramor.KART.LCTest.Payloads()
+    local sentAtFill = #(KARTTEST.sent or {})
+    KARTTEST.AdvanceTime(8)
+    state = bramor.KART.LC.State()
+    T.eq(#bramor.KART.LCTest.Payloads(), wired, "placeholders stay off the wire")
+    T.eq(#(KARTTEST.sent or {}), sentAtFill, "placeholders send no addon message")
+    local waiting = 0
+    for key in pairs(state.drops) do
+        local rows = state.answers and state.answers[key]
+        T.eq(nkeys(rows) >= 5, true, "each drop has at least five answers")
+        if not (rows and rows[LAST]) then waiting = waiting + 1 end
+    end
+    T.eq(waiting, 1, "one placeholder leaves one drop waiting")
     T.truthy(answerOf(state, CLEAVER, RAIDER), "a placeholder answered")
+    local secondAnswer = answerOf(state, CLEAVER, "Player-1096-0C0A7E02")
+    T.eq(answerOf(state, CLEAVER, RAIDER).index ~= secondAnswer.index, true,
+        "two placeholders pick different answers")
     local worn = state.loadouts[RAIDER]
-    T.eq(type(worn and worn.gear and worn.gear[16]), "string", "slot 16 wears a link")
-    T.eq(type(worn and worn.tier and worn.tier[5]), "string", "tier slot 5 is a link")
-    T.is_nil(worn.gear[1], "gear is not a dense list of item ids")
+    T.eq(type(worn and worn.gear and worn.gear[1]), "string", "the head slot wears a link")
+    T.is_nil(worn.gear[2], "gear stays a sparse slot map")
+    T.eq(type(worn.gear[5]), "string", "the chest slot wears a link")
+    T.eq(type(worn.gear[6]), "string", "the waist slot wears a link")
+    T.eq(type(worn.gear[16]), "string", "the weapon slot wears a link")
+    T.eq(type(worn.tier and worn.tier[1]), "string", "tier slot 1 is the head")
+    T.eq(type(worn.tier and worn.tier[5]), "string", "tier slot 5 is the chest")
     local cleaver = dropKey(state, CLEAVER)
     local note = state.answers[cleaver][RAIDER].note
     T.eq(#note, 240, "the long note is clipped to 120 characters")
-    T.eq(#bramor.KART.LCTest.Payloads() > 0, true, "the loopback saw a payload")
     RaidSim.As(bramor, function()
         bramor.KART.LCSession.Write(bramor.KART.LC.State(), nil)
     end)
@@ -359,8 +432,11 @@ local ok, err = xpcall(function()
     capture()
     slash("council test")
     release()
-    T.truthy(saw("Es ist schon eine Session offen."), "a second test is refused")
-    T.eq(bramor.KART.LC.State().sessionId, sessionId, "the open test stays")
+    T.truthy(saw("Testsession offen (4 Items)."), "a running test is replaced")
+    T.eq(saw("Eine echte Session läuft."), false, "a running test is not a real session")
+    T.eq(bramor.KART.LC.State().sessionId == sessionId, false, "the replacement is a new session")
+    T.is_nil(bramor.KART.LC.State(sessionId), "the replaced test session is gone")
+    T.eq(bramor.KART.LCTest.Driving(), true, "the replacement is driving")
 
     capture()
     slash("council status")
@@ -369,6 +445,67 @@ local ok, err = xpcall(function()
     T.truthy(saw("Test an"), "the status line names the test")
     T.truthy(saw("Session offen"), "the status line names the session")
     T.truthy(saw("0 von 4 vergeben"), "nothing is awarded yet")
+
+    state = bramor.KART.LC.State()
+    local awardKeys = {}
+    for key in pairs(state.drops) do awardKeys[#awardKeys + 1] = key end
+    table.sort(awardKeys)
+    local openCount, readyLines, shownLines = 0, 0, 0
+    RaidSim.As(bramor, function()
+        for i = 1, #awardKeys do
+            bramor.KART.LCPanel.Select(awardKeys[i], RAIDER)
+            bramor.KART.LCPanel.AwardButton():Click()
+        end
+        bramor.KART.LCTrade.Show()
+        openCount = bramor.KART.LCTrade.OpenCount()
+        for i = 1, #awardKeys do
+            if bramor.KART.LCTrade.RowStatus(awardKeys[i]) == "ready" then
+                readyLines = readyLines + 1
+            end
+        end
+        local n = 1
+        while bramor.KART.LCTrade.LineText(n) do
+            shownLines = shownLines + 1
+            n = n + 1
+        end
+    end)
+    state = bramor.KART.LC.State()
+    local awardedRows = bramor.KART.LCTrade.Rows(state, bramor.guid)
+    T.eq(#awardedRows.trade, 4, "four panel awards are four trade lines")
+    T.eq(bramor.KART.LCTrade.IsShown(), true, "the trade window shows the four lines")
+    T.eq(openCount, 4, "the trade window counts four open lines")
+    T.eq(readyLines, 4, "each planted copy is ready to trade")
+    T.eq(shownLines, 4, "the trade window paints four lines")
+
+    stop()
+    slash("council test")
+    -- test_lc_replay.lua loads raidsim again, so AcceptPopup reads that copy's
+    -- dialog table. This client's confirm is the one the click just showed.
+    local endAsked = false
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.EndButton():Click()
+        for i = #KARTTEST.popups, 1, -1 do
+            local row = KARTTEST.popups[i]
+            if row.which == "KART_LC_END_CONFIRM" and row.owner == KARTTEST.activeUnit then
+                table.remove(KARTTEST.popups, i)
+                endAsked = true
+                break
+            end
+        end
+        local dlg = bramor.env.StaticPopupDialogs and bramor.env.StaticPopupDialogs.KART_LC_END_CONFIRM
+        if dlg and dlg.OnAccept then dlg.OnAccept() end
+    end)
+    T.eq(endAsked, true, "ending with open drops asks first")
+    T.eq(bramor.KART.LC.State().closed, true, "the panel ends the test session")
+    T.eq(bramor.KART.LCTest.Driving(), true, "ending the session leaves the test armed")
+    local endedId = bramor.KART.LC.State().sessionId
+    capture()
+    slash("council test")
+    release()
+    T.truthy(saw("Testsession offen (4 Items)."), "an ended test does not block the next one")
+    T.eq(saw("Eine echte Session läuft."), false, "an ended test is not called a real session")
+    T.eq(bramor.KART.LC.State().closed, false, "the new test is open")
+    T.eq(bramor.KART.LC.State().sessionId == endedId, false, "the new test is a new session")
 
     stop()
     T.truthy(saw("Testsession geschlossen."), "stop names the close")
@@ -485,7 +622,8 @@ local ok, err = xpcall(function()
     capture()
     slash("council test")
     release()
-    T.truthy(saw("Es ist schon eine Session offen."), "a real session refuses the test")
+    T.truthy(saw("Eine echte Session läuft."), "a real session refuses the test")
+    T.eq(saw("council stop"), false, "the refusal does not name council stop")
     T.eq(bramor.KART.LCTest.Driving(), false, "the refused test is not driving")
     T.eq(bramor.KART.LC.State().sessionId, realId, "the real session is unchanged")
     T.eq(bramor.KART.LC.State().test, nil, "the real session is not marked as a test")
@@ -632,6 +770,66 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LCTest.Driving(), false, "a roster update ends the test")
     T.eq(#bramor.KART.LCTest.Payloads(), quietBefore, "the roster end sends nothing")
     T.truthy(saw("Testsession geschlossen."), "the roster end says the test closed")
+
+    bramor.KART.LC.Reset()
+    if bramor.KART.LCLoot.Reset then bramor.KART.LCLoot.Reset() end
+    -- Solo has no raid leader, so a real open is refused. The leader is in the group.
+    KARTTEST.solo[bramor.unit] = nil
+    KARTTEST.inventory[1] = HELM
+    bramor.env.KART_Settings.kartCouncilActive = true
+    RaidSim.As(bramor, function() bramor.KART.LC.SyncBound() end)
+    -- Earlier opens in this file can leave a bulk snapshot queued. A quiet
+    -- client sends at once, which is what Boot gives every client.
+    KARTTEST.AdvanceTime(6)
+    if bramor.CTL then
+        bramor.CTL.avail = bramor.CTL.BURST
+        bramor.CTL.HardThrottlingBeginTime = -math.huge
+    end
+    local gearBefore = #RaidSim.Sent(sim, "CL_GEAR")
+    local realGear
+    RaidSim.As(bramor, function()
+        realGear = bramor.KART.LC.Broadcast({
+            kind = "CL_OPENED",
+            logNo = 1,
+            generation = 1,
+            sessionId = "real-own-gear",
+            encounter = 3470,
+            killedAt = GetServerTime(),
+            writer = bramor.guid,
+            drops = { { itemID = SKULL, copy = 1, link = HELM } },
+            raid = { bramor.guid },
+            sheetHash = bramor.KART.LC.HashWithCouncil({ bramor.guid }),
+        })
+    end)
+    T.eq(realGear, true, "the writer opens a real session")
+    KARTTEST.AdvanceTime(0.3)
+    local realState = bramor.KART.LC.State()
+    T.is_nil(realState and realState.test, "the real session is not a test")
+    local ownGear = realState and realState.loadouts and realState.loadouts[bramor.guid]
+    T.eq(ownGear and ownGear.gear and ownGear.gear[1], HELM, "the writer stores his own head")
+    T.eq(ownGear and ownGear.tier and ownGear.tier[1], HELM, "the writer stores his own tier")
+    T.eq(ownGear and ownGear.spec, 71, "the writer stores his own spec")
+    T.eq(#RaidSim.Sent(sim, "CL_GEAR") > gearBefore, true, "the real open sends the gear")
+    local gearKey = dropKey(realState or {}, SKULL)
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Show()
+        bramor.KART.LCPanel.Select(gearKey)
+        bramor.KART.LCPanel.Refresh()
+    end)
+    local writerRow = bramor.KART.LCPanel.CandidateRow(bramor.guid)
+    T.eq(writerRow and writerRow.gearLinks and writerRow.gearLinks[1], HELM,
+        "the writer's own row shows the worn head")
+    T.eq(writerRow and writerRow.cols.tier:GetText(), "1/5",
+        "the writer's own row shows the tier count")
+    local writerTip = writerRow and writerRow.tipLines and writerRow.tipLines.tier
+        and writerRow.tipLines.tier[1]
+    T.eq(type(writerTip) == "string" and writerTip:find("—", 1, true) == nil, true,
+        "the writer's tier tip names the head")
+    bramor.env.KART_Settings.kartCouncilActive = false
+    KARTTEST.solo[bramor.unit] = true
+    RaidSim.As(bramor, function() bramor.KART.LC.SyncBound() end)
+    bramor.KART.LC.Reset()
+    KARTTEST.inventory[1] = savedSlot
 end, debug.traceback)
 
 restore()

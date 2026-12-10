@@ -50,6 +50,12 @@ local function CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
 end
 
+-- The test keeps the flag off. Gear still has to leave through SendGear.
+local function TestDriving()
+    local test = KART.LCTest
+    return test ~= nil and test.Driving ~= nil and test.Driving() == true
+end
+
 local function AmWriter()
     return LC.Writer and LC.Writer() == UnitGUID("player")
 end
@@ -788,7 +794,8 @@ end
 -- number is already on hand. No Droptimizer file and no extra channel.
 -- A restriction keeps the local row and does not count as sent.
 function LCLoot.SendGear()
-    if not CouncilOn() then return false end
+    -- Same snapshot as a real open. The test loopback is the wire, so AceComm stays quiet.
+    if not CouncilOn() and not TestDriving() then return false end
     local state = LC.State()
     if not state or state.closed or not state.sessionId then return false end
     local restricted = KASC.CommsRestricted()
