@@ -120,6 +120,7 @@ local ok, err = xpcall(function()
     T.eq(text:find("if Watching() then Bind(true) end", 1, true), nil,
         "the file load does not bind before saved variables exist")
     T.truthy(text:find("IsForbidden", 1, true), "the probe skips a forbidden mouse frame")
+    T.eq(text:find("nestedClose", 1, true), nil, "a nested close is not a sticky flag")
     local coreHandle = assert(io.open("Core.lua", "r"))
     local core = coreHandle:read("*a")
     coreHandle:close()
@@ -264,6 +265,8 @@ local ok, err = xpcall(function()
     fire("TRADE_SHOW")
     fire("TRADE_CLOSED")
     local superseded = select(2, lastEntry())
+    -- A later trade is a later frame. The same GetTime would be RC's nested close.
+    KARTTEST.AdvanceTime(0.1)
     fire("TRADE_SHOW")
     KARTTEST.AdvanceTime(3)
     T.eq(superseded.hung, nil, "a new show cancels the hang timer")
@@ -371,6 +374,84 @@ local ok, err = xpcall(function()
     T.eq(session.blocked, nil, "a show before the close is a normal trade")
     T.eq(session.hung, true, "the normal order still hangs")
     T.eq(lines[#lines], HUNG, "the normal order still says the trade is stuck")
+
+    shown = true
+    fire("TRADE_SHOW")
+    local finished = ring()[#ring()]
+    shown = false
+    fire("TRADE_CLOSED")
+    local keptClose = finished.entries[#finished.entries]
+    local keptEnd = finished.ended
+    local keptSeen = finished.seen
+    local priorShow = finished.show
+    local keptCount = #finished.entries
+    KARTTEST.AdvanceTime(2)
+    capture()
+    fire("TRADE_CLOSED")
+    local moved = finished.entries[#finished.entries]
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    KARTTEST.AdvanceTime(1)
+    sample(0.25)
+    KARTTEST.AdvanceTime(1)
+    sample(0.25)
+    release()
+    T.eq(session.blocked, true, "a nested close after an earlier trade is blocked")
+    T.eq(session.hung, nil, "a nested close after an earlier trade does not hang")
+    T.eq(session.entries[#session.entries], moved, "the nested close moves onto the new trade")
+    T.eq(moved.blocked, true, "the moved close is marked blocked")
+    T.eq(moved.event, "TRADE_CLOSED", "the moved entry is the close")
+    T.eq(finished.ended, keptEnd, "the earlier trade keeps its end")
+    T.eq(finished.seen, keptSeen, "the earlier trade keeps its last event")
+    T.eq(finished.show, priorShow, "the earlier trade keeps its show")
+    T.eq(#finished.entries, keptCount, "the earlier trade loses the nested close")
+    T.eq(finished.entries[#finished.entries], keptClose, "the earlier close stays put")
+    T.eq(finished.hung, nil, "the earlier trade is not marked by the nested close")
+    T.eq(#lines, 0, "a nested close after an earlier trade stays quiet")
+
+    shown = true
+    capture()
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    KARTTEST.AdvanceTime(3)
+    release()
+    session = ring()[#ring()]
+    T.eq(session.blocked, nil, "a show before the close leaves the new trade unblocked")
+    T.eq(session.hung, true, "a show before the close still hangs after an earlier trade")
+    T.eq(#finished.entries, keptCount, "the earlier trade is not rewritten")
+    T.eq(finished.entries[#finished.entries], keptClose, "the earlier close is not moved")
+    T.eq(finished.ended, keptEnd, "the earlier end is not rewritten")
+    T.eq(lines[#lines], HUNG, "the normal order still says the trade is stuck")
+
+    bramor.env.KART_Probe.trade = {}
+    shown = false
+    fire("TRADE_CLOSED")
+    T.eq(ring()[#ring()].show, nil, "a close with no show does not invent one")
+    KARTTEST.AdvanceTime(2)
+    shown = true
+    capture()
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    KARTTEST.AdvanceTime(3)
+    release()
+    session = ring()[#ring()]
+    T.eq(session.blocked, nil, "an old close does not block a later trade")
+    T.eq(session.hung, true, "the later trade still hangs")
+    T.eq(lines[#lines], HUNG, "the later trade still says it is stuck")
+
+    shown = true
+    fire("TRADE_SHOW")
+    fire("TRADE_CLOSED")
+    fire("TRADE_CLOSED")
+    local doubled = ring()[#ring()]
+    local doubledCount = #doubled.entries
+    local doubledClose = doubled.entries[doubledCount]
+    KARTTEST.AdvanceTime(2)
+    fire("TRADE_SHOW")
+    session = ring()[#ring()]
+    T.eq(session.blocked, nil, "a later show is not blocked by a double close")
+    T.eq(#doubled.entries, doubledCount, "both closes stay on the finished trade")
+    T.eq(doubled.entries[doubledCount], doubledClose, "the second close stays put")
 
     shown = true
     fire("TRADE_SHOW")

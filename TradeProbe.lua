@@ -20,9 +20,11 @@ local KAUtil = LibStub and LibStub("KAUtil-1.0")
 local watch = 0
 local accrued = 0
 local lastFocus
--- TRADE_CLOSED can arrive before this frame's TRADE_SHOW when another addon
--- closes the trade inside its own show handler.
-local nestedClose = false
+-- The close RC fires from inside TRADE_SHOW, and the entry it wrote.
+-- Same GetTime means the same frame. A later trade is a later frame.
+local closeStamp
+local closeEntry
+local closeHost
 
 local ERR_NAMES = {
     "ERR_TRADE_COMPLETE",
@@ -386,19 +388,57 @@ local function StartSample()
     frame:SetScript("OnUpdate", OnSample)
 end
 
+local function Detach(session, entry)
+    local entries = session and session.entries
+    if type(entries) ~= "table" then return end
+    for i = #entries, 1, -1 do
+        if entries[i] == entry then
+            table.remove(entries, i)
+            return
+        end
+    end
+end
+
+local function DropEmpty(session)
+    if type(session) ~= "table" or session.show ~= nil then return end
+    local entries = session.entries
+    if type(entries) == "table" and #entries > 0 then return end
+    if type(KART_Probe) ~= "table" or type(KART_Probe.trade) ~= "table" then return end
+    local list = KART_Probe.trade
+    for i = #list, 1, -1 do
+        if list[i] == session then
+            table.remove(list, i)
+            return
+        end
+    end
+end
+
+local function TakeNested(session, now)
+    if closeEntry == nil then return false end
+    if type(closeStamp) ~= "number" or type(now) ~= "number" or closeStamp ~= now then
+        return false
+    end
+    local host = closeHost
+    local entry = closeEntry
+    closeStamp, closeEntry, closeHost = nil, nil, nil
+    Detach(host, entry)
+    DropEmpty(host)
+    entry.blocked = true
+    session.blocked = true
+    Push(session, entry)
+    return true
+end
+
 local function OnShow()
     watch = watch + 1
+    local now = Clock()
     local session = Begin()
     local entry = Snapshot("TRADE_SHOW")
     AttachGlobals(entry)
     session.show = entry
     Touch(session)
-    if nestedClose then
-        nestedClose = false
-        session.blocked = true
-        local closed = Snapshot("TRADE_CLOSED")
-        closed.blocked = true
-        Push(session, closed)
+    if TakeNested(session, now) then
+        StopSample()
         return
     end
     session.saw = true
@@ -406,16 +446,20 @@ local function OnShow()
 end
 
 local function OnClosed()
+    local now = Clock()
     local session = LastSession()
     if type(session) ~= "table" or session.show == nil then
-        nestedClose = true
-        return
+        session = Begin()
     end
-    nestedClose = false
-    session.ended = Clock()
-    Touch(session)
+    if session.ended == nil then
+        session.ended = now
+        Touch(session)
+    end
     local entry = Snapshot("TRADE_CLOSED")
     Push(session, entry)
+    closeStamp = now
+    closeEntry = entry
+    closeHost = session
     ArmHang(session, entry)
 end
 
