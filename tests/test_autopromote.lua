@@ -233,6 +233,22 @@ do
     T.eq(Run()[1], "Wuusch", "out of combat the same person is promoted")
 end
 
+do
+    -- Live 12.1.7: C_PartyInfo.PromoteToAssistant (PartyInfoDocumentation.lua:504,
+    -- HasRestrictions). The global is the fallback shim and is absent when
+    -- loadDeprecationFallbacks is off.
+    Raid({ { name = "Wuusch", guid = "Player-1-B" } })
+    PromoteList("Wuusch")
+    local seen = {}
+    local prev = C_PartyInfo.PromoteToAssistant
+    C_PartyInfo.PromoteToAssistant = function(name) seen[#seen + 1] = name end
+    KART.HandleAutoPromote()
+    C_PartyInfo.PromoteToAssistant = prev
+    T.eq(#seen, 1, "promote uses C_PartyInfo.PromoteToAssistant when it exists")
+    T.eq(seen[1], "Wuusch", "and names the same character")
+    T.eq(#KARTTEST.promoted, 0, "and leaves the deprecated global alone")
+end
+
 -- Leave the shared roster the way this file found it: KARTTEST.activeUnit is global across every
 -- test file, and a stray "raidN" here would make the next file's "player" somebody else entirely.
 KARTTEST.activeUnit = nil

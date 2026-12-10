@@ -138,7 +138,7 @@ function KART.PrintEnchantDump()
         end
     end
 
-    local hasMH, mhExp, _, mhID, hasOH, ohExp, _, ohID = GetWeaponEnchantInfo()
+    local hasMH, mhExp, _, mhID, hasOH, ohExp, _, ohID = KAUtil.WeaponEnchantInfo()
     print("|cff00ff00KART|r " .. KART.L.ENCH_DUMP_TEMPORARY)
     print(string.format("  main hand: has=%s id=%s ms_left=%s needsOil=%s",
         tostring(hasMH), tostring(mhID), tostring(mhExp), tostring(KAGS.SlotNeedsOil(16))))

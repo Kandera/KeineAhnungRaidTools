@@ -1,6 +1,7 @@
 local addonName, KART = ...
 local CT = KART.CT
 local KASC = LibStub("KASC-1.0")
+local KAUtil = LibStub("KAUtil-1.0")
 
 -- Taunt ask, swap line, alert line, and the alert watcher.
 -- CT_ASK is registered here at file load, not when the settings tab opens. The module
@@ -151,21 +152,21 @@ function CT.SendTauntChat(msg, cotank)
     if ch.WHISPER then
         local dest = WhisperDest(cotank)
         if dest then
-            SendChatMessage(msg, "WHISPER", nil, dest)
+            KAUtil.SendChat(msg, "WHISPER", nil, dest)
         end
     end
     if ch.GROUP and IsInGroup() then
-        SendChatMessage(msg, IsInRaid() and "RAID" or "PARTY")
+        KAUtil.SendChat(msg, IsInRaid() and "RAID" or "PARTY")
     end
     if ch.RAID_WARNING and IsInRaid()
         and (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")) then
-        SendChatMessage(msg, "RAID_WARNING")
+        KAUtil.SendChat(msg, "RAID_WARNING")
     end
     if ch.SAY then
-        SendChatMessage(msg, "SAY")
+        KAUtil.SendChat(msg, "SAY")
     end
     if ch.YELL then
-        SendChatMessage(msg, "YELL")
+        KAUtil.SendChat(msg, "YELL")
     end
 end
 

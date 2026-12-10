@@ -197,6 +197,7 @@ KART.InGameChangelog = {
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",
+            "**A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.",
             "**A stuck trade is written down.** /kart probe trade off stops that reading.",
             "**Council window scrollbars can be dragged.**",
             "**The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.",

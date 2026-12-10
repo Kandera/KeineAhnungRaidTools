@@ -25,6 +25,7 @@ local KART = {
         BTN_ACCEPT = "Accept",
         BTN_CANCEL = "Cancel",
         WU_REMOVE_CONFIRM_TEXT = "Remove %d?",
+        WU_MSG_REMOVED = "%d removed for %s.",
     },
 }
 env.KART = KART
@@ -228,6 +229,40 @@ do
     KARTTEST.popups = {}
     KART.InviteGuildRanks()
     T.eq(#KARTTEST.popups, 0, "no selected ranks shows no confirm")
+end
+
+do
+    -- Live 12.1.7: C_PartyInfo.UninviteUnit (PartyInfoDocumentation.lua:605,
+    -- HasRestrictions). The global remains the Forever fallback.
+    local rosterBefore = KARTTEST.SnapshotRoster()
+    local combatBefore = KARTTEST.inCombat
+    local unitBefore = KARTTEST.activeUnit
+    local soloBefore = KARTTEST.solo
+    KARTTEST.inCombat = false
+    KARTTEST.solo = {}
+    KARTTEST.SetRaid({
+        { name = "Kandera", realm = "TarrenMill", leader = true },
+        { name = "Wuusch", realm = "TarrenMill" },
+    })
+    KARTTEST.activeUnit = "raid1"
+    KARTTEST.ClearInvites()
+    local seen = {}
+    local prev = C_PartyInfo.UninviteUnit
+    C_PartyInfo.UninviteUnit = function(name) seen[#seen + 1] = name end
+    local dlg = StaticPopupDialogs.KART_WU_REMOVE_CONFIRM
+    dlg.OnAccept(nil, { targets = { "Wuusch-TarrenMill" }, name = "Nymrissa" })
+    C_PartyInfo.UninviteUnit = prev
+    T.eq(seen[1], "Wuusch-TarrenMill", "remove uses C_PartyInfo.UninviteUnit when it exists")
+    T.eq(#KARTTEST.uninvited, 0, "and leaves the deprecated global alone")
+    KARTTEST.uninvited = {}
+    C_PartyInfo.UninviteUnit = nil
+    dlg.OnAccept(nil, { targets = { "Wuusch-TarrenMill" }, name = "Nymrissa" })
+    C_PartyInfo.UninviteUnit = prev
+    T.eq(KARTTEST.uninvited[1], "Wuusch-TarrenMill", "remove falls back to UninviteUnit when C_PartyInfo has none")
+    KARTTEST.inCombat = combatBefore
+    KARTTEST.activeUnit = unitBefore
+    KARTTEST.solo = soloBefore
+    KARTTEST.RestoreRoster(rosterBefore)
 end
 
 KARTTEST.RestoreRoster(prevRoster)
