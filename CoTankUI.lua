@@ -208,12 +208,13 @@ end
 -- UnitHealthPercent with a color curve is one color object or four components.
 -- A lone number is a percent, not a color.
 function CT.PaintCurveColor(bar, a, b, c, d)
-    if not bar or a == nil then return false end
+    -- IsSecret before any nil compare: equality on a secret throws.
+    if not bar or (not CT.IsSecret(a) and a == nil) then return false end
     if not CT.IsSecret(a) and type(a) == "table" and type(a.GetRGBA) == "function" then
         bar:SetStatusBarColor(a:GetRGBA())
         return true
     end
-    if not (CT.IsSecret(b) or b ~= nil) then return false end
+    if not CT.IsSecret(b) and b == nil then return false end
     local alpha = 1
     if CT.IsSecret(d) or d ~= nil then alpha = d end
     bar:SetStatusBarColor(a, b, c, alpha)

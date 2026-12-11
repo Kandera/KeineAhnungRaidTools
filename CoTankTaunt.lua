@@ -62,7 +62,7 @@ local function TauntCfg()
 end
 
 local function PublicString(value)
-    if value == nil or CT.IsSecret(value) then return "" end
+    if CT.IsSecret(value) or value == nil then return "" end
     return value
 end
 
@@ -102,7 +102,7 @@ function CT.AlertCasterLabel(sourceUnit)
 end
 
 function CT.IsTaunt(spellID)
-    if spellID == nil or CT.IsSecret(spellID) then return false end
+    if CT.IsSecret(spellID) or spellID == nil then return false end
     return TAUNT_SPELLS[spellID] == true
 end
 
@@ -846,7 +846,7 @@ function CT.FindAlertTauntSpell()
         local unit = ALERT_AURA_UNITS[i]
         for spellID in pairs(TAUNT_SPELLS) do
             local ok, aura = pcall(fn, unit, spellID)
-            if ok and aura ~= nil then
+            if ok and (CT.IsSecret(aura) or aura ~= nil) then
                 local source
                 if type(aura) == "table" and not CT.IsSecret(aura) then
                     local okSource, value = pcall(function() return aura.sourceUnit end)

@@ -175,18 +175,18 @@ function CT.WrapSecret(value)
     local wrap = _G.secretwrap
     if type(wrap) ~= "function" then return value end
     local ok, wrapped = pcall(wrap, value)
-    if ok and wrapped ~= nil then return wrapped end
+    if ok and (CT.IsSecret(wrapped) or wrapped ~= nil) then return wrapped end
     return value
 end
 
 local function CurveProbeKind(a, b)
-    if a == nil then return "none" end
+    if not CT.IsSecret(a) and a == nil then return "none" end
     if CT.IsSecret(a) then
         if CT.IsSecret(b) or b ~= nil then return "four" end
         return "one"
     end
     if type(a) == "table" and type(a.GetRGBA) == "function" then return "color" end
-    if b ~= nil then return "four" end
+    if CT.IsSecret(b) or b ~= nil then return "four" end
     return "one"
 end
 
