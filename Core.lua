@@ -324,8 +324,9 @@ local function OnReadyCheck(_, arg1)
     -- check for anyone who enabled "show on ready check" without enabling the module.
     if KART_Settings.showBuffCheck and KART_Settings.bcModuleEnabled ~= false and KART.ShowBuffCheck then
         KART.ShowBuffCheck()
-        -- LibDurability is LibStub-only (no global) — a bare global lookup here was always
-        -- nil, so the durability request on ready check never fired.
+        -- KART raiders are asked from ShowBuffCheck (REQ_DUR). LibDurability still
+        -- covers a raider who does not run KART. It is LibStub-only, so a bare global
+        -- lookup here was always nil and the request never fired.
         local durabilityLib = LibStub and LibStub("LibDurability", true)
         if durabilityLib and durabilityLib.RequestDurability then
             durabilityLib:RequestDurability()

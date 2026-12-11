@@ -34,7 +34,8 @@ files["tests/"] = {
                 "UnitIsGroupLeader",
                 "UnitIsGroupAssistant", "IsInRaid", "IsInGroup", "GetNumGroupMembers",
                 "Ambiguate", "GetRealmName", "GetNormalizedRealmName", "GetTime",
-                "GetInventoryItemLink", "GetWeaponEnchantInfo", "GetAverageItemLevel",
+                "GetInventoryItemLink", "GetInventoryItemDurability", "GetWeaponEnchantInfo", "GetAverageItemLevel",
+                "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED",
                 "CreateFrame", "time", "PixelUtil", "GetPhysicalScreenSize", "GameTooltip",
                 -- ChatThrottleLib is a plain global, not a LibStub library, and the harness both
                 -- reads and writes it: run.lua relaxes the start-up clamp on its own instance, and
@@ -117,7 +118,8 @@ read_globals = {
     "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
-    "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "GetInventoryItemLink", "GetInventoryItemDurability", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED",
     "C_PaperDollInfo", "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",

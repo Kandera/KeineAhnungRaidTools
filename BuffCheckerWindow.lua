@@ -285,7 +285,8 @@ function KART.CreateBuffCheckFrame()
     f.refreshBtn:SetScript("OnClick", function() 
         -- Alle erweiterten Daten einmalig abrufen (verhindert Dauerspam)
         RequestAdvancedData()
-        KART.UpdateBuffCheck() 
+        KART.UpdateBuffCheck()
+        KART.RequestDurability()
         local lib = LibStub and LibStub("LibDurability", true)
         if lib and lib.RequestDurability then
             lib:RequestDurability()
@@ -435,6 +436,9 @@ function KART.ShowBuffCheck()
     end
     KART.BuffCheckFrame:Show()
     KART.UpdateBuffCheck()
+    -- Durability is on the default view. KART raiders answer REQ_DUR; the lib
+    -- request on ready check and Refresh still covers a raider without KART.
+    KART.RequestDurability()
     -- Healthstone is on the default view; REQ_HS used to fire only from Advanced/Refresh.
     if IsInGroup() then
         local now = GetTime()
