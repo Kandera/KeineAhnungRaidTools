@@ -2137,3 +2137,29 @@ do
     for name, value in pairs(saved) do _G[name] = value end
     _G.Enum.LuaCurveType = savedType
 end
+
+-- Point 10: the wiring the mutants showed untested.
+do
+    local CT = KART.CT
+    local snap = CT.BlankSnapshot({ unit = "raid2", health = 5 })
+    T.eq(snap.unit, nil, "a blank snapshot drops the unit")
+    local syncs = 0
+    local orig = CT.SyncTauntSounds
+    CT.SyncTauntSounds = function() syncs = syncs + 1 end
+    KARTTEST.inCombat = false
+    CT.OnRegenEnabled()
+    T.eq(syncs, 1, "leaving combat syncs the taunt sound")
+    syncs = 0
+    CT.OnInstance()
+    T.eq(syncs, 1, "a zone change syncs the taunt sound")
+    CT.SyncTauntSounds = orig
+    local removed = {}
+    local savedRemove = _G.C_UnitAuras.RemoveAuraSound
+    _G.C_UnitAuras.RemoveAuraSound = function(id) removed[#removed + 1] = id end
+    CT.tauntSoundIds, CT.tauntSoundKey = { 7 }, "on"
+    CT.Disable()
+    T.eq(removed[1], 7, "disabling the module removes the taunt sound")
+    T.eq(CT.tauntSoundIds, nil, "and forgets the id")
+    _G.C_UnitAuras.RemoveAuraSound = savedRemove
+    CT.tauntSoundIds, CT.tauntSoundKey, CT.pendingTauntSounds = nil, nil, nil
+end
