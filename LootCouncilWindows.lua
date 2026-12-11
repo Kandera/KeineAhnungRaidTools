@@ -159,9 +159,8 @@ local escapeDrop = {}
 local function DropEscapeName(name)
     escapeDrop[name] = nil
     if type(UISpecialFrames) ~= "table" then return end
-    for i = #UISpecialFrames, 1, -1 do
-        if UISpecialFrames[i] == name then table.remove(UISpecialFrames, i) end
-    end
+    -- tDeleteItem is TableUtil.lua.annotated.lua:60. It removes every copy.
+    tDeleteItem(UISpecialFrames, name)
 end
 
 function LCWindows.SetEscape(frame, on)
@@ -171,21 +170,17 @@ function LCWindows.SetEscape(frame, on)
     if type(UISpecialFrames) ~= "table" then return end
     if on then
         escapeDrop[name] = nil
-        for i = 1, #UISpecialFrames do
-            if UISpecialFrames[i] == name then return end
-        end
-        table.insert(UISpecialFrames, name)
+        -- tInsertUnique is TableUtil.lua.annotated.lua:229. Nil means it was already there.
+        tInsertUnique(UISpecialFrames, name)
         return
     end
     if escapeDrop[name] then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == name then
-            escapeDrop[name] = true
-            C_Timer.After(0, function()
-                if escapeDrop[name] then DropEscapeName(name) end
-            end)
-            return
-        end
+    -- tIndexOf is TableUtil.lua.annotated.lua:72.
+    if tIndexOf(UISpecialFrames, name) then
+        escapeDrop[name] = true
+        C_Timer.After(0, function()
+            if escapeDrop[name] then DropEscapeName(name) end
+        end)
     end
 end
 
@@ -247,8 +242,12 @@ local function ArmSavedDrag(window)
     window:SetScript("OnDragStart", function(self)
         self._lcDragged = true
         self:StartMoving()
+        local ui = UI()
+        if ui and ui.WatchDrag then ui:WatchDrag(self) end
     end)
     window:SetScript("OnDragStop", function(self)
+        local ui = UI()
+        if ui and ui.EndDragWatch then ui:EndDragWatch(self) end
         self:StopMovingOrSizing()
         SavePos(self)
     end)
@@ -264,8 +263,16 @@ local function ArmSavedDrag(window)
 end
 
 local function ArmPlainDrag(window)
-    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    window:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+        local ui = UI()
+        if ui and ui.WatchDrag then ui:WatchDrag(self) end
+    end)
+    window:SetScript("OnDragStop", function(self)
+        local ui = UI()
+        if ui and ui.EndDragWatch then ui:EndDragWatch(self) end
+        self:StopMovingOrSizing()
+    end)
 end
 
 local function EnsureChrome(window)
@@ -479,7 +486,12 @@ function LCWindows.MoveHeaderLine(frame, headerH)
     local line = frame and frame.headerLine
     if not line then return end
     line:ClearAllPoints()
-    line:SetHeight(1)
+    local ui = UI()
+    if ui and ui.PinPixelLine then
+        ui:PinPixelLine(line)
+    else
+        line:SetHeight(1)
+    end
     line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -headerH)
     line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -headerH)
 end
@@ -569,11 +581,32 @@ end
 -- Item icon. The click and the tooltip live here. The name is a font string,
 -- so it cannot take a click of its own.
 -- GameTooltip:SetOwner is GameTooltip.lua:171. SetHyperlink is GameTooltip.lua:287.
--- IsShiftKeyDown is InputDocumentation.lua:86.
--- ChatEdit_InsertLink is the InsertLink alias (Deprecated_ChatFrame.lua:43);
--- ChatFrameUtil.InsertLink is ChatFrameUtilOverrides.lua:1.
+-- IsModifiedClick is Core/Data/Wiki.lua:7314.
+-- HandleModifiedItemClick is live FrameXML, branch live, blob
+-- 3dada3313f637099f6f1fa75393f2186b1ff963f,
+-- Interface/AddOns/Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua:372-404.
+-- CHATLINK inserts, DRESSUP tries the item on, EXPANDITEM opens azerite or a
+-- profession. ChatEdit_InsertLink remains the fallback when those two are
+-- missing (Deprecated_ChatFrame.lua:43).
 -- C_Item.GetItemInfo's 3rd return is the quality (ItemDocumentation.lua:224).
 -- A Midnight link carries the same number as |cnIQn: before the item is cached.
+function LCWindows.ModifiedItemClick(link)
+    if type(link) ~= "string" or link == "" then return false end
+    if type(IsModifiedClick) == "function" and type(HandleModifiedItemClick) == "function" then
+        if IsModifiedClick("CHATLINK") or IsModifiedClick("DRESSUP")
+            or IsModifiedClick("EXPANDITEM") then
+            return HandleModifiedItemClick(link) and true or false
+        end
+        return false
+    end
+    if type(IsShiftKeyDown) == "function" and IsShiftKeyDown()
+        and type(ChatEdit_InsertLink) == "function" then
+        ChatEdit_InsertLink(link)
+        return true
+    end
+    return false
+end
+
 local function LinkQuality(link)
     if type(link) ~= "string" then return nil end
     if C_Item and C_Item.GetItemInfo then
@@ -635,9 +668,7 @@ function LCWindows.CreateItemIcon(parent, size)
     end)
     btn:SetScript("OnClick", function(self)
         if not self.link then return end
-        if not IsShiftKeyDown or not IsShiftKeyDown() then return end
-        if type(ChatEdit_InsertLink) ~= "function" then return end
-        ChatEdit_InsertLink(self.link)
+        LCWindows.ModifiedItemClick(self.link)
     end)
     function btn:SetItem(link, iconFile)
         self.link = link

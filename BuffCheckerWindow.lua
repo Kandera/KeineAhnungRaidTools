@@ -50,8 +50,14 @@ function KART.CreateBuffCheckFrame()
     f:SetResizeBounds(BC_BASE_WIDTH, 250, 1200, math.max(600, math.floor(UIParent:GetHeight())))
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if not IsShiftKeyDown() then self:StartMoving() end end)
-    f:SetScript("OnDragStop", function(self) 
+    f:SetScript("OnDragStart", function(self)
+        if not IsShiftKeyDown() then
+            self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+        end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing() 
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         KART_Settings.bcPoint = point
@@ -285,7 +291,8 @@ function KART.CreateBuffCheckFrame()
     f.refreshBtn:SetScript("OnClick", function() 
         -- Alle erweiterten Daten einmalig abrufen (verhindert Dauerspam)
         RequestAdvancedData()
-        KART.UpdateBuffCheck() 
+        KART.UpdateBuffCheck()
+        KART.RequestDurability()
         local lib = LibStub and LibStub("LibDurability", true)
         if lib and lib.RequestDurability then
             lib:RequestDurability()
@@ -435,6 +442,9 @@ function KART.ShowBuffCheck()
     end
     KART.BuffCheckFrame:Show()
     KART.UpdateBuffCheck()
+    -- Durability is on the default view. KART raiders answer REQ_DUR; the lib
+    -- request on ready check and Refresh still covers a raider without KART.
+    KART.RequestDurability()
     -- Healthstone is on the default view; REQ_HS used to fire only from Advanced/Refresh.
     if IsInGroup() then
         local now = GetTime()
@@ -646,10 +656,23 @@ function KART.WhisperMissingConsumables()
         end
     end
     local delay = 0
+    local pending, heldCount = 0, 0
     for _, name in ipairs(order) do
         local msg = string.format(L.BC_WHISPER_MISSING, table.concat(byPlayer[name], ", "))
         local target = name
-        C_Timer.After(delay, function() SendChatMessage(msg, "WHISPER", nil, target) end)
+        pending = pending + 1
+        C_Timer.After(delay, function()
+            -- The list still matters after the pull, so a locked whisper is sent once
+            -- when chat opens again. One local line per click, with the count.
+            local sent = KAUtil.SendChat(msg, "WHISPER", nil, target, "whisper")
+            if sent == false then heldCount = heldCount + 1 end
+            pending = pending - 1
+            local pattern = L.BC_WHISPER_LATER
+            if pending == 0 and heldCount > 0
+                and type(pattern) == "string" and pattern ~= "" then
+                print("|cff00ff00KART:|r " .. string.format(pattern, heldCount))
+            end
+        end)
         delay = delay + 0.5
     end
 end
@@ -660,8 +683,12 @@ function KART.ReportMissingBuffs()
     -- organized premade raids this tool is for; posting into LFR/LFG instance chat is deliberately
     -- not supported. Do not re-flag.
     local channel = IsInRaid() and "RAID" or "PARTY"
-    
+    -- One token per click. Lines from the previous click of this channel are dropped
+    -- here, not inside each timer, so the lines of this click stay together.
+    local epoch = KAUtil.BeginHeldReport(channel)
+
     local delay = 0
+    local toldHold = false
     for _, buff in ipairs(KART.BuffData) do
         local list = KART.MissingBuffs[buff.id]
         if list and #list > 0 then
@@ -677,7 +704,14 @@ function KART.ReportMissingBuffs()
                 lines = SplitNameLines(label .. ": ", list)
             end
             for _, line in ipairs(lines or {}) do
-                C_Timer.After(delay, function() SendChatMessage(line, channel) end)
+                C_Timer.After(delay, function()
+                    local sent = KAUtil.SendChat(line, channel, nil, nil, "report", epoch)
+                    -- Chat is locked, so this is a local line, once per click.
+                    if sent == false and not toldHold then
+                        toldHold = true
+                        print("|cff00ff00KART:|r " .. (L.BC_REPORT_LATER or ""))
+                    end
+                end)
                 delay = delay + 0.5 -- Verzögerung zwischen den Nachrichten zum Schutz vor Disconnects
             end
         end
@@ -863,8 +897,9 @@ local function PaintLiveRow(row, player, i)
 
     KART.SetReadyCheckIcon(row.rcIcon, player.rcStatus)
     SetTruncatedName(row.name, player.name, row.name:GetWidth())
-    local c = RAID_CLASS_COLORS[player.class] or { r = 1, g = 1, b = 1 }
-    row.name:SetTextColor(c.r, c.g, c.b)
+    local cr, cg, cb = KAUtil.ClassColor(player.class)
+    if not cr then cr, cg, cb = 1, 1, 1 end
+    row.name:SetTextColor(cr, cg, cb)
 
     if player.reason then
         row.reasonIcon.reasonText = player.reason

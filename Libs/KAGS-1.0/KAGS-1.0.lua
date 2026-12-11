@@ -9,6 +9,8 @@ local MAJOR, MINOR = "KAGS-1.0", 1
 local KAGS = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAGS then return end
 
+local KAUtil = LibStub("KAUtil-1.0")
+
 -- Hidden scanning tooltip for KAGS.CountMissingGear's socket check below. C_Item.GetItemStats can
 -- report a stale EMPTY_SOCKET_* stat for an item that was already gemmed this session (its cached
 -- link predates the gem), so we read the socket state straight from the tooltip instead - that's
@@ -224,7 +226,7 @@ end
 -- at both was guessed and every single id was wrong. Bound to "/kart ench".
 --
 -- Permanent enchants live in the item link's third field; temporary ones (oil, sharpening stone,
--- shaman imbue, rogue poison) are not in the link at all and come from GetWeaponEnchantInfo, which is
+-- shaman imbue, rogue poison) are not in the link at all and come from WeaponEnchantInfo, which is
 -- why both are printed separately here.
 -- Our own enchant state as {[slot] = "id", oil = "id"} — only slots that actually carry one appear.
 -- Shared by the /kart ench print and the raid scan's reply, so both report identically.
@@ -238,7 +240,7 @@ function KAGS.GetOwnEnchantIDs()
         end
     end
     -- The oil is a TEMPORARY enchant and never appears in the item link, so it needs its own read.
-    local hasMH, _, _, mhID = GetWeaponEnchantInfo()
+    local hasMH, _, _, mhID = KAUtil.WeaponEnchantInfo()
     if hasMH and mhID and mhID > 0 then out.oil = tostring(mhID) end
     return out
 end

@@ -34,6 +34,131 @@ local sim, bramor, merrit, alric = F.NewRaid({
 local sinja = sim.byName.Sinja
 local corvin = sim.byName.Corvin
 
+-- Escape names go through tInsertUnique / tDeleteItem. A second register
+-- does not duplicate, and a drop removes every copy.
+do
+    local frame = CreateFrame("Frame", "KART_N7Escape", UIParent)
+    local list = _G.UISpecialFrames
+    local function copies(name)
+        local n = 0
+        for i = 1, #list do
+            if list[i] == name then n = n + 1 end
+        end
+        return n
+    end
+    RaidSim.As(bramor, function()
+        KARTTEST.tInsertUnique = 0
+        KARTTEST.tDeleteItem = 0
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        T.eq(copies("KART_N7Escape"), 1, "a second escape register does not duplicate")
+        T.eq(KARTTEST.tInsertUnique >= 1, true, "escape register uses tInsertUnique")
+        list[#list + 1] = "KART_N7Escape"
+        T.eq(copies("KART_N7Escape"), 2, "the probe planted a second copy")
+        bramor.KART.LCWindows.SetEscape(frame, false)
+        KARTTEST.AdvanceTime(0)
+        T.eq(copies("KART_N7Escape"), 0, "dropping escape removes every copy")
+        T.eq(KARTTEST.tDeleteItem >= 1, true, "escape drop uses tDeleteItem")
+    end)
+end
+
+-- MoveHeaderLine must not put a raw 1 back onto a pixel line.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local frame = CreateFrame("Frame", nil, UIParent)
+        bramor.KART.UI:CreateHeaderLine(frame, -10)
+        bramor.KART.LCWindows.MoveHeaderLine(frame, 36)
+        local h = frame.headerLine:GetHeight()
+        T.eq(math.abs(h - 4 / 3) < 1e-6, true, "moving a header line keeps one physical pixel")
+        T.eq(frame.headerLine:GetSnapToPixelGrid(), false, "moving a header line keeps snapping off")
+        KARTTEST.uiScale = saved
+    end)
+end
+
+-- The history scale slider re-pins its 1px lines. PixelUtil read the old scale.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local LH = bramor.KART.LH
+        if not LH.historyWindow then LH.CreateWindow() end
+        local f = LH.historyWindow
+        local settings = bramor.env.KART_Settings
+        local savedPct = settings.lcHistoryScale
+        settings.lcHistoryScale = 100
+        bramor.KART.UI:RefreshPixelBorders()
+        settings.lcHistoryScale = 150
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        T.eq(f:GetScale(), 1.5, "the history slider scales the window")
+        local function onePixel(line)
+            local want = PixelUtil.GetNearestPixelSize(1, line:GetEffectiveScale(), 1)
+            return math.abs(line:GetHeight() - want) < 1e-6
+        end
+        T.eq(onePixel(f.actionDiv), true, "the history footer divider is one pixel at the new scale")
+        T.eq(onePixel(f.headerLine), true, "the history header line is one pixel at the new scale")
+        T.eq(f.actionDiv:GetSnapToPixelGrid(), false, "the history footer divider has snapping off")
+        settings.lcHistoryScale = savedPct
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
+-- The panel's action divider is a pixel line. A second layout keeps it one pixel.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local panel = bramor.KART.LCPanel
+        panel.Show()
+        panel.Hide()
+        panel.Show()
+        local div = panel.Window().actionDiv
+        T.eq(math.abs(div:GetHeight() - 4 / 3) < 1e-6, true, "the panel action divider keeps one physical pixel")
+        T.eq(div:GetSnapToPixelGrid(), false, "the panel action divider has snapping off")
+        panel.Hide()
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
+-- The council-frame history window and its export dialog drag themselves,
+-- with no separate handle. A hide mid-drag still stops the move.
+local function SelfHideStops(label, frame)
+    local start = frame:GetScript("OnDragStart")
+    T.truthy(start, label .. " drags itself")
+    if not start then return end
+    local starts, halts = 0, 0
+    local origStart, origStop = frame.StartMoving, frame.StopMovingOrSizing
+    frame.StartMoving = function() starts = starts + 1 end
+    frame.StopMovingOrSizing = function() halts = halts + 1 end
+    local wasShown = frame:IsShown()
+    frame:Show()
+    local prevDown = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    start(frame)
+    T.eq(starts, 1, label .. " drag moves the window")
+    frame:Hide()
+    T.eq(halts, 1, label .. " hidden mid-drag stops moving")
+    _G.IsMouseButtonDown = prevDown
+    frame.StartMoving, frame.StopMovingOrSizing = origStart, origStop
+    if wasShown then frame:Show() end
+end
+
+RaidSim.As(bramor, function()
+    local LH = bramor.KART.LH
+    if not LH.historyWindow then LH.CreateWindow() end
+    SelfHideStops("the history window", LH.historyWindow)
+    LH.ShowExportDialog()
+    SelfHideStops("the history export dialog", LH.exportDialog)
+end)
+
 local function key(itemID, copy, enc, at)
     return "k" .. itemID .. "c" .. copy .. "e" .. enc .. "t" .. at
 end
@@ -141,8 +266,16 @@ local function hasId(list, id)
     return false
 end
 
+local savedTipSet = GameTooltip.SetText
+local savedTipAdd = GameTooltip.AddLine
+local savedTipLines = GameTooltip.TipLines
+local savedLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+
 local function restore()
-    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = nil end
+    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = savedLockdown end
+    GameTooltip.SetText = savedTipSet
+    GameTooltip.AddLine = savedTipAdd
+    GameTooltip.TipLines = savedTipLines
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime = {}
     if not sim then return end
@@ -1192,6 +1325,151 @@ local ok, err = xpcall(function()
             "a hold without a clock says who holds it")
     end)
 
+    -- A chat-link key that is not shift still inserts. The three item clicks
+    -- share one helper. Plain shift does nothing once that key is rebound.
+    local savedClick = {
+        mod = _G.IsModifiedClick,
+        handle = _G.HandleModifiedItemClick,
+        insert = _G.ChatEdit_InsertLink,
+        shift = KARTTEST.modifiers.shift,
+    }
+    local function installClick(chatlink)
+        local handled, inserted = {}, {}
+        KARTTEST.modifiers.shift = false
+        _G.IsModifiedClick = function(action) return action == "CHATLINK" and chatlink == true end
+        _G.HandleModifiedItemClick = function(link)
+            handled[#handled + 1] = link
+            return true
+        end
+        _G.ChatEdit_InsertLink = function(link)
+            inserted[#inserted + 1] = link
+        end
+        return handled, inserted
+    end
+    local function restoreClick()
+        _G.IsModifiedClick = savedClick.mod
+        _G.HandleModifiedItemClick = savedClick.handle
+        _G.ChatEdit_InsertLink = savedClick.insert
+        KARTTEST.modifiers.shift = savedClick.shift
+    end
+    local handled, inserted = installClick(true)
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+        local drop = bramor.KART.LCPanel.DropButton(keyA)
+        T.truthy(drop, "the panel drop accepts a click")
+        drop:GetScript("OnClick")(drop)
+        bramor.KART.LH.CreateWindow()
+        bramor.KART.LH.Refresh()
+        local hit
+        local window = bramor.KART.LH.historyWindow
+        local pageRows = window and window.rows or {}
+        for i = 1, #pageRows do
+            local row = pageRows[i]
+            if row.itemHit and row.itemHit.GetScript and row:IsShown()
+                and type(row.itemLink) == "string" and row.itemLink:find("|Hitem:", 1, true) then
+                hit = row.itemHit
+                break
+            end
+        end
+        T.truthy(hit, "the history item accepts a click")
+        local click = hit:GetScript("OnMouseUp")
+        T.eq(type(click), "function", "the history item has a modifier click")
+        if type(click) == "function" then click(hit) end
+    end)
+    T.eq(#handled, 3, "a rebound chat-link click reaches every item")
+    T.eq(handled[1], LINK, "the council icon passes its item link")
+    T.eq(#inserted, 0, "a rebound chat-link click skips the shift alias")
+    restoreClick()
+    handled, inserted = installClick(false)
+    KARTTEST.modifiers.shift = true
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+    end)
+    T.eq(#handled, 0, "shift alone does nothing when chat-link is another key")
+    T.eq(#inserted, 0, "shift alone does not use the alias while the new click exists")
+    restoreClick()
+    _G.IsModifiedClick = nil
+    _G.HandleModifiedItemClick = nil
+    KARTTEST.modifiers.shift = true
+    local legacy = {}
+    _G.ChatEdit_InsertLink = function(link) legacy[#legacy + 1] = link end
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+    end)
+    T.eq(legacy[1], LINK, "without the new click, shift still inserts the link")
+    restoreClick()
+
+    -- A coloured stand-in is not an item link. The history click must not
+    -- hand it to the modifier helper. A real link still goes through.
+    handled = installClick(true)
+    RaidSim.As(bramor, function()
+        bramor.KART.LH.CreateWindow()
+        bramor.KART.LH.Refresh()
+        local window = bramor.KART.LH.historyWindow
+        local pageRows = window and window.rows or {}
+        local hit, real
+        for i = 1, #pageRows do
+            local row = pageRows[i]
+            if row.itemHit and row:IsShown() and type(row.itemLink) == "string"
+                and row.itemLink:find("|Hitem:", 1, true) then
+                hit = row.itemHit
+                real = row.itemLink
+                break
+            end
+        end
+        T.truthy(hit, "the history row is still there")
+        hit:GetParent().itemLink = "|cff00ff00Fake Item|r"
+        hit:GetScript("OnMouseUp")(hit)
+        T.eq(#handled, 0, "a coloured name is not inserted")
+        hit:GetParent().itemLink = real
+        hit:GetScript("OnMouseUp")(hit)
+        T.eq(handled[1], real, "a real history link is still inserted")
+        bramor.KART.LCPanel.Show()
+        bramor.KART.LCPanel.Select(keyA)
+        bramor.KART.LCPanel.Refresh()
+        local other = bramor.KART.LCPanel.DropButton(keyB)
+        T.truthy(other and other.icon, "the other drop has an icon")
+        local prior = #handled
+        other.icon:Click()
+        T.eq(bramor.KART.LCPanel.Selected(), keyA,
+            "a chat-link click on the panel icon does not select")
+        T.eq(#handled, prior + 1, "a chat-link click on the panel icon still inserts")
+    end)
+    restoreClick()
+    handled = installClick(false)
+    KARTTEST.modifiers.shift = true
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Select(keyA)
+        bramor.KART.LCPanel.Refresh()
+        local other = bramor.KART.LCPanel.DropButton(keyB)
+        other.icon:Click()
+        T.eq(bramor.KART.LCPanel.Selected(), keyB,
+            "shift alone still selects when chat-link is another key")
+        T.eq(#handled, 0, "shift alone does not insert from the panel icon")
+    end)
+    restoreClick()
+    _G.IsModifiedClick = nil
+    _G.HandleModifiedItemClick = nil
+    KARTTEST.modifiers.shift = true
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Select(keyA)
+        bramor.KART.LCPanel.Refresh()
+        local other = bramor.KART.LCPanel.DropButton(keyB)
+        other.icon:Click()
+        T.eq(bramor.KART.LCPanel.Selected(), keyA,
+            "without the new click, shift on the panel icon does not select")
+    end)
+    restoreClick()
+    RaidSim.As(bramor, function()
+        if bramor.KART.LH.historyWindow then bramor.KART.LH.historyWindow:Hide() end
+    end)
+
     RaidSim.As(bramor, function()
         local _, epoch = bramor.KART.LH.EnsureStore()
         bramor.KART.LH.Put({
@@ -1672,7 +1950,7 @@ local ok, err = xpcall(function()
     T.eq(state.loadouts[MERRIT].senderNo, 1, "the local gear row is sender 1")
     n = gearFrom(MERRIT)
     T.eq(n, 0, "lockdown sends no gear from the writer")
-    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    _G.C_ChatInfo.InChatMessagingLockdown = savedLockdown
     refill()
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
@@ -1918,7 +2196,7 @@ local ok, err = xpcall(function()
         T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sent, "lockdown does not send the long sheet")
         T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, { "Later" },
             "the peer still has the list from before the hold")
-        _G.C_ChatInfo.InChatMessagingLockdown = nil
+        _G.C_ChatInfo.InChatMessagingLockdown = savedLockdown
         refill()
         RaidSim.As(bramor, function()
             bramor.KASC:OnEncounterEnd()

@@ -1,7 +1,7 @@
 local addonName, KART = ...
 local KASC = LibStub("KASC-1.0")
 
--- Replies for OIL, ILVL, ENCH, GEAR, HS, REQ_HS, CONS, and REQ_CONS.
+-- Replies for OIL, ILVL, ENCH, GEAR, HS, REQ_HS, CONS, REQ_CONS, DUR, and REQ_DUR.
 -- Registered here at file load, not when the buff-check window opens. This file
 -- stays loaded without BuffCheckerWindow.lua; otherwise the check is deaf for the raid.
 -- ENCH only fills KART.EnchantScan for the /kart ench tally.
@@ -114,6 +114,25 @@ KASC:RegisterMessage("CONS", { payload = true, group = true }, function(payload,
     KART.ConsCache = KART.ConsCache or {}
     KART.ConsCache[ctx.shortName] = { pots = pots, flasks = flasks }
     if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then KART.UpdateBuffCheckThrottled() end
+end)
+
+-- Whole percent, 0 to 100. The worst equipped slot. LibDurability stays the fallback.
+KASC:RegisterMessage("DUR", { payload = true, group = true }, function(payload, ctx)
+    if type(payload) ~= "string" or not payload:match("^%d+$") then return end
+    local pct = tonumber(payload)
+    if pct == nil or pct > 100 then return end
+    KART.StoreDurability(ctx.shortName, pct, true)
+end)
+
+local lastDurAnswer = -5
+KASC:RegisterMessage("REQ_DUR", { group = true }, function()
+    local now = GetTime()
+    if now - lastDurAnswer < 5 then return end
+    lastDurAnswer = now
+    if not IsInGroup() then return end
+    local pct = KART.NoteOwnDurability()
+    if pct == nil then return end
+    KASC:Send("DUR:" .. pct)
 end)
 
 local lastConsAnswer = -5

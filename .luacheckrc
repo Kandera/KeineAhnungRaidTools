@@ -29,12 +29,13 @@ ignore = { "211/addonName", "611", "612" }
 files["tests/"] = {
     -- Long linear cases are normal in a test file. The ceiling applies to addon code.
     max_cyclomatic_complexity = false,
-    globals = { "T", "KARTTEST", "NSAPI", "UIParent", "C_ChatInfo", "C_Item", "strmatch",
+    globals = { "T", "KARTTEST", "NSAPI", "UIParent", "C_ChatInfo", "C_PartyInfo", "C_Item", "strmatch",
                 "wipe", "UnitExists", "UnitName", "UnitGUID", "UnitIsPlayer", "UnitOwnerGUID",
                 "UnitIsGroupLeader",
                 "UnitIsGroupAssistant", "IsInRaid", "IsInGroup", "GetNumGroupMembers",
                 "Ambiguate", "GetRealmName", "GetNormalizedRealmName", "GetTime",
-                "GetInventoryItemLink", "GetWeaponEnchantInfo", "GetAverageItemLevel",
+                "GetInventoryItemLink", "GetInventoryItemDurability", "GetWeaponEnchantInfo", "GetAverageItemLevel",
+                "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED",
                 "CreateFrame", "time", "PixelUtil", "GetPhysicalScreenSize", "GameTooltip",
                 -- ChatThrottleLib is a plain global, not a LibStub library, and the harness both
                 -- reads and writes it: run.lua relaxes the start-up clamp on its own instance, and
@@ -42,8 +43,9 @@ files["tests/"] = {
                 "ChatThrottleLib",
                 -- Tests stub and mutate these; the addon treats them as read-only client/neighbour
                 -- globals, so they stay in read_globals for addon files.
-                "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "RCLootCouncil", "RCLootCouncilML",
-                "GetBuildInfo", "geterrorhandler", "print",
+                "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "C_LootHistory", "RCLootCouncil", "RCLootCouncilML",
+                "GetBuildInfo", "geterrorhandler", "print", "GetWeaponEnchantInfo", "C_PaperDollInfo",
+                "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
 }
 
@@ -78,6 +80,10 @@ read_globals = {
     "CreateFrame", "UIParent", "GameTooltip", "GameFontHighlightSmall", "Item", "PixelUtil",
     "TooltipComparisonManager", "GameTooltip_SuppressAutomaticCompareItem",
     "InCombatLockdown", "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
+    "IsMouseButtonDown",
+    "IsModifiedClick", "HandleModifiedItemClick",
+    "tInsertUnique", "tDeleteItem", "tIndexOf",
+    "C_ClassColor", "GetClassColor", "GetClassColorObj",
     "ChatEdit_InsertLink",
     -- Secret values (Midnight): data the client refuses to let an addon read. Absent on older
     -- clients, which is why KAUtil.IsSecret tests for it rather than calling it outright.
@@ -105,18 +111,23 @@ read_globals = {
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "UnitTokenFromGUID", "UnitPosition",
     "UnitIsUnit", "UnitIsConnected", "UnitIsDeadOrGhost", "UnitInRange", "UnitGroupRolesAssigned", "GetPartyAssignment",
     "UnitCanAttack", "UnitAffectingCombat", "UnitDetailedThreatSituation",
-    "UnitHealth", "UnitHealthMax", "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
+    "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitHealthMissing",
+    "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
+    "AbbreviateNumbers", "C_StringUtil", "C_CurveUtil", "CurveConstants",
     "IsInRaid", "IsInGroup", "IsInGuild", "IsInGuildGroup", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
     "Ambiguate", "GetGuildInfo", "PromoteToAssistant", "UninviteUnit",
     "ClearOverrideBindings", "SetOverrideBindingClick", "GetReadyCheckStatus", "ConfirmReadyCheck",
-    "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetDifficultyInfo",
+    "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetRaidDifficultyID", "GetDifficultyInfo",
     "GetScreenWidth",
     "IsEncounterInProgress",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",
+    "C_VoiceChat", "C_TTSSettings",
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
-    "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "GetInventoryItemLink", "GetInventoryItemDurability", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED",
+    "C_PaperDollInfo", "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
     "TradeFrame", "TradeFrameRecipientNameText", "TradeFrameTradeButton",
@@ -133,7 +144,7 @@ read_globals = {
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
     "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",
-    "C_ChatInfo", "C_InstanceEncounter", "C_Item", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
+    "C_ChatInfo", "C_InstanceEncounter", "C_Item", "ItemLocation", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
     "C_EncodingUtil", "Enum",
     "C_MountJournal", "C_PetJournal", "C_ToyBox", "C_TooltipInfo", "C_CVar", "GetBuildInfo",
     "LE_PARTY_CATEGORY_HOME", "LE_PARTY_CATEGORY_INSTANCE",

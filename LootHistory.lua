@@ -1115,8 +1115,14 @@ local function BuildExportDialog()
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
     f:SetClampedToScreen(true)
-    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+        self:StopMovingOrSizing()
+    end)
     KART.RegisterEscapeFrame(f)
 
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1182,7 +1188,7 @@ local function BuildExportDialog()
 
     f.actionDiv = f:CreateTexture(nil, "ARTWORK")
     f.actionDiv:SetColorTexture(0.20, 0.20, 0.24, 1)
-    f.actionDiv:SetHeight(1)
+    ui:PinPixelLine(f.actionDiv)
 
     f.btnMark = ui:CreateModernButton(f, "")
     f.btnMark._lcKind = "button"
@@ -1329,6 +1335,8 @@ local function ApplyHistoryScale(f)
     local pct = (KART_Settings and KART_Settings.lcHistoryScale) or 100
     if type(pct) ~= "number" then pct = 100 end
     f:SetScale(pct / 100)
+    -- PixelUtil sized the 1px lines at the old scale, so they are pinned again.
+    if KART.UI and KART.UI.RefreshPixelBorders then KART.UI:RefreshPixelBorders() end
     -- The slider writes the store from its thumb. A thumb left at the old
     -- percent would put that percent back the next time it moves. The harness
     -- answers GetValue with the frame, so only a real number is safe to read.
@@ -1868,7 +1876,8 @@ local function PlaceFooter(f, m)
     local div = f.actionDiv
     if div then
         Anchor(div, "TOPLEFT", footer, "TOPLEFT", 12, 0)
-        div:SetSize(m.winW - 24, 1)
+        div:SetWidth(m.winW - 24)
+        if KART.UI and KART.UI.PinPixelLine then KART.UI:PinPixelLine(div) end
     end
     local inner = m.winW - 24
     local nat = FooterNaturals(f, m)
@@ -2255,7 +2264,8 @@ local function PlaceExport(f)
     PlaceExportScroll(f, m, width, y + m.btnH + 8, height)
     if f.actionDiv then
         Anchor(f.actionDiv, "BOTTOMLEFT", f, "BOTTOMLEFT", 12, m.actionBarH)
-        f.actionDiv:SetSize(width - 24, 1)
+        f.actionDiv:SetWidth(width - 24)
+        if KART.UI and KART.UI.PinPixelLine then KART.UI:PinPixelLine(f.actionDiv) end
     end
     FitExportFooter(f)
     Anchor(f.btnClose, "BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 8)
@@ -2428,7 +2438,7 @@ local function BuildFooter(f, ui)
     -- Parent the divider to the footer so minimizing hides it with the bar.
     f.actionDiv = footer:CreateTexture(nil, "ARTWORK")
     f.actionDiv:SetColorTexture(0.20, 0.20, 0.24, 1)
-    f.actionDiv:SetHeight(1)
+    ui:PinPixelLine(f.actionDiv)
 
     local function ApplyScale()
         -- PlaceHistory applies the scale and then measures. A slider write
@@ -2623,12 +2633,14 @@ local function BindItemHit(row)
         if TooltipComparisonManager then TooltipComparisonManager:Clear(GameTooltip) end
     end)
     row.itemHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    row.itemHit:SetScript("OnMouseDown", function(self, button)
-        if button ~= "LeftButton" then return end
-        if not IsShiftKeyDown or not IsShiftKeyDown() then return end
+    -- A modified click follows the player's chat-link, dress-up and expand keys.
+    row.itemHit:SetScript("OnMouseUp", function(self)
         local link = self:GetParent().itemLink
-        if type(link) ~= "string" or type(ChatEdit_InsertLink) ~= "function" then return end
-        ChatEdit_InsertLink(link)
+        if not KAUtil.IsRealItemLink(link) then return end
+        local windows = KART.LCWindows
+        if windows and windows.ModifiedItemClick then
+            windows.ModifiedItemClick(link)
+        end
     end)
 end
 
@@ -2840,9 +2852,8 @@ local function PaintHistoryRow(row, e, i, f)
     row.bg:SetColorTexture(lr, lg, lb, i % 2 == 0 and 0.35 or 0.1)
     row.dateText:SetText(date("%d.%m %H:%M", e.time or 0))
     local nr, ng, nb = 0.8, 0.8, 0.8
-    if e.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[e.class] then
-        nr, ng, nb = RAID_CLASS_COLORS[e.class].r, RAID_CLASS_COLORS[e.class].g, RAID_CLASS_COLORS[e.class].b
-    end
+    local cr, cg, cb = KAUtil.ClassColor(e.class)
+    if cr then nr, ng, nb = cr, cg, cb end
     row.playerText:SetText(EscapePipes(e.winner))
     row.playerText:SetTextColor(nr, ng, nb)
     PaintItemCell(row, e)

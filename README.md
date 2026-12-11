@@ -29,22 +29,22 @@ Raid-readiness window:
 *   **Extended View (Gear Check):** Item level, missing enchants and gems, with a tooltip for which slots.
 *   **Fleeting bags (Advanced):** how many cauldron potions and flasks each KART player has (`pots / flasks`). **Bag Check** asks the raid for those counts and does not post to chat. The Flask column on the ready-check view is still the aura.
 *   **Weapon Oil & KART Sync:** Hidden addon messages read oil even when the player is too far to inspect.
-*   **Durability** (needs *LibDurability*). **Report** posts missing buffs to raid or party; Shift-click Report whispers flask and food to whoever is missing them.
+*   **Durability** from each raider who has KART. A raider without KART still needs *LibDurability*. **Report** posts missing buffs to raid or party; Shift-click Report whispers flask and food to whoever is missing them.
 *   Opens on a ready check. Can be disabled to save CPU; background sync (oil/ilvl/gear for others) stays on.
 *   **Advanced** shows whether RC, NSRT and WowUtils are current, outdated, or missing. **Check Addon Versions** on Settings sends a window to raiders who are behind.
 *   The empty slot under Buff Check opens Role Poll, Convert, and Restrict Pings.
 
 ### 5. Co-Tank frame
 *   Off until you enable it on the Co-Tank tab. The tab previews the row in town. Test mode keeps the invented row after you close the window.
-*   Live: other tank's health, debuffs and buffs. Optional group/instance filters (dungeons stay off; raids on by default). Unlock to place it without a group. Left-click targets the other tank.
+*   Live: other tank's health, debuffs and buffs. Optional group/instance filters (dungeons stay off; raids on by default); the taunt alert and its sound follow them too. Unlock to place it without a group. Left-click targets the other tank.
 *   Look, Text and Auras open in a companion panel (bar texture and optional gradient, LibSharedMedia when installed).
-*   Optional: on-screen **taunt alert**, **take it** button, and Taunt Swap line.
+*   Optional: on-screen **taunt alert**, **take it** button, and Taunt Swap line. The line can read itself aloud, at most one line every 3 seconds. That stays off until you choose Speech. The alert can play a warning sound. On retail your own taunt plays it too, because the game does not say who cast it. Off until you turn it on.
 *   Optional: a blinking **No Aggro** warning when you are a tank in combat and not tanking your target. Off until you turn it on. Place it in Edit Mode.
 
 ### 6. NSRT Notes
 After a kill — and when the lead zones into the raid — KART loads and shares the next Northern Sky **shared** note so healers are not stuck on the previous boss.
 *   Paste imported shared notes on the **Notes** tab. **Delete notes** next to Import clears the NSRT shared library and the paste box.
-*   The list is Encounter Journal order, then extra notes. Drag to reorder (drop target highlights), skip, or click a boss to start there. Each row shows difficulty; Invite and Remove swap that boss's imported roster.
+*   The list is Encounter Journal order, then extra notes. Drag to reorder (drop target highlights), skip, or click a boss to start there. A Normal, Heroic or Mythic raid pull moves the start to that boss for the whole raid, also over a boss someone clicked. A skipped boss stays skipped. Each row shows difficulty. Outside the raid that difficulty follows the group's raid setting when it is Normal, Heroic or Mythic. Invite and Remove swap that boss's imported roster.
 *   A designated **note operator** (often calling from town) owns the list when they are in the group, assistant, and not stale. Only the raid leader sets the operator name. The lead sends if the operator is missing or has no KART.
 *   **Share now** waits while the raid is in combat, including when you are outside. In town, share uses the lead's published difficulty, not a local guess. The status line shows who would send.
 
@@ -61,7 +61,7 @@ Answer buttons, the transmog mark, and the council list travel with the sheet. C
 On the KART path the council uses three windows.
 The vote window lists each drop with the answer buttons, and Escape leaves it open.
 The council panel lists the drops and the candidates. Escape and the close button hide it. The minimize button is what leaves the bar. Council text grows back when the font does, and a vote title stays whole when the row has room. A History button in the footer opens the loot history and stays after the session ends. The loot history window uses the same frame, minimizes to a count, and exports JSON from its own dialog. A larger font grows the columns, the buttons and the page count without cutting them, and shows Bonus Loot, Personal Loot in English or German, and an empty reason as BonusLoot, PersoLoot, and No Reason.
-The trade window groups items by winner, fills the Blizzard trade on the KART path, and closes a few seconds after the last handoff. With nothing to hand over it says it is waiting.
+The trade window groups items by winner, fills the Blizzard trade on the KART path, and closes a few seconds after the last handoff. With nothing to hand over it says it is waiting. A recipe that is not bound stays tradable, and a chat-link click follows the key you bound. A warbound item stays locked, a row locks when its trade window ends, and the panel icon follows the chat-link key.
 
 On the RC path, **install [RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil)** for session, voting, trade UI and loot history. **WowUtils** (addon + Bridge) paints sim columns on RC's voting frame. The KART path does not need RCLootCouncil.
 

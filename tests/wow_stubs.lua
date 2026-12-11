@@ -93,7 +93,18 @@ _G.C_Container = {
     GetContainerNumSlots     = function(bag) return #(KARTTEST.bags[bag] or {}) end,
     GetContainerItemLink     = function(bag, slot) return (KARTTEST.bags[bag] or {})[slot] end,
     PickupContainerItem      = function() end,
-    GetContainerItemInfo     = function() return nil end,
+    -- Nil unless a test sets KARTTEST.bagBound[bag][slot]. "missing" is a
+    -- container table with no isBound field. Any other value is that field,
+    -- including false and a secret. Unset stays nil, which is what every
+    -- older "no trade line" test still expects.
+    GetContainerItemInfo     = function(bag, slot)
+        local opt = KARTTEST.bagBound
+        if type(opt) ~= "table" then return nil end
+        local row = opt[bag]
+        if type(row) ~= "table" or row[slot] == nil then return nil end
+        if row[slot] == "missing" then return {} end
+        return { isBound = row[slot] }
+    end,
 }
 
 -- Auras, per unit, in the order the buff check walks them. Absent until now, which is why the whole
@@ -1361,6 +1372,14 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     function f:SetDesaturated(v) desaturated = v and true or false; return f end
     function f:IsDesaturated() return desaturated end
 
+    -- TextureBase.lua:151 and :171. A 1px line turns both off so the texel stays
+    -- visible on every side when one UI unit is not one physical pixel.
+    local snapToPixel, texelBias
+    function f:SetSnapToPixelGrid(snap) snapToPixel = snap and true or false; return f end
+    function f:GetSnapToPixelGrid() return snapToPixel end
+    function f:SetTexelSnappingBias(bias) texelBias = bias; return f end
+    function f:GetTexelSnappingBias() return texelBias end
+
     -- Where the mouse is. The catch-all answered this with the frame -- truthy for every frame at
     -- once, which is not a state a mouse can be in. The council panel's tab close button decides
     -- whether to hide itself from exactly this, and got it wrong twice in ways that cost clicks, so
@@ -1464,6 +1483,10 @@ _G.PixelUtil = {
             end
         end
         return numPixels * factor / layoutScale
+    end,
+    -- PixelUtil.lua.annotated.lua:42. Height is the nearest whole pixel, at least minPixels.
+    SetHeight = function(region, height, minPixels)
+        region:SetHeight(PixelUtil.GetNearestPixelSize(height, region:GetEffectiveScale(), minPixels))
     end,
 }
 
@@ -2023,6 +2046,17 @@ function _G.C_LootHistory.GetSortedDropsForEncounter(encounterID)
     return all[encounterID]
 end
 
+-- One row of the same list. LootHistoryDocumentation.lua:22-26.
+function _G.C_LootHistory.GetSortedInfoForDrop(encounterID, lootListID)
+    local all = KARTTEST.encounterDrops
+    local drops = type(all) == "table" and all[encounterID] or nil
+    if type(drops) ~= "table" then return nil end
+    for i = 1, #drops do
+        if drops[i].lootListID == lootListID then return drops[i] end
+    end
+    return nil
+end
+
 function KARTTEST.CacheItem(id)
     local it = KARTTEST.items[id]
     if it then it.cached = true end
@@ -2431,6 +2465,36 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
+
+-- TableUtil.lua.annotated.lua:72, :229 and :60. Counters let a test see that the
+-- escape list goes through these instead of a hand-written loop.
+function _G.tIndexOf(tbl, item)
+    KARTTEST.tIndexOf = (KARTTEST.tIndexOf or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #tbl do
+        if tbl[i] == item then return i end
+    end
+end
+
+function _G.tInsertUnique(tbl, item)
+    KARTTEST.tInsertUnique = (KARTTEST.tInsertUnique or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    if _G.tIndexOf(tbl, item) then return nil end
+    tbl[#tbl + 1] = item
+    return #tbl
+end
+
+function _G.tDeleteItem(tbl, item)
+    KARTTEST.tDeleteItem = (KARTTEST.tDeleteItem or 0) + 1
+    if type(tbl) ~= "table" then return 0 end
+    local size = #tbl
+    local index = size
+    while index > 0 do
+        if tbl[index] == item then table.remove(tbl, index) end
+        index = index - 1
+    end
+    return size - #tbl
+end
 -- CloseSpecialWindows is
 -- Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1110 (Gethe
 -- wow-ui-source, live). CloseAllWindows at :1179 calls CloseWindows, which

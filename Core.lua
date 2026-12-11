@@ -324,8 +324,9 @@ local function OnReadyCheck(_, arg1)
     -- check for anyone who enabled "show on ready check" without enabling the module.
     if KART_Settings.showBuffCheck and KART_Settings.bcModuleEnabled ~= false and KART.ShowBuffCheck then
         KART.ShowBuffCheck()
-        -- LibDurability is LibStub-only (no global) — a bare global lookup here was always
-        -- nil, so the durability request on ready check never fired.
+        -- KART raiders are asked from ShowBuffCheck (REQ_DUR). LibDurability still
+        -- covers a raider who does not run KART. It is LibStub-only, so a bare global
+        -- lookup here was always nil and the request never fired.
         local durabilityLib = LibStub and LibStub("LibDurability", true)
         if durabilityLib and durabilityLib.RequestDurability then
             durabilityLib:RequestDurability()
@@ -690,6 +691,8 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         -- from real data each tier instead of from memory. "raid" polls the whole group, since most
         -- slots accept several enchants and one character's dump can't show which.
         if cmd == "ench raid" then KART.StartEnchantScan() else KART.PrintEnchantDump() end
+    elseif cmd == "cotank" then
+        if KART.CT and KART.CT.ProbeSecrets then KART.CT.ProbeSecrets() end
     elseif cmd == "ptr" then
         -- Maintenance tool, like /kart ench above and deliberately absent from /kart help: it prints
         -- what the CLIENT does, for whoever is porting the addon to a new game version.

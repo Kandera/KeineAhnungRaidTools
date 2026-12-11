@@ -53,13 +53,13 @@ end
 
 local ctPreviewCard = KART.UI:CreateCard(KART.CoTankPanel)
 ctPreviewCard:SetPoint("TOPLEFT", KART.CoTankPanel, "TOPLEFT", 20, -12)
-ctPreviewCard:SetSize(500, 240)
+ctPreviewCard:SetSize(500, 286)
 local ctPreviewTitle = ctPreviewCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 ctPreviewTitle:SetPoint("TOPLEFT", ctPreviewCard, "TOPLEFT", 16, -12)
 KART.UI:RegisterLabel(ctPreviewTitle, "LABEL_CT_PREVIEW")
 KART.CtPreviewSlot = CreateFrame("Frame", nil, ctPreviewCard)
 KART.CtPreviewSlot:SetPoint("TOPLEFT", ctPreviewCard, "TOPLEFT", 16, -36)
-KART.CtPreviewSlot:SetPoint("BOTTOMRIGHT", ctPreviewCard, "BOTTOMRIGHT", -16, 44)
+KART.CtPreviewSlot:SetPoint("BOTTOMRIGHT", ctPreviewCard, "BOTTOMRIGHT", -16, 90)
 if KART.CtPreviewSlot.SetClipsChildren then
     KART.CtPreviewSlot:SetClipsChildren(false)
 end
@@ -69,6 +69,19 @@ KART.CtAuraEngineNote:SetPoint("BOTTOMRIGHT", ctPreviewCard, "BOTTOMRIGHT", -16,
 KART.CtAuraEngineNote:SetJustifyH("LEFT")
 KART.CtAuraEngineNote:SetText(KART.CT.AuraEngineNoteText())
 KART.UI:RegisterLabel(KART.CtAuraEngineNote)
+
+KART.CbCtPreviewSecrets = KART.UI:CreateSettingsCheckbox(ctPreviewCard, {
+    name = "KART_CtPreviewSecrets", labelKey = "SET_CT_PREVIEW_SECRETS",
+    tooltipKey = "DESC_CT_PREVIEW_SECRETS",
+    store = CtStore, key = "previewSecrets", y = -20,
+    onChanged = CtRefresh,
+})
+KART.CbCtPreviewSecrets:ClearAllPoints()
+KART.CbCtPreviewSecrets:SetPoint("BOTTOMLEFT", ctPreviewCard, "BOTTOMLEFT", 12, 32)
+KART.CbCtPreviewSecrets.text:SetWidth(430)
+KART.CbCtPreviewSecrets.text:SetJustifyH("LEFT")
+-- Forever has no secret values to preview.
+if KART.IS_FOREVER then KART.CbCtPreviewSecrets:Hide() end
 
 local ctModCard = KART.UI:CreateCard(KART.CoTankPanel)
 ctModCard:SetPoint("TOPLEFT", ctPreviewCard, "BOTTOMLEFT", 0, -20)
@@ -226,8 +239,12 @@ ctFlyout:SetClampedToScreen(true)
 ctFlyout:SetMovable(true)
 ctFlyout:EnableMouse(true)
 ctFlyout:RegisterForDrag("LeftButton")
-ctFlyout:SetScript("OnDragStart", function(self) self:StartMoving() end)
+ctFlyout:SetScript("OnDragStart", function(self)
+    self:StartMoving()
+    if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+end)
 ctFlyout:SetScript("OnDragStop", function(self)
+    if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
     self:StopMovingOrSizing()
     self.userPlaced = true
 end)
@@ -260,8 +277,12 @@ ctFlyTabBar:SetPoint("TOPRIGHT", ctFlyout, "TOPRIGHT", -12, -36)
 ctFlyTabBar:SetHeight(28)
 ctFlyTabBar:EnableMouse(true)
 ctFlyTabBar:RegisterForDrag("LeftButton")
-ctFlyTabBar:SetScript("OnDragStart", function() ctFlyout:StartMoving() end)
-ctFlyTabBar:SetScript("OnDragStop", function()
+ctFlyTabBar:SetScript("OnDragStart", function(self)
+    ctFlyout:StartMoving()
+    if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self, nil, ctFlyout) end
+end)
+ctFlyTabBar:SetScript("OnDragStop", function(self)
+    if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
     ctFlyout:StopMovingOrSizing()
     ctFlyout.userPlaced = true
 end)
@@ -1018,7 +1039,7 @@ KART.UI:RegisterLabel(ctTauntTitle, "LABEL_CT_TAUNT_ALERT")
 
 local ctTauntCard = KART.UI:CreateCard(KART.CoTankPanel)
 ctTauntCard:SetPoint("TOPLEFT", ctTauntTitle, "BOTTOMLEFT", 0, -10)
-ctTauntCard:SetSize(500, 186)
+ctTauntCard:SetSize(500, 220)
 
 KART.CbCtAlertEnabled = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
     name = "KART_CtAlertEnabled", labelKey = "SET_CT_ALERT_ENABLED",
@@ -1038,9 +1059,20 @@ KART.CbCtAlertHideOwn = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
 KART.CbCtAlertHideOwn.text:SetWidth(430)
 KART.CbCtAlertHideOwn.text:SetJustifyH("LEFT")
 
+KART.CbCtAlertSound = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
+    name = "KART_CtAlertSound", labelKey = "SET_CT_ALERT_SOUND",
+    store = CtAlert, key = "sound", y = -88,
+    -- Forever plays through Lua after the own-taunt filter. Retail registers
+    -- with the engine, which cannot tell who taunted.
+    tooltipKey = KART.IS_FOREVER and "DESC_CT_ALERT_SOUND_FOREVER" or "DESC_CT_ALERT_SOUND",
+    onChanged = CtAlertChanged,
+})
+KART.CbCtAlertSound.text:SetWidth(430)
+KART.CbCtAlertSound.text:SetJustifyH("LEFT")
+
 KART.CbCtAlertTest = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
     name = "KART_CtAlertTest", labelKey = "SET_CT_ALERT_TEST",
-    store = CtAlert, key = "testMode", y = -88,
+    store = CtAlert, key = "testMode", y = -122,
     tooltipKey = "DESC_CT_ALERT_TEST",
     onChanged = CtAlertChanged,
 })
@@ -1049,7 +1081,7 @@ KART.CbCtAlertTest.text:SetJustifyH("LEFT")
 
 KART.SldCtAlertFontSize = KART.UI:CreateSettingsSlider(ctTauntCard, {
     name = "KART_CtAlertFontSizeSlider", labelKey = "SET_CT_ALERT_FONT_SIZE",
-    min = 16, max = 96, store = CtAlert, key = "fontSize", y = -130,
+    min = 16, max = 96, store = CtAlert, key = "fontSize", y = -164,
     onChanged = CtAlertChanged,
 })
 
@@ -1245,9 +1277,9 @@ local swapSoundHost = CreateFrame("Frame", nil, ctSwapCard)
 swapSoundHost:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -256)
 swapSoundHost:SetSize(460, 22)
 
-local function CreateSwapSoundChip(labelKey, key)
+local function CreateSwapSoundChip(labelKey, key, tooltipKey)
     local btn = KART.UI:CreateToggleChip(ctSwapCard, KART.UI:LocaleString(labelKey) or "")
-    KART.UI:BindLocale(btn, labelKey)
+    KART.UI:BindLocale(btn, labelKey, tooltipKey)
     btn:SetHeight(22)
     function btn:Refresh()
         if not KART_Settings then
@@ -1268,8 +1300,10 @@ end
 KART.CbCtSwapSoundOff = CreateSwapSoundChip("SET_CT_SWAP_SOUND_OFF", "off")
 KART.CbCtSwapSoundWarning = CreateSwapSoundChip("SET_CT_SWAP_SOUND_WARNING", "warning")
 KART.CbCtSwapSoundReady = CreateSwapSoundChip("SET_CT_SWAP_SOUND_READY", "ready")
+KART.CbCtSwapSoundSpeech = CreateSwapSoundChip("SET_CT_SWAP_SOUND_SPEECH", "speech", "DESC_CT_SWAP_SOUND_SPEECH")
 KART.SwapSoundChips = {
     KART.CbCtSwapSoundOff, KART.CbCtSwapSoundWarning, KART.CbCtSwapSoundReady,
+    KART.CbCtSwapSoundSpeech,
 }
 function KART.RefreshSwapSoundChips()
     for _, chip in ipairs(KART.SwapSoundChips) do chip:Refresh() end

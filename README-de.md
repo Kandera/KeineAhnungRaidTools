@@ -29,22 +29,22 @@ Fenster zur Raid-Vorbereitung:
 *   **Erweiterte Ansicht (Gear-Check):** Item-Level, fehlende Verzauberungen und Edelsteine, mit Tooltip für die Slots.
 *   **Flüchtige Taschen (Erweitert):** wie viele Kessel-Tränke und Fläschchen jeder KART-Spieler hat (`Pot / Fläsch`). **Taschen-Check** fragt die Raid danach und schreibt nichts in den Chat. Die Fläschchen-Spalte in der Ready-Check-Ansicht bleibt die Aura.
 *   **Waffenöl & KART Sync:** Versteckte Addon-Nachrichten lesen Öl auch, wenn der Spieler zu weit weg ist.
-*   **Haltbarkeit** (braucht *LibDurability*). **Bericht** postet fehlende Buffs in Raid oder Gruppe; Umschalt-Klick auf Posten flüstert Fläschchen und Essen an alle, denen etwas fehlt.
+*   **Haltbarkeit** von jedem Raider, der KART hat. Wer KART nicht hat, braucht weiter *LibDurability*. **Bericht** postet fehlende Buffs in Raid oder Gruppe; Umschalt-Klick auf Posten flüstert Fläschchen und Essen an alle, denen etwas fehlt.
 *   Öffnet sich bei einer Bereitschaftsabfrage. Lässt sich deaktivieren, um CPU zu sparen; der Hintergrund-Sync (Öl/ilvl/Gear für andere) bleibt an.
 *   **Advanced** zeigt, ob RC, NSRT und WowUtils aktuell, veraltet oder fehlend sind. **Addon-Versionen prüfen** unter Settings schickt Raidern, die hinterherhinken, ein Fenster.
 *   Der freie Slot unter Buff Check öffnet Rollenabfrage, Umwandeln und Ping-Einschränkung.
 
 ### 5. Co-Tank-Fenster
 *   Aus, bis du es im Co-Tank-Tab einschaltest. Der Tab zeigt eine Vorschau in der Stadt. Der Testmodus lässt die erfundene Zeile nach dem Schließen stehen.
-*   Live: Leben, Debuffs und Buffs des anderen Tanks. Optionale Gruppen-/Instanzfilter (Dungeons bleiben aus; Raids standardmäßig an). Entsperren zum Platzieren ohne Gruppe. Linksklick zielt den anderen Tank an.
+*   Live: Leben, Debuffs und Buffs des anderen Tanks. Optionale Gruppen-/Instanzfilter (Dungeons bleiben aus; Raids standardmäßig an); die Taunt-Anzeige und ihr Ton folgen ihnen auch. Entsperren zum Platzieren ohne Gruppe. Linksklick zielt den anderen Tank an.
 *   Look, Text und Auren öffnen sich in einem Begleitfenster (Balkentextur und optionaler Verlauf, LibSharedMedia wenn installiert).
-*   Optional: **Taunt-Anzeige** auf dem Bildschirm, **Übernehmen**-Button und Taunt-Swap-Zeile.
+*   Optional: **Taunt-Anzeige** auf dem Bildschirm, **Übernehmen**-Button und Taunt-Swap-Zeile. Die Zeile kann sich selbst vorlesen, höchstens eine Zeile alle 3 Sekunden. Das bleibt aus, bis du Sprache wählst. Die Anzeige kann eine Warnung spielen. Auf Retail piept der eigene Taunt mit, weil das Spiel nicht sagt, wer gespottet hat. Aus, bis du ihn einschaltest.
 *   Optional: ein blinkender Hinweis **Keine Aggro**, wenn du Tank bist, im Kampf, und dein Ziel nicht von dir getankt wird. Aus, bis du es einschaltest. Im Bearbeiten-Modus platzieren.
 
 ### 6. NSRT Notes
 Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächste Northern-Sky-**Shared-Note** und sendet sie, damit Heiler nicht auf dem vorherigen Boss hängen bleiben.
 *   Geteilte Notizen auf dem **Notes**-Tab einfügen. **Notizen löschen** neben Import leert die NSRT-Shared-Library und das Paste-Feld.
-*   Die Liste startet in Encounter-Journal-Reihenfolge, danach Extra-Notizen. Ziehen zum Umsortieren (Zielzeile leuchtet), auslassen oder einen Boss anklicken, um dort zu starten. Jede Zeile zeigt die Schwierigkeit; Einladen und Entfernen tauschen den importierten Roster dieses Bosses.
+*   Die Liste startet in Encounter-Journal-Reihenfolge, danach Extra-Notizen. Ziehen zum Umsortieren (Zielzeile leuchtet), auslassen oder einen Boss anklicken, um dort zu starten. Ein Pull im normalen, heroischen oder mythischen Raid setzt den Start für den ganzen Raid auf diesen Boss, auch über einen angeklickten Boss. Ein ausgelassener Boss bleibt ausgelassen. Jede Zeile zeigt die Schwierigkeit. Außerhalb des Raids folgt sie der Raid-Einstellung der Gruppe, wenn die Normal, Heroisch oder Mythisch ist. Einladen und Entfernen tauschen den importierten Roster dieses Bosses.
 *   Ein **Notiz-Operator** (oft Caller von draußen) besitzt die Liste, wenn er in der Gruppe ist, Assistent ist und nicht veraltet. Nur der Raidlead setzt den Operatornamen. Der Lead sendet, wenn der Operator fehlt oder kein KART hat.
 *   **Teilen jetzt** wartet, solange der Raid im Kampf ist, auch wenn du draußen bist. In der Stadt gilt die veröffentlichte Schwierigkeit des Leads, kein lokales Raten. Die Statuszeile zeigt, wer senden würde.
 
@@ -61,7 +61,7 @@ Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. C
 Auf dem KART-Weg nutzt das Council drei Fenster.
 Das Antwortfenster zeigt jeden Drop mit den Antwortknöpfen, und Escape lässt es offen.
 Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende. Die Loot-Historie nutzt denselben Rahmen, minimiert auf einen Zähler und exportiert JSON in einem eigenen Dialog. Eine größere Schrift vergrößert Spalten, Knöpfe und Seitenzahl, ohne sie abzuschneiden, und zeigt Bonus Loot, Personal Loot auf Englisch oder Deutsch und einen leeren Grund als BonusLoot, PersoLoot und No Reason.
-Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ohne offene Übergabe steht dort, dass es wartet.
+Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ohne offene Übergabe steht dort, dass es wartet. Ein Rezept, das nicht gebunden ist, bleibt handelbar, und ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast. Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt, eine Zeile sperrt, wenn die Handelsfrist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.
 

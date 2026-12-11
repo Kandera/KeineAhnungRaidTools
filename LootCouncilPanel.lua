@@ -653,10 +653,10 @@ local function ClassToken(guid)
 end
 
 local function ClassColor(guid)
-    local token = ClassToken(guid)
-    local row = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-    if type(row) == "table" and type(row.r) == "number" then
-        return row.r, row.g, row.b
+    local util = LibStub("KAUtil-1.0", true)
+    if util and util.ClassColor then
+        local r, g, b = util.ClassColor(ClassToken(guid))
+        if r then return r, g, b end
     end
     return 0.92, 0.92, 0.94
 end
@@ -682,10 +682,14 @@ local function AnswerColor(index)
 end
 
 local function InsertLink(link)
+    local windows = KART.LCWindows
+    if windows and windows.ModifiedItemClick then
+        windows.ModifiedItemClick(link)
+        return
+    end
     if type(link) ~= "string" or link == "" then return end
     if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then return end
-    local insert = _G.ChatEdit_InsertLink
-    if type(insert) == "function" then insert(link) end
+    if type(ChatEdit_InsertLink) == "function" then ChatEdit_InsertLink(link) end
 end
 
 -- ===== Widgets =====
@@ -802,10 +806,7 @@ local function RememberEscape()
         return
     end
     if type(UISpecialFrames) ~= "table" then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == "KART_LCPanel" then return end
-    end
-    table.insert(UISpecialFrames, "KART_LCPanel")
+    tInsertUnique(UISpecialFrames, "KART_LCPanel")
 end
 
 local function EnsurePopup()
@@ -1263,12 +1264,23 @@ local function TakeDrop(i)
     btn.icon = MakeIcon(btn, 32)
     Anchor(btn.icon, "LEFT", btn, "LEFT", 8, 0)
     -- The icon is its own button, so a click on it never reaches the row.
-    -- Shift-click still inserts the link and does not change the selection.
+    -- Its own click already inserts through ModifiedItemClick. Selection
+    -- uses the same chat-link key: that click inserts and does not select.
+    -- Shift alone selects once the new click exists. Without it, shift
+    -- still inserts and leaves the selection alone.
     btn.icon:HookScript("OnClick", function()
-        if not (IsShiftKeyDown and IsShiftKeyDown()) then
-            Panel.Select(btn.dropKey)
-            Panel.Refresh()
+        local windows = KART.LCWindows
+        local linked
+        if windows and windows.ModifiedItemClick
+            and type(IsModifiedClick) == "function"
+            and type(HandleModifiedItemClick) == "function" then
+            linked = IsModifiedClick("CHATLINK")
+        elseif type(IsShiftKeyDown) == "function" then
+            linked = IsShiftKeyDown()
         end
+        if linked then return end
+        Panel.Select(btn.dropKey)
+        Panel.Refresh()
     end)
     local ui = UI()
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1866,7 +1878,8 @@ local function PlaceActions(m)
     end
     actionDiv:Show()
     Anchor(actionDiv, "BOTTOMLEFT", frame, "BOTTOMLEFT", 12, m.actionBarH)
-    actionDiv:SetSize(m.panelW - 24, 1)
+    actionDiv:SetWidth(m.panelW - 24)
+    UI():PinPixelLine(actionDiv)
 end
 
 local function PlaceColumns(m)
