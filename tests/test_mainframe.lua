@@ -413,6 +413,40 @@ do
         T.eq(type(tick), "function", "a notes drag watches the button")
         if tick then tick(row) end
         T.eq(stops, 1, "a notes drag ends when the button is up")
+        -- A hide mid-drag: no stop and no move after the next show.
+        stops = 0
+        local moves = 0
+        local origMove = KART.NT.Move
+        KART.NT.Move = function(...)
+            moves = moves + 1
+            return origMove(...)
+        end
+        _G.IsMouseButtonDown = function() return true end
+        -- The row has to be on screen, or Hide runs no OnHide.
+        local shown = {}
+        local p = row:GetParent()
+        while p do
+            if not p:IsShown() then
+                shown[#shown + 1] = p
+                p:Show()
+            end
+            p = p:GetParent()
+        end
+        T.eq(row:IsVisible(), true, "the notes row is on screen")
+        row:GetScript("OnDragStart")(row)
+        T.eq(KART.NT._dragFrom, row.index, "a notes drag remembers its row")
+        row:Hide()
+        _G.IsMouseButtonDown = function() return false end
+        row:Show()
+        tick = row:GetScript("OnUpdate")
+        if tick then tick(row, 0) end
+        T.eq(tick, nil, "a hidden notes drag leaves no update")
+        T.eq(stops, 0, "a hidden notes drag runs no late stop")
+        T.eq(moves, 0, "a hidden notes drag moves no boss")
+        T.is_nil(KART.NT._dragFrom, "a hide drops the notes drag")
+        T.eq(row:GetAlpha(), 1, "a hide clears the drag highlight")
+        KART.NT.Move = origMove
+        for i = #shown, 1, -1 do shown[i]:Hide() end
         _G.IsMouseButtonDown = prevDown
         row:SetScript("OnDragStop", orig)
     end

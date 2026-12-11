@@ -677,6 +677,43 @@ do
     _G.IsMouseButtonDown = prev
 end
 
+-- The drag's own OnUpdate runs under the watch and ends with it.
+do
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local painted, lastElapsed = 0, nil
+    frame:SetScript("OnUpdate", function(_, elapsed)
+        painted = painted + 1
+        lastElapsed = elapsed
+    end)
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    ns:WatchDrag(frame)
+    frame:GetScript("OnUpdate")(frame, 0.25)
+    T.eq(painted, 1, "the drag's own update still runs under the watch")
+    T.eq(lastElapsed, 0.25, "the drag's own update gets the elapsed time")
+    ns:EndDragWatch(frame)
+    T.eq(frame:GetScript("OnUpdate"), nil, "the drag's own update ends with the watch")
+    _G.IsMouseButtonDown = prev
+end
+
+-- A hide mid-drag ends the watch without a stop. The next show runs none.
+do
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local stops = 0
+    frame:SetScript("OnDragStop", function() stops = stops + 1 end)
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    ns:WatchDrag(frame)
+    frame:Hide()
+    _G.IsMouseButtonDown = function() return false end
+    frame:Show()
+    local tick = frame:GetScript("OnUpdate")
+    if tick then tick(frame, 0) end
+    T.eq(tick, nil, "a hide ends the drag watch")
+    T.eq(stops, 0, "a hide runs no stop, now or after the show")
+    _G.IsMouseButtonDown = prev
+end
+
 -- Parent hide/show reaches shown children and leaves their shown flag alone.
 -- A hidden child, and a child whose parent is already hidden, stay quiet.
 do

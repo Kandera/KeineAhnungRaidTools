@@ -974,13 +974,14 @@ end
 
 -- While OnUpdate is the watch, a button that came up without OnDragStop runs
 -- that stop once. EndDragWatch clears the watch so a real OnDragStop does not
--- run twice. The previous OnUpdate, if the drag had one, comes back.
+-- run twice. An OnUpdate the drag set before the watch (the notes rows paint
+-- the drop row) runs under it and ends with it. A hide ends the watch without
+-- a stop, like the scroll grip, so a later show does not run a stale one.
 function nsProto:EndDragWatch(frame)
     if not frame or not frame._kartDragWatch then return end
     frame._kartDragWatch = nil
-    local prev = frame._kartDragPrev
     frame._kartDragPrev = nil
-    if frame.SetScript then frame:SetScript("OnUpdate", prev) end
+    if frame.SetScript then frame:SetScript("OnUpdate", nil) end
 end
 
 function nsProto:WatchDrag(frame, button)
@@ -988,9 +989,11 @@ function nsProto:WatchDrag(frame, button)
     if not frame._kartDragHooked and frame.HookScript then
         frame._kartDragHooked = true
         local ui = self
-        frame:HookScript("OnDragStop", function(selfFrame)
+        local function stopWatch(selfFrame)
             ui:EndDragWatch(selfFrame)
-        end)
+        end
+        frame:HookScript("OnDragStop", stopWatch)
+        frame:HookScript("OnHide", stopWatch)
     end
     if not frame._kartDragWatch then
         frame._kartDragPrev = frame:GetScript("OnUpdate")

@@ -236,6 +236,7 @@ function NT.RefreshBossList() -- luacheck: ignore 561
             row:RegisterForDrag("LeftButton")
             row:SetScript("OnDragStart", function(self)
                 NT._dragFrom = self.index
+                self._ntDragging = true
                 NT._justDragged = false
                 if GameTooltip then GameTooltip:Hide() end
                 paintDragHighlight(self)
@@ -246,6 +247,7 @@ function NT.RefreshBossList() -- luacheck: ignore 561
             end)
             row:SetScript("OnDragStop", function()
                 if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(row) end
+                row._ntDragging = nil
                 local dest = rowAtCursor()
                 local from = NT._dragFrom
                 NT._dragFrom = nil
@@ -255,6 +257,13 @@ function NT.RefreshBossList() -- luacheck: ignore 561
                 if moved then
                     NT.Move(from, dest.index)
                 end
+            end)
+            -- A hide mid-drag drops the drag. A later show must not move a boss.
+            row:HookScript("OnHide", function(self)
+                if not self._ntDragging then return end
+                self._ntDragging = nil
+                NT._dragFrom = nil
+                clearDragHighlight()
             end)
             row:SetScript("OnMouseUp", function(self, button)
                 if button ~= "LeftButton" then return end
