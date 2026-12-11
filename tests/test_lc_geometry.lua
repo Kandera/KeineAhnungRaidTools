@@ -2327,6 +2327,32 @@ local ok, err = xpcall(function()
         T.eq(playerCaption:sub(1, 6), "Pi||pe", "the player button shows the escaped name")
         RaidSim.As(merrit, function() frame.btnReset:Click() end)
 
+        -- Export and clear measure their full caption. GetStringWidth stops
+        -- at the box, so a button narrowed once would stay narrow after
+        -- 13 -> 20 -> 13.
+        local function footerAt(size)
+            RaidSim.As(merrit, function()
+                merrit.KART.UI:ApplyStyle({
+                    font = "Fonts\\FRIZQT__.TTF", menuSize = size, contentSize = size,
+                })
+                lh.Layout()
+            end)
+            return frame.btnExport:GetWidth(), frame.btnClear:GetWidth()
+        end
+        local export13, clear13 = footerAt(13)
+        local export20, clear20 = footerAt(20)
+        T.eq(export20 > export13 + 1, true, "font 20 widens the export button")
+        T.eq(clear20 > clear13 + 1, true, "font 20 widens the clear button")
+        frame.btnExport.text:SetWidth(4)
+        frame.btnClear.text:SetWidth(4)
+        local export20b, clear20b = footerAt(20)
+        T.eq(math.abs(export20b - export20) < 0.01, true, "a narrowed export caption grows back at font 20")
+        T.eq(math.abs(clear20b - clear20) < 0.01, true, "a narrowed clear caption grows back at font 20")
+        local exportBack, clearBack = footerAt(13)
+        T.eq(math.abs(exportBack - export13) < 0.01, true, "export is the font 13 width again")
+        T.eq(math.abs(clearBack - clear13) < 0.01, true, "clear is the font 13 width again")
+        footerAt(20)
+
         RaidSim.As(merrit, function()
             -- Older than time(), so the award paints on row 1.
             seedPlan({ {
