@@ -898,6 +898,11 @@ end
 -- rejects anything else. Playback stops after five seconds on its own.
 -- AddAuraSound is restricted in combat, so a change during a pull waits.
 local TAUNT_SOUND_THROTTLE = 0
+-- soundFileID is a file, not a sound kit. SOUNDKIT.RAID_WARNING is kit 8959.
+-- wago.tools SoundKitEntry, build 12.1.7.71401, one row: ID 9400,
+-- SoundKitID 8959, FileDataID 567397.
+-- https://wago.tools/db2/SoundKitEntry?filter[SoundKitID]=exact:8959
+local TAUNT_SOUND_FILE = 567397
 
 function CT.TauntSoundWanted()
     local s = KART_Settings
@@ -951,8 +956,6 @@ function CT.SyncTauntSounds()
     local triggers = Enum and Enum.UnitAuraSoundTrigger
     local trigger = triggers and triggers.Added
     if not add or trigger == nil then return end
-    local kit = _G.SOUNDKIT
-    local fileID = (kit and kit.RAID_WARNING) or 8959
     local ids = {}
     local units = CT.AlertWatchUnits()
     for i = 1, #units do
@@ -962,7 +965,7 @@ function CT.SyncTauntSounds()
                 local ok, id = pcall(add, trigger, {
                     unitToken = unit,
                     spellID = spellID,
-                    soundFileID = fileID,
+                    soundFileID = TAUNT_SOUND_FILE,
                     throttleSeconds = TAUNT_SOUND_THROTTLE,
                 })
                 if ok and type(id) == "number" then

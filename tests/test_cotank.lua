@@ -1826,7 +1826,7 @@ do
     T.eq(added[1].trigger, 0, "trigger is applied")
     T.eq(added[1].info.unitToken, "target", "first token is the alert target")
     T.eq(added[1].info.throttleSeconds, 0, "no throttle, a swap still plays")
-    T.eq(added[1].info.soundFileID, 8959, "raid warning file id")
+    T.eq(added[1].info.soundFileID, 567397, "raid warning file id, not the sound kit")
     local sawBoss, sawRaid = false, false
     for i = 1, #added do
         if added[i].info.unitToken == "boss8" then sawBoss = true end
