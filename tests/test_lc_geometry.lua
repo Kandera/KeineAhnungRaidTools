@@ -2338,14 +2338,14 @@ local ok, err = xpcall(function()
         end)
         T.eq(frame:GetWidth() > 900, true, "font 20 lays out a wide history window")
         local function fireScale(value, dragging)
-            local slider = frame.scaleSlider
-            slider.isDragging = dragging and true or false
-            slider:GetScript("OnValueChanged")(slider, value)
+            local bar = frame.scaleSlider
+            bar.isDragging = dragging and true or false
+            bar:GetScript("OnValueChanged")(bar, value)
         end
         local function releaseScale()
-            local slider = frame.scaleSlider
-            local hooks = slider:GetScriptHooks("OnMouseUp") or {}
-            for i = 1, #hooks do hooks[i](slider) end
+            local bar = frame.scaleSlider
+            local hooks = bar:GetScriptHooks("OnMouseUp") or {}
+            for i = 1, #hooks do hooks[i](bar) end
         end
         RaidSim.As(merrit, function()
             fireScale(127, false)
@@ -2355,6 +2355,11 @@ local ok, err = xpcall(function()
             "a slider change sets scale 127")
         T.eq(historyScreenRight(frame) <= screen + SLOP, true,
             "scale 127 keeps the history window on the screen")
+        -- A child inherits the window's scale, so it shares the window's
+        -- space. The footer sits on the window's left edge at any scale.
+        T.eq(frame:GetLeft() > 1, true, "the scaled window is off the left edge")
+        T.eq(math.abs(frame.footer:GetLeft() - frame:GetLeft()) < 0.01, true,
+            "a child of the scaled window shares its left edge")
 
         RaidSim.As(merrit, function()
             settings.lcHistoryScale = 100

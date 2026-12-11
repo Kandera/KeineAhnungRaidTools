@@ -623,6 +623,20 @@ local function UnsizedFontAxis(frame, axis)
     return nil
 end
 
+-- The product of the frame's own scale and every parent's, without the UI
+-- scale. GetEffectiveScale is this times the UI scale.
+local function ChainScale(frame)
+    local total, guard = 1, 0
+    while frame and frame ~= _G.UIParent and guard < 40 do
+        local own = frame.GetScale and frame:GetScale() or 1
+        if type(own) == "number" and own > 0 then total = total * own end
+        frame = frame.GetParent and frame:GetParent() or nil
+        guard = guard + 1
+    end
+    return total
+end
+KARTTEST.ChainScale = ChainScale
+
 local function ResolveRect(frame, stack)
     if frame == _G.UIParent then
         local w, h = ViewportSize()
@@ -643,14 +657,14 @@ local function ResolveRect(frame, stack)
         if rel and relX and ownX and ANCHOR_Y[relPoint] and ANCHOR_Y[point] then
             local rr = ResolveRect(rel, stack)
             if rr then
-                -- GetLeft is in the frame's own space (ScriptRegion:GetRect).
-                -- The relative point is in the parent's space, so it is
-                -- converted before the offset, which is already in child space.
-                -- Scale 1 leaves every existing anchor where it was.
-                local relScale = rel.GetScale and rel:GetScale() or 1
-                local ownScale = frame.GetScale and frame:GetScale() or 1
-                if type(relScale) ~= "number" or relScale <= 0 then relScale = 1 end
-                if type(ownScale) ~= "number" or ownScale <= 0 then ownScale = 1 end
+                -- GetLeft is in the frame's own space (ScriptRegion:GetRect),
+                -- which is its effective scale. The relative point is in the
+                -- relative frame's space, so it is converted before the
+                -- offset, which is already in this frame's space. A child
+                -- inherits its parent's scale, so a child of a scaled window
+                -- shares the window's space and the ratio is 1.
+                local relScale = ChainScale(rel)
+                local ownScale = ChainScale(frame)
                 local into = relScale / ownScale
                 horiz[#horiz + 1] = {
                     frac = ownX,
@@ -1304,12 +1318,11 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
     -- frame's effective scale to size its border, and RefreshPixelBorders has to hand the colors
     -- back over a SetBackdrop that drops them. Effective scale is the UI scale times the frame's
-    -- own, which is all the real parent chain amounts to here (KART sets a scale on top-level
-    -- windows only).
+    -- own and every parent's, the way a child inherits its window's scale.
     local scale = 1
     function f:SetScale(value) scale = value; return f end
     function f:GetScale() return scale end
-    function f:GetEffectiveScale() return KARTTEST.uiScale * scale end
+    function f:GetEffectiveScale() return KARTTEST.uiScale * KARTTEST.ChainScale(f) end
 
     local backdrop, bg, edge
     -- Only BackdropTemplate frames have these. Everyone else errors on
