@@ -1184,11 +1184,13 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Colour and hyperlink codes are not drawn. A link's visible text sits between
     -- the |h markers. GetStringWidth is FontString.lua:115. GetUnboundedStringWidth
     -- is FontString.lua:134. On the client they match when the line is not limited
-    -- by its box (KART_Probe.card writes both). This harness does not clip a line
-    -- down to SetWidth, so both getters return that full width: 0.75 of the font
-    -- size per visible character, plus the pixel width of each |Tpath:N|t. Without
-    -- a font size both use 6px per character plus the same texture width. 0.55 was
-    -- narrower than the client, so a title that ran into the next control still passed.
+    -- by its box. Once the line is anchored and shown, word wrap is off, and a
+    -- width is set, GetStringWidth is the rendered width, at most that box.
+    -- An unanchored line keeps the full width. GetUnboundedStringWidth always
+    -- stays the full line. Both use 0.75 of the font size per visible character,
+    -- plus the pixel width of each |Tpath:N|t. Without a font size both use 6px
+    -- per character plus the same texture width. 0.55 was narrower than the
+    -- client, so a title that ran into the next control still passed.
     local function visibleChars(value)
         local plain = value or ""
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
@@ -1214,7 +1216,17 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
         return base + textureWidth(raw)
     end
     function f:GetStringWidth()
-        return measuredWidth(text)
+        local full = measuredWidth(text)
+        -- Max, 2026-12-10: an anchored shown column head read GetWidth 24,
+        -- GetStringWidth 24, GetUnboundedStringWidth 27. The getter stops at
+        -- the box. An unanchored line with no parent reported the full width.
+        local anchored = f.GetNumPoints and f:GetNumPoints() > 0
+        local visible = f.IsVisible and f:IsVisible()
+        if wordWrap == false and f._sizedW and width > 0 and full > width
+            and anchored and visible then
+            return width
+        end
+        return full
     end
     function f:GetUnboundedStringWidth()
         return measuredWidth(text)
@@ -2362,11 +2374,14 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
--- CloseSpecialWindows is UIParentPanelManager.lua:1041. It walks
--- UISpecialFrames with pairs and hides every shown frame. Removing the
--- current name inside that Hide skips the next one, so this loop does not
--- copy the list. The client returns 1 or nil. The harness returns true when
--- it hid one, which is what an Escape press consumes.
+-- CloseSpecialWindows is
+-- Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1110 (Gethe
+-- wow-ui-source, live). CloseAllWindows at :1179 calls CloseWindows, which
+-- securecalls this
+-- at :1172. It walks UISpecialFrames with pairs and hides every shown frame.
+-- Removing the current name inside that Hide skips the next one, so this
+-- loop does not copy the list. The client returns 1 or nil. The harness
+-- returns true when it hid one, which is what an Escape press consumes.
 function _G.CloseSpecialWindows()
     local list = _G.UISpecialFrames
     if type(list) ~= "table" then return false end
