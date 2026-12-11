@@ -12,6 +12,7 @@ local SINJA = "Player-1096-0A1B2C41"
 local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilSession.lua",
     "LootHistory.lua",
+    "LootHistoryRC.lua",
     "LootCouncilComms.lua",
     "LootCouncilRelevance.lua",
     "LootCouncilWindows.lua",
@@ -2201,13 +2202,121 @@ local ok, err = xpcall(function()
                 tag .. " gives the scale track to the page label")
         end
         checkHistoryPageTight()
+        -- The plan is taken while the window shows only "Normal". A later
+        -- filter, reset, award, delete, or open has to measure again. Date
+        -- and difficulty never shrink, so a too-narrow box is a stale plan.
+        local function columnFits(fs, label)
+            T.truthy(fs, label .. " has a cell")
+            if not fs then return end
+            T.eq(fs:GetWidth() + SLOP >= fs:GetUnboundedStringWidth(), true, label)
+        end
+        local function showPlan()
+            if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+            frame:Show()
+        end
+        local function seedPlan(rows)
+            merrit.env.KART_LootHistory = rows
+            lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+            lh.filters.search, lh.filters.hideBonus = "", false
+            lh._lastFilterSig = nil
+            frame._playerLabel, frame._reasonLabel = nil, nil
+        end
+        local planShort = {
+            id = "plan-short", epoch = 1, time = 1787097600,
+            item = "Sword", winner = "Ann", reason = "Need",
+            difficulty = "Normal", exported = true,
+        }
+        local planMythic = {
+            id = "plan-mythic", epoch = 1, time = 1787097700,
+            item = "Axe", winner = "Bob", reason = "Need",
+            difficulty = "Mythisch", exported = true,
+        }
+        local planName = {
+            id = "plan-name", epoch = 1, time = 1787097800,
+            item = "Mace", winner = "Durchgehaltenvonlangerhand", reason = "Need",
+            difficulty = "Normal", exported = true,
+        }
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            seedPlan({ planShort, planMythic })
+            lh.filters.player = "Ann"
+            lh.filters.playerIds = { Ann = true }
+            frame._playerLabel = "Ann"
+            showPlan()
+            lh.Layout()
+            frame.btnPlayer:Click()
+            T.eq(KARTTEST.ClickMenu("Bob"), true, "the player filter lists the mythic winner")
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
+            "a player filter keeps the mythic difficulty whole")
+
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort, planMythic })
+            lh.filters.player = "Ann"
+            lh.filters.playerIds = { Ann = true }
+            frame._playerLabel = "Ann"
+            showPlan()
+            lh.Layout()
+            frame.btnReset:Click()
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
+            "reset keeps the mythic difficulty whole")
+
+        RaidSim.As(merrit, function()
+            -- Older than time(), so the award paints on row 1.
+            seedPlan({ {
+                id = "plan-before", epoch = 1, time = 1,
+                item = "Sword", winner = "Ann", reason = "Need",
+                difficulty = "Normal", exported = true,
+            } })
+            showPlan()
+            lh.Layout()
+            local prevName = KARTTEST.instance.difficultyName
+            local prevId = KARTTEST.instance.difficultyID
+            KARTTEST.instance.difficultyName = "Mythisch"
+            KARTTEST.instance.difficultyID = 16
+            lh.OnAwardSuccess(9, "Ann", nil, "item:9", "Need")
+            KARTTEST.AdvanceTime(0)
+            KARTTEST.instance.difficultyName = prevName
+            KARTTEST.instance.difficultyID = prevId
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
+            "a mythic award keeps the difficulty whole")
+
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort })
+            showPlan()
+            lh.Layout()
+            -- The long name lands after the plan. Forget refreshes a shown window.
+            merrit.env.KART_LootHistory[#merrit.env.KART_LootHistory + 1] = planName
+            lh.Forget("plan-absent")
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].playerText,
+            "a delete refreshes the plan for the name that remains")
+
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort })
+            showPlan()
+            lh.Layout()
+            frame:Hide()
+            seedPlan({ planShort, planName })
+            lh.Toggle()
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].playerText,
+            "opening the window gives a long name its width")
+
         RaidSim.As(merrit, function()
             merrit.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
             })
         end)
         merrit.env.KART_LootHistory = histRows
+        lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+        lh.filters.search, lh.filters.hideBonus = "", false
         lh._lastFilterSig = nil
+        frame._playerLabel, frame._reasonLabel = nil, nil
 
         bramor.env.KART_Settings.lcHistoryMin = true
         local born

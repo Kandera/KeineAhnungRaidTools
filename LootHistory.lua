@@ -435,7 +435,7 @@ function LH.Forget(id)
     for i = #KART_LootHistory, 1, -1 do
         if KART_LootHistory[i].id == id then table.remove(KART_LootHistory, i) end
     end
-    if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
 
 
@@ -2059,14 +2059,32 @@ local function PlaceExport(f)
     Anchor(f.btnMark, "BOTTOMLEFT", f, "BOTTOMLEFT", 12, 8)
 end
 
+-- PlaceHistory calls Refresh. A refresh that laid out again would recurse.
+local layingOut = false
+
+function LH.RelayoutIfShown()
+    if layingOut then return end
+    local f = LH.historyWindow
+    if not f or not f.IsShown or not f:IsShown() then return end
+    local windows = KART.LCWindows
+    if windows and windows.Minimized and windows.Minimized(f) then
+        if LH.Refresh then LH.Refresh() end
+        return
+    end
+    if LH.Layout then LH.Layout() end
+end
+
 function LH.Layout()
+    if layingOut then return end
+    layingOut = true
     if LH.historyWindow then PlaceHistory(LH.historyWindow) end
     if LH.exportDialog then PlaceExport(LH.exportDialog) end
+    layingOut = false
 end
 
 local function OnSearchChanged(self)
     LH.filters.search = KAUtil.CaseFold(self:GetText() or "")
-    LH.Refresh()
+    LH.RelayoutIfShown()
 end
 
 local function BuildSearch(f, ui)
@@ -2093,13 +2111,13 @@ end
 local function PickPlayer(f, id, ids, label)
     LH.filters.player, LH.filters.playerIds = id, ids
     f._playerLabel = label
-    LH.Refresh()
+    LH.RelayoutIfShown()
 end
 
 local function PickReason(f, reason, label)
     LH.filters.reason = reason
     f._reasonLabel = label
-    LH.Refresh()
+    LH.RelayoutIfShown()
 end
 
 local function BuildMenus(f, ui)
@@ -2144,7 +2162,7 @@ local function BuildMenus(f, ui)
     if bonus.text then bonus.text._lcKind = "text" end
     bonus:SetScript("OnClick", function()
         LH.filters.hideBonus = not LH.filters.hideBonus
-        LH.Refresh()
+        LH.RelayoutIfShown()
     end)
     bonus.Refresh = function(self)
         self:PaintChip(LH.filters.hideBonus and true or false)
@@ -2162,7 +2180,7 @@ local function BuildMenus(f, ui)
         f._playerLabel = nil
         f._reasonLabel = nil
         f.searchBox:SetText("")
-        LH.Refresh()
+        LH.RelayoutIfShown()
     end)
     f.btnReset = reset
 end
@@ -2685,7 +2703,7 @@ function LH.Toggle()
         f:Hide()
     else
         LH.currentPage = 1
-        LH.Refresh()
+        LH.Layout()
         f:Show()
     end
 end
