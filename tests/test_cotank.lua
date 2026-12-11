@@ -2031,6 +2031,42 @@ do
     Fresh()
     CT.SyncTauntSounds()
     T.eq(#added, perSync, "a raid registers")
+    Fresh()
+    KARTTEST.inCombat = true
+    CT.SyncTauntSounds()
+    KARTTEST.inCombat = false
+    CT.SyncTauntSounds()
+    T.eq(#added, perSync, "regen registers what combat held back")
+    T.eq(CT.pendingTauntSounds, nil, "and the wait ends")
+
+    -- Point 7: a refused remove must not leave "on" behind, or no sync rebuilds.
+    Fresh()
+    CT.tauntSoundIds, CT.tauntSoundKey = { 4, 5 }, "on"
+    _G.C_UnitAuras.RemoveAuraSound = function(id)
+        if id == 5 then error("remove refused") end
+        RemoveOk(id)
+    end
+    CT.ClearTauntSounds()
+    T.eq(CT.tauntSoundKey, nil, "a partial remove clears the key")
+    T.eq(CT.pendingTauntSounds, true, "and marks a retry")
+    T.eq(CT.tauntSoundIds and CT.tauntSoundIds[1], 5, "the refused id stays")
+    CT.SyncTauntSounds()
+    T.eq(#added, 0, "a still refused id is not stacked over")
+    T.eq(CT.tauntSoundIds and CT.tauntSoundIds[1], 5, "and stays for the next try")
+    _G.C_UnitAuras.RemoveAuraSound = RemoveOk
+    CT.SyncTauntSounds()
+    T.eq(removed[#removed], 5, "the next sync removes the refused id")
+    T.eq(#added, perSync, "and registers again")
+    T.eq(CT.pendingTauntSounds, nil, "with no retry left")
+    _G.C_UnitAuras.RemoveAuraSound = function() error("remove refused") end
+    env.KART_Settings.ct.taunt.alert.sound = false
+    CT.SyncTauntSounds()
+    T.eq(CT.pendingTauntSounds, true, "turning off with a refused remove keeps the retry")
+    _G.C_UnitAuras.RemoveAuraSound = RemoveOk
+    CT.SyncTauntSounds()
+    T.eq(CT.tauntSoundIds, nil, "the retry removes the rest")
+    T.eq(CT.pendingTauntSounds, nil, "and ends")
+    env.KART_Settings.ct.taunt.alert.sound = true
 
     Fresh()
     _G.C_UnitAuras.AddAuraSound = savedAdd

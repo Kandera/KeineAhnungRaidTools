@@ -913,44 +913,41 @@ end
 function CT.ClearTauntSounds()
     local remove = C_UnitAuras and C_UnitAuras.RemoveAuraSound
     local ids = CT.tauntSoundIds
-    if not ids then
-        CT.tauntSoundKey = nil
-        return
-    end
-    if not remove then
-        CT.tauntSoundIds = nil
-        CT.tauntSoundKey = nil
-        return
-    end
     local left = {}
-    for i = 1, #ids do
-        local ok = pcall(remove, ids[i])
-        if not ok then left[#left + 1] = ids[i] end
+    if ids and remove then
+        for i = 1, #ids do
+            local ok = pcall(remove, ids[i])
+            if not ok then left[#left + 1] = ids[i] end
+        end
     end
     if #left > 0 then
+        -- The key goes too: "on" with leftover ids would skip every rebuild.
         CT.tauntSoundIds = left
+        CT.tauntSoundKey = nil
         CT.pendingTauntSounds = true
         return
     end
     CT.tauntSoundIds = nil
     CT.tauntSoundKey = nil
+    CT.pendingTauntSounds = nil
 end
 
+-- A refused remove keeps its id and the retry flag. No new set goes on top of
+-- it, so a stuck id cannot double the sound.
 function CT.SyncTauntSounds()
     if not CT.TauntSoundWanted() then
         CT.ClearTauntSounds()
-        CT.pendingTauntSounds = nil
+        return
+    end
+    if CT.tauntSoundKey == "on" and CT.tauntSoundIds and #CT.tauntSoundIds > 0 then
         return
     end
     if InCombatLockdown() then
         CT.pendingTauntSounds = true
         return
     end
-    CT.pendingTauntSounds = nil
-    if CT.tauntSoundKey == "on" and CT.tauntSoundIds and #CT.tauntSoundIds > 0 then
-        return
-    end
     CT.ClearTauntSounds()
+    if CT.tauntSoundIds then return end
     local add = C_UnitAuras and C_UnitAuras.AddAuraSound
     local triggers = Enum and Enum.UnitAuraSoundTrigger
     local trigger = triggers and triggers.Added
