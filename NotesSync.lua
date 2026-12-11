@@ -703,8 +703,11 @@ end
 -- EncounterInfoDocumentation.lua.annotated.lua:54-62. No secret mark.
 -- A pull selects that boss. A click still sets the start until the next
 -- different pull. A wipe does not advance. Load & Send stays on the kill.
-local function selectPulledBoss(encID)
-    if KAUtil.IsSecret(encID) then return end
+-- Only a Normal/Heroic/Mythic raid pull: LFR shares the encounter ids, and a
+-- dungeon or M+ pull must not move the raid cursor.
+local function selectPulledBoss(encID, _, difficultyID)
+    if KAUtil.IsSecret(encID) or KAUtil.IsSecret(difficultyID) then return end
+    if not NT.VALID_DIFFICULTY[tonumber(difficultyID)] then return end
     encID = tonumber(encID)
     if not encID or not KART_Settings then return end
     -- The skip list is the planner's. A pull moves only the cursor.

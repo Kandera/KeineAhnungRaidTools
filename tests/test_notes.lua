@@ -275,6 +275,17 @@ do
     T.eq(#env._ntSent, 0, "pulling the current boss publishes nothing")
 
     resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 17, 25)
+    T.eq(env.KART_Settings.ntCursor, 3470, "an LFR pull of a listed boss leaves the cursor")
+    T.eq(#env._ntSent, 0, "an LFR pull publishes nothing")
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 8, 5)
+    T.eq(env.KART_Settings.ntCursor, 3470, "a Mythic+ pull leaves the raid cursor")
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 23, 5)
+    T.eq(env.KART_Settings.ntCursor, 3470, "a Mythic dungeon pull leaves the raid cursor")
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 15, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a Heroic raid pull moves the cursor")
+
+    resetNT()
     NT.OnEvent("ENCOUNTER_START", 9999, "Trash", 16, 20)
     T.eq(env.KART_Settings.ntCursor, 3470, "an encounter off the list leaves the cursor")
 
