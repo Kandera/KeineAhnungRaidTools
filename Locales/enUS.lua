@@ -503,6 +503,7 @@ KART.L_enUS = {
     DESC_CT_ALERT_HIDE_OWN = "Hides the icon when you taunt. The other tank's taunt still shows.",
     SET_CT_ALERT_SOUND = "Play a Sound",
     DESC_CT_ALERT_SOUND = "Plays a warning when a taunt lands on your target or a boss. Your own taunt plays it too. Off until you turn it on.",
+    DESC_CT_ALERT_SOUND_FOREVER = "Plays a warning when a taunt lands on your target or a boss. Off until you turn it on.",
     SET_CT_PREVIEW_SECRETS = "Preview with Secrets",
     DESC_CT_PREVIEW_SECRETS = "Wraps the sample health in secret values, the way combat hides it. Shows the row without readable numbers.",
     SET_CT_ALERT_TEST = "Test Mode",

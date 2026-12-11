@@ -390,7 +390,7 @@ KART.InGameChangelogForever = {
             "**Notes and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode.",
-            "**The taunt alert can play a sound.** Your own taunt plays it too. Off until you turn it on.",
+            "**The taunt alert can play a sound.** Off until you turn it on.",
         },
     },
     {

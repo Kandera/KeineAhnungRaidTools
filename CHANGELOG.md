@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 
 ### Added
-- **The taunt alert can play a sound.** Your own taunt plays it too. Off until you turn it on.
+- **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.
 - **The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.
 - **The council panel opens loot history.** A History button in the footer stays after the session ends.
 - **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.

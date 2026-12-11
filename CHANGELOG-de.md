@@ -16,7 +16,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
 ### Hinzugefügt
-- **Die Taunt-Anzeige kann einen Ton spielen.** Der eigene Taunt piept mit. Aus, bis du ihn einschaltest.
+- **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.
 - **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.** Ein Schalter im Co-Tank-Tab wickelt die Beispielzeile ein.
 - **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
 - **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.

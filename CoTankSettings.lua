@@ -80,6 +80,8 @@ KART.CbCtPreviewSecrets:ClearAllPoints()
 KART.CbCtPreviewSecrets:SetPoint("BOTTOMLEFT", ctPreviewCard, "BOTTOMLEFT", 12, 32)
 KART.CbCtPreviewSecrets.text:SetWidth(430)
 KART.CbCtPreviewSecrets.text:SetJustifyH("LEFT")
+-- Forever has no secret values to preview.
+if KART.IS_FOREVER then KART.CbCtPreviewSecrets:Hide() end
 
 local ctModCard = KART.UI:CreateCard(KART.CoTankPanel)
 ctModCard:SetPoint("TOPLEFT", ctPreviewCard, "BOTTOMLEFT", 0, -20)
@@ -1052,7 +1054,9 @@ KART.CbCtAlertHideOwn.text:SetJustifyH("LEFT")
 KART.CbCtAlertSound = KART.UI:CreateSettingsCheckbox(ctTauntCard, {
     name = "KART_CtAlertSound", labelKey = "SET_CT_ALERT_SOUND",
     store = CtAlert, key = "sound", y = -88,
-    tooltipKey = "DESC_CT_ALERT_SOUND",
+    -- Forever plays through Lua after the own-taunt filter. Retail registers
+    -- with the engine, which cannot tell who taunted.
+    tooltipKey = KART.IS_FOREVER and "DESC_CT_ALERT_SOUND_FOREVER" or "DESC_CT_ALERT_SOUND",
     onChanged = CtAlertChanged,
 })
 KART.CbCtAlertSound.text:SetWidth(430)

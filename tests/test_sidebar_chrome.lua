@@ -101,6 +101,9 @@ do
     end
     foreverText = table.concat(foreverText, "\n")
     T.truthy(foreverText:find("/kartbreak", 1, true), "the Forever changelog names its break command")
+    T.truthy(foreverText:find("taunt alert can play a sound", 1, true), "Forever keeps the taunt sound")
+    T.eq(foreverText:find("plays it too", 1, true), nil,
+        "Forever does not claim the player's own taunt plays the sound")
     T.truthy(not foreverText:find("12.1", 1, true) and not foreverText:find("RCLootCouncil", 1, true),
         "and carries no retail release notes")
     local lead, rest = KART.ParseChangelogLine("**Lead** rest of the line")

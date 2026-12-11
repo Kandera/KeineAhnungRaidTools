@@ -503,6 +503,7 @@ KART.L_deDE = {
     DESC_CT_ALERT_HIDE_OWN = "Blendet das Icon aus, wenn du selbst tauntest. Der Taunt des anderen Tanks bleibt.",
     SET_CT_ALERT_SOUND = "Ton abspielen",
     DESC_CT_ALERT_SOUND = "Spielt eine Warnung, wenn ein Taunt auf deinem Ziel oder einem Boss liegt. Dein eigener Taunt piept mit. Aus, bis du ihn einschaltest.",
+    DESC_CT_ALERT_SOUND_FOREVER = "Spielt eine Warnung, wenn ein Taunt auf deinem Ziel oder einem Boss liegt. Aus, bis du ihn einschaltest.",
     SET_CT_PREVIEW_SECRETS = "Vorschau mit Geheimnissen",
     DESC_CT_PREVIEW_SECRETS = "Wickelt das Beispiel-Leben in geheime Werte, wie der Kampf es verbirgt. Zeigt die Zeile ohne lesbare Zahlen.",
     SET_CT_ALERT_TEST = "Testmodus",
