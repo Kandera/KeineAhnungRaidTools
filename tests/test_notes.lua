@@ -309,6 +309,12 @@ do
     NT.SetCursor(3497)
     NT.OnEvent("ENCOUNTER_START", 3470, "Boss", 16, 20)
     T.eq(env.KART_Settings.ntCursor, 3470, "a pull replaces a hand-picked start")
+    local overHand
+    for _, m in ipairs(env._ntSent) do
+        if type(m) == "string" and m:sub(1, 9) == "NT_STATE:" then overHand = m end
+    end
+    local overHandState = overHand and NT.DecodeState(overHand:sub(10))
+    T.eq(overHandState and overHandState.cursor, 3470, "the lead shares the pull over the hand-picked start")
 
     resetNT()
     NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)

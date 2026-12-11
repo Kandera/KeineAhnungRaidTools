@@ -11,7 +11,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Zieht der Raid einen anderen Boss, fällt die Notiz weg, die noch auf das Ende des Kampfes wartete.**
 - **Außerhalb des Raids nutzt die Notizliste die Raid-Schwierigkeit der Gruppe.** Die Karte bleibt geraten, bis jemand drin ist. Teilen wartet weiter darauf.
 - **Die Taunt-Swap-Zeile kann sich selbst vorlesen.** Das bleibt aus, bis du Sprache wählst.
-- **Die Notizliste springt auf den Boss, den der Raid pullt.** Ein Klick auf einen Boss setzt den Start weiter. Ein Wipe lässt diesen Boss ausgewählt.
+- **Die Notizliste springt für den ganzen Raid auf den Boss, den der Raid pullt.** Der Pull ersetzt einen angeklickten Boss. Nur Pulls im normalen, heroischen und mythischen Raid zählen. Ein ausgelassener Boss bleibt ausgelassen.
 - **Haltbarkeit braucht kein weiteres Addon mehr.** Jeder Raider mit KART schickt seine eigene. Wer KART nicht hat, zeigt sie weiter, wenn LibDurability da ist.
 - **Das Loot-Council liest den Gewinner, sobald die Loot-Historie sich aktualisiert.** Ein Timer prüft weiterhin mit.
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Derselbe Fehler wird einmal gemeldet, und RCs eigene Vergabe bleibt unangetastet.

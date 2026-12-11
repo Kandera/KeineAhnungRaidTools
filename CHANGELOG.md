@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pulling a different boss drops the note that was waiting out the fight.**
 - **Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.
 - **The Taunt Swap line can read itself aloud.** That stays off until you choose Speech.
-- **The note list jumps to the boss the raid pulls.** A click on a boss still sets the start. A wipe leaves that boss selected.
+- **The note list jumps to the boss the raid pulls, for the whole raid.** The pull replaces a boss someone clicked. Only Normal, Heroic and Mythic raid pulls count. A skipped boss stays skipped.
 - **Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.
 - **The loot council reads a winner when the loot history updates.** A timer keeps checking as well.
 - **An error in the RC companion reaches the error window.** The same error is reported once, and RC's own award call is left alone.
