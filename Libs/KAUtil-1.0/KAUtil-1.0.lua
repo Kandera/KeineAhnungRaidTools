@@ -437,10 +437,10 @@ end
 -- A secret token still goes to C_ClassColor (SecretArguments AllowedWhenTainted).
 -- It does not index RAID_CLASS_COLORS. A throw falls through, so a client
 -- without the C_ call keeps the older tables. Forever loads this file.
+-- IsSecret runs before any compare, as in ReadableString.
 function KAUtil.ClassColor(classFile)
-    if classFile == nil or classFile == "" then return nil end
     local secret = KAUtil.IsSecret(classFile)
-    if not secret and type(classFile) ~= "string" then return nil end
+    if not secret and (type(classFile) ~= "string" or classFile == "") then return nil end
     local api = C_ClassColor
     if type(api) == "table" and type(api.GetClassColor) == "function" then
         local ok, color = pcall(api.GetClassColor, classFile)

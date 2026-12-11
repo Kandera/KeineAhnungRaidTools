@@ -169,6 +169,12 @@ do
     T.eq(KAUtil.ClassColor("secret-class"), 0.3, "a secret class file still asks C_ClassColor")
     _G.C_ClassColor = { GetClassColor = function() end }
     T.is_nil(KAUtil.ClassColor("secret-class"), "a secret without a color does not read the table")
+    -- A secret throws on == in the client. The harness string does not, so the
+    -- stand-in is a secret whose compare would answer wrong: IsSecret has to run
+    -- before any compare, or the empty-token check drops it.
+    _G.issecretvalue = function(v) return v == "" end
+    _G.C_ClassColor = { GetClassColor = function() return { r = 0.7, g = 0.7, b = 0.7 } end }
+    T.eq(KAUtil.ClassColor(""), 0.7, "a secret is checked before any compare")
     _G.issecretvalue = prevSecret
     _G.C_ClassColor = prevC
     _G.GetClassColorObj = prevObj
