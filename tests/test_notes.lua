@@ -2690,7 +2690,7 @@ do
     T.eq(mapId, 2805, "solo still uses the inferred map")
     env.IsInGroup = savedInGroup
     KARTTEST.secretValues[16] = true
-    mapId, diff = NT.RaidMapDiff()
+    diff = select(2, NT.RaidMapDiff())
     KARTTEST.secretValues[16] = nil
     T.eq(diff, 15, "a secret group difficulty leaves the note majority")
     env.GetRaidDifficultyID = function() return 17 end
