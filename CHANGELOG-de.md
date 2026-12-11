@@ -16,6 +16,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
 ### Hinzugefügt
+- **Die Taunt-Anzeige kann einen Ton spielen.** Der eigene Taunt piept mit. Aus, bis du ihn einschaltest.
+- **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.** Ein Schalter im Co-Tank-Tab wickelt die Beispielzeile ein.
 - **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
 - **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.
 - **Council-Fenster.** Das Council-Fenster ist ein eigenes Fenster mit den Drops, den Kandidaten und dem Stift im Kopf. Eine Session mit offenen Drops fragt vor dem Ende.
@@ -26,6 +28,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.
 - **Ein BoE-Rezept bleibt handelbar.** Das Handelsfenster sperrt es nicht mehr, nur weil die Handelsfrist fehlt. Ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast.
 - **Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt.** Die Handelszeile sperrt, wenn die Frist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 - **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.

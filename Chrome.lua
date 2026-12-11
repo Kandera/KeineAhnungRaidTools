@@ -215,6 +215,9 @@ KART.InGameChangelog = {
             "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
             "**Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
+            "**Co-Tank health text stays up in combat.** The bar color follows the health there too.",
+            "**The taunt alert can play a sound.** Your own taunt plays it too. Off until you turn it on.",
+            "**The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.",
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode.",
             "**Loot settings sit on their own tab.** Under Notes and above Settings.",
             "**The Loot tab shows KART, RC, or OFF.** The sheet can be prepared alone. The raid leader sends it, and there is no distributor name box.",
@@ -387,6 +390,7 @@ KART.InGameChangelogForever = {
             "**Notes and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode.",
+            "**The taunt alert can play a sound.** Your own taunt plays it too. Off until you turn it on.",
         },
     },
     {

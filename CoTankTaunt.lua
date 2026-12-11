@@ -392,6 +392,7 @@ local ALERT_LINE_DEFAULTS = {
     outline = true,
     testMode = false,
     hideOwn = true,
+    sound = false,
     color = { r = 1, g = 0.82, b = 0 },
     point = "CENTER", relativePoint = "CENTER", x = 0, y = 160,
 }
@@ -777,6 +778,13 @@ function CT.ShowAlertLine(casterLabel, spellID, targetName)
     f.icon:Show()
     f:Show()
     if AlertPreviewing() then return end
+    -- The engine registration already plays when it accepted the ids.
+    -- This covers Forever and a client without AddAuraSound.
+    local registered = CT.tauntSoundIds and #CT.tauntSoundIds > 0
+    if AlertOpt("sound") == true and PlaySound and not registered then
+        local kit = _G.SOUNDKIT
+        PlaySound((kit and kit.RAID_WARNING) or 8959)
+    end
     CancelAlertLineTimer()
     local dur = ALERT_LINE_DEFAULTS.duration
     if C_Timer and C_Timer.NewTimer then
@@ -885,20 +893,105 @@ function CT.OnSpellcastSucceeded(unit, _, spellID)
     CT.ShowAlertLine(casterLabel, spellID, AlertDestName(unit))
 end
 
-function CT.RefreshAlertWatcher()
-    if not CT.events then return end
+-- Taunt debuffs sit on the enemy. Same tokens as the alert icon.
+-- throttle 0: a swap is two taunts close together. The API allows 0 to 5 and
+-- rejects anything else. Playback stops after five seconds on its own.
+-- AddAuraSound is restricted in combat, so a change during a pull waits.
+local TAUNT_SOUND_THROTTLE = 0
+
+function CT.TauntSoundWanted()
     local s = KART_Settings
-    if s and s.ctModuleEnabled == true then
-        CT.events:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-        if AlertOpt("enabled") == true then
-            CT.events:RegisterEvent("UNIT_AURA")
+    if not s or s.ctModuleEnabled ~= true then return false end
+    if AlertOpt("enabled") ~= true then return false end
+    return AlertOpt("sound") == true
+end
+
+function CT.ClearTauntSounds()
+    local remove = C_UnitAuras and C_UnitAuras.RemoveAuraSound
+    local ids = CT.tauntSoundIds
+    if not ids then
+        CT.tauntSoundKey = nil
+        return
+    end
+    if not remove then
+        CT.tauntSoundIds = nil
+        CT.tauntSoundKey = nil
+        return
+    end
+    local left = {}
+    for i = 1, #ids do
+        local ok = pcall(remove, ids[i])
+        if not ok then left[#left + 1] = ids[i] end
+    end
+    if #left > 0 then
+        CT.tauntSoundIds = left
+        CT.pendingTauntSounds = true
+        return
+    end
+    CT.tauntSoundIds = nil
+    CT.tauntSoundKey = nil
+end
+
+function CT.SyncTauntSounds()
+    if not CT.TauntSoundWanted() then
+        CT.ClearTauntSounds()
+        CT.pendingTauntSounds = nil
+        return
+    end
+    if InCombatLockdown() then
+        CT.pendingTauntSounds = true
+        return
+    end
+    CT.pendingTauntSounds = nil
+    if CT.tauntSoundKey == "on" and CT.tauntSoundIds and #CT.tauntSoundIds > 0 then
+        return
+    end
+    CT.ClearTauntSounds()
+    local add = C_UnitAuras and C_UnitAuras.AddAuraSound
+    local triggers = Enum and Enum.UnitAuraSoundTrigger
+    local trigger = triggers and triggers.Added
+    if not add or trigger == nil then return end
+    local kit = _G.SOUNDKIT
+    local fileID = (kit and kit.RAID_WARNING) or 8959
+    local ids = {}
+    local units = CT.AlertWatchUnits()
+    for i = 1, #units do
+        local unit = units[i]
+        for spellID, on in pairs(TAUNT_SPELLS) do
+            if on then
+                local ok, id = pcall(add, trigger, {
+                    unitToken = unit,
+                    spellID = spellID,
+                    soundFileID = fileID,
+                    throttleSeconds = TAUNT_SOUND_THROTTLE,
+                })
+                if ok and type(id) == "number" then
+                    ids[#ids + 1] = id
+                end
+            end
+        end
+    end
+    if #ids == 0 then return end
+    CT.tauntSoundIds = ids
+    CT.tauntSoundKey = "on"
+end
+
+function CT.RefreshAlertWatcher()
+    if CT.events then
+        local s = KART_Settings
+        if s and s.ctModuleEnabled == true then
+            CT.events:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+            if AlertOpt("enabled") == true then
+                CT.events:RegisterEvent("UNIT_AURA")
+            else
+                CT.events:UnregisterEvent("UNIT_AURA")
+            end
         else
             CT.events:UnregisterEvent("UNIT_AURA")
+            CT.events:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         end
-    else
-        CT.events:UnregisterEvent("UNIT_AURA")
-        CT.events:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
     end
+    CT.SyncTauntSounds()
 end
 
 function CT.TauntIcon()

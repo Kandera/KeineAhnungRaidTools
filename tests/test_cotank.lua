@@ -19,7 +19,10 @@ do
         "OnRoster", "OnInstance", "AuraEngineAvailable", "BuildStrips",
         "OnUnitEvent", "SyncRowUnitEvents", "ReadInRange",
         "HostPreview", "ReleasePreview", "EnsurePreviewRow", "RefreshPreview",
-        "SetPreviewState",
+        "SetPreviewState", "PreviewSecrets", "WrapSecret", "ProbeSecrets",
+        "ApplyHealthText", "ApplyHealthBarColor", "PaintCurveColor", "HealthColorCurve",
+        "AuraDurationOptions",
+        "SyncTauntSounds", "ClearTauntSounds", "TauntSoundWanted",
         "IsTaunt", "FormatTauntMessage",
         "IsOwnSource", "AlertCasterLabel",
         "Ask", "CreateAskMacro",
@@ -206,6 +209,7 @@ do
     local snap = KART.CT.FillLiveSnapshot("raid2", KART.CT.BlankSnapshot({}))
     T.eq(snap.name, "Other", "live snapshot takes the co-tank name")
     T.eq(snap.health, 40000, "and their health")
+    T.eq(snap.unit, "raid2", "live snapshot keeps the unit token")
     T.eq(snap.absorb, 2000, "and absorb")
     T.eq(snap.healAbsorb, 500, "and heal absorb")
 end
@@ -1663,4 +1667,222 @@ do
     KART.CT.hosted = nil
     KART.CtPreviewSlot = nil
     KART.CT.previewState = nil
+end
+
+do
+    local secret = {}
+    KARTTEST.secretValues[secret] = true
+    local saved = {
+        UnitHealthPercent = _G.UnitHealthPercent,
+        UnitHealthMissing = _G.UnitHealthMissing,
+        AbbreviateNumbers = _G.AbbreviateNumbers,
+        C_StringUtil = _G.C_StringUtil,
+        CurveConstants = _G.CurveConstants,
+        C_CurveUtil = _G.C_CurveUtil,
+        CreateColor = _G.CreateColor,
+    }
+    local curveType = _G.Enum.LuaCurveType
+    _G.CurveConstants = { ScaleTo100 = {} }
+    _G.AbbreviateNumbers = function(n) return "40K:" .. tostring(n) end
+    _G.UnitHealthMissing = function() return 10 end
+    _G.C_StringUtil = {
+        RoundToNearestString = function() return "80" end,
+    }
+    _G.UnitHealthPercent = function(_, _, curve)
+        if curve == _G.CurveConstants.ScaleTo100 then return 0.8 end
+        return 0.2, 0.9, 0.3, 1
+    end
+    KART.CT.EnsureRow()
+    local fs = KART.CT.row.healthText
+    local snap = {
+        health = secret, healthMax = secret, unit = "raid2", classFile = "DEATHKNIGHT",
+    }
+    local ct = { healthText = "both" }
+    KART.CT.ApplyHealthText(fs, snap, ct)
+    T.eq(fs:GetText(), "40K:" .. tostring(_G.UnitHealth("raid2")) .. " / 80%",
+        "secret health text uses the unit apis")
+    T.eq(KART.CT.FormatHealthText(snap, ct), "", "plain formatter still refuses a secret")
+    ct.healthText = "percent"
+    KART.CT.ApplyHealthText(fs, snap, ct)
+    T.eq(fs:GetText(), "80%", "percent mode is the rounded unit percent")
+    ct.healthText = "deficit"
+    KART.CT.ApplyHealthText(fs, snap, ct)
+    T.eq(fs:GetText(), "40K:10", "deficit mode abbreviates missing health")
+
+    local calls = {}
+    local bar = { SetStatusBarColor = function(_, ...) calls[#calls + 1] = { ... } end }
+    local noUnit = { health = secret, healthMax = secret, classFile = "DEATHKNIGHT" }
+    KART.CT.ApplyHealthBarColor(bar, noUnit, { healthColor = "health" })
+    local dk = _G.RAID_CLASS_COLORS.DEATHKNIGHT
+    T.eq(calls[1][1], dk.r, "without a unit the secret bar stays on the class color")
+    T.eq(calls[1][2], dk.g, "class green")
+    T.eq(calls[1][3], dk.b, "class blue")
+
+    _G.C_CurveUtil = {
+        CreateColorCurve = function()
+            return { SetType = function() end, AddPoint = function() end }
+        end,
+    }
+    _G.CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+    _G.Enum.LuaCurveType = { Linear = 0 }
+    calls = {}
+    KART.CT.ApplyHealthBarColor(bar, snap, {
+        healthColor = "health",
+        healthLow = { r = 1, g = 0, b = 0 },
+        healthMid = { r = 1, g = 1, b = 0 },
+        healthHigh = { r = 0, g = 1, b = 0 },
+    })
+    T.eq(calls[1][1], 0.2, "color curve four-values paint the bar")
+    T.eq(calls[1][2], 0.9, "green from the curve")
+    T.eq(calls[1][4], 1, "alpha from the curve")
+    local color = { GetRGBA = function() return 0.4, 0.5, 0.6, 0.7 end }
+    _G.UnitHealthPercent = function() return color end
+    calls = {}
+    KART.CT.ApplyHealthBarColor(bar, snap, {
+        healthColor = "health",
+        healthLow = { r = 0, g = 0, b = 1 },
+        healthMid = { r = 0, g = 0, b = 1 },
+        healthHigh = { r = 0, g = 0, b = 1 },
+    })
+    T.eq(calls[1][1], 0.4, "a color object is unpacked")
+    T.eq(calls[1][4], 0.7, "object alpha")
+
+    for name, value in pairs(saved) do _G[name] = value end
+    _G.Enum.LuaCurveType = curveType
+    KARTTEST.secretValues[secret] = nil
+end
+
+do
+    local saved = _G.secretwrap
+    local seen = {}
+    _G.secretwrap = function(v)
+        local wrapped = { wrapped = v }
+        KARTTEST.secretValues[wrapped] = true
+        seen[#seen + 1] = v
+        return wrapped
+    end
+    env.KART_Settings = { ct = { previewSecrets = true } }
+    KART.CT.previewState = "dead"
+    local snap = KART.CT.FillTestSnapshot(KART.CT.BlankSnapshot({}))
+    T.eq(KART.CT.IsSecret(snap.health), true, "secret preview wraps health")
+    T.eq(KART.CT.IsSecret(snap.healthMax), true, "and the max")
+    T.eq(KART.CT.IsSecret(snap.absorb), true, "and the absorb")
+    T.eq(snap.healAbsorb, 0, "heal absorb stays a plain zero")
+    T.eq(seen[1], 0, "dead preview wraps the zero, not the living sample")
+    env.KART_Settings.ct.previewSecrets = false
+    KART.CT.previewState = nil
+    snap = KART.CT.FillTestSnapshot(KART.CT.BlankSnapshot({}))
+    T.eq(snap.health, 40000, "the switch off keeps the plain sample")
+    T.eq(KART.CT.IsSecret(snap.health), false, "and does not wrap it")
+    _G.secretwrap = saved
+end
+
+do
+    local saved = _G.C_StringUtil
+    local points = {}
+    _G.C_StringUtil = {
+        CreateNumericRuleFormatter = function()
+            return {
+                AddBreakpoint = function(_, point) points[#points + 1] = point end,
+            }
+        end,
+    }
+    local opts = KART.CT.AuraDurationOptions()
+    T.truthy(opts.textFormatter, "duration text receives the formatter")
+    T.eq(points[1].threshold, 0, "under 3s keeps a tenth")
+    T.eq(points[1].format, "%.1f", "one decimal")
+    T.eq(points[2].threshold, 3, "from 3s whole seconds")
+    T.eq(points[3].threshold, 60, "from 60s minutes")
+    T.eq(points[3].components[1].div, 60, "minutes component")
+    _G.C_StringUtil = nil
+    -- The formatter is cached once it is built. A missing API still returns
+    -- the built one. Clearing the global must not be required to see {}.
+    T.truthy(KART.CT.AuraDurationOptions().textFormatter, "the formatter stays for the session")
+    _G.C_StringUtil = saved
+end
+
+do
+    local added, removed = {}, {}
+    local savedAdd = _G.C_UnitAuras.AddAuraSound
+    local savedRemove = _G.C_UnitAuras.RemoveAuraSound
+    local savedTrigger = _G.Enum.UnitAuraSoundTrigger
+    _G.Enum.UnitAuraSoundTrigger = { Added = 0 }
+    _G.C_UnitAuras.AddAuraSound = function(trigger, info)
+        added[#added + 1] = { trigger = trigger, info = info }
+        return #added
+    end
+    _G.C_UnitAuras.RemoveAuraSound = function(id)
+        removed[#removed + 1] = id
+    end
+    local units = KART.CT.AlertWatchUnits()
+    env.KART_Settings = {
+        ctModuleEnabled = true,
+        ct = { taunt = { alert = { enabled = true, sound = true } } },
+    }
+    KART.CT.tauntSoundIds = nil
+    KART.CT.tauntSoundKey = nil
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, #units * 12, "one sound per taunt spell on each watched enemy")
+    T.eq(added[1].trigger, 0, "trigger is applied")
+    T.eq(added[1].info.unitToken, "target", "first token is the alert target")
+    T.eq(added[1].info.throttleSeconds, 0, "no throttle, a swap still plays")
+    T.eq(added[1].info.soundFileID, 8959, "raid warning file id")
+    local sawBoss, sawRaid = false, false
+    for i = 1, #added do
+        if added[i].info.unitToken == "boss8" then sawBoss = true end
+        if added[i].info.unitToken == "raid2" then sawRaid = true end
+        T.eq(added[i].info.spellID ~= nil, true, "each registration names a spell")
+    end
+    T.eq(sawBoss, true, "boss8 is registered")
+    T.eq(sawRaid, false, "a co-tank token is not a taunt target")
+    local before = #added
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, before, "a second sync does not register again")
+    env.KART_Settings.ct.taunt.alert.sound = false
+    KART.CT.SyncTauntSounds()
+    T.eq(#removed, before, "turning the sound off removes every id")
+    T.eq(KART.CT.tauntSoundIds, nil, "and forgets them")
+
+    added, removed = {}, {}
+    env.KART_Settings.ct.taunt.alert.sound = true
+    KARTTEST.inCombat = true
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, 0, "combat does not register")
+    T.eq(KART.CT.pendingTauntSounds, true, "and waits for regen")
+    KARTTEST.inCombat = false
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, #units * 12, "regen registers")
+
+    local wasEditing = KART.editModeActive
+    KART.editModeActive = false
+    KARTTEST.sounds = {}
+    if KART.CT.alertLine then KART.CT.alertLine.auras = nil end
+    KART.CT.ShowAlertLine("Other", 355, "Boss")
+    T.eq(#(KARTTEST.sounds or {}), 0, "registered engine sound is not played again from lua")
+    KART.CT.ClearTauntSounds()
+    KART.CT.alertLine.auras = nil
+    KART.CT.ShowAlertLine("Other", 355, "Boss")
+    T.eq(KARTTEST.sounds[#KARTTEST.sounds], 8959, "without the engine registration lua plays the kit")
+
+    env.KART_Settings.ct.taunt.alert.sound = false
+    local n = #KARTTEST.sounds
+    KART.CT.ShowAlertLine("Other", 355, "Boss")
+    T.eq(#KARTTEST.sounds, n, "sound off stays quiet")
+
+    _G.C_UnitAuras.AddAuraSound = savedAdd
+    _G.C_UnitAuras.RemoveAuraSound = savedRemove
+    _G.Enum.UnitAuraSoundTrigger = savedTrigger
+    KART.CT.tauntSoundIds = nil
+    KART.CT.tauntSoundKey = nil
+    KART.CT.pendingTauntSounds = nil
+    KARTTEST.inCombat = false
+    KART.editModeActive = wasEditing
+end
+
+do
+    local lines = KART.CT.ProbeSecrets()
+    local joined = table.concat(lines, "\n")
+    T.truthy(joined:find("curve api missing", 1, true), "probe names a missing curve api")
+    T.truthy(joined:find("wrap missing", 1, true), "probe names a missing secretwrap")
+    T.truthy(joined:find("taunt sounds", 1, true), "probe counts registrations")
 end
