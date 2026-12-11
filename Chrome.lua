@@ -423,9 +423,14 @@ end
 -- =====================================================================
 -- Every window in this addon that Escape should close is registered in Blizzard's UISpecialFrames.
 -- That list has a second reader nobody wired for: PLAYER_CONTROL_LOST runs
--- CloseAllWindows_WithExceptions, which ends in CloseSpecialWindows -- a bare loop over
--- UISpecialFrames calling Hide() on every entry that is shown (Blizzard_UIParentPanelManager, and
--- the "exceptions" are UIPanels only, so there is nothing an addon frame can opt out of).
+-- CloseAllWindows_WithExceptions. In the live
+-- Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua (Gethe
+-- wow-ui-source) that function is line 1190 and calls CloseAllWindows (:1179).
+-- CloseAllWindows calls CloseWindows, which securecalls CloseSpecialWindows at
+-- :1172. CloseSpecialWindows (:1110) walks UISpecialFrames with pairs and
+-- hides every shown frame. Escape itself is RegisterGameMenuEscHandler at
+-- :1194, aimed at CloseAllWindows. The "exceptions" are UIPanels only, so
+-- there is nothing an addon frame can opt out of.
 --
 -- The result, reported from a live raid on 2026-08-05: the first trash pull that stuns or fears
 -- somebody takes their vote window, the council panel, the trade reminder and the loot history with
