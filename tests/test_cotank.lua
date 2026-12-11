@@ -1769,6 +1769,8 @@ do
     T.eq(KART.CT.IsSecret(snap.absorb), true, "and the absorb")
     T.eq(snap.healAbsorb, 0, "heal absorb stays a plain zero")
     T.eq(seen[1], 0, "dead preview wraps the zero, not the living sample")
+    T.truthy(UnitExists("player"), "the player exists, so a player unit would be taken")
+    T.eq(snap.unit, nil, "the secret preview stays on the sample, not the player's health")
     env.KART_Settings.ct.previewSecrets = false
     KART.CT.previewState = nil
     snap = KART.CT.FillTestSnapshot(KART.CT.BlankSnapshot({}))

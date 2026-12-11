@@ -159,7 +159,6 @@ function CT.FillTestSnapshot(snap)
             snap.health = CT.WrapSecret(snap.health)
             snap.healthMax = CT.WrapSecret(snap.healthMax)
             snap.absorb = CT.WrapSecret(snap.absorb)
-            if UnitExists("player") then snap.unit = "player" end
         end
     end
     return snap
