@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.0.0] - Unreleased
 ### Changed
-- **The loot council reads a winner when the loot history updates.** It still checks on a timer when that update never comes.
+- **The loot council reads a winner when the loot history updates.** A timer keeps checking as well.
 - **An error in the RC companion reaches the error window.** The same error is reported once, and RC's own award call is left alone.
 - **A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.
 - **A stuck trade is written down.** /kart probe trade off stops that reading.

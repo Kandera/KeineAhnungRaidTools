@@ -21,7 +21,7 @@ local KASC = LibStub("KASC-1.0")
 -- While it is off there is no roll, no council event, and no timer.
 -- LOOT_HISTORY_UPDATE_DROP reads that one drop as soon as it arrives.
 -- LOOT_HISTORY_UPDATE_ENCOUNTER reads the kill's list the same way.
--- The timers below stay for a client that never hears either event.
+-- An event only reads earlier. The timers below always run as the net.
 -- Waiting kills are saved with the session on logout. A reload arms one
 -- three-second read when a winner is still missing, and only for the distributor.
 
@@ -45,9 +45,6 @@ local warned = false
 local pending = {}
 local rolledByMe = {}
 local reading
--- A kill whose loot-history event already read it. The 3/8/20 rescans and the
--- later drop-list polls run only when that event never arrived.
-local heard = {}
 -- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
 local chained = {}
 -- Set only when CL_GEAR actually left this client. A restricted open still
@@ -165,16 +162,8 @@ local function After(delay, fn)
     end)
 end
 
-local function HeardKey(encounterID, killedAt)
+local function KillKey(encounterID, killedAt)
     return tostring(encounterID) .. ":" .. tostring(killedAt)
-end
-
-local function MarkHeard(encounterID, killedAt)
-    heard[HeardKey(encounterID, killedAt)] = true
-end
-
-local function Heard(encounterID, killedAt)
-    return heard[HeardKey(encounterID, killedAt)] == true
 end
 
 -- A secret id must not reach the loot-history readers. Their arguments are
@@ -243,16 +232,13 @@ local function FillWinners(kill, drops)
     end
 end
 
--- True when the list was there to read. An empty or failed read is false,
--- so a history event that read nothing leaves the timer net on.
 local function Rescan(encounterID, killedAt)
-    if not AmWriter() then return false end
+    if not AmWriter() then return end
     local kill = FindKill(encounterID, killedAt)
-    if not kill then return false end
+    if not kill then return end
     local raw = ReadDrops(encounterID)
-    if not raw or #raw == 0 then return false end
+    if not raw or #raw == 0 then return end
     FillWinners(kill, Numbered(KnownRows(raw), encounterID, killedAt))
-    return true
 end
 
 local function RaidGUIDs()
@@ -280,10 +266,7 @@ local function Stage(encounterID, killedAt, rows)
     }
     for i = 1, #RESCAN do
         local delay = RESCAN[i]
-        After(delay, function()
-            if Heard(encounterID, killedAt) then return end
-            Rescan(encounterID, killedAt)
-        end)
+        After(delay, function() Rescan(encounterID, killedAt) end)
     end
 end
 
@@ -294,7 +277,7 @@ local function NoteUnclear(ids)
 end
 
 local function TryRead(encounterID, killedAt, attempt)
-    chained[HeardKey(encounterID, killedAt)] = nil
+    chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
     local raw = ReadDrops(encounterID)
     if raw and #raw > 0 then
@@ -310,9 +293,8 @@ local function TryRead(encounterID, killedAt, attempt)
     end
     local nextAttempt = attempt + 1
     if nextAttempt >= READS then return end
-    chained[HeardKey(encounterID, killedAt)] = true
+    chained[KillKey(encounterID, killedAt)] = true
     After(math.min(1 + nextAttempt, 4), function()
-        if Heard(encounterID, killedAt) then return end
         TryRead(encounterID, killedAt, nextAttempt)
     end)
 end
@@ -431,7 +413,6 @@ local function OnRoll(rollID, rollTime)
         local enc, at = reading.encounterID, reading.killedAt
         local delay = rollTime / 1000 + 2
         if delay > WINDOW_CAP then delay = WINDOW_CAP end
-        -- Not the history-event net. A window still rereads once, even after an event.
         After(delay, function() Rescan(enc, at) end)
     end
     LCLoot.Decide(rollID)
@@ -474,7 +455,7 @@ end
 -- last read and its unclear line stay the chain's. A chain that already
 -- ended is started again.
 local function ReadUnstaged(encounterID, killedAt)
-    if not chained[HeardKey(encounterID, killedAt)] then
+    if not chained[KillKey(encounterID, killedAt)] then
         TryRead(encounterID, killedAt, 0)
         return
     end
@@ -497,14 +478,12 @@ local function OnHistoryDrop(encounterID, lootListID)
         kill = FindKill(encounterID, killedAt)
     end
     if not kill then return end
-    -- Only a read that returned the row switches the timer net off.
     local row, haveApi = ReadOneDrop(encounterID, lootListID)
     local known = row and KnownRows({ row }) or {}
     if #known > 0 then
         FillWinners(kill, Numbered(known, encounterID, killedAt))
-        MarkHeard(encounterID, killedAt)
-    elseif not haveApi and Rescan(encounterID, killedAt) then
-        MarkHeard(encounterID, killedAt)
+    elseif not haveApi then
+        Rescan(encounterID, killedAt)
     end
 end
 
@@ -515,13 +494,10 @@ local function OnHistoryEncounter(encounterID)
     local killedAt = KilledAtFor(encounterID)
     if not killedAt then return end
     if FindKill(encounterID, killedAt) then
-        if Rescan(encounterID, killedAt) then MarkHeard(encounterID, killedAt) end
+        Rescan(encounterID, killedAt)
         return
     end
     ReadUnstaged(encounterID, killedAt)
-    if FindKill(encounterID, killedAt) then
-        MarkHeard(encounterID, killedAt)
-    end
 end
 
 local function OnEvent(_, event, ...)
@@ -699,7 +675,6 @@ function LCLoot.Reset()
     pending = {}
     rolledByMe = {}
     reading = nil
-    heard = {}
     chained = {}
     gearWired = {}
     if Rel.Reset then Rel.Reset() end

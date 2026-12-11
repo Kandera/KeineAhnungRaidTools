@@ -814,7 +814,7 @@ local ok, err = xpcall(function()
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the drop event writes one hold")
     watch.reset()
     KARTTEST.AdvanceTime(20)
-    T.eq(watch.drops(), 0, "the rescan timers do not run after the drop event")
+    T.eq(watch.drops(), 3, "the 3/8/20 rescans still run after the drop event")
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "a later timer does not write another hold")
     watch.restore()
 
@@ -853,14 +853,49 @@ local ok, err = xpcall(function()
     KARTTEST.encounterDrops[histEnc][1].winner = { playerGUID = BRAMOR }
     local histWatch = watchHistory()
     KARTTEST.AdvanceTime(20)
-    T.eq(histWatch.drops(), 0, "the rescan timers do not run after the encounter event")
-    T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), histKey),
-        "a timer does not hold the winner after the encounter event")
+    T.eq(histWatch.drops() > 0, true, "the rescan timers still run after the encounter event")
+    local histHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), histKey)
+    T.eq(histHeld and histHeld.playerGUID, BRAMOR,
+        "a timer holds the winner when no drop event follows the encounter event")
     histWatch.restore()
     fire(merrit, "LOOT_HISTORY_UPDATE_DROP", histEnc, 3)
-    local histHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), histKey)
-    T.eq(histHeld and histHeld.playerGUID, BRAMOR, "the later drop event holds the winner")
-    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the drop event writes the only hold")
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "a later drop event writes no second hold")
+
+    -- Two drops, only the first one's event comes again. The timer net still
+    -- holds the second winner.
+    reset()
+    local twoEnc = 3213
+    KARTTEST.encounterDrops[twoEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListID = 2, itemHyperlink = recipe.link },
+    }
+    local twoAt = encounter(merrit, twoEnc, 1)
+    T.eq(start(), true, "the two-drop event session starts")
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", twoEnc, 1)
+    KARTTEST.encounterDrops[twoEnc][1].winner = { playerGUID = BRAMOR }
+    KARTTEST.encounterDrops[twoEnc][2].winner = { playerGUID = BRAMOR }
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", twoEnc, 1)
+    KARTTEST.AdvanceTime(20)
+    local twoFirst = merrit.KART.LCSession.Held(merrit.KART.LC.State(), key(PLATE, 1, twoEnc, twoAt))
+    local twoSecond = merrit.KART.LCSession.Held(merrit.KART.LC.State(), key(RECIPE, 1, twoEnc, twoAt))
+    T.eq(twoFirst and twoFirst.playerGUID, BRAMOR, "the drop that fired again is held")
+    T.eq(twoSecond and twoSecond.playerGUID, BRAMOR, "the silent drop is held by the timer net")
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 2, "each drop is held once")
+
+    -- The ENCOUNTER_END chain read an empty list to its end. A later event starts
+    -- a new chain, and that chain's last read stages the unknown bind.
+    reset()
+    local restEnc = 3214
+    KARTTEST.encounterDrops[restEnc] = {}
+    encounter(merrit, restEnc, 1)
+    KARTTEST.AdvanceTime(60)
+    T.is_nil(queued(restEnc), "an empty chain ends without a kill")
+    KARTTEST.encounterDrops[restEnc] = {
+        { lootListID = 1, itemHyperlink = KARTTEST.items[UNBOUND].link },
+    }
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", restEnc, 1)
+    KARTTEST.AdvanceTime(60)
+    T.truthy(queued(restEnc), "an event after the chain ended starts it again")
 
     reset()
     local stillEnc = 3207
@@ -972,7 +1007,8 @@ local ok, err = xpcall(function()
     T.eq(nowHeld and nowHeld.playerGUID, BRAMOR, "the encounter event holds a staged winner now")
     local nowWatch = watchHistory()
     KARTTEST.AdvanceTime(20)
-    T.eq(nowWatch.drops(), 0, "the rescan timers do not run after a read encounter event")
+    T.eq(nowWatch.drops() > 0, true, "the rescan timers still run after a read encounter event")
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the rescans write no second hold")
     nowWatch.restore()
 
     -- ===== Queue until the session ends ----------------------------------------------
