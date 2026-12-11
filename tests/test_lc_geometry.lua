@@ -2316,7 +2316,7 @@ local ok, err = xpcall(function()
 
         -- A reason or a name with a pipe is text on the filter buttons and in
         -- the menus, the same way the row cell escapes it.
-        local pipeReason = "|TInterface\\Icons\\INV_Misc_QuestionMark:0|t Need"
+        local pipeReason = "|T134400:0|t Need"
         local pipeRow = {
             id = "plan-pipe", epoch = 1, time = 1787097650, item = "Pipe Blade",
             winner = "Pi|pe", reason = pipeReason, difficulty = "Normal", exported = true,
@@ -2343,7 +2343,17 @@ local ok, err = xpcall(function()
         T.eq(reasonCaption:sub(1, #pipeReason + 2), (pipeReason:gsub("|", "||")),
             "the reason button shows the escaped reason")
         T.eq(playerCaption:sub(1, 6), "Pi||pe", "the player button shows the escaped name")
-        RaidSim.As(merrit, function() frame.btnReset:Click() end)
+        -- The column plan measures what the cell paints: the escaped text.
+        -- A raw "|T...|t" would measure as a texture and cut the cell.
+        RaidSim.As(merrit, function()
+            frame.btnReset:Click()
+            seedPlan({ pipeRow })
+            showPlan()
+            lh.Layout()
+        end)
+        local pipeCells = frame.rows and frame.rows[1]
+        columnFits(pipeCells and pipeCells.reasonText, "the plan fits an escaped reason")
+        columnFits(pipeCells and pipeCells.playerText, "the plan fits an escaped name")
 
         -- Export and clear measure their full caption. GetStringWidth stops
         -- at the box, so a button narrowed once would stay narrow after

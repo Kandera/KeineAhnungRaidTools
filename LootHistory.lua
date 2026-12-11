@@ -1479,10 +1479,13 @@ local function HeaderText(head, key)
     return ""
 end
 
+-- The plan measures what the cell paints, escapes included (PaintItemCell,
+-- PaintReasonCell, PaintHistoryRow).
 local function CellItem(e)
     local item = e and e.item or ""
     if item == "" then return "???" end
-    return item
+    if KAUtil.IsRealItemLink(item) then return item end
+    return EscapePipes(item)
 end
 
 local function ShownDiff(e)
@@ -1509,11 +1512,11 @@ local function ColumnNaturals(f, rows)
     for i = 1, #rows do
         local e = rows[i]
         cols.date = Wider(f, date("%d.%m %H:%M", e.time or 0), cols.date)
-        cols.player = Wider(f, e.winner or "", cols.player)
+        cols.player = Wider(f, EscapePipes(e.winner), cols.player)
         cols.item = Wider(f, CellItem(e), cols.item)
         cols.diff = Wider(f, ShownDiff(e), cols.diff)
-        cols.reason = Wider(f, LH.DisplayReason(e.reason), cols.reason)
-        cols.note = Wider(f, e.note or "", cols.note)
+        cols.reason = Wider(f, EscapePipes(LH.DisplayReason(e.reason)), cols.reason)
+        cols.note = Wider(f, EscapePipes(e.note), cols.note)
     end
     cols.date = cols.date + COL_PAD
     cols.player = cols.player + COL_PAD

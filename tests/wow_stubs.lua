@@ -1227,18 +1227,20 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- plus the pixel width of each |Tpath:N|t. Without a font size both use 6px
     -- per character plus the same texture width. 0.55 was narrower than the
     -- client, so a title that ran into the next control still passed.
+    -- "||" is a drawn pipe and is read first, so an escaped "||T...||t" is
+    -- text, not a texture. \1 stands in for it while the codes are stripped.
     local function visibleChars(value)
-        local plain = value or ""
+        local plain = (value or ""):gsub("||", "\1")
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
         plain = plain:gsub("|c%x%x%x%x%x%x%x%x", "")
         plain = plain:gsub("|r", "")
         plain = plain:gsub("|T.-|t", "")
-        plain = plain:gsub("||", "|")
         return #plain
     end
     local function textureWidth(value)
         local extra = 0
-        for size in (value or ""):gmatch("|T[^|]-:(%d+)") do
+        local codes = (value or ""):gsub("||", "\1")
+        for size in codes:gmatch("|T[^|]-:(%d+)") do
             extra = extra + (tonumber(size) or 0)
         end
         return extra
