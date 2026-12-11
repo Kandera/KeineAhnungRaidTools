@@ -727,8 +727,14 @@ function LH.ShowExportDialog()
         -- beyond the edge is real screen and nothing stops the drag. KAUI.IsSavedPosOnScreen already
         -- refuses to RESTORE an off-screen position; this is the other half.
         f:SetClampedToScreen(true)
-        f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-        f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        f:SetScript("OnDragStart", function(self)
+            self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+        end)
+        f:SetScript("OnDragStop", function(self)
+            if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+            self:StopMovingOrSizing()
+        end)
         KART.RegisterEscapeFrame(f)
 
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -939,8 +945,12 @@ function LH.CreateWindow()
     -- beyond the edge is real screen and nothing stops the drag. KAUI.IsSavedPosOnScreen already
     -- refuses to RESTORE an off-screen position; this is the other half.
     f:SetClampedToScreen(true)
-    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+    end)
     f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing()
         if KART_Settings then
             KART_Settings.lcHistoryWindowPos = {x = self:GetLeft(), y = self:GetTop()}
@@ -957,8 +967,12 @@ function LH.CreateWindow()
     hdr:SetPoint("TOPLEFT"); hdr:SetPoint("TOPRIGHT")
     hdr:EnableMouse(true)
     hdr:RegisterForDrag("LeftButton")
-    hdr:SetScript("OnDragStart", function() f:StartMoving() end)
-    hdr:SetScript("OnDragStop", function()
+    hdr:SetScript("OnDragStart", function(self)
+        f:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self, nil, f) end
+    end)
+    hdr:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         f:StopMovingOrSizing()
         if KART_Settings then
             KART_Settings.lcHistoryWindowPos = {x = f:GetLeft(), y = f:GetTop()}
@@ -976,10 +990,12 @@ function LH.CreateWindow()
 
     -- The artwork background does not survive free resizing, same as the main window.
     -- Scale the whole frame. Apply it when the drag ends: scaling mid-drag moves the
-    -- thumb under the cursor.
+    -- thumb under the cursor. PixelUtil sized the 1px lines at the old scale, so they
+    -- are pinned again.
     local function ApplyHistoryScale()
         local pct = (KART_Settings and KART_Settings.lcHistoryScale) or 100
         f:SetScale(pct / 100)
+        KART.UI:RefreshPixelBorders()
     end
     f.scaleSlider = KART.UI:CreateSettingsSlider(hdr, {
         name = "KART_LHScaleSlider",
@@ -1136,7 +1152,8 @@ function LH.CreateWindow()
 
     local divider = f:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(0.22, 0.22, 0.22, 1)
-    divider:SetHeight(1)
+    KART.UI:PinPixelLine(divider)
+    f.divider = divider
     divider:SetPoint("TOPLEFT", 5, -92)
     divider:SetPoint("TOPRIGHT", -5, -92)
 
@@ -1385,9 +1402,8 @@ local function PaintHistoryRow(row, e, i, f)
     row.dateText:SetText(date("%d.%m %H:%M", e.time or 0))
 
     local nr, ng, nb = 0.8, 0.8, 0.8
-    if e.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[e.class] then
-        nr, ng, nb = RAID_CLASS_COLORS[e.class].r, RAID_CLASS_COLORS[e.class].g, RAID_CLASS_COLORS[e.class].b
-    end
+    local cr, cg, cb = KAUtil.ClassColor(e.class)
+    if cr then nr, ng, nb = cr, cg, cb end
     row.playerText:SetText(e.winner)
     row.playerText:SetTextColor(nr, ng, nb)
 

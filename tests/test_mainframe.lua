@@ -379,10 +379,10 @@ do
         me.env.KART_Settings.wuModuleEnabled = true
         me.env.NSRT = nil
         NT._encountersForMap = function()
-            return { { id = 3470, name = "Nekzali" } }
+            return { { id = 3470, name = "Nekzali" }, { id = 3471, name = "Second" } }
         end
         local key = NT.CurrentMapKey()
-        me.env.KART_Settings.ntOrderByInstance[key] = { order = { 3470 }, skipped = {} }
+        me.env.KART_Settings.ntOrderByInstance[key] = { order = { 3470, 3471 }, skipped = {} }
         local _, diff = NT.RaidMapDiff()
         local diffName = NT.DIFFICULTY_NAMES[diff]
         KART.WU.bosses = {{
@@ -399,9 +399,161 @@ do
     T.eq(row and row.nameText:GetText():find("%(2%)") ~= nil, true,
         "the row shows the invite count")
     T.truthy(row and row.btnInvite and row.btnRemove, "Invite and Remove sit on the row")
+    if row then
+        local stops = 0
+        local orig = row:GetScript("OnDragStop")
+        row:SetScript("OnDragStop", function(...)
+            stops = stops + 1
+            return orig(...)
+        end)
+        local prevDown = _G.IsMouseButtonDown
+        _G.IsMouseButtonDown = function() return false end
+        row:GetScript("OnDragStart")(row)
+        local tick = row:GetScript("OnUpdate")
+        T.eq(type(tick), "function", "a notes drag watches the button")
+        if tick then tick(row) end
+        T.eq(stops, 1, "a notes drag ends when the button is up")
+        row:SetScript("OnDragStop", orig)
+        -- A hide mid-drag: no stop and no move after the next show. The second
+        -- row is dragged and the cursor sits on the first, so a stale stop
+        -- would move a boss.
+        local src = KART.NT.bossListFrame.rows[2]
+        local srcStop = src:GetScript("OnDragStop")
+        stops = 0
+        src:SetScript("OnDragStop", function(...)
+            stops = stops + 1
+            return srcStop(...)
+        end)
+        local moves = 0
+        local origMove = KART.NT.Move
+        KART.NT.Move = function(...)
+            moves = moves + 1
+            return origMove(...)
+        end
+        -- The row has to be on screen, or Hide runs no OnHide.
+        local shown = {}
+        local p = src:GetParent()
+        while p do
+            if not p:IsShown() then
+                shown[#shown + 1] = p
+                p:Show()
+            end
+            p = p:GetParent()
+        end
+        T.eq(src:IsVisible(), true, "the notes row is on screen")
+        local sc = row:GetEffectiveScale()
+        local savedX, savedY = KARTTEST.cursorX, KARTTEST.cursorY
+        KARTTEST.cursorX = (row:GetLeft() + row:GetRight()) / 2 * sc
+        KARTTEST.cursorY = (row:GetTop() + row:GetBottom()) / 2 * sc
+        _G.IsMouseButtonDown = function() return true end
+        src:GetScript("OnDragStart")(src)
+        T.eq(KART.NT._dragFrom, src.index, "a notes drag remembers its row")
+        src:Hide()
+        _G.IsMouseButtonDown = function() return false end
+        src:Show()
+        tick = src:GetScript("OnUpdate")
+        if tick then tick(src, 0) end
+        T.eq(tick, nil, "a hidden notes drag leaves no update")
+        T.eq(stops, 0, "a hidden notes drag runs no late stop")
+        T.eq(moves, 0, "a hidden notes drag moves no boss")
+        T.is_nil(KART.NT._dragFrom, "a hide drops the notes drag")
+        T.eq(src:GetAlpha(), 1, "a hide clears the drag highlight")
+        -- Control: the same drop without a hide moves the boss.
+        moves = 0
+        src:GetScript("OnDragStart")(src)
+        src:GetScript("OnDragStop")(src)
+        T.eq(moves, 1, "a drop on the first row moves the boss")
+        KARTTEST.cursorX, KARTTEST.cursorY = savedX, savedY
+        KART.NT.Move = origMove
+        src:SetScript("OnDragStop", srcStop)
+        for i = #shown, 1, -1 do shown[i]:Hide() end
+        _G.IsMouseButtonDown = prevDown
+    end
     KART.NT._encountersForMap = nil
     KART.WU.bosses = {}
 end
+
+-- Changelog rules are 1px textures. They take the same pixel height as a header line.
+do
+    KART.ShowChangelogPopup()
+    local pop = KART.changelogPopup
+    local child = pop and pop.scrollChild
+    local pinned = 0
+    local regions = child and child._regions or {}
+    for i = 1, #regions do
+        local region = regions[i]
+        if region.GetSnapToPixelGrid and region:GetSnapToPixelGrid() == false then
+            pinned = pinned + 1
+        end
+    end
+    T.eq(pinned > 0, true, "changelog rules are pixel lines")
+    if pop and pop.Hide then pop:Hide() end
+end
+
+-- The main window's drag ends when the button is up and OnDragStop did not run.
+do
+    local area = KART.MainFrame.clickArea
+    local frame = KART.MainFrame
+    local n = 0
+    local orig = frame.StopMovingOrSizing
+    frame.StopMovingOrSizing = function(self, ...)
+        n = n + 1
+        return orig(self, ...)
+    end
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return false end
+    area:GetScript("OnDragStart")(area)
+    local tick = area:GetScript("OnUpdate")
+    T.eq(type(tick), "function", "the main window watches the drag button")
+    if tick then tick(area) end
+    T.eq(n, 1, "the main window stops moving when the button is up")
+    -- A hide mid-drag stops the main window, not just its drag handle.
+    _G.IsMouseButtonDown = function() return true end
+    local wasShown = frame:IsShown()
+    frame:Show()
+    area:GetScript("OnDragStart")(area)
+    frame:Hide()
+    T.eq(n, 2, "hiding the main window mid-drag stops it moving")
+    if wasShown then frame:Show() end
+    _G.IsMouseButtonDown = prev
+    frame.StopMovingOrSizing = orig
+end
+
+-- A hide mid-drag stops the window a handle moves, not the handle.
+local function HandleHideStops(label, mover)
+    local handle
+    for _, child in ipairs({ mover:GetChildren() }) do
+        if child:GetScript("OnDragStart") then handle = child break end
+    end
+    T.truthy(handle, label .. " has a drag handle")
+    if not handle then return end
+    local starts, halts, handleHalts = 0, 0, 0
+    local origStart, origStop = mover.StartMoving, mover.StopMovingOrSizing
+    local origHandleStop = handle.StopMovingOrSizing
+    mover.StartMoving = function() starts = starts + 1 end
+    mover.StopMovingOrSizing = function() halts = halts + 1 end
+    handle.StopMovingOrSizing = function() handleHalts = handleHalts + 1 end
+    local shown = {}
+    local p = mover
+    while p do
+        if not p:IsShown() then shown[#shown + 1] = p; p:Show() end
+        p = p:GetParent()
+    end
+    local prevDown = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    handle:GetScript("OnDragStart")(handle)
+    T.eq(starts, 1, label .. " handle moves the window")
+    mover:Hide()
+    T.eq(halts, 1, label .. " hidden mid-drag stops moving")
+    T.eq(handleHalts, 0, label .. " hide leaves the handle alone")
+    _G.IsMouseButtonDown = prevDown
+    mover.StartMoving, mover.StopMovingOrSizing = origStart, origStop
+    handle.StopMovingOrSizing = origHandleStop
+    for i = 1, #shown do if shown[i] ~= mover then shown[i]:Hide() end end
+end
+
+HandleHideStops("the co-tank flyout", KART.CtFlyout)
+HandleHideStops("the break window", KART.BT.EnsureFrame())
 
 -- Settings / Raidlead card packing: accent+profiles share a parent, look sliders sit on the
 -- same card as the raidlead toggles. Two sparse full-width cards were the wasted middle.

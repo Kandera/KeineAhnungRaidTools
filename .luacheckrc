@@ -80,7 +80,10 @@ read_globals = {
     "CreateFrame", "UIParent", "GameTooltip", "GameFontHighlightSmall", "Item", "PixelUtil",
     "TooltipComparisonManager", "GameTooltip_SuppressAutomaticCompareItem",
     "InCombatLockdown", "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
+    "IsMouseButtonDown",
     "IsModifiedClick", "HandleModifiedItemClick",
+    "tInsertUnique", "tDeleteItem", "tIndexOf",
+    "C_ClassColor", "GetClassColor", "GetClassColorObj",
     "ChatEdit_InsertLink",
     -- Secret values (Midnight): data the client refuses to let an addon read. Absent on older
     -- clients, which is why KAUtil.IsSecret tests for it rather than calling it outright.

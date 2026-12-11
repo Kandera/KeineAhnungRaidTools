@@ -34,6 +34,139 @@ local sim, bramor, merrit, alric = F.NewRaid({
 local sinja = sim.byName.Sinja
 local corvin = sim.byName.Corvin
 
+-- Escape names go through tInsertUnique / tDeleteItem. A second register
+-- does not duplicate, and a drop removes every copy.
+do
+    local frame = CreateFrame("Frame", "KART_N7Escape", UIParent)
+    local list = _G.UISpecialFrames
+    local function copies(name)
+        local n = 0
+        for i = 1, #list do
+            if list[i] == name then n = n + 1 end
+        end
+        return n
+    end
+    RaidSim.As(bramor, function()
+        KARTTEST.tInsertUnique = 0
+        KARTTEST.tDeleteItem = 0
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        T.eq(copies("KART_N7Escape"), 1, "a second escape register does not duplicate")
+        T.eq(KARTTEST.tInsertUnique >= 1, true, "escape register uses tInsertUnique")
+        list[#list + 1] = "KART_N7Escape"
+        T.eq(copies("KART_N7Escape"), 2, "the probe planted a second copy")
+        bramor.KART.LCWindows.SetEscape(frame, false)
+        KARTTEST.AdvanceTime(0)
+        T.eq(copies("KART_N7Escape"), 0, "dropping escape removes every copy")
+        T.eq(KARTTEST.tDeleteItem >= 1, true, "escape drop uses tDeleteItem")
+    end)
+end
+
+-- MoveHeaderLine must not put a raw 1 back onto a pixel line.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local frame = CreateFrame("Frame", nil, UIParent)
+        bramor.KART.UI:CreateHeaderLine(frame, -10)
+        bramor.KART.LCWindows.MoveHeaderLine(frame, 36)
+        local h = frame.headerLine:GetHeight()
+        T.eq(math.abs(h - 4 / 3) < 1e-6, true, "moving a header line keeps one physical pixel")
+        T.eq(frame.headerLine:GetSnapToPixelGrid(), false, "moving a header line keeps snapping off")
+        KARTTEST.uiScale = saved
+    end)
+end
+
+-- The history scale slider re-pins its 1px lines. PixelUtil read the old scale.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local LH = bramor.KART.LH
+        if not LH.historyWindow then LH.CreateWindow() end
+        local f = LH.historyWindow
+        local settings = bramor.env.KART_Settings
+        local savedPct = settings.lcHistoryScale
+        settings.lcHistoryScale = 100
+        bramor.KART.UI:RefreshPixelBorders()
+        settings.lcHistoryScale = 150
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        T.eq(f:GetScale(), 1.5, "the history slider scales the window")
+        local function onePixel(line)
+            local want = PixelUtil.GetNearestPixelSize(1, line:GetEffectiveScale(), 1)
+            return math.abs(line:GetHeight() - want) < 1e-6
+        end
+        T.eq(onePixel(f.divider), true, "the history divider is one pixel at the new scale")
+        T.eq(onePixel(f.headerLine), true, "the history header line is one pixel at the new scale")
+        T.eq(f.divider:GetSnapToPixelGrid(), false, "the history divider has snapping off")
+        settings.lcHistoryScale = savedPct
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
+-- The panel's action divider is a pixel line. A second layout keeps it one pixel.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local panel = bramor.KART.LCPanel
+        panel.Show()
+        panel.Hide()
+        panel.Show()
+        local div = panel.Window().actionDiv
+        T.eq(math.abs(div:GetHeight() - 4 / 3) < 1e-6, true, "the panel action divider keeps one physical pixel")
+        T.eq(div:GetSnapToPixelGrid(), false, "the panel action divider has snapping off")
+        panel.Hide()
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
+-- A hide mid-drag stops the window a handle moves, not the handle.
+local function HandleHideStops(label, mover)
+    local handle
+    for _, child in ipairs({ mover:GetChildren() }) do
+        if child:GetScript("OnDragStart") then handle = child break end
+    end
+    T.truthy(handle, label .. " has a drag handle")
+    if not handle then return end
+    local starts, halts, handleHalts = 0, 0, 0
+    local origStart, origStop = mover.StartMoving, mover.StopMovingOrSizing
+    local origHandleStop = handle.StopMovingOrSizing
+    mover.StartMoving = function() starts = starts + 1 end
+    mover.StopMovingOrSizing = function() halts = halts + 1 end
+    handle.StopMovingOrSizing = function() handleHalts = handleHalts + 1 end
+    local shown = {}
+    local p = mover
+    while p do
+        if not p:IsShown() then shown[#shown + 1] = p; p:Show() end
+        p = p:GetParent()
+    end
+    local prevDown = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    handle:GetScript("OnDragStart")(handle)
+    T.eq(starts, 1, label .. " handle moves the window")
+    mover:Hide()
+    T.eq(halts, 1, label .. " hidden mid-drag stops moving")
+    T.eq(handleHalts, 0, label .. " hide leaves the handle alone")
+    _G.IsMouseButtonDown = prevDown
+    mover.StartMoving, mover.StopMovingOrSizing = origStart, origStop
+    handle.StopMovingOrSizing = origHandleStop
+    for i = 1, #shown do if shown[i] ~= mover then shown[i]:Hide() end end
+end
+
+RaidSim.As(bramor, function()
+    local LH = bramor.KART.LH
+    if not LH.historyWindow then LH.CreateWindow() end
+    HandleHideStops("the history window", LH.historyWindow)
+end)
+
 local function key(itemID, copy, enc, at)
     return "k" .. itemID .. "c" .. copy .. "e" .. enc .. "t" .. at
 end

@@ -211,8 +211,14 @@ function KART.ShowAddonUpdatePopup(entries)
         f:EnableMouse(true)
         f:RegisterForDrag("LeftButton")
         f:SetClampedToScreen(true)
-        f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-        f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        f:SetScript("OnDragStart", function(self)
+            self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+        end)
+        f:SetScript("OnDragStop", function(self)
+            if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+            self:StopMovingOrSizing()
+        end)
         KART.RegisterEscapeFrame(f)
         f.lines = {}
         KART.addonUpdatePopup = f

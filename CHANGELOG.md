@@ -37,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Co-Tank health text stays up in combat.** The bar color follows the health there too.
+- **Thin dividers stay one solid pixel.**
+- **A window drag ends when the mouse button comes up.**
 - **A BoE recipe stays tradable.** The trade window no longer locks it for a missing trade-time line. A chat-link click follows the key you bound.
 - **A warbound item stays locked.** The trade row locks when its window ends, and the panel icon follows the chat-link key.
 - **The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.

@@ -102,8 +102,14 @@ local function EnsureOwedFrame()
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+        self:StopMovingOrSizing()
+    end)
     KART.UI:SetPixelBackdrop(f, {
         bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
         edgeFile = "Interface\\Buttons\\WHITE8X8",

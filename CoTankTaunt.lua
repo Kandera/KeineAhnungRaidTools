@@ -259,9 +259,11 @@ function CT.EnsureSwapLine()
     f:SetScript("OnDragStart", function(self)
         if SwapLinePreviewing() and not InCombatLockdown() then
             self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
         end
     end)
     f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing()
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         local t = TauntCfg()
@@ -530,9 +532,11 @@ function CT.EnsureAlertLine()
     f:SetScript("OnDragStart", function(self)
         if AlertPreviewing() and not InCombatLockdown() then
             self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
         end
     end)
     f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing()
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         local t = TauntCfg()
@@ -1155,9 +1159,11 @@ function CT.EnsureAskButton()
             local editMode = KART.IsEditModeActive and KART.IsEditModeActive()
             if t and (t.locked == false or editMode) and not InCombatLockdown() then
                 self:StartMoving()
+                if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
             end
         end)
         btn:SetScript("OnDragStop", function(self)
+            if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
             self:StopMovingOrSizing()
             local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
             local s = KART_Settings

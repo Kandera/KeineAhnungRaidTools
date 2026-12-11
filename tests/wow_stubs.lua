@@ -1262,12 +1262,22 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
     -- frame's effective scale to size its border, and RefreshPixelBorders has to hand the colors
     -- back over a SetBackdrop that drops them. Effective scale is the UI scale times the frame's
-    -- own, which is all the real parent chain amounts to here (KART sets a scale on top-level
-    -- windows only).
+    -- own and every parent's, as in the client: a line on a scaled window is drawn at the
+    -- window's scale.
     local scale = 1
     function f:SetScale(value) scale = value; return f end
     function f:GetScale() return scale end
-    function f:GetEffectiveScale() return KARTTEST.uiScale * scale end
+    function f:GetEffectiveScale()
+        local s = KARTTEST.uiScale * scale
+        local p = f.GetParent and f:GetParent()
+        local depth = 0
+        while p and p.GetScale and depth < 64 do
+            s = s * (p:GetScale() or 1)
+            p = p.GetParent and p:GetParent()
+            depth = depth + 1
+        end
+        return s
+    end
 
     local backdrop, bg, edge
     -- Only BackdropTemplate frames have these. Everyone else errors on
@@ -1303,6 +1313,14 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     function f:GetVertexColor() if vertexColor then return unpack(vertexColor) end end
     function f:SetDesaturated(v) desaturated = v and true or false; return f end
     function f:IsDesaturated() return desaturated end
+
+    -- TextureBase.lua:151 and :171. A 1px line turns both off so the texel stays
+    -- visible on every side when one UI unit is not one physical pixel.
+    local snapToPixel, texelBias
+    function f:SetSnapToPixelGrid(snap) snapToPixel = snap and true or false; return f end
+    function f:GetSnapToPixelGrid() return snapToPixel end
+    function f:SetTexelSnappingBias(bias) texelBias = bias; return f end
+    function f:GetTexelSnappingBias() return texelBias end
 
     -- Where the mouse is. The catch-all answered this with the frame -- truthy for every frame at
     -- once, which is not a state a mouse can be in. The council panel's tab close button decides
@@ -1407,6 +1425,10 @@ _G.PixelUtil = {
             end
         end
         return numPixels * factor / layoutScale
+    end,
+    -- PixelUtil.lua.annotated.lua:42. Height is the nearest whole pixel, at least minPixels.
+    SetHeight = function(region, height, minPixels)
+        region:SetHeight(PixelUtil.GetNearestPixelSize(height, region:GetEffectiveScale(), minPixels))
     end,
 }
 
@@ -2385,6 +2407,36 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
+
+-- TableUtil.lua.annotated.lua:72, :229 and :60. Counters let a test see that the
+-- escape list goes through these instead of a hand-written loop.
+function _G.tIndexOf(tbl, item)
+    KARTTEST.tIndexOf = (KARTTEST.tIndexOf or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #tbl do
+        if tbl[i] == item then return i end
+    end
+end
+
+function _G.tInsertUnique(tbl, item)
+    KARTTEST.tInsertUnique = (KARTTEST.tInsertUnique or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    if _G.tIndexOf(tbl, item) then return nil end
+    tbl[#tbl + 1] = item
+    return #tbl
+end
+
+function _G.tDeleteItem(tbl, item)
+    KARTTEST.tDeleteItem = (KARTTEST.tDeleteItem or 0) + 1
+    if type(tbl) ~= "table" then return 0 end
+    local size = #tbl
+    local index = size
+    while index > 0 do
+        if tbl[index] == item then table.remove(tbl, index) end
+        index = index - 1
+    end
+    return size - #tbl
+end
 -- CloseSpecialWindows is
 -- Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1110 (Gethe
 -- wow-ui-source, live). CloseAllWindows at :1179 calls CloseWindows, which

@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 18
+local MAJOR, MINOR = "KAUI-1.0", 19
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -27,7 +27,7 @@ local REGISTRIES = {
     "labels", "editBoxes", "buttonTexts", "closeButtonTexts",
     "sliderThumbs", "checkVisuals", "accentLines", "accentTextures",
     "tabButtons", "toggleCheckboxes", "localeRefreshers", "localeBindings",
-    "strataFrames", "strataDialogFrames", "pixelBackdrops", "popupYielders",
+    "strataFrames", "strataDialogFrames", "pixelBackdrops", "pixelLines", "popupYielders",
 }
 
 function KAUI:NewNamespace(name)
@@ -328,6 +328,20 @@ function nsProto:SetPixelBackdrop(frame, backdrop)
     ApplyPixelBackdrop(frame, backdrop)
 end
 
+-- PixelUtil.SetHeight is PixelUtil.lua.annotated.lua:42. minPixels 1 keeps a
+-- hairline at least one physical pixel. SetSnapToPixelGrid and
+-- SetTexelSnappingBias are TextureBase.lua:151 and :171. Both stay off so the
+-- line is drawn on every side when one UI unit is not one pixel. PixelUtil
+-- reads the scale once, so RefreshPixelBorders runs this again.
+local function ApplyPixelLine(line)
+    if not line or not line.SetHeight then return end
+    if PixelUtil and PixelUtil.SetHeight then
+        PixelUtil.SetHeight(line, 1, 1)
+    else
+        line:SetHeight(1)
+    end
+end
+
 -- Re-derives every registered border. Call after anything that changes a frame's effective scale:
 -- the window size sliders, and WoW's own UI_SCALE_CHANGED/DISPLAY_SIZE_CHANGED.
 function nsProto:RefreshPixelBorders()
@@ -342,6 +356,24 @@ function nsProto:RefreshPixelBorders()
         if r then frame:SetBackdropColor(r, g, b, a) end
         if er then frame:SetBackdropBorderColor(er, eg, eb, ea) end
     end
+    local lines = self.pixelLines
+    if not lines then return end
+    for i = 1, #lines do
+        ApplyPixelLine(lines[i])
+    end
+end
+
+function nsProto:PinPixelLine(line)
+    if not line then return nil end
+    if line.SetSnapToPixelGrid then line:SetSnapToPixelGrid(false) end
+    if line.SetTexelSnappingBias then line:SetTexelSnappingBias(0) end
+    if not line._kartPixelLine then
+        line._kartPixelLine = true
+        self.pixelLines = self.pixelLines or {}
+        self.pixelLines[#self.pixelLines + 1] = line
+    end
+    ApplyPixelLine(line)
+    return line
 end
 
 -- Returns true if a saved window position (a TOPLEFT offset relative to UIParent's BOTTOMLEFT --
@@ -423,7 +455,7 @@ end
 -- ApplyStyle via the namespace's accent-line registry.
 function nsProto:CreateHeaderLine(frame, y)
     local line = frame:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1)
+    self:PinPixelLine(line)
     line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, y)
     line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, y)
     self:RegisterAccentLine(line)
@@ -932,6 +964,64 @@ function nsProto:StripScrollbarTextures(scrollFrame)
     return thumb
 end
 
+-- IsMouseButtonDown is InputDocumentation.lua:66. A missing function counts as
+-- still held, so a client without it keeps the old OnDragStop path. Forever
+-- loads this file; the call itself is old.
+function nsProto:DragButtonHeld(button)
+    if type(IsMouseButtonDown) ~= "function" then return true end
+    return IsMouseButtonDown(button or "LeftButton") and true or false
+end
+
+-- While OnUpdate is the watch, a button that came up without OnDragStop runs
+-- that stop once. EndDragWatch clears the watch so a real OnDragStop does not
+-- run twice. An OnUpdate the drag set before the watch (the notes rows paint
+-- the drop row) runs under it and ends with it. A hide ends the watch without
+-- a stop, like the scroll grip, so a later show does not run a stale one. It
+-- does stop the move (Frame:StopMovingOrSizing, Frame.lua:544), so the frame
+-- does not follow the cursor after the show. The position is not saved.
+-- mover is the frame that called StartMoving when the watched frame is a
+-- handle; it defaults to the watched frame.
+function nsProto:EndDragWatch(frame)
+    if not frame or not frame._kartDragWatch then return end
+    frame._kartDragWatch = nil
+    frame._kartDragPrev = nil
+    frame._kartDragMover = nil
+    if frame.SetScript then frame:SetScript("OnUpdate", nil) end
+end
+
+function nsProto:WatchDrag(frame, button, mover)
+    if not frame or not frame.SetScript or not frame.GetScript then return end
+    if not frame._kartDragHooked and frame.HookScript then
+        frame._kartDragHooked = true
+        local ui = self
+        frame:HookScript("OnDragStop", function(selfFrame)
+            ui:EndDragWatch(selfFrame)
+        end)
+        frame:HookScript("OnHide", function(selfFrame)
+            if not selfFrame._kartDragWatch then return end
+            local moving = selfFrame._kartDragMover or selfFrame
+            ui:EndDragWatch(selfFrame)
+            if moving.StopMovingOrSizing then moving:StopMovingOrSizing() end
+        end)
+    end
+    if not frame._kartDragWatch then
+        frame._kartDragPrev = frame:GetScript("OnUpdate")
+    end
+    frame._kartDragWatch = true
+    frame._kartDragMover = mover
+    local ui = self
+    frame:SetScript("OnUpdate", function(selfFrame, elapsed)
+        if not ui:DragButtonHeld(button) then
+            ui:EndDragWatch(selfFrame)
+            local stop = selfFrame.GetScript and selfFrame:GetScript("OnDragStop")
+            if stop then stop(selfFrame) end
+            return
+        end
+        local prev = selfFrame._kartDragPrev
+        if prev then prev(selfFrame, elapsed) end
+    end)
+end
+
 -- Scroll frame whose thumb stays in the parent's right-hand track and takes the accent color.
 -- The council windows each had their own copy of this setup. Leaving out the track inset and
 -- RegisterAccentTexture is what left a white scrollbar floating outside the frame in the client.
@@ -1056,7 +1146,15 @@ function nsProto:CreateScrollArea(parent, name, opts)
         end
     end)
     grip:SetScript("OnDragStart", function(gripBtn)
-        gripBtn:SetScript("OnUpdate", function() ApplyCursor() end)
+        gripBtn:SetScript("OnUpdate", function()
+            -- OnDragStop is the normal end. This is the brake when it never arrives.
+            if not self:DragButtonHeld("LeftButton") then
+                local stop = gripBtn:GetScript("OnDragStop")
+                if stop then stop(gripBtn) end
+                return
+            end
+            ApplyCursor()
+        end)
     end)
     grip:SetScript("OnDragStop", function(gripBtn)
         ReleaseDrag()
@@ -1295,8 +1393,14 @@ function nsProto.ShowInputDialog(ns, opts)
         -- there is nothing to stop the drag. KAUI.IsSavedPosOnScreen already refuses to RESTORE an
         -- off-screen position, so this is the other half: not getting there in the first place.
         f:SetClampedToScreen(true)
-        f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-        f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        f:SetScript("OnDragStart", function(self)
+            self:StartMoving()
+            ns:WatchDrag(self)
+        end)
+        f:SetScript("OnDragStop", function(self)
+            ns:EndDragWatch(self)
+            self:StopMovingOrSizing()
+        end)
         table.insert(UISpecialFrames, f:GetName())
 
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

@@ -826,9 +826,8 @@ local function ClassFile(guid)
 end
 
 local function ClassColor(guid)
-    local file = ClassFile(guid)
-    local row = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
-    if type(row) == "table" then return row.r or 1, row.g or 1, row.b or 1 end
+    local r, g, b = KAUtil.ClassColor(ClassFile(guid))
+    if r then return r, g, b end
     return 1, 1, 1
 end
 
@@ -972,10 +971,7 @@ local function RememberEscape(frame)
     end
     local name = frame:GetName()
     if not name or type(UISpecialFrames) ~= "table" then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == name then return end
-    end
-    table.insert(UISpecialFrames, name)
+    tInsertUnique(UISpecialFrames, name)
 end
 
 local function SavePos(self)
@@ -1547,18 +1543,12 @@ local function PlaceTitle(frame, badge, mid, m)
     tradeTitle:Show()
 end
 
+-- LootCouncilWindows.lua loads first (.toc), so MoveHeaderLine places and pins it.
 local function PlaceHeaderLine(frame, m)
-    local line = frame.headerLine
-    if not line then return end
     local windows = KART.LCWindows
     if windows and windows.MoveHeaderLine then
         windows.MoveHeaderLine(frame, m.headerH)
-        return
     end
-    line:ClearAllPoints()
-    line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -m.headerH)
-    line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -m.headerH)
-    line:SetHeight(1)
 end
 
 local function PlaceHeader(m)
@@ -1828,8 +1818,10 @@ local function WireFrame()
     tradeFrame:SetScript("OnDragStart", function(self)
         self._lcDragged = true
         self:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
     end)
     tradeFrame:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing()
         SavePos(self)
     end)
