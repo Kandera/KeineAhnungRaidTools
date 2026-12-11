@@ -62,7 +62,7 @@ local function TauntCfg()
 end
 
 local function PublicString(value)
-    if value == nil or CT.IsSecret(value) then return "" end
+    if CT.IsSecret(value) or value == nil then return "" end
     return value
 end
 
@@ -102,7 +102,7 @@ function CT.AlertCasterLabel(sourceUnit)
 end
 
 function CT.IsTaunt(spellID)
-    if spellID == nil or CT.IsSecret(spellID) then return false end
+    if CT.IsSecret(spellID) or spellID == nil then return false end
     return TAUNT_SPELLS[spellID] == true
 end
 
@@ -428,6 +428,7 @@ local ALERT_LINE_DEFAULTS = {
     outline = true,
     testMode = false,
     hideOwn = true,
+    sound = false,
     color = { r = 1, g = 0.82, b = 0 },
     point = "CENTER", relativePoint = "CENTER", x = 0, y = 160,
 }
@@ -767,6 +768,10 @@ function CT.RefreshAlertLine()
         end
         return
     end
+    if not CT.ShouldShowAlert() then
+        CT.HideAlertLine()
+        return
+    end
     -- Live: AuraContainer paints only includeSpellIDs taunts. No name line.
     SetAlertChromeShown(f, false)
     local strips = EnsureAlertAuras()
@@ -813,6 +818,13 @@ function CT.ShowAlertLine(casterLabel, spellID, targetName)
     f.icon:Show()
     f:Show()
     if AlertPreviewing() then return end
+    -- The engine registration already plays when it accepted the ids.
+    -- This covers Forever and a client without AddAuraSound.
+    local registered = CT.tauntSoundIds and #CT.tauntSoundIds > 0
+    if AlertOpt("sound") == true and PlaySound and not registered then
+        local kit = _G.SOUNDKIT
+        PlaySound((kit and kit.RAID_WARNING) or 8959)
+    end
     CancelAlertLineTimer()
     local dur = ALERT_LINE_DEFAULTS.duration
     if C_Timer and C_Timer.NewTimer then
@@ -832,12 +844,19 @@ for i = 1, #ALERT_AURA_UNITS do
     ALERT_UNITS[ALERT_AURA_UNITS[i]] = true
 end
 
+-- Icon (Lua and engine) and sound share this gate. The group and instance
+-- switches are the Co-Tank tab's, the same ones the row reads.
 function CT.ShouldShowAlert()
     local s = KART_Settings
     if not s or s.ctModuleEnabled ~= true then return false end
     if AlertOpt("enabled") ~= true then return false end
     local _, instanceType = IsInInstance()
     if instanceType == "arena" or instanceType == "pvp" then return false end
+    local ct = s.ct
+    if ct and ct.onlyInGroup ~= false and not IsInGroup() then return false end
+    if (not ct or ct.onlyInInstance ~= false) and not CT.INSTANCE_OK[instanceType] then
+        return false
+    end
     return true
 end
 
@@ -874,7 +893,7 @@ function CT.FindAlertTauntSpell()
         local unit = ALERT_AURA_UNITS[i]
         for spellID in pairs(TAUNT_SPELLS) do
             local ok, aura = pcall(fn, unit, spellID)
-            if ok and aura ~= nil then
+            if ok and (CT.IsSecret(aura) or aura ~= nil) then
                 local source
                 if type(aura) == "table" and not CT.IsSecret(aura) then
                     local okSource, value = pcall(function() return aura.sourceUnit end)
@@ -921,20 +940,119 @@ function CT.OnSpellcastSucceeded(unit, _, spellID)
     CT.ShowAlertLine(casterLabel, spellID, AlertDestName(unit))
 end
 
+-- Taunt debuffs sit on the enemy. Same tokens as the alert icon.
+-- throttle 0: a swap is two taunts close together. The API allows 0 to 5 and
+-- rejects anything else. Playback stops after five seconds on its own.
+-- AddAuraSound has HasRestrictions (live UnitAuraDocumentation). KART holds it
+-- in combat and while the KASC lock (encounter, challenge mode) is up, and
+-- catches up at regen or when the lock lifts.
+local TAUNT_SOUND_THROTTLE = 0
+-- soundFileID is a file, not a sound kit. SOUNDKIT.RAID_WARNING is kit 8959.
+-- wago.tools SoundKitEntry, build 12.1.7.71401, one row: ID 9400,
+-- SoundKitID 8959, FileDataID 567397.
+-- https://wago.tools/db2/SoundKitEntry?build=12.1.7.71401&filter[SoundKitID]=exact:8959
+local TAUNT_SOUND_FILE = 567397
+
+-- Same gate as the icon: module, alert switch, no arena or battleground.
+function CT.TauntSoundWanted()
+    if not CT.ShouldShowAlert() then return false end
+    return AlertOpt("sound") == true
+end
+
+function CT.ClearTauntSounds()
+    local remove = C_UnitAuras and C_UnitAuras.RemoveAuraSound
+    local ids = CT.tauntSoundIds
+    local left = {}
+    if ids and remove then
+        for i = 1, #ids do
+            local ok = pcall(remove, ids[i])
+            if not ok then left[#left + 1] = ids[i] end
+        end
+    end
+    if #left > 0 then
+        -- The key goes too: "on" with leftover ids would skip every rebuild.
+        CT.tauntSoundIds = left
+        CT.tauntSoundKey = nil
+        CT.pendingTauntSounds = true
+        return
+    end
+    CT.tauntSoundIds = nil
+    CT.tauntSoundKey = nil
+    CT.pendingTauntSounds = nil
+end
+
+-- A refused remove keeps its id and the retry flag. No new set goes on top of
+-- it, so a stuck id cannot double the sound.
+function CT.SyncTauntSounds()
+    if not CT.TauntSoundWanted() then
+        CT.ClearTauntSounds()
+        return
+    end
+    if CT.tauntSoundKey == "on" and CT.tauntSoundIds and #CT.tauntSoundIds > 0 then
+        return
+    end
+    if InCombatLockdown() or (KASC and KASC.CommsRestricted and KASC.CommsRestricted()) then
+        CT.pendingTauntSounds = true
+        return
+    end
+    CT.ClearTauntSounds()
+    if CT.tauntSoundIds then return end
+    local add = C_UnitAuras and C_UnitAuras.AddAuraSound
+    local triggers = Enum and Enum.UnitAuraSoundTrigger
+    local trigger = triggers and triggers.Added
+    if not add or trigger == nil then return end
+    local ids = {}
+    local units = CT.AlertWatchUnits()
+    for i = 1, #units do
+        local unit = units[i]
+        for spellID, on in pairs(TAUNT_SPELLS) do
+            if on then
+                local ok, id = pcall(add, trigger, {
+                    unitToken = unit,
+                    spellID = spellID,
+                    soundFileID = TAUNT_SOUND_FILE,
+                    throttleSeconds = TAUNT_SOUND_THROTTLE,
+                })
+                if ok and type(id) == "number" then
+                    ids[#ids + 1] = id
+                end
+            end
+        end
+    end
+    if #ids == 0 then return end
+    CT.tauntSoundIds = ids
+    CT.tauntSoundKey = "on"
+end
+
+-- One listener per KASC. The newest load answers, so a test reload does not
+-- stack listeners. Only a held registration syncs here.
+if KASC and KASC.WhenChatOpens then
+    local first = KASC._kartCtTauntSound == nil
+    KASC._kartCtTauntSound = CT
+    if first then
+        KASC:WhenChatOpens(function()
+            local ct = KASC._kartCtTauntSound
+            if ct and ct.pendingTauntSounds and ct.SyncTauntSounds then ct.SyncTauntSounds() end
+        end)
+    end
+end
+
 function CT.RefreshAlertWatcher()
-    if not CT.events then return end
-    local s = KART_Settings
-    if s and s.ctModuleEnabled == true then
-        CT.events:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-        if AlertOpt("enabled") == true then
-            CT.events:RegisterEvent("UNIT_AURA")
+    if CT.events then
+        local s = KART_Settings
+        if s and s.ctModuleEnabled == true then
+            CT.events:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+            if AlertOpt("enabled") == true then
+                CT.events:RegisterEvent("UNIT_AURA")
+            else
+                CT.events:UnregisterEvent("UNIT_AURA")
+            end
         else
             CT.events:UnregisterEvent("UNIT_AURA")
+            CT.events:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
         end
-    else
-        CT.events:UnregisterEvent("UNIT_AURA")
-        CT.events:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
     end
+    CT.SyncTauntSounds()
 end
 
 function CT.TauntIcon()

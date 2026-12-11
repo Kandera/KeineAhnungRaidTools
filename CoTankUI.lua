@@ -112,6 +112,38 @@ end
 
 CT.FormatHealthText = FormatHealthText
 
+local function HealthApis()
+    return UnitHealthPercent and UnitHealth and UnitHealthMissing
+        and AbbreviateNumbers
+        and C_StringUtil and C_StringUtil.RoundToNearestString
+        and CurveConstants and CurveConstants.ScaleTo100
+end
+
+-- Secret numbers cannot be divided. The unit APIs return strings the font
+-- may take. The format string holds the slash and the percent sign.
+function CT.ApplyHealthText(fs, snap, ct)
+    if not fs or not snap then return end
+    local unit = snap.unit
+    if unit and HealthApis() and fs.SetFormattedText then
+        local mode = (ct and ct.healthText) or "both"
+        local ok = pcall(function()
+            local pct = C_StringUtil.RoundToNearestString(
+                UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
+            if mode == "percent" then
+                fs:SetFormattedText("%s%%", pct)
+            elseif mode == "current" then
+                fs:SetFormattedText("%s", AbbreviateNumbers(UnitHealth(unit, true)))
+            elseif mode == "deficit" then
+                fs:SetFormattedText("%s", AbbreviateNumbers(UnitHealthMissing(unit, true)))
+            else
+                fs:SetFormattedText("%s / %s%%", AbbreviateNumbers(UnitHealth(unit, true)), pct)
+            end
+        end)
+        if ok then return end
+    end
+    if fs.SetText then fs:SetText(FormatHealthText(snap, ct)) end
+end
+
 local function HealthBarColor(snap, ct)
     local mode = (ct and ct.healthColor) or "class"
     if mode == "health" and (CT.IsSecret(snap.health) or CT.IsSecret(snap.healthMax)) then
@@ -138,6 +170,68 @@ local function HealthBarColor(snap, ct)
     end
     local t = pct * 2
     return Lerp(low.r, mid.r, t), Lerp(low.g, mid.g, t), Lerp(low.b, mid.b, t)
+end
+
+local healthCurve, healthCurveKey
+
+local function StopKey(c)
+    c = c or {}
+    return tostring(c.r) .. ":" .. tostring(c.g) .. ":" .. tostring(c.b)
+end
+
+-- One curve per low/mid/high change. Evaluate is untainted-only, so the
+-- curve is handed to UnitHealthPercent and never run on a secret number.
+function CT.HealthColorCurve(ct)
+    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor
+        and Enum and Enum.LuaCurveType) then
+        return nil
+    end
+    local low = (ct and ct.healthLow) or CT_LAYOUT_DEFAULTS.healthLow
+    local mid = (ct and ct.healthMid) or CT_LAYOUT_DEFAULTS.healthMid
+    local high = (ct and ct.healthHigh) or CT_LAYOUT_DEFAULTS.healthHigh
+    local key = StopKey(low) .. "|" .. StopKey(mid) .. "|" .. StopKey(high)
+    if healthCurve and healthCurveKey == key then return healthCurve end
+    local curve = C_CurveUtil.CreateColorCurve()
+    if not curve or not curve.SetType or not curve.AddPoint then return nil end
+    curve:SetType(Enum.LuaCurveType.Linear)
+    local function point(x, c)
+        curve:AddPoint(x, CreateColor(c.r or 1, c.g or 1, c.b or 1, 1))
+    end
+    point(0, low)
+    point(0.5, mid)
+    point(1, high)
+    healthCurve = curve
+    healthCurveKey = key
+    return curve
+end
+
+-- UnitHealthPercent with a color curve is one color object or four components.
+-- A lone number is a percent, not a color.
+function CT.PaintCurveColor(bar, a, b, c, d)
+    -- IsSecret before any nil compare: equality on a secret throws.
+    if not bar or (not CT.IsSecret(a) and a == nil) then return false end
+    if not CT.IsSecret(a) and type(a) == "table" and type(a.GetRGBA) == "function" then
+        bar:SetStatusBarColor(a:GetRGBA())
+        return true
+    end
+    if not CT.IsSecret(b) and b == nil then return false end
+    local alpha = 1
+    if CT.IsSecret(d) or d ~= nil then alpha = d end
+    bar:SetStatusBarColor(a, b, c, alpha)
+    return true
+end
+
+function CT.ApplyHealthBarColor(bar, snap, ct)
+    if not bar or not snap then return end
+    local mode = (ct and ct.healthColor) or "class"
+    local unit = snap.unit
+    local curve = mode == "health" and unit and CT.HealthColorCurve(ct)
+    if curve and UnitHealthPercent then
+        local ok, a, b, c, d = pcall(UnitHealthPercent, unit, true, curve)
+        if ok and CT.PaintCurveColor(bar, a, b, c, d) then return end
+    end
+    local r, g, b = HealthBarColor(snap, ct)
+    bar:SetStatusBarColor(r, g, b, 1)
 end
 
 local function EnsureFillTex(bar)
@@ -855,6 +949,35 @@ local function BuildDummyStrip(row, key, cfg, r, g, b) -- luacheck: ignore 561
     return strip
 end
 
+-- Live SetDurationText takes textFormatter. Breakpoints are minimums: a tenth
+-- under 3s, whole seconds after that, minutes from 60. The client picks the
+-- breakpoint. No Format method is documented.
+local durationFormatter
+
+function CT.AuraDurationOptions()
+    if durationFormatter then return { textFormatter = durationFormatter } end
+    local create = C_StringUtil and C_StringUtil.CreateNumericRuleFormatter
+    if type(create) ~= "function" then return {} end
+    local ok, formatter = pcall(create)
+    -- Live NumericRuleFormatterAPI is ObjectType Userdata, not a table.
+    local kind = type(formatter)
+    if not ok or (kind ~= "userdata" and kind ~= "table")
+        or type(formatter.AddBreakpoint) ~= "function" then
+        return {}
+    end
+    local added = pcall(function()
+        formatter:AddBreakpoint({ threshold = 0, step = 0.1, format = "%.1f" })
+        formatter:AddBreakpoint({ threshold = 3, step = 1, format = "%.0f" })
+        formatter:AddBreakpoint({
+            threshold = 60, step = 1, format = "%d:%02d",
+            components = { { div = 60 }, { mod = 60 } },
+        })
+    end)
+    if not added then return {} end
+    durationFormatter = formatter
+    return { textFormatter = durationFormatter }
+end
+
 -- CustomAuraButtonTemplate ships no Icon region. The engine only paints after
 -- initializeFrame registers a texture with SetIcon (and fonts a duration
 -- FontString before SetDurationText). Skipping that callback is why a live
@@ -897,7 +1020,7 @@ local function SkinAuraButton(button, cfg)
         if cdSize <= 0 then cdSize = math.max(8, math.floor(size * 0.45)) end
         if fs.SetFont then fs:SetFont(ContentFontPath(), cdSize, "OUTLINE") end
         fs:SetPoint("CENTER", button, "CENTER", 0, 0)
-        pcall(button.SetDurationText, button, fs, {})
+        pcall(button.SetDurationText, button, fs, CT.AuraDurationOptions())
     end
 
     if cfg.stacks ~= false and button.SetApplicationCount then
@@ -1150,14 +1273,13 @@ function CT.Paint(snap, row) -- luacheck: ignore 561
     if row.health then
         row.health:SetMinMaxValues(0, max)
         row.health:SetValue(health)
-        local r, g, b = HealthBarColor(snap, ct)
         -- Frame opacity lives on row:SetAlpha (RowAlpha). Vertex alpha stays 1 so
         -- the fill is not dimmed twice, and auras/border inherit the row.
         if ct.gradient and ApplyHealthGradient(row.health, ct, 1) then
             row.health.kartGradientActive = true
         else
             row.health.kartGradientActive = false
-            row.health:SetStatusBarColor(r, g, b, 1)
+            CT.ApplyHealthBarColor(row.health, snap, ct)
         end
         if row.healthBg then
             local trackAlpha = ct.trackAlpha or CtOrDefault("trackAlpha")
@@ -1193,7 +1315,7 @@ function CT.Paint(snap, row) -- luacheck: ignore 561
         ApplyLabel(row.nameText, row, nameStyle, NAME_STYLE_DEFAULTS, snap)
     end
     if row.healthText then
-        row.healthText:SetText(FormatHealthText(snap, ct))
+        CT.ApplyHealthText(row.healthText, snap, ct)
         ApplyLabel(row.healthText, row, healthStyle, HEALTH_STYLE_DEFAULTS, snap)
     end
 

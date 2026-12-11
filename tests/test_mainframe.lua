@@ -774,3 +774,30 @@ do
     end)
 end
 
+
+-- Forever has no secret values and filters its own taunt before the Lua sound.
+-- A Forever load of the Co-Tank tab hides the secret preview switch and drops
+-- the own-taunt sentence from the sound tooltip. Reloaded as retail afterwards.
+do
+    local function LoadCoTankTab(forever)
+        RaidSim.As(me, function()
+            KART.IS_FOREVER = forever
+            local chunk = assert(loadstring(assert(io.open("CoTankSettings.lua", "r")):read("*a"),
+                "@CoTankSettings.lua"))
+            setfenv(chunk, me.env)
+            chunk("KeineAhnungRaidTools", KART)
+            KART.IS_FOREVER = nil
+        end)
+    end
+    LoadCoTankTab(true)
+    T.eq(KART.CbCtPreviewSecrets:IsShown(), false, "Forever hides the secret preview switch")
+    T.truthy(KART.CbCtAlertSound:IsShown(), "Forever keeps the taunt sound switch")
+    local L = KART.L
+    T.truthy(L.DESC_CT_ALERT_SOUND_FOREVER, "Forever has its own sound tooltip")
+    T.eq(KART.CbCtAlertSound.tooltipText, L.DESC_CT_ALERT_SOUND_FOREVER,
+        "the Forever sound tooltip leaves out your own taunt")
+    LoadCoTankTab(nil)
+    T.truthy(KART.CbCtPreviewSecrets:IsShown(), "retail shows the secret preview switch")
+    T.eq(KART.CbCtAlertSound.tooltipText, L.DESC_CT_ALERT_SOUND,
+        "the retail sound tooltip names your own taunt")
+end

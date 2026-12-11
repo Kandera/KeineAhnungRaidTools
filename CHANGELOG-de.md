@@ -12,6 +12,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Die Taunt-Swap-Zeile kann sich selbst vorlesen.** Das bleibt aus, bis du Sprache wählst. Sie liest höchstens eine Zeile alle 3 Sekunden.
 - **Ein Raid-Pull setzt die Notizliste für den ganzen Raid auf diesen Boss, auch über einen angeklickten.** Nur Normal, Heroisch und Mythisch. Ein ausgelassener Boss bleibt ausgelassen.
 - **Haltbarkeit braucht kein weiteres Addon mehr.** Jeder Raider mit KART schickt seine eigene. Wer KART nicht hat, zeigt sie weiter, wenn LibDurability da ist.
+- **Die Taunt-Anzeige folgt den Gruppen- und Instanzfiltern des Co-Tanks.** In Arena, Schlachtfeld und außerhalb einer Schlachtzugsgruppe bleibt sie aus, bis du die Filter abschaltest.
 - **Das Loot-Council liest den Gewinner, sobald die Loot-Historie sich aktualisiert.** Ein Timer prüft weiterhin mit.
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Derselbe Fehler wird einmal gemeldet, und RCs eigene Vergabe bleibt unangetastet.
 - **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Flüstern aus dem Fenster warten ebenfalls, und es sagt, wie viele nach dem Kampf gesendet werden. Eine Spott-Ansage in der Sperre entfällt.
@@ -23,6 +24,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
 ### Hinzugefügt
+- **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.
+- **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.** Ein Schalter im Co-Tank-Tab wickelt die Beispielzeile ein.
 - **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
 - **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.
 - **Council-Fenster.** Das Council-Fenster ist ein eigenes Fenster mit den Drops, den Kandidaten und dem Stift im Kopf. Eine Session mit offenen Drops fragt vor dem Ende.
@@ -33,6 +36,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.
 - **Ein BoE-Rezept bleibt handelbar.** Das Handelsfenster sperrt es nicht mehr, nur weil die Handelsfrist fehlt. Ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast.
 - **Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt.** Die Handelszeile sperrt, wenn die Frist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 - **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.

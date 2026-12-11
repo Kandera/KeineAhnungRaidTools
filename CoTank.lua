@@ -95,6 +95,7 @@ function CT.BlankSnapshot(snap)
     snap.dead = false
     snap.offline = false
     snap.inRange = true
+    snap.unit = nil
     return snap
 end
 
@@ -113,6 +114,7 @@ function CT.FillLiveSnapshot(unit, snap)
     snap.name = UnitName(unit)
     local _, classFile = UnitClass(unit)
     snap.classFile = classFile
+    snap.unit = unit
     snap.health = UnitHealth(unit)
     snap.healthMax = UnitHealthMax(unit)
     snap.absorb = UnitGetTotalAbsorbs(unit)
@@ -151,7 +153,85 @@ function CT.FillTestSnapshot(snap)
     elseif state == "offline" then
         snap.offline = true
     end
+    if CT.PreviewSecrets() then
+        local wrap = _G.secretwrap
+        if type(wrap) == "function" then
+            snap.health = CT.WrapSecret(snap.health)
+            snap.healthMax = CT.WrapSecret(snap.healthMax)
+            snap.absorb = CT.WrapSecret(snap.absorb)
+        end
+    end
     return snap
+end
+
+function CT.PreviewSecrets()
+    local read = CT.CtSettings
+    local ct = read and read()
+    return ct and ct.previewSecrets == true
+end
+
+function CT.WrapSecret(value)
+    local wrap = _G.secretwrap
+    if type(wrap) ~= "function" then return value end
+    local ok, wrapped = pcall(wrap, value)
+    if ok and (CT.IsSecret(wrapped) or wrapped ~= nil) then return wrapped end
+    return value
+end
+
+-- A secret table, or one whose contents are secret (issecrettable, ketho
+-- FrameScriptDocumentation.lua:92), is not indexed: that can throw. type() is
+-- safe on a secret (Blizzard Dump.lua.annotated.lua:308 calls it first).
+local function SecretTable(a)
+    if type(a) ~= "table" then return false end
+    if CT.IsSecret(a) then return true end
+    local probe = _G.issecrettable
+    return type(probe) == "function" and probe(a) == true
+end
+
+local function CurveProbeKind(a, b)
+    if SecretTable(a) then return "secret color" end
+    if not CT.IsSecret(a) and a == nil then return "none" end
+    if CT.IsSecret(a) then
+        if CT.IsSecret(b) or b ~= nil then return "four" end
+        return "one"
+    end
+    if type(a) == "table" and type(a.GetRGBA) == "function" then return "color" end
+    if CT.IsSecret(b) or b ~= nil then return "four" end
+    return "one"
+end
+
+-- Maintenance reading for /kart cotank. Prints kinds, never a secret value.
+function CT.ProbeSecrets()
+    local lines = {}
+    local function add(text) lines[#lines + 1] = text end
+    local health = UnitHealth and UnitHealth("player")
+    add("player health secret " .. tostring(CT.IsSecret(health)))
+    local curve = CT.HealthColorCurve and CT.HealthColorCurve({
+        healthLow = { r = 1, g = 0, b = 0 },
+        healthMid = { r = 1, g = 1, b = 0 },
+        healthHigh = { r = 0, g = 1, b = 0 },
+    })
+    if not curve or not UnitHealthPercent then
+        add("curve api missing")
+    else
+        local ok, a, b = pcall(UnitHealthPercent, "player", true, curve)
+        if not ok then
+            add("curve error")
+        else
+            add("curve " .. CurveProbeKind(a, b))
+        end
+    end
+    if type(_G.secretwrap) ~= "function" then
+        add("wrap missing")
+    else
+        add("wrap secret " .. tostring(CT.IsSecret(CT.WrapSecret(1))))
+    end
+    local n = CT.tauntSoundIds and #CT.tauntSoundIds or 0
+    add("taunt sounds " .. tostring(n))
+    for i = 1, #lines do
+        print("KART " .. lines[i])
+    end
+    return lines
 end
 
 function CT.SetPreviewState(state)
@@ -193,6 +273,7 @@ function CT.OnRegenEnabled()
         CT.ReleasePreview()
     end
     CT.Refresh()
+    if CT.SyncTauntSounds then CT.SyncTauntSounds() end
 end
 
 -- ===== Live unit events ---------------------------------------------------------------
@@ -262,10 +343,13 @@ local CT_EVENTS = {
 
 function CT.OnRoster()
     CT.Refresh()
+    -- The taunt sound follows the group switch.
+    if CT.SyncTauntSounds then CT.SyncTauntSounds() end
 end
 
 function CT.OnInstance()
     CT.Refresh()
+    if CT.SyncTauntSounds then CT.SyncTauntSounds() end
 end
 
 -- CoTankAggro.lua owns the body. The stub keeps Refresh safe when that file is absent.
@@ -417,6 +501,7 @@ function CT.Disable()
         CT.askBtn:Hide()
     end
     CT.HideAlertLine()
+    if CT.ClearTauntSounds then CT.ClearTauntSounds() end
     CT.RefreshAggro()
 end
 
@@ -436,6 +521,7 @@ function CT.SyncWidgets() -- luacheck: ignore 561
     end
 
     setChecked(KART.CbCtTestMode, ct.testMode)
+    setChecked(KART.CbCtPreviewSecrets, ct.previewSecrets == true)
     setChecked(KART.CbCtLock, ct.locked)
     setChecked(KART.CbCtOnlyGroup, ct.onlyInGroup ~= false)
     setChecked(KART.CbCtOnlyInstance, ct.onlyInInstance ~= false)
@@ -524,6 +610,7 @@ function CT.SyncWidgets() -- luacheck: ignore 561
         setSlider(KART.SldCtAlertFontSize, a.fontSize or 48)
         setChecked(KART.CbCtAlertEnabled, a.enabled == true)
         setChecked(KART.CbCtAlertHideOwn, a.hideOwn ~= false)
+        setChecked(KART.CbCtAlertSound, a.sound == true)
         setChecked(KART.CbCtAlertTest, a.testMode == true)
         local sl = taunt.swapLine or {}
         setSlider(KART.SldCtSwapDuration, sl.duration or 3)
