@@ -116,6 +116,7 @@ read_globals = {
     "IsEncounterInProgress",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",
+    "C_VoiceChat", "C_TTSSettings",
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
     "GetInventoryItemLink", "GetInventoryItemDurability", "GetAverageItemLevel", "GetWeaponEnchantInfo",

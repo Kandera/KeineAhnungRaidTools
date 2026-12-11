@@ -837,6 +837,56 @@ end
 
 do
     TauntReady()
+    local spoken = {}
+    env.Enum = { TtsVoiceType = { Standard = 0 } }
+    env.C_TTSSettings = {
+        GetVoiceOptionID = function(kind)
+            if kind == 0 then return 11 end
+        end,
+        GetSpeechRate = function() return 2 end,
+        GetSpeechVolume = function() return 42 end,
+    }
+    env.C_VoiceChat = {
+        SpeakText = function(voiceID, text, rate, volume, overlap)
+            spoken[#spoken + 1] = { voiceID, text, rate, volume, overlap }
+        end,
+    }
+    env.KART_Settings.ct.taunt.swapLine = { sound = "speech" }
+    KARTTEST.sounds = {}
+    KART.CT.ShowSwapLine("Other, please taunt!")
+    T.eq(#spoken, 1, "speech reads the swap line")
+    T.eq(spoken[1] and spoken[1][1], 11, "with the standard text-to-speech voice")
+    T.eq(spoken[1] and spoken[1][2], "Other, please taunt!", "and the line that is shown")
+    T.eq(spoken[1] and spoken[1][3], 2, "at the player's speech rate")
+    T.eq(spoken[1] and spoken[1][4], 42, "and volume")
+    T.eq(spoken[1] and spoken[1][5], false, "without overlapping the previous line")
+    T.eq(#KARTTEST.sounds, 0, "and without a sound kit")
+    T.eq(KART.CT.swapLine.text:GetText(), "Other, please taunt!", "the shown text stays the line")
+    env.KART_Settings.ct.taunt.swapLine.sound = "off"
+    KART.CT.ShowSwapLine("quiet")
+    T.eq(#spoken, 1, "off does not speak")
+    env.KART_Settings.ct.taunt.swapLine.sound = "warning"
+    KART.CT.ShowSwapLine("warn")
+    T.eq(#spoken, 1, "a sound kit does not also speak")
+    T.eq(KARTTEST.sounds[1], 8959, "and still plays the kit")
+    env.C_VoiceChat = nil
+    env.KART_Settings.ct.taunt.swapLine.sound = "speech"
+    KART.CT.ShowSwapLine("still shown")
+    T.eq(KART.CT.swapLine.text:GetText(), "still shown", "a missing voice API still shows the line")
+    T.eq(#spoken, 1, "and does not speak")
+    env.C_VoiceChat = {
+        SpeakText = function() spoken[#spoken + 1] = true end,
+    }
+    env.C_TTSSettings = nil
+    KART.CT.ShowSwapLine("no settings")
+    T.eq(#spoken, 1, "without text-to-speech settings nothing is spoken")
+    env.Enum = nil
+    env.C_VoiceChat = nil
+    env.C_TTSSettings = nil
+end
+
+do
+    TauntReady()
     KART.editModeActive = true
     KART.CT.RefreshSwapLine()
     T.truthy(KART.CT.swapLine and KART.CT.swapLine:IsShown(), "edit mode shows the line to place it")
