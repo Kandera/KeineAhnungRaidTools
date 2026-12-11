@@ -1966,6 +1966,17 @@ function _G.C_LootHistory.GetSortedDropsForEncounter(encounterID)
     return all[encounterID]
 end
 
+-- One row of the same list. LootHistoryDocumentation.lua:22-26.
+function _G.C_LootHistory.GetSortedInfoForDrop(encounterID, lootListID)
+    local all = KARTTEST.encounterDrops
+    local drops = type(all) == "table" and all[encounterID] or nil
+    if type(drops) ~= "table" then return nil end
+    for i = 1, #drops do
+        if drops[i].lootListID == lootListID then return drops[i] end
+    end
+    return nil
+end
+
 function KARTTEST.CacheItem(id)
     local it = KARTTEST.items[id]
     if it then it.cached = true end

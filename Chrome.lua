@@ -200,6 +200,7 @@ KART.InGameChangelog = {
             "**Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.",
             "**The Taunt Swap line can read itself aloud.** That stays off until you choose Speech.",
             "**The note list jumps to the boss the raid pulls.** A click on a boss still sets the start. A wipe leaves that boss selected.",
+            "**The loot council reads a winner when the loot history updates.** A timer keeps checking as well.",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",
             "**A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.",
             "**A BoE recipe stays tradable.** The trade window no longer locks it, and a chat-link click follows the key you bound.",
