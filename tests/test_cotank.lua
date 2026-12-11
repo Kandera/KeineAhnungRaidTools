@@ -1886,3 +1886,33 @@ do
     T.truthy(joined:find("wrap missing", 1, true), "probe names a missing secretwrap")
     T.truthy(joined:find("taunt sounds", 1, true), "probe counts registrations")
 end
+
+-- Live NumericRuleFormatterAPI is ObjectType Userdata. A fresh load skips the
+-- formatter the earlier tests cached for the session.
+do
+    local fresh = setmetatable({}, { __index = _G })
+    fresh.KART_Settings = {}
+    local kart = { L = {} }
+    fresh.KART = kart
+    function kart.IsEditModeActive() return false end
+    for _, path in ipairs({ "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua" }) do
+        local handle = assert(io.open(path, "r"))
+        local chunk = assert(loadstring(handle:read("*a"), "@" .. path))
+        handle:close()
+        setfenv(chunk, fresh)
+        chunk("KeineAhnungRaidTools", kart)
+    end
+    local points = {}
+    local savedString = _G.C_StringUtil
+    local formatter = newproxy(true)
+    getmetatable(formatter).__index = {
+        AddBreakpoint = function(_, point) points[#points + 1] = point end,
+    }
+    _G.C_StringUtil = {
+        CreateNumericRuleFormatter = function() return formatter end,
+    }
+    local opts = kart.CT.AuraDurationOptions()
+    T.eq(opts.textFormatter, formatter, "a userdata duration formatter is kept")
+    T.eq(points[1] and points[1].format, "%.1f", "and gets the tenth under 3s")
+    _G.C_StringUtil = savedString
+end

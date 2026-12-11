@@ -958,7 +958,12 @@ function CT.AuraDurationOptions()
     local create = C_StringUtil and C_StringUtil.CreateNumericRuleFormatter
     if type(create) ~= "function" then return {} end
     local ok, formatter = pcall(create)
-    if not ok or type(formatter) ~= "table" or not formatter.AddBreakpoint then return {} end
+    -- Live NumericRuleFormatterAPI is ObjectType Userdata, not a table.
+    local kind = type(formatter)
+    if not ok or (kind ~= "userdata" and kind ~= "table")
+        or type(formatter.AddBreakpoint) ~= "function" then
+        return {}
+    end
     local added = pcall(function()
         formatter:AddBreakpoint({ threshold = 0, step = 0.1, format = "%.1f" })
         formatter:AddBreakpoint({ threshold = 3, step = 1, format = "%.0f" })
