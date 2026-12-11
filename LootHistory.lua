@@ -2467,6 +2467,8 @@ local function ShowHistoryPageControls(f, totalPages)
         f.pageIndicator:Hide()
         f.prevPageBtn:Hide()
         f.nextPageBtn:Hide()
+        local m = f._lcPageMetrics
+        RestorePageGap(f, m and m.lineH)
     end
 end
 

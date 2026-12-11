@@ -2232,6 +2232,24 @@ local ok, err = xpcall(function()
                 tag .. " shows the first page short")
             T.eq(frame.scaleSlider:GetWidth() > narrowW, true,
                 tag .. " gives the scale track back for a shorter label")
+            -- One page hides the label. A refresh down to it gives the
+            -- footer its own widths back.
+            local base = frame._lcPageBase or {}
+            _G.GetScreenWidth = function() return 920 end
+            RaidSim.As(merrit, function()
+                lh.currentPage = 10
+                lh.Refresh()
+                merrit.env.KART_LootHistory = historyRows(3, true)
+                lh.Refresh()
+            end)
+            _G.GetScreenWidth = prevScreen
+            T.eq(pageLabel:IsShown(), false, tag .. " hides the label on one page")
+            T.eq(math.abs(frame.scaleSlider:GetWidth() - (base.slider or -1)) < 0.01, true,
+                tag .. " gives one page the whole scale track")
+            T.eq(math.abs(exportBtn:GetWidth() - (base.export or -1)) < 0.01, true,
+                tag .. " gives one page the whole export button")
+            T.eq(math.abs(frame.btnClear:GetWidth() - (base.clear or -1)) < 0.01, true,
+                tag .. " gives one page the whole clear button")
         end
         checkHistoryPageTight()
         -- The plan is taken while the window shows only "Normal". A later
