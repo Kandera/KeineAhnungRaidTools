@@ -2420,6 +2420,69 @@ local ok, err = xpcall(function()
             "a history event paints its row")
         columnFits(sendRow and sendRow.playerText, "a history event gives its name the width")
 
+        -- Typing paints at once. The column plan waits for a quiet 0.25 s,
+        -- one timer that restarts, and then runs once.
+        local layoutCalls = 0
+        local realLayout = lh.Layout
+        lh.Layout = function(...)
+            layoutCalls = layoutCalls + 1
+            return realLayout(...)
+        end
+        local longName = "Durchgehaltenvonlangerhand"
+        local function typeSearch(text)
+            RaidSim.As(merrit, function()
+                frame.searchBox:SetText(text)
+                frame.searchBox:GetScript("OnTextChanged")(frame.searchBox)
+            end)
+        end
+        RaidSim.As(merrit, function()
+            seedPlan({
+                { id = "plan-s1", epoch = 1, time = 2, item = "Sword", winner = "Ann",
+                  reason = "Need", difficulty = "Normal", exported = true },
+                { id = "plan-s2", epoch = 1, time = 1, item = "Helm", winner = longName,
+                  reason = "Need", difficulty = "Normal", exported = true },
+            })
+            showPlan()
+        end)
+        typeSearch("ann")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
+        layoutCalls = 0
+        typeSearch("an")
+        typeSearch("")
+        T.eq(layoutCalls, 0, "typing does not lay the window out at once")
+        T.eq(frame.countText:GetText() ~= nil and frame.rows[2] and frame.rows[2]:IsShown(), true,
+            "clearing the search paints both rows at once")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.1) end)
+        typeSearch("")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.2) end)
+        T.eq(layoutCalls, 0, "a new key restarts the quiet time")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.1) end)
+        T.eq(layoutCalls, 1, "the quiet time lays the window out once")
+        local longCell
+        for i = 1, #(frame.rows or {}) do
+            local r = frame.rows[i]
+            if r:IsShown() and r.playerText:GetText() == longName then longCell = r.playerText end
+        end
+        columnFits(longCell, "a cleared search gives the long name its width again")
+
+        -- Ten catch-up batches in a row are one layout.
+        local mayLog = lh.SenderMayLog
+        lh.SenderMayLog = function() return true end
+        layoutCalls = 0
+        RaidSim.As(merrit, function()
+            local _, epoch = lh.EnsureStore()
+            for i = 1, 10 do
+                local encoded = lh.EncodeRow({ id = "batch-" .. i, epoch = epoch, time = 100 + i,
+                    item = "item:" .. i, winner = "Batch" .. i, reason = "Need" })
+                lh.AcceptBatch(epoch .. lh.SEP .. "1" .. lh.SEP .. encoded, { sender = "Alric-TarrenMill" })
+            end
+        end)
+        T.eq(layoutCalls, 0, "a batch does not lay the window out at once")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
+        T.eq(layoutCalls, 1, "ten batches are one layout")
+        lh.SenderMayLog = mayLog
+        lh.Layout = realLayout
+
         RaidSim.As(merrit, function()
             seedPlan({ planShort })
             showPlan()

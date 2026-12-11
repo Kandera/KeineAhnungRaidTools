@@ -526,7 +526,8 @@ function LH.AcceptBatch(payload, ctx)
         if row and row.id and not LH.RowBeforeCutoff(row) and not LH.IsDeleted(row.id) then LH.Put(row) end
         n = n + 1
     end
-    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
+    -- Catch-up comes in runs. LH.RelayoutSoon lays out once after the run.
+    if LH.RelayoutSoon then LH.RelayoutSoon() end
 end
 
 function LH.RegisterRC(target)

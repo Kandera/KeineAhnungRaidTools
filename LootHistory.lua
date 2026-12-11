@@ -2163,6 +2163,24 @@ function LH.RelayoutIfShown()
     if LH.Layout then LH.Layout() end
 end
 
+-- Typing in the search and a run of catch-up batches paint at once, but the
+-- column plan measures every row (about 70 ms at 5000 rows in the harness).
+-- It runs once after 0.25 s without another call. One timer, restarted.
+-- C_Timer.NewTimer and its Cancel are UITimerDocumentation.lua:21.
+local RELAYOUT_QUIET = 0.25
+local relayoutTimer
+
+function LH.RelayoutSoon()
+    local f = LH.historyWindow
+    if not f or not f.IsShown or not f:IsShown() then return end
+    if LH.Refresh then LH.Refresh() end
+    if relayoutTimer then relayoutTimer:Cancel() end
+    relayoutTimer = C_Timer.NewTimer(RELAYOUT_QUIET, function()
+        relayoutTimer = nil
+        LH.RelayoutIfShown()
+    end)
+end
+
 local function PlaceAll()
     if LH.historyWindow then PlaceHistory(LH.historyWindow) end
     if LH.exportDialog then PlaceExport(LH.exportDialog) end
@@ -2180,7 +2198,7 @@ end
 
 local function OnSearchChanged(self)
     LH.filters.search = KAUtil.CaseFold(self:GetText() or "")
-    LH.RelayoutIfShown()
+    LH.RelayoutSoon()
 end
 
 local function BuildSearch(f, ui)
