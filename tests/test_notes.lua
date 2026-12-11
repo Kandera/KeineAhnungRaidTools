@@ -387,6 +387,30 @@ do
     T.eq(lastFlush, nil, "and does not send NT_FLUSH for the old next boss")
 
     resetNT()
+    env.KART_Settings.ntOrderByInstance["1:16"].skipped = {}
+    KARTTEST.aurasSecret = true
+    NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3497, "Next", 16, 20, 0)
+    KARTTEST.aurasSecret = false
+    KARTTEST.AdvanceTime(1.1)
+    lastFlush = select(2, flushSent())
+    T.eq(lastFlush, "NT_FLUSH:3497", "pulling the boss the held flush is for keeps that flush")
+
+    resetNT()
+    env.KART_Settings.ntOrderByInstance["1:16"].skipped = {}
+    KARTTEST.aurasSecret = true
+    NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
+    NT.SetCursor(3445)
+    NT.OnEvent("ENCOUNTER_START", 3445, "Other", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3445, "Other", 16, 20, 0)
+    KARTTEST.aurasSecret = false
+    KARTTEST.AdvanceTime(1.1)
+    nFlush = flushSent()
+    T.eq(nFlush, 0, "a pull of a clicked boss still drops the flush for the old next boss")
+    T.eq(env.KART_Settings.ntCursor, 3445, "and the clicked, pulled boss stays selected")
+
+    resetNT()
     KARTTEST.instance.mapID = 9001
     KARTTEST.instance.instanceType = "raid"
     KARTTEST.instance.difficultyID = 16

@@ -246,9 +246,12 @@ end
 
 -- Overlap with NT_FLUSH is the same click; a later visit must still Share this id.
 local flushWaitGen = 0
+-- The id the waiting flush will send; nil when none waits.
+local flushWaitCursor
 
 local function cancelScheduledFlush()
     flushWaitGen = flushWaitGen + 1
+    flushWaitCursor = nil
 end
 
 local function rememberQueuedShare()
@@ -519,6 +522,7 @@ end
 local function scheduleLeadFlush(cursor)
     if not cursor then return end
     flushWaitGen = flushWaitGen + 1
+    flushWaitCursor = cursor
     local myGen = flushWaitGen
     local function attempt()
         if myGen ~= flushWaitGen then return end
@@ -527,6 +531,7 @@ local function scheduleLeadFlush(cursor)
             C_Timer.After(1, attempt)
             return
         end
+        flushWaitCursor = nil
         if UnitIsGroupLeader("player") then
             if NT.LocalInstanceIsNotesRaid() then
                 NT.RequestFlush(cursor)
@@ -717,11 +722,11 @@ local function selectPulledBoss(encID, _, difficultyID)
         if order[i] == encID then known = true break end
     end
     if not known then return end
+    -- A flush still waiting for another boss would send that note after the
+    -- fight and put the cursor back. A flush for the pulled boss stays.
+    if flushWaitCursor and flushWaitCursor ~= encID then cancelScheduledFlush() end
     if tonumber(KART_Settings.ntCursor) == encID then return end
     KART_Settings.ntCursor = encID
-    -- The flush still waiting on the previous kill captured that next id.
-    -- Letting it run would send the old note and put the cursor back.
-    cancelScheduledFlush()
     NT.bumpAndPublish()
 end
 
