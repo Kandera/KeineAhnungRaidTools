@@ -2661,6 +2661,12 @@ do
     T.eq(env.KART_Settings.ntMapId, 0, "a town difficulty does not stamp the map")
     T.eq(env.KART_Settings.ntDiff, 0, "a town difficulty does not stamp the difficulty")
     T.eq(NT.HasPublishedStand(env.KART_Settings), false, "a town difficulty is not a published stand")
+    local savedInGroup = env.IsInGroup
+    env.IsInGroup = function() return false end
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 15, "solo, the own raid difficulty leaves the note majority")
+    T.eq(mapId, 2805, "solo still uses the inferred map")
+    env.IsInGroup = savedInGroup
     env.GetRaidDifficultyID = function() return 17 end
     mapId, diff = NT.RaidMapDiff()
     T.eq(diff, 15, "a non-notes difficulty leaves the note majority")

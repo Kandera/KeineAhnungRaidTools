@@ -212,9 +212,11 @@ end
 
 -- InstanceDocumentation.lua.annotated.lua:145-151. No secret mark. Environment All.
 -- Outside a notes-valid raid this is only the difficulty. The map stays inferred,
--- and nothing here is written into the published stand.
+-- and nothing here is written into the published stand. Solo, the setting is
+-- only the player's own (Wiki.lua:7264 IsInGroup), so the note majority stays.
 local function GroupRaidDifficulty()
     if type(GetRaidDifficultyID) ~= "function" then return nil end
+    if not IsInGroup() then return nil end
     local diff = GetRaidDifficultyID()
     local util = LibStub and LibStub("KAUtil-1.0", true)
     if util and util.IsSecret(diff) then return nil end
