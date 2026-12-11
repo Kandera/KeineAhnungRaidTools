@@ -775,6 +775,15 @@ local function FitInto(fs, maxW, height)
     if fs.SetWidth then fs:SetWidth(maxW) end
 end
 
+-- The note already doubled pipes so a color code in free text cannot close
+-- the line. Winner, reason, a non-link item, the filter buttons and the
+-- filter menus take the same escape. A real item link stays raw, and so do
+-- the reason color's own |cff and |r and the menu arrow's |T.
+-- Capture stores the raw string; there is no LC_HIST_BATCH filter.
+local function EscapePipes(text)
+    return (text or ""):gsub("|", "||")
+end
+
 local function WithArrow(label)
     local windows = KART.LCWindows
     local arrow = windows and windows.DropArrow and windows.DropArrow(14) or ""
@@ -1286,8 +1295,8 @@ local function FilterLabels(f)
     local player = f._playerLabel or KART.L.LH_FILTER_ALL_PLAYERS
     local reason = f._reasonLabel or KART.L.LH_FILTER_ALL_REASONS
     local bonus = LH.filters.hideBonus and KART.L.LH_BONUS_SHOW or KART.L.LH_BONUS_HIDE
-    f.btnPlayer.text:SetText(WithArrow(player))
-    f.btnReason.text:SetText(WithArrow(reason))
+    f.btnPlayer.text:SetText(WithArrow(EscapePipes(player)))
+    f.btnReason.text:SetText(WithArrow(EscapePipes(reason)))
     f.btnBonus.text:SetText(bonus)
     f.btnReset.text:SetText(KART.L.LH_BTN_RESET_FILTERS)
 end
@@ -2176,7 +2185,7 @@ local function BuildMenus(f, ui)
                 PickPlayer(f, nil, nil, nil)
             end)
             for _, p in ipairs(LH.GetUniquePlayers()) do
-                root:CreateButton(p.label, function()
+                root:CreateButton(EscapePipes(p.label), function()
                     PickPlayer(f, p.id, p.ids, p.label)
                 end)
             end
@@ -2194,7 +2203,7 @@ local function BuildMenus(f, ui)
                 PickReason(f, nil, nil)
             end)
             for _, r in ipairs(LH.GetUniqueReasons()) do
-                root:CreateButton(r, function()
+                root:CreateButton(EscapePipes(r), function()
                     PickReason(f, r, r)
                 end)
             end
@@ -2444,14 +2453,6 @@ local function BindItemHit(row)
         if type(link) ~= "string" or type(ChatEdit_InsertLink) ~= "function" then return end
         ChatEdit_InsertLink(link)
     end)
-end
-
--- The note already doubled pipes so a color code in free text cannot close
--- the line. Winner, reason, and a non-link item take the same escape.
--- A real item link stays raw, and so do the reason color's own |cff and |r.
--- Capture stores the raw string; there is no LC_HIST_BATCH filter.
-local function EscapePipes(text)
-    return (text or ""):gsub("|", "||")
 end
 
 local function BindNoteHit(row)

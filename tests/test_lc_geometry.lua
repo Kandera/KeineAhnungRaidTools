@@ -2296,6 +2296,37 @@ local ok, err = xpcall(function()
         columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
             "reset keeps the mythic difficulty whole")
 
+        -- A reason or a name with a pipe is text on the filter buttons and in
+        -- the menus, the same way the row cell escapes it.
+        local pipeReason = "|TInterface\\Icons\\INV_Misc_QuestionMark:0|t Need"
+        local pipeRow = {
+            id = "plan-pipe", epoch = 1, time = 1787097650, item = "Pipe Blade",
+            winner = "Pi|pe", reason = pipeReason, difficulty = "Normal", exported = true,
+        }
+        local reasonLabels, playerLabels
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort, pipeRow })
+            showPlan()
+            lh.Layout()
+            frame.btnReason:Click()
+            reasonLabels = table.concat(KARTTEST.MenuLabels(), "\n")
+            T.eq(KARTTEST.ClickMenu(pipeReason:gsub("|", "||")), true,
+                "the reason menu lists the escaped reason")
+            frame.btnPlayer:Click()
+            playerLabels = table.concat(KARTTEST.MenuLabels(), "\n")
+            T.eq(KARTTEST.ClickMenu("Pi||pe"), true, "the player menu lists the escaped name")
+        end)
+        T.eq(reasonLabels:find(pipeReason, 1, true), nil, "the reason menu has no raw texture escape")
+        T.eq((playerLabels:gsub("||", "")):find("|", 1, true), nil,
+            "the player menu has no single pipe")
+        T.eq(lh.filters.reason, pipeReason, "the reason filter keeps the raw value")
+        local reasonCaption = frame.btnReason.text:GetText() or ""
+        local playerCaption = frame.btnPlayer.text:GetText() or ""
+        T.eq(reasonCaption:sub(1, #pipeReason + 2), (pipeReason:gsub("|", "||")),
+            "the reason button shows the escaped reason")
+        T.eq(playerCaption:sub(1, 6), "Pi||pe", "the player button shows the escaped name")
+        RaidSim.As(merrit, function() frame.btnReset:Click() end)
+
         RaidSim.As(merrit, function()
             -- Older than time(), so the award paints on row 1.
             seedPlan({ {
