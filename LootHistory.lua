@@ -1774,6 +1774,10 @@ local function PlaceFooter(f, m)
     local rightLimit = m.winW - 12 - clearW - 8 - exportW - 8
     f._lcPageLeft = leftLimit
     f._lcPageRight = rightLimit
+    f._lcPageBase = {
+        left = leftLimit, right = rightLimit,
+        slider = sliderW, clear = clearW, export = exportW,
+    }
     f._lcPageCap = indCap
     f._lcPageMetrics = m
     PlacePaging(f, m, leftLimit, rightLimit, indCap)
@@ -1830,6 +1834,29 @@ local function ClipButtonText(btn, lineH)
     FitInto(btn.text, inner, lineH or 14)
 end
 
+-- Every refresh starts from the widths PlaceFooter set. Otherwise a long
+-- label would keep the scale track and the export buttons narrow for every
+-- shorter label after it.
+local function RestorePageGap(f, lineH)
+    local base = f._lcPageBase
+    if not base then return end
+    local slider = f.scaleSlider
+    if slider and slider.SetWidth then slider:SetWidth(base.slider) end
+    local footer = f.footer
+    if f.btnClear and f.btnExport then
+        f.btnClear:SetWidth(base.clear)
+        f.btnExport:SetWidth(base.export)
+        ClipButtonText(f.btnClear, lineH)
+        ClipButtonText(f.btnExport, lineH)
+        if footer then
+            Anchor(f.btnClear, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -12, 8)
+            Anchor(f.btnExport, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -(12 + base.clear + 8), 8)
+        end
+    end
+    f._lcPageLeft = base.left
+    f._lcPageRight = base.right
+end
+
 -- The short page label keeps its measured width. The scale track and the
 -- export buttons give up width so the cluster still clears both of them.
 local function OpenPageGap(f, need, lineH)
@@ -1882,6 +1909,7 @@ local function FitPageIndicator(f)
     local ind = f.pageIndicator
     local m = f._lcPageMetrics
     if not ind or not m or type(cap) ~= "number" then return end
+    RestorePageGap(f, m.lineH)
     local leftLimit = f._lcPageLeft or 0
     local rightLimit = f._lcPageRight
     if type(rightLimit) ~= "number" then rightLimit = leftLimit + cap end

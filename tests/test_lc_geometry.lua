@@ -2200,6 +2200,38 @@ local ok, err = xpcall(function()
                 tag .. " keeps the page label clear of export")
             T.eq(frame.scaleSlider:GetWidth() < 72, true,
                 tag .. " gives the scale track to the page label")
+            -- A refresh starts from the footer's own widths, not from the
+            -- last narrowing. At 920 the short label of page 10 takes part
+            -- of the scale track. The same page twice takes the same part,
+            -- and the shorter label of page 1 gives some of it back.
+            _G.GetScreenWidth = function() return 920 end
+            RaidSim.As(merrit, function()
+                lh.currentPage = 1
+                lh.Layout()
+                lh.currentPage = 10
+                lh.Refresh()
+            end)
+            local baseW = frame._lcPageBase and frame._lcPageBase.slider or 72
+            local narrowW = frame.scaleSlider:GetWidth()
+            local narrowExport = exportBtn:GetWidth()
+            local narrowPrev = prevBtn:GetLeft()
+            T.eq(narrowW > 1 and narrowW < baseW, true, tag .. " takes part of the scale track")
+            RaidSim.As(merrit, function() lh.Refresh() end)
+            T.eq(math.abs(frame.scaleSlider:GetWidth() - narrowW) < 0.01, true,
+                tag .. " narrows the scale the same amount twice")
+            T.eq(math.abs(exportBtn:GetWidth() - narrowExport) < 0.01, true,
+                tag .. " narrows export the same amount twice")
+            T.eq(math.abs(prevBtn:GetLeft() - narrowPrev) < 0.01, true,
+                tag .. " keeps the page cluster where it was")
+            RaidSim.As(merrit, function()
+                lh.currentPage = 1
+                lh.Refresh()
+            end)
+            _G.GetScreenWidth = prevScreen
+            T.eq(pageLabel:GetText(), string.format("1/%d", pages or 0),
+                tag .. " shows the first page short")
+            T.eq(frame.scaleSlider:GetWidth() > narrowW, true,
+                tag .. " gives the scale track back for a shorter label")
         end
         checkHistoryPageTight()
         -- The plan is taken while the window shows only "Normal". A later
