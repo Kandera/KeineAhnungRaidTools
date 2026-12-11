@@ -536,6 +536,120 @@ do
     T.eq(scroll:GetVerticalScroll(), 36, "a stale scroll range does not pin the wheel")
 end
 
+-- Dragging the thumb moves the scroll by the same fraction of the range.
+do
+    local scroll, _, thumb = ns:CreateScrollArea(UIParent, nil)
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    scroll:UpdateScrollVisibility(240)
+    local grip = scroll.thumbGrip
+    T.eq(type(grip), "table", "the thumb has a drag grip")
+    T.eq(thumb:GetLeft() ~= nil, true, "the thumb is on screen")
+    local scale = scroll:GetEffectiveScale()
+    local top = thumb:GetTop()
+    KARTTEST.cursorX = (thumb:GetLeft() or 0) * scale
+    KARTTEST.cursorY = top * scale
+    grip:GetScript("OnMouseDown")(grip)
+    grip:GetScript("OnDragStart")(grip)
+    local drawn = thumb:GetHeight()
+    local travel = (scroll:GetHeight() - 8) - drawn
+    local dest = top - travel / 2
+    KARTTEST.cursorY = dest * scale
+    grip:GetScript("OnUpdate")(grip)
+    local range = 140
+    T.eq(math.abs(scroll:GetVerticalScroll() - range / 2) < 1, true,
+        "dragging the thumb halfway scrolls halfway")
+    dest = top - travel
+    KARTTEST.cursorY = dest * scale
+    grip:GetScript("OnUpdate")(grip)
+    T.eq(math.abs(scroll:GetVerticalScroll() - range) < 1, true,
+        "dragging the thumb to the end scrolls to the end")
+    grip:GetScript("OnDragStop")(grip)
+    T.eq(grip:GetScript("OnUpdate"), nil, "the drag releases the thumb")
+end
+
+-- A click in the middle of the thumb must not jump the list when the
+-- pointer has not moved. grab is the offset from that click to the top.
+do
+    local scroll, _, thumb = ns:CreateScrollArea(UIParent, nil)
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    scroll:UpdateScrollVisibility(240)
+    scroll:SetVerticalScroll(70)
+    scroll:UpdateScrollVisibility(240)
+    local grip = scroll.thumbGrip
+    local before = scroll:GetVerticalScroll()
+    local scale = scroll:GetEffectiveScale()
+    local mid = thumb:GetTop() - (thumb:GetHeight() / 2)
+    KARTTEST.cursorX = (thumb:GetLeft() or 0) * scale
+    KARTTEST.cursorY = mid * scale
+    grip:GetScript("OnMouseDown")(grip)
+    grip:GetScript("OnDragStart")(grip)
+    grip:GetScript("OnUpdate")(grip)
+    T.eq(math.abs(scroll:GetVerticalScroll() - before) < 1, true,
+        "a still thumb keeps the scroll")
+    grip:GetScript("OnDragStop")(grip)
+end
+
+-- Hiding the window mid-drag has to drop OnUpdate. Showing it again and
+-- moving the cursor must not keep scrolling.
+do
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(220, 140)
+    host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local scroll, _, thumb = ns:CreateScrollArea(host, nil)
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+    scroll:UpdateScrollVisibility(240)
+    local grip = scroll.thumbGrip
+    local scale = scroll:GetEffectiveScale()
+    local top = thumb:GetTop()
+    KARTTEST.cursorX = (thumb:GetLeft() or 0) * scale
+    KARTTEST.cursorY = top * scale
+    grip:GetScript("OnMouseDown")(grip)
+    grip:GetScript("OnDragStart")(grip)
+    local before = scroll:GetVerticalScroll()
+    host:Hide()
+    host:Show()
+    KARTTEST.cursorY = (top - 80) * scale
+    local still = grip:GetScript("OnUpdate")
+    if still then still(grip) end
+    T.eq(grip:GetScript("OnUpdate"), nil, "hiding the window releases the thumb")
+    T.eq(math.abs(scroll:GetVerticalScroll() - before) < 1, true,
+        "showing the window does not keep scrolling")
+end
+
+-- Parent hide/show reaches shown children and leaves their shown flag alone.
+-- A hidden child, and a child whose parent is already hidden, stay quiet.
+do
+    local host = CreateFrame("Frame", nil, UIParent)
+    local child = CreateFrame("Frame", nil, host)
+    local quiet = CreateFrame("Frame", nil, host)
+    quiet:Hide()
+    local hides, shows, quietHides, quietShows = 0, 0, 0, 0
+    child:SetScript("OnHide", function() hides = hides + 1 end)
+    child:SetScript("OnShow", function() shows = shows + 1 end)
+    quiet:SetScript("OnHide", function() quietHides = quietHides + 1 end)
+    quiet:SetScript("OnShow", function() quietShows = quietShows + 1 end)
+    host:Hide()
+    T.eq(hides, 1, "hiding a parent tells a shown child")
+    T.eq(child:IsShown(), true, "a parent hide leaves the child shown")
+    T.eq(quietHides, 0, "a parent hide skips a child that is already hidden")
+    local late = CreateFrame("Frame", nil, host)
+    local lateHides, lateShows = 0, 0
+    late:SetScript("OnHide", function() lateHides = lateHides + 1 end)
+    late:SetScript("OnShow", function() lateShows = lateShows + 1 end)
+    late:Hide()
+    T.eq(lateHides, 0, "hiding a child of a hidden parent does not run OnHide")
+    late:Show()
+    T.eq(lateShows, 0, "showing a child of a hidden parent waits for the parent")
+    host:Show()
+    T.eq(shows, 1, "showing a parent tells a shown child")
+    T.eq(lateShows, 1, "showing a parent tells a child that was shown while hidden")
+    T.eq(quietShows, 0, "showing a parent skips a hidden child")
+    T.eq(child:IsShown(), true, "the child stays shown after the parent returns")
+end
+
 do
     local f = CreateFrame("Frame", nil, UIParent)
     f:Show()

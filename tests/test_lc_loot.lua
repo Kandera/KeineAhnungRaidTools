@@ -73,6 +73,8 @@ local realPosition = UnitPosition
 local prevMale = LOCALIZED_CLASS_NAMES_MALE
 local prevFemale = LOCALIZED_CLASS_NAMES_FEMALE
 local prevClasses = ITEM_CLASSES_ALLOWED
+local realSecret = _G.issecretvalue
+local realLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
 
 local function restore()
     print = realPrint
@@ -82,7 +84,7 @@ local function restore()
     _G.LOCALIZED_CLASS_NAMES_MALE = prevMale
     _G.LOCALIZED_CLASS_NAMES_FEMALE = prevFemale
     _G.ITEM_CLASSES_ALLOWED = prevClasses
-    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = nil end
+    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = realLockdown end
     if sim then sim.failCallback = nil end
     if KARTTEST.instance then KARTTEST.instance.instanceType = "raid" end
     KARTTEST.inGuildGroup = nil
@@ -97,7 +99,7 @@ local function restore()
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime = {}
     if C_TooltipInfo and realBagTip then C_TooltipInfo.GetBagItem = realBagTip end
-    _G.issecretvalue = nil
+    _G.issecretvalue = realSecret
     KARTTEST.restrictions = {}
     if bramor and bramor.member then bramor.member.offline = false end
     if sim then
@@ -1105,7 +1107,7 @@ local ok, err = xpcall(function()
     T.eq(alric.KART.LC.diag.sent, sentBefore + 1, "half a second does not send the answer again")
     T.eq(alric.KART.LC.diag.retried, retriedBefore, "half a second does not count a retry")
     T.eq(alric.KART.LC.diag.dropped, droppedBefore, "the answer is not dropped")
-    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    _G.C_ChatInfo.InChatMessagingLockdown = realLockdown
     RaidSim.As(alric, function()
         KARTTEST.SetRestriction(1, 0)
     end)
@@ -1351,7 +1353,7 @@ local ok, err = xpcall(function()
         RaidSim.As(bramor, function()
             secretReading = bramor.KART.LCTrade.TradeReading(0, 1)
         end)
-        _G.issecretvalue = nil
+        _G.issecretvalue = realSecret
         T.is_nil(secretReading, "a secret trade line is not read")
         KARTTEST.bags = {}
         KARTTEST.bagTradeTime = {}
@@ -1535,7 +1537,7 @@ local ok, err = xpcall(function()
         T.eq(alric.env.KART_Settings.lcSheet.distributor, peerBefore,
             "the raid does not hear the sheet during lockdown")
         T.eq(bramor.KASC.diag.sendHeldBack, heldBefore + 1, "the sheet waits until comms return")
-        _G.C_ChatInfo.InChatMessagingLockdown = nil
+        _G.C_ChatInfo.InChatMessagingLockdown = realLockdown
         refill()
         RaidSim.As(bramor, function() bramor.KASC:OnRestrictionChanged(1, 0) end)
         T.eq(alric.env.KART_Settings.lcSheet.distributor, ALRIC,
@@ -1599,7 +1601,7 @@ local ok, err = xpcall(function()
         flag(false)
         T.is_nil(merrit.KART.LC.State(), "off drops the live log")
         flag(true)
-        _G.C_ChatInfo.InChatMessagingLockdown = nil
+        _G.C_ChatInfo.InChatMessagingLockdown = realLockdown
         RaidSim.As(merrit, function() merrit.KASC:OnRestrictionChanged(1, 0) end)
         T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), givenBefore, "off drops the waiting sends")
         local gearMid = #RaidSim.Sent(sim, "CL_GEAR")
@@ -1680,7 +1682,7 @@ local ok, err = xpcall(function()
                 "the sender keeps the last of the three")
             T.eq(bramor.KASC.diag.sendHeldBack, queuedBefore + 3,
                 "three different sheets wait")
-            _G.C_ChatInfo.InChatMessagingLockdown = nil
+            _G.C_ChatInfo.InChatMessagingLockdown = realLockdown
             refill()
             RaidSim.As(bramor, function() bramor.KASC:OnRestrictionChanged(1, 0) end)
             T.eq(alric.env.KART_Settings.lcSheet.council, true,

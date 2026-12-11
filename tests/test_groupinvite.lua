@@ -309,6 +309,67 @@ do
 end
 
 do
+    -- The combat reply is false once the pull is over, and the other replies
+    -- answer a whisper the sender can repeat. A locked whisper is dropped.
+    local prevRoster = KARTTEST.SnapshotRoster()
+    local prevCombat = KARTTEST.inCombat
+    local prevUnit = KARTTEST.activeUnit
+    local soloBefore = KARTTEST.solo
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    KARTTEST.solo = {}
+    KARTTEST.SetRaid({
+        { name = "Kandera", realm = "TarrenMill", leader = true },
+    })
+    KARTTEST.activeUnit = "raid1"
+    KARTTEST.inCombat = true
+    KART.inviteAutoReplyAt = {}
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    Invite("inv", "Merrit-TarrenMill")
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    KARTTEST.FireEvent("ENCOUNTER_END")
+    KARTTEST.AdvanceTime(2)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    KARTTEST.inCombat = prevCombat
+    KARTTEST.activeUnit = prevUnit
+    KARTTEST.solo = soloBefore
+    KARTTEST.RestoreRoster(prevRoster)
+    T.eq(#KARTTEST.chat, 0, "an auto-reply is dropped while chat is locked")
+    T.eq(#KARTTEST.chat, 0, "and it is not sent when the lockdown ends")
+end
+
+do
+    -- C_BattleNet.SendWhisper is HasRestrictions. The same reply is dropped.
+    local prevRoster = KARTTEST.SnapshotRoster()
+    local prevUnit = KARTTEST.activeUnit
+    local soloBefore = KARTTEST.solo
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    KARTTEST.solo = {}
+    KARTTEST.SetParty({
+        { name = "Corvin", realm = "TarrenMill", leader = true },
+        { name = "Merrit", realm = "TarrenMill" },
+    })
+    KARTTEST.activeUnit = "player"
+    KART.inviteAutoReplyAt = {}
+    accounts[82] = { gameAccountInfo = { characterName = "Alric", realmName = "TarrenMill" } }
+    local bnSent = {}
+    env.C_BattleNet.SendWhisper = function(id, text)
+        bnSent[#bnSent + 1] = { id = id, text = text }
+    end
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    BNInvite("inv", 82)
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    KARTTEST.FireEvent("ENCOUNTER_END")
+    KARTTEST.AdvanceTime(2)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    KARTTEST.activeUnit = prevUnit
+    KARTTEST.solo = soloBefore
+    KARTTEST.RestoreRoster(prevRoster)
+    T.eq(#bnSent, 0, "a Battle.net auto-reply is dropped while chat is locked")
+    T.eq(#bnSent, 0, "and it is not sent when the lockdown ends")
+end
+
+do
     KART.inviteAutoReplyAt = {}
     KARTTEST.ClearChat()
     Invite("inv", "Kandera-TarrenMill")

@@ -29,7 +29,7 @@ ignore = { "211/addonName", "611", "612" }
 files["tests/"] = {
     -- Long linear cases are normal in a test file. The ceiling applies to addon code.
     max_cyclomatic_complexity = false,
-    globals = { "T", "KARTTEST", "NSAPI", "UIParent", "C_ChatInfo", "C_Item", "strmatch",
+    globals = { "T", "KARTTEST", "NSAPI", "UIParent", "C_ChatInfo", "C_PartyInfo", "C_Item", "strmatch",
                 "wipe", "UnitExists", "UnitName", "UnitGUID", "UnitIsPlayer", "UnitOwnerGUID",
                 "UnitIsGroupLeader",
                 "UnitIsGroupAssistant", "IsInRaid", "IsInGroup", "GetNumGroupMembers",
@@ -43,7 +43,8 @@ files["tests/"] = {
                 -- Tests stub and mutate these; the addon treats them as read-only client/neighbour
                 -- globals, so they stay in read_globals for addon files.
                 "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "C_LootHistory", "RCLootCouncil", "RCLootCouncilML",
-                "GetBuildInfo",
+                "GetBuildInfo", "geterrorhandler", "print", "GetWeaponEnchantInfo", "C_PaperDollInfo",
+                "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
 }
 
@@ -78,6 +79,7 @@ read_globals = {
     "CreateFrame", "UIParent", "GameTooltip", "GameFontHighlightSmall", "Item", "PixelUtil",
     "TooltipComparisonManager", "GameTooltip_SuppressAutomaticCompareItem",
     "InCombatLockdown", "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
+    "IsModifiedClick", "HandleModifiedItemClick",
     "ChatEdit_InsertLink",
     -- Secret values (Midnight): data the client refuses to let an addon read. Absent on older
     -- clients, which is why KAUtil.IsSecret tests for it rather than calling it outright.
@@ -116,6 +118,7 @@ read_globals = {
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
     "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "C_PaperDollInfo", "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
     "TradeFrame", "TradeFrameRecipientNameText", "TradeFrameTradeButton",
@@ -128,10 +131,11 @@ read_globals = {
     "LOOT_ROLL_TYPE_PASS", "LOOT_ROLL_TYPE_NEED", "LOOT_ROLL_TYPE_GREED", "LOOT_ROLL_TYPE_DISENCHANT",
     -- Chat / time / misc
     "SendChatMessage", "GetTime", "GetTimePreciseSec", "LoggingCombat", "hooksecurefunc",
+    "geterrorhandler",
     "DEFAULT_CHAT_FRAME", "WorldMapFrame",
     "RegisterStateDriver", "UnregisterStateDriver", "CompactRaidFrameManager_UpdateShown",
     "ColorPickerFrame", "StaticPopup_Show", "AddonCompartmentFrame", "MenuUtil",
-    "C_ChatInfo", "C_InstanceEncounter", "C_Item", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
+    "C_ChatInfo", "C_InstanceEncounter", "C_Item", "ItemLocation", "C_AddOns", "C_ChallengeMode", "C_TransmogCollection",
     "C_EncodingUtil", "Enum",
     "C_MountJournal", "C_PetJournal", "C_ToyBox", "C_TooltipInfo", "C_CVar", "GetBuildInfo",
     "LE_PARTY_CATEGORY_HOME", "LE_PARTY_CATEGORY_INSTANCE",

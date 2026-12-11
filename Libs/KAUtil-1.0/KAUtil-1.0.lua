@@ -1,6 +1,9 @@
 -- KAUtil-1.0: string, group, item-link and table helpers shared by every KA addon and by the
--- other KA libraries. No dependencies, no user-visible strings, no state.
-local MAJOR, MINOR = "KAUtil-1.0", 7
+-- other KA libraries. No dependencies, no user-visible strings. The only state is the
+-- set of fault texts CallReported has already handed to the error handler, the chat
+-- gate bound at load, the chat lines SendChat is holding until that gate opens, and
+-- the report click token BeginHeldReport last issued for each channel.
+local MAJOR, MINOR = "KAUtil-1.0", 9
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -230,5 +233,199 @@ function KAUtil.MergeDefaults(dst, defaults)
         elseif dst[k] == nil then
             dst[k] = v
         end
+    end
+end
+
+-- xpcall is Core/Lua/basic.lua:350. The handler is the second argument, and
+-- the call's own arguments follow it. geterrorhandler is Core/Data/Wiki.lua:9078.
+-- The report runs inside that handler, while the throwing frame is still on
+-- the stack, so the error window can read it. The same text is handed over
+-- once per addon session, so one bad row does not fill the error window. The
+-- key is the text Lua hands us, including the call site. The handler itself
+-- must not throw: a broken error window must not stop the loot path. unpack
+-- stops at the first nil (Lua 5.1). A caller that needs the result treats a
+-- missing one as failure.
+local reportedFaults = {}
+
+local function ReportOnce(err)
+    local key = tostring(err)
+    if reportedFaults[key] then return end
+    reportedFaults[key] = true
+    local getter = geterrorhandler
+    if type(getter) ~= "function" then return end
+    local got, report = pcall(getter)
+    if not got or type(report) ~= "function" then return end
+    pcall(report, err)
+end
+
+function KAUtil.CallReported(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local packed = { xpcall(fn, ReportOnce, ...) }
+    if packed[1] then return unpack(packed) end
+    return false
+end
+
+-- SendChatMessage is ChatInfoDocumentation.lua.annotated.lua:555 and HasRestrictions.
+-- The global is the shim in live Blizzard_DeprecatedChatInfo/Deprecated_ChatInfo.lua:8,
+-- loaded only while loadDeprecationFallbacks is set. The lock itself is not read here.
+-- KASC owns that read (Enum.ChatMessagingLockdownReason, ketho Core/Data/Enum.lua:1504:
+-- ActiveEncounter, ActiveMythicKeystoneOrChallengeMode, ActivePvPMatch). Trash combat
+-- is not a lock. This library asks the instance BindChatGate stored, and it registers
+-- no events of its own. A missing gate is an older or partial load: chat stays open.
+-- A throw or a secret answer from the gate is held. What a locked send actually does
+-- in the client is not in the annotation.
+--
+-- hold true keeps one generic line per channel, target and text (kind "hold"), at most ten.
+-- A report click calls BeginHeldReport first. That drops the held report lines of that
+-- channel only and returns a token. Each line of the click is kind "report" and carries
+-- the token; a stale token is ignored, so an older click does not send or announce.
+-- Report lines have their own cap of ten. A whisper is kind "whisper": the same target
+-- and the same text are one line, at most forty, and a whisper never drops a report.
+-- KASC wakes one attempt when its gate opens. PLAYER_REGEN_ENABLED only wakes that
+-- attempt. It is not a lock end by itself. A line that is locked again at the attempt
+-- is dropped.
+local heldChat
+local chatGate
+local chatWatching
+local reportEpoch = {}
+local HELD_MAX, REPORT_MAX, WHISPER_MAX = 10, 10, 40
+
+local function ChatHeld()
+    if type(chatGate) ~= "table" or type(chatGate.IsChatHeld) ~= "function" then
+        return false
+    end
+    local ok, held = pcall(chatGate.IsChatHeld, chatGate)
+    if not ok or KAUtil.IsSecret(held) then return true end
+    return held == true
+end
+
+local function DispatchChat(message, chatType, languageID, target)
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage
+    if type(send) ~= "function" then send = SendChatMessage end
+    if type(send) ~= "function" then return false end
+    send(message, chatType, languageID, target)
+    return true
+end
+
+local function FlushHeldChat()
+    if not heldChat or #heldChat == 0 then return end
+    if ChatHeld() then return end
+    local lines = heldChat
+    heldChat = nil
+    for i, line in ipairs(lines) do
+        C_Timer.After((i - 1) * 0.5, function()
+            if not ChatHeld() then
+                DispatchChat(line[1], line[2], line[3], line[4])
+            end
+        end)
+    end
+end
+
+local function CountKind(kind)
+    local n = 0
+    for i = 1, #heldChat do
+        if heldChat[i][5] == kind then n = n + 1 end
+    end
+    return n
+end
+
+local function DropOldestKind(kind)
+    for i = 1, #heldChat do
+        if heldChat[i][5] == kind then
+            table.remove(heldChat, i)
+            return
+        end
+    end
+end
+
+local function RememberLine(message, chatType, languageID, target, kind, same, max)
+    heldChat = heldChat or {}
+    for i = #heldChat, 1, -1 do
+        if same(heldChat[i]) then table.remove(heldChat, i) end
+    end
+    heldChat[#heldChat + 1] = { message, chatType, languageID, target, kind }
+    while CountKind(kind) > max do DropOldestKind(kind) end
+end
+
+-- Drops the held report lines of this channel and returns the token the new click
+-- must pass. Another channel's report lines stay. A timer that still holds the
+-- previous token does not queue.
+function KAUtil.BeginHeldReport(chatType)
+    local epoch = (reportEpoch[chatType] or 0) + 1
+    reportEpoch[chatType] = epoch
+    if heldChat then
+        for i = #heldChat, 1, -1 do
+            local line = heldChat[i]
+            if line[5] == "report" and line[2] == chatType then
+                table.remove(heldChat, i)
+            end
+        end
+    end
+    return epoch
+end
+
+-- Called once from the KASC that loaded beside this copy. A second call must not
+-- register the flush again, or one open gate would send the queue twice.
+function KAUtil.BindChatGate(gate)
+    if type(gate) ~= "table" or type(gate.WhenChatOpens) ~= "function" then return end
+    chatGate = gate
+    if chatWatching then return end
+    chatWatching = true
+    gate:WhenChatOpens(FlushHeldChat)
+end
+
+function KAUtil.SendChat(message, chatType, languageID, target, hold, reportToken)
+    if type(message) ~= "string" or message == "" then return nil end
+    -- A report line from an older click is neither sent nor queued. nil matches nil,
+    -- so a report that never called BeginHeldReport still queues.
+    if hold == "report" and reportToken ~= reportEpoch[chatType] then return nil end
+    if not ChatHeld() then
+        return DispatchChat(message, chatType, languageID, target)
+    end
+    if hold == "report" then
+        RememberLine(message, chatType, languageID, target, "report", function(line)
+            return line[5] == "report" and line[1] == message
+                and line[2] == chatType and line[4] == target
+        end, REPORT_MAX)
+    elseif hold == "whisper" then
+        RememberLine(message, chatType, languageID, target, "whisper", function(line)
+            return line[5] == "whisper" and line[1] == message and line[4] == target
+        end, WHISPER_MAX)
+    elseif hold then
+        RememberLine(message, chatType, languageID, target, "hold", function(line)
+            return line[5] == "hold" and line[1] == message
+                and line[2] == chatType and line[4] == target
+        end, HELD_MAX)
+    end
+    return false
+end
+
+-- Temporary weapon enchants. Live Shared/Deprecated_12_1_0.lua:44 maps the old
+-- global onto C_PaperDollInfo.GetTemporaryEnchantmentInfo, one hand at a time.
+-- ketho 0.22.3 does not list that C_ function. The return shape callers already
+-- unpack is four values per hand: present, milliseconds left, charges, enchant
+-- id, main then off then ranged. Slot numbers are INVSLOT_* (Constants.lua.annotated.lua:168).
+-- Without the C_ function, or without the slot numbers, the global is the Forever path.
+function KAUtil.WeaponEnchantInfo()
+    local ask = C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo
+    local main, off, ranged = INVSLOT_MAINHAND, INVSLOT_OFFHAND, INVSLOT_RANGED
+    if type(ask) == "function" and main and off and ranged then
+        local values, offset = {}, 1
+        for _, slot in ipairs({ main, off, ranged }) do
+            local ok, info = pcall(ask, slot)
+            if ok and type(info) == "table" then
+                values[offset] = true
+                values[offset + 1] = info.remainingTimeMs
+                values[offset + 2] = info.chargesRemaining
+                values[offset + 3] = info.enchantID
+            else
+                values[offset] = false
+            end
+            offset = offset + 4
+        end
+        return unpack(values, 1, offset - 1)
+    end
+    if type(GetWeaponEnchantInfo) == "function" then
+        return GetWeaponEnchantInfo()
     end
 end

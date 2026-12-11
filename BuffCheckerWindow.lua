@@ -646,10 +646,23 @@ function KART.WhisperMissingConsumables()
         end
     end
     local delay = 0
+    local pending, heldCount = 0, 0
     for _, name in ipairs(order) do
         local msg = string.format(L.BC_WHISPER_MISSING, table.concat(byPlayer[name], ", "))
         local target = name
-        C_Timer.After(delay, function() SendChatMessage(msg, "WHISPER", nil, target) end)
+        pending = pending + 1
+        C_Timer.After(delay, function()
+            -- The list still matters after the pull, so a locked whisper is sent once
+            -- when chat opens again. One local line per click, with the count.
+            local sent = KAUtil.SendChat(msg, "WHISPER", nil, target, "whisper")
+            if sent == false then heldCount = heldCount + 1 end
+            pending = pending - 1
+            local pattern = L.BC_WHISPER_LATER
+            if pending == 0 and heldCount > 0
+                and type(pattern) == "string" and pattern ~= "" then
+                print("|cff00ff00KART:|r " .. string.format(pattern, heldCount))
+            end
+        end)
         delay = delay + 0.5
     end
 end
@@ -660,8 +673,12 @@ function KART.ReportMissingBuffs()
     -- organized premade raids this tool is for; posting into LFR/LFG instance chat is deliberately
     -- not supported. Do not re-flag.
     local channel = IsInRaid() and "RAID" or "PARTY"
-    
+    -- One token per click. Lines from the previous click of this channel are dropped
+    -- here, not inside each timer, so the lines of this click stay together.
+    local epoch = KAUtil.BeginHeldReport(channel)
+
     local delay = 0
+    local toldHold = false
     for _, buff in ipairs(KART.BuffData) do
         local list = KART.MissingBuffs[buff.id]
         if list and #list > 0 then
@@ -677,7 +694,14 @@ function KART.ReportMissingBuffs()
                 lines = SplitNameLines(label .. ": ", list)
             end
             for _, line in ipairs(lines or {}) do
-                C_Timer.After(delay, function() SendChatMessage(line, channel) end)
+                C_Timer.After(delay, function()
+                    local sent = KAUtil.SendChat(line, channel, nil, nil, "report", epoch)
+                    -- Chat is locked, so this is a local line, once per click.
+                    if sent == false and not toldHold then
+                        toldHold = true
+                        print("|cff00ff00KART:|r " .. (L.BC_REPORT_LATER or ""))
+                    end
+                end)
                 delay = delay + 0.5 -- Verzögerung zwischen den Nachrichten zum Schutz vor Disconnects
             end
         end

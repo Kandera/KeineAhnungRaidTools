@@ -197,7 +197,12 @@ KART.InGameChangelog = {
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
             "**The loot council reads a winner when the loot history updates.** It still checks on a timer when that update never comes.",
+            "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",
+            "**A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.",
+            "**A BoE recipe stays tradable.** The trade window no longer locks it, and a chat-link click follows the key you bound.",
+            "**A warbound item stays locked.** The trade row locks when its window ends, and the panel icon follows the chat-link key.",
             "**A stuck trade is written down.** /kart probe trade off stops that reading.",
+            "**Council window scrollbars can be dragged.**",
             "**The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.",
             "**A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.",
             "**A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman.",

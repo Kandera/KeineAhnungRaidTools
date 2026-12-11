@@ -497,7 +497,7 @@ local function ApplyOilState(unit, shortName, buff)
     end
 
     if UnitIsUnit(unit, "player") then
-        local hasMH, mhExp, _, mhID, hasOH, ohExp, _, ohID = GetWeaponEnchantInfo()
+        local hasMH, mhExp, _, mhID, hasOH, ohExp, _, ohID = KAUtil.WeaponEnchantInfo()
         if KAGS.SlotNeedsOil(16) then rate(hasMH and mhID or 0, mhExp) end
         if KAGS.SlotNeedsOil(17) then rate(hasOH and ohID or 0, ohExp) end
     else

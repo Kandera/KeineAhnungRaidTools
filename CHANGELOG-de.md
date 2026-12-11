@@ -9,7 +9,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 ## [5.0.0] - Unveröffentlicht
 ### Geändert
 - **Das Loot-Council liest den Gewinner, sobald die Loot-Historie sich aktualisiert.** Kommt das Update nicht, prüft es weiter über einen Timer.
+- **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Derselbe Fehler wird einmal gemeldet, und RCs eigene Vergabe bleibt unangetastet.
+- **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Flüstern aus dem Fenster warten ebenfalls, und es sagt, wie viele nach dem Kampf gesendet werden. Eine Spott-Ansage in der Sperre entfällt.
 - **Ein hängender Handel wird aufgeschrieben.** /kart probe trade off schaltet das ab.
+- **Scrollleisten der Council-Fenster lassen sich ziehen.**
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard (die Regler gibt es seit Juli nicht mehr).** Alte gespeicherte Werte gelten nicht mehr.
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
@@ -24,6 +27,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Ein BoE-Rezept bleibt handelbar.** Das Handelsfenster sperrt es nicht mehr, nur weil die Handelsfrist fehlt. Ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast.
+- **Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt.** Die Handelszeile sperrt, wenn die Frist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 - **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.
 - **Ein gezogenes Handelsfenster bleibt liegen.** Es rückt nur zurück, wenn es den Bildschirm verließe. Der 16-px-Abstand gilt nur für den Standardplatz.
 - **Ein Council-Test färbt die Platzhalter nach Klasse.** Die sechs Namen sind Todesritter, Magier, Priester, Paladin, Schurke und Schamane im Panel, im Stimmen-Tooltip und im Handel.
