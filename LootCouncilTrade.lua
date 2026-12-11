@@ -875,7 +875,8 @@ local function MakeBadge(parent)
     function badge:SetBadge(text, r, g, b, bgAlpha)
         self.text:SetText(text or "")
         self.text:SetTextColor(r or 1, g or 1, b or 1)
-        local w = (self.text:GetStringWidth() or 0) + 16
+        local measured = KART.LCWindows and KART.LCWindows.TextWidth(self.text) or 0
+        local w = (measured or 0) + 16
         if w < 40 then w = 40 end
         self:SetWidth(w)
         if self.SetBackdropColor then self:SetBackdropColor(r or 1, g or 1, b or 1, bgAlpha or 0.25) end
@@ -1212,6 +1213,14 @@ local function OfferOf(group, classed)
     return "done"
 end
 
+-- Trade tests boot without the shared chrome file. The button still has a
+-- width then: the label measure is zero and the 64px floor stands.
+local function RemindWidth(text)
+    local windows = KART.LCWindows
+    if not windows or not windows.TextWidth then return 0 end
+    return windows.TextWidth(text) or 0
+end
+
 local function PlaceButton(card, group, classed, m)
     local btn = card.tradeBtn
     if not btn then return end
@@ -1223,7 +1232,7 @@ local function PlaceButton(card, group, classed, m)
     if btn.text then btn.text:SetText(TradeText("LC_TRADE_REMIND")) end
     local wide = 64
     if btn.text and btn.text.GetStringWidth then
-        wide = math.max(64, (btn.text:GetStringWidth() or 0) + 16)
+        wide = math.max(64, RemindWidth(btn.text) + 16)
     end
     local head = HeadBand(m)
     btn:SetSize(1, math.max(18, m.btnH - 2))
@@ -1509,7 +1518,8 @@ local function PlaceCountBadge(frame, anchor, mid, m)
 end
 
 local function TitleLimit(frame, badge)
-    local limit = tradeTitle.GetStringWidth and tradeTitle:GetStringWidth() or 0
+    local windows = KART.LCWindows
+    local limit = windows and windows.TextWidth and windows.TextWidth(tradeTitle) or 0
     if not badge or not badge.GetLeft or not frame.GetLeft then return limit end
     local left, edge = frame:GetLeft(), badge:GetLeft()
     if type(left) ~= "number" or type(edge) ~= "number" then return limit end
@@ -1586,7 +1596,7 @@ local function PlaceEmpty(m)
     note:SetTextColor(0.62, 0.64, 0.68)
     local windows = KART.LCWindows
     if windows and windows.FitText then
-        windows.FitText(note, note:GetStringWidth(), m.lineH)
+        windows.FitText(note, windows.TextWidth(note), m.lineH)
     end
     note:Show()
 end

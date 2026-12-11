@@ -1804,6 +1804,103 @@ local ok, err = xpcall(function()
         gripFollows(scroll, gripTag .. " trade", true)
     end)
 
+    do
+        -- A narrowed box must grow again. GetStringWidth stops at the box, so
+        -- measuring with it keeps the line at the old width.
+        local function cycle(windows, fs, label)
+            fs:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+            fs:SetWordWrap(false)
+            fs:SetText("Council")
+            fs:SetWidth(1)
+            local w13 = windows.FitText(fs, 800, 16)
+            fs:SetFont("Fonts\\FRIZQT__.TTF", 20, "")
+            local w20 = windows.FitText(fs, 800, 16)
+            T.eq(w20 > w13 + 1, true, label .. " font 20 widens a narrowed line")
+            fs:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+            fs:SetText("Council vote grows further")
+            local wider = windows.FitText(fs, 800, 16)
+            T.eq(wider > w13 + 1, true, label .. " a longer line widens the box again")
+        end
+        RaidSim.As(bramor, function()
+            local windows = bramor.KART.LCWindows
+            bramor.KART.LCVote.Show()
+            bramor.KART.LCPanel.Show()
+            bramor.KART.LCTrade.Show()
+            local hist = bramor.KART.LH.historyWindow
+            if not hist or not hist:IsShown() then bramor.KART.LH.Toggle() end
+            hist = bramor.KART.LH.historyWindow
+            local lines = {
+                { fs = bramor.KART.LCVote.Window().title, label = "vote" },
+                { fs = bramor.KART.LCPanel.Window().title, label = "panel" },
+                { fs = bramor.KART.LCTrade.Frame().title, label = "trade" },
+                { fs = hist.title, label = "history" },
+            }
+            for i = 1, #lines do
+                cycle(windows, lines[i].fs, lines[i].label)
+            end
+            local state = bramor.KART.LC.State()
+            if type(state) == "table" then state.test = true end
+            local vote = bramor.KART.LCVote.Window()
+            bramor.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            })
+            vote.title:SetWidth(8)
+            if vote.testTag then vote.testTag:SetWidth(8) end
+            windows.Layout()
+            local title = vote.title
+            local full = title:GetUnboundedStringWidth()
+            T.eq(title:GetText(), bramor.KART.L.LC_VOTE_TITLE,
+                "the test-session title keeps its words at font 13")
+            T.eq(title:GetWidth() + SLOP >= full, true,
+                "the test-session title is not shortened when it fits at font 13")
+            bramor.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            vote.title:SetWidth(8)
+            windows.Layout()
+            full = title:GetUnboundedStringWidth()
+            T.eq(title:GetWidth() + SLOP >= full, true,
+                "the test-session title is not shortened when it fits at font 20")
+            local tag = vote.testTag
+            T.eq(tag and tag:IsShown() or false, true, "the test session shows its tag")
+            T.eq(tag and tag:GetText() or "", "[TEST]",
+                "the tag keeps the full suffix when it fits")
+            local tagFull = tag and tag:GetUnboundedStringWidth() or 0
+            T.eq(tag and tag:GetWidth() + SLOP >= tagFull, true,
+                "the test tag is not shortened when it fits at font 20")
+            -- A tight row keeps the title. The suffix is what shortens, and
+            -- it hides only once the title itself does not fit.
+            T.eq(type(windows.FitTitle), "function",
+                "a tight row can fit the title before the suffix")
+            if windows.FitTitle and tag then
+                title:SetFont("Fonts\\FRIZQT__.TTF", 13, "")
+                title:SetText(bramor.KART.L.LC_VOTE_TITLE)
+                tag:SetFont("Fonts\\FRIZQT__.TTF", 10, "")
+                tag:SetText("[TEST]")
+                tag:Show()
+                local titleFull = title:GetUnboundedStringWidth()
+                local suffixFull = tag:GetUnboundedStringWidth()
+                windows.FitTitle(title, tag, titleFull + suffixFull + 6, 16)
+                T.eq(title:GetWidth() + SLOP >= titleFull, true,
+                    "a roomy row keeps the full title")
+                T.eq(tag:IsShown(), true, "a roomy row keeps the suffix")
+                T.eq(tag:GetWidth() + SLOP >= suffixFull, true,
+                    "a roomy row keeps the full suffix")
+                windows.FitTitle(title, tag, titleFull + 10, 16)
+                T.eq(title:GetWidth() + SLOP >= titleFull, true,
+                    "a tight row keeps the title and shortens the suffix")
+                T.eq(tag:IsShown(), true, "a tight row still shows a short suffix")
+                T.eq(tag:GetWidth() + 1 < suffixFull, true,
+                    "a tight row shortens the suffix before the title")
+                windows.FitTitle(title, tag, titleFull - 8, 16)
+                T.eq(title:GetWidth() + SLOP < titleFull, true,
+                    "a title that does not fit is the one that shortens")
+                T.eq(tag:IsShown(), false,
+                    "a title that does not fit hides the suffix")
+            end
+        end)
+    end
+
     KARTTEST.AdvanceTime(0.3)
     if os.getenv("KART_LC_UI_TIME") then
         print(string.format("lc-geometry %.4fs", os.clock() - started))

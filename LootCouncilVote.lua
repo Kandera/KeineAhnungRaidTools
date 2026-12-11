@@ -531,7 +531,7 @@ end
 
 local function ChipWidth(btn, zoneW)
     local label = btn and btn.label
-    local tw = label and label.GetStringWidth and label:GetStringWidth() or 0
+    local tw = label and LCWindows.TextWidth(label) or 0
     if type(tw) ~= "number" or tw < 1 then tw = 24 end
     local w = math.max(52, tw + 16)
     if w > zoneW then w = zoneW end
@@ -744,7 +744,7 @@ local function PlaceFooter(m)
     foot:Show()
     local label = btn.text
     label:SetText(Text("LC_VOTE_SETTINGS"))
-    local tw = label.GetStringWidth and label:GetStringWidth() or 40
+    local tw = LCWindows.TextWidth(label)
     if type(tw) ~= "number" or tw < 1 then tw = 40 end
     btn:ClearAllPoints()
     btn:SetPoint("RIGHT", foot, "RIGHT", -6, 0)
@@ -790,9 +790,7 @@ local function PlaceTestTag(minimized, testing)
     end
     if tag.SetFont then tag:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
     tag:SetText(minimized and "[T]" or "[TEST]")
-    local width = LCWindows.FitText(tag, tag:GetStringWidth(), 18)
     tag:Show()
-    return width
 end
 
 -- True while this character still owes an answer on an open session.
@@ -857,15 +855,21 @@ local function PlaceHeader(m, minimized, state, shown)
         if frame.minBtn then badge:SetPoint("RIGHT", frame.minBtn, "LEFT", -8, 0) end
         badge:Show()
     end
-    local reserved = 0
-    if testing then reserved = PlaceTestTag(minimized, true) + 6 end
+    PlaceTestTag(minimized, testing)
     local title = frame.title
     if title then
         title:ClearAllPoints()
         title:SetPoint("LEFT", frame, "TOPLEFT", 14, -m.headerH / 2)
         title:SetText(Text("LC_VOTE_TITLE"))
         title:Show()
-        LCWindows.CapTitle(title, badge, 6, m.lineH, reserved)
+        local room
+        local left = title.GetLeft and title:GetLeft()
+        local edge = badge and badge.GetLeft and badge:GetLeft()
+        if type(left) == "number" and type(edge) == "number" then
+            room = edge - left - 6
+        end
+        local tag = testing and frame.testTag or nil
+        LCWindows.FitTitle(title, tag, room, m.lineH)
     end
     if testing and frame.testTag and title then
         frame.testTag:ClearAllPoints()
@@ -909,7 +913,7 @@ local function PlaceEmpty(m)
     note:ClearAllPoints()
     note:SetPoint("TOP", frame, "TOP", 0, -(m.headerH + 24))
     note:SetText(Text("LC_VOTE_EMPTY"))
-    LCWindows.FitText(note, note:GetStringWidth(), m.lineH)
+    LCWindows.FitText(note, LCWindows.TextWidth(note), m.lineH)
     note:Show()
 end
 
