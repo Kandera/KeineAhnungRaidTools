@@ -308,6 +308,11 @@ local REASON_WAIT = {
     ["kandidat wählt die antwort aus, bitte warten"] = true,
 }
 
+-- RC's German "Personal Loot - Non tradeable" and "- Rejected Trade" are
+-- "Persönliche Beute – Nicht handelbar" and "– Handel abgelehnt" (RC
+-- Locale/deDE.lua:516-517). They are personal loot like the English lines.
+local PERSO_DE = KAUtil.CaseFold("Persönliche Beute")
+
 local function ReasonRaw(reason)
     if type(reason) ~= "string" then return "" end
     return (reason:match("^%s*(.-)%s*$")) or ""
@@ -321,7 +326,8 @@ function LH.DisplayReason(reason)
         or fold == "bonusbeute" then
         return REASON_BONUS
     end
-    if fold == "pl" or (fold and fold:find("personal loot", 1, true)) then
+    if fold == "pl" or (fold and (fold:find("personal loot", 1, true)
+        or fold:find(PERSO_DE, 1, true))) then
         return REASON_PERSO
     end
     if fold and REASON_WAIT[fold] then return REASON_NONE end

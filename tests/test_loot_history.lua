@@ -777,8 +777,8 @@ LH.filters.search = ""
 -- Max's live counts name these strings: Bonus Loot 380, BONUSROLL 19,
 -- Bonusbeute 5, Personal Loot - Non tradeable 126, PL 3, empty 6, and one
 -- English wait. One row each is enough. Two Bonus Loot rows make that
--- color the group color. The German personal-loot line does not contain
--- "personal loot", so it stays the stored text.
+-- color the group color. RC's German personal-loot lines (Locale/deDE.lua
+-- 516-517) are PersoLoot like the English ones.
 local gold = { r = 1, g = 0.8, b = 0 }
 local dark = { r = 0.2, g = 0.2, b = 0.2 }
 local blue = { r = 0.2, g = 0.4, b = 0.9 }
@@ -803,7 +803,9 @@ local sources = {
     { reason = "Mainspec", color = green, shown = "Mainspec" },
     { reason = "Upgrade", color = gold, shown = "Upgrade" },
     { reason = "Upgrade", color = blue, shown = "Upgrade" },
-    { reason = "Persönliche Beute – Nicht handelbar", shown = "Persönliche Beute – Nicht handelbar" },
+    { reason = "Persönliche Beute – Nicht handelbar", shown = "PersoLoot" },
+    { reason = "Persönliche Beute – Handel abgelehnt", shown = "PersoLoot" },
+    { reason = "PERSÖNLICHE BEUTE – NICHT HANDELBAR", shown = "PersoLoot" },
 }
 local log, nBonus, nNone = {}, 0, 0
 for i = 1, #sources do
@@ -853,7 +855,7 @@ for i = 1, #sources do
     end
 end
 T.eq(table.concat(LH.GetUniqueReasons(), "|"),
-    "BiS Overall|BonusLoot|Mainspec|No Reason|PersoLoot|Persönliche Beute – Nicht handelbar|Upgrade",
+    "BiS Overall|BonusLoot|Mainspec|No Reason|PersoLoot|Upgrade",
     "the reason menu shows the collapsed names")
 -- A filter does not change a group's color. Only the dark BONUSROLL row is
 -- left, and it still paints the gold of the most common bonus source.
@@ -887,13 +889,20 @@ LH._lastFilterSig = nil
 LH.Refresh()
 T.eq(window.countText:GetText(), string.format("%d of %d entries", nNone, #sources),
     "the empty filter keeps a blank reason and both wait lines")
-LH.filters.reason = "Persönliche Beute – Nicht handelbar"
+LH.filters.reason = "PersoLoot"
 LH._lastFilterSig = nil
 LH.Refresh()
-T.eq(window.countText:GetText(), "1 of 20 entries",
-    "the German personal loot line stays its own filter")
-T.eq(window.rows[1].reasonText:GetText(), "Persönliche Beute – Nicht handelbar",
-    "the German personal loot line is not PersoLoot")
+T.eq(window.countText:GetText(), string.format("6 of %d entries", #sources),
+    "the PersoLoot filter keeps the English and the German lines")
+local germanJson = LH.BuildRCLootCouncilJSON({ log[20] })
+T.truthy(germanJson:find('"response":"PersoLoot"', 1, true), "JSON maps the German personal loot line")
+-- The export maps the reason and keeps the response id raw.
+local rawIdJson = LH.BuildRCLootCouncilJSON({
+    { id = "raw-id", epoch = 1, time = 1787097600, item = "Blade", winner = "Ann",
+      reason = "Bonus Loot", responseID = "BONUSROLL" },
+})
+T.truthy(rawIdJson:find('"response":"BonusLoot"', 1, true), "JSON maps the bonus reason")
+T.truthy(rawIdJson:find('"responseID":"BONUSROLL"', 1, true), "JSON keeps the response id raw")
 LH.filters.reason = nil
 LH.filters.search = ""
 LH._lastFilterSig = nil
