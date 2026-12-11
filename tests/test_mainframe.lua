@@ -379,10 +379,10 @@ do
         me.env.KART_Settings.wuModuleEnabled = true
         me.env.NSRT = nil
         NT._encountersForMap = function()
-            return { { id = 3470, name = "Nekzali" } }
+            return { { id = 3470, name = "Nekzali" }, { id = 3471, name = "Second" } }
         end
         local key = NT.CurrentMapKey()
-        me.env.KART_Settings.ntOrderByInstance[key] = { order = { 3470 }, skipped = {} }
+        me.env.KART_Settings.ntOrderByInstance[key] = { order = { 3470, 3471 }, skipped = {} }
         local _, diff = NT.RaidMapDiff()
         local diffName = NT.DIFFICULTY_NAMES[diff]
         KART.WU.bosses = {{
@@ -413,18 +413,26 @@ do
         T.eq(type(tick), "function", "a notes drag watches the button")
         if tick then tick(row) end
         T.eq(stops, 1, "a notes drag ends when the button is up")
-        -- A hide mid-drag: no stop and no move after the next show.
+        row:SetScript("OnDragStop", orig)
+        -- A hide mid-drag: no stop and no move after the next show. The second
+        -- row is dragged and the cursor sits on the first, so a stale stop
+        -- would move a boss.
+        local src = KART.NT.bossListFrame.rows[2]
+        local srcStop = src:GetScript("OnDragStop")
         stops = 0
+        src:SetScript("OnDragStop", function(...)
+            stops = stops + 1
+            return srcStop(...)
+        end)
         local moves = 0
         local origMove = KART.NT.Move
         KART.NT.Move = function(...)
             moves = moves + 1
             return origMove(...)
         end
-        _G.IsMouseButtonDown = function() return true end
         -- The row has to be on screen, or Hide runs no OnHide.
         local shown = {}
-        local p = row:GetParent()
+        local p = src:GetParent()
         while p do
             if not p:IsShown() then
                 shown[#shown + 1] = p
@@ -432,23 +440,34 @@ do
             end
             p = p:GetParent()
         end
-        T.eq(row:IsVisible(), true, "the notes row is on screen")
-        row:GetScript("OnDragStart")(row)
-        T.eq(KART.NT._dragFrom, row.index, "a notes drag remembers its row")
-        row:Hide()
+        T.eq(src:IsVisible(), true, "the notes row is on screen")
+        local sc = row:GetEffectiveScale()
+        local savedX, savedY = KARTTEST.cursorX, KARTTEST.cursorY
+        KARTTEST.cursorX = (row:GetLeft() + row:GetRight()) / 2 * sc
+        KARTTEST.cursorY = (row:GetTop() + row:GetBottom()) / 2 * sc
+        _G.IsMouseButtonDown = function() return true end
+        src:GetScript("OnDragStart")(src)
+        T.eq(KART.NT._dragFrom, src.index, "a notes drag remembers its row")
+        src:Hide()
         _G.IsMouseButtonDown = function() return false end
-        row:Show()
-        tick = row:GetScript("OnUpdate")
-        if tick then tick(row, 0) end
+        src:Show()
+        tick = src:GetScript("OnUpdate")
+        if tick then tick(src, 0) end
         T.eq(tick, nil, "a hidden notes drag leaves no update")
         T.eq(stops, 0, "a hidden notes drag runs no late stop")
         T.eq(moves, 0, "a hidden notes drag moves no boss")
         T.is_nil(KART.NT._dragFrom, "a hide drops the notes drag")
-        T.eq(row:GetAlpha(), 1, "a hide clears the drag highlight")
+        T.eq(src:GetAlpha(), 1, "a hide clears the drag highlight")
+        -- Control: the same drop without a hide moves the boss.
+        moves = 0
+        src:GetScript("OnDragStart")(src)
+        src:GetScript("OnDragStop")(src)
+        T.eq(moves, 1, "a drop on the first row moves the boss")
+        KARTTEST.cursorX, KARTTEST.cursorY = savedX, savedY
         KART.NT.Move = origMove
+        src:SetScript("OnDragStop", srcStop)
         for i = #shown, 1, -1 do shown[i]:Hide() end
         _G.IsMouseButtonDown = prevDown
-        row:SetScript("OnDragStop", orig)
     end
     KART.NT._encountersForMap = nil
     KART.WU.bosses = {}
