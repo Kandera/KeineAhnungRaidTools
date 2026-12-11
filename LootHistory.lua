@@ -2084,12 +2084,19 @@ function LH.RelayoutIfShown()
     if LH.Layout then LH.Layout() end
 end
 
+local function PlaceAll()
+    if LH.historyWindow then PlaceHistory(LH.historyWindow) end
+    if LH.exportDialog then PlaceExport(LH.exportDialog) end
+end
+
+-- A throw inside the pass must not leave the guard set, or every later
+-- layout would return early until a reload.
 function LH.Layout()
     if layingOut then return end
     layingOut = true
-    if LH.historyWindow then PlaceHistory(LH.historyWindow) end
-    if LH.exportDialog then PlaceExport(LH.exportDialog) end
+    local ok, err = pcall(PlaceAll)
     layingOut = false
+    if not ok then error(err, 0) end
 end
 
 local function OnSearchChanged(self)
