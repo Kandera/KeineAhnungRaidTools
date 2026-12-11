@@ -331,6 +331,19 @@ do
     T.eq(env._shared and env._shared[1], "NSI_REM_SHARE", "deferred flush Load & Sends")
 
     resetNT()
+    env.KART_Settings.ntOrderByInstance["1:16"].skipped = {}
+    KARTTEST.aurasSecret = true
+    NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
+    NT.OnEvent("ENCOUNTER_START", 3445, "Other", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3445, "Other", 16, 20, 0)
+    KARTTEST.aurasSecret = false
+    KARTTEST.AdvanceTime(1.1)
+    nFlush, lastFlush = flushSent()
+    T.eq(env.KART_Settings.ntCursor, 3445, "a pull during a held flush keeps that boss after the wipe")
+    T.eq(nFlush, 0, "a pull drops the flush that was waiting on the previous kill")
+    T.eq(lastFlush, nil, "and does not send NT_FLUSH for the old next boss")
+
+    resetNT()
     KARTTEST.instance.mapID = 9001
     KARTTEST.instance.instanceType = "raid"
     KARTTEST.instance.difficultyID = 16

@@ -196,6 +196,7 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**Pulling a different boss drops the note that was waiting out the fight.**",
             "**Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.",
             "**Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.",
             "**The Taunt Swap line can read itself aloud.** That stays off until you choose Speech.",
@@ -390,6 +391,7 @@ KART.InGameChangelogForever = {
     {
         version = "5.0.0",
         entries = {
+            "**Pulling a different boss drops the note that was waiting out the fight.**",
             "**Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.",
             "**Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.",
             "**The Taunt Swap line can read itself aloud.** That stays off until you choose Speech.",

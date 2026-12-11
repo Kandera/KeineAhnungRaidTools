@@ -717,6 +717,9 @@ local function selectPulledBoss(encID)
     if wasSkipped then skipped[encID] = nil end
     if not wasSkipped and tonumber(KART_Settings.ntCursor) == encID then return end
     KART_Settings.ntCursor = encID
+    -- The flush still waiting on the previous kill captured that next id.
+    -- Letting it run would send the old note and put the cursor back.
+    cancelScheduledFlush()
     NT.bumpAndPublish()
 end
 
