@@ -1336,10 +1336,11 @@ local function HistoryFontLarge()
     return type(size) == "number" and size > 13
 end
 
--- GetScreenWidth is UIParent.lua. The set width is in frame units, and the
--- on-screen span is that width times the frame scale. The room is what is
--- left of the screen to the right of the current left edge, so a window that
--- is not at x = 0 does not grow past the close button.
+-- GetScreenWidth is UIParent.lua, in UIParent points. GetLeft is in this
+-- frame's own points, the same space as GetWidth and the SetPoint offsets
+-- (ScriptRegion:GetRect). Dividing the screen into that space and then
+-- subtracting the left edge is the room to the right. Subtracting first
+-- treats the left edge as screen points and lets a scaled window past it.
 local function ScreenPx()
     if type(GetScreenWidth) == "function" then
         local w = GetScreenWidth()
@@ -1364,7 +1365,7 @@ local function FrameBudget(f)
         local got = f:GetLeft()
         if type(got) == "number" and got > 0 then left = got end
     end
-    local room = (ScreenPx() - left) / scale
+    local room = ScreenPx() / scale - left
     if room < 200 then room = 200 end
     return room
 end

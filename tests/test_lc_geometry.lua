@@ -2310,8 +2310,11 @@ local ok, err = xpcall(function()
         -- Scale 127 multiplies a font-20 window that was planned at 100.
         -- The slider callback has to lay out again. PlaceHistory already
         -- applies the scale, so the callback must not loop back into it.
+        -- GetLeft and GetWidth share the frame's own space. The on-screen
+        -- right edge is both of them times the frame scale.
         local function historyScreenRight(box)
-            return (box:GetLeft() or 0) + (box:GetWidth() or 0) * (box:GetScale() or 1)
+            local scale = box:GetScale() or 1
+            return ((box:GetLeft() or 0) + (box:GetWidth() or 0)) * scale
         end
         local wideRows = {}
         for i = 1, 4 do

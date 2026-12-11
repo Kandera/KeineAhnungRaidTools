@@ -643,10 +643,22 @@ local function ResolveRect(frame, stack)
         if rel and relX and ownX and ANCHOR_Y[relPoint] and ANCHOR_Y[point] then
             local rr = ResolveRect(rel, stack)
             if rr then
-                horiz[#horiz + 1] = { frac = ownX, at = rr.l + relX * rr.w + (ox or 0) }
+                -- GetLeft is in the frame's own space (ScriptRegion:GetRect).
+                -- The relative point is in the parent's space, so it is
+                -- converted before the offset, which is already in child space.
+                -- Scale 1 leaves every existing anchor where it was.
+                local relScale = rel.GetScale and rel:GetScale() or 1
+                local ownScale = frame.GetScale and frame:GetScale() or 1
+                if type(relScale) ~= "number" or relScale <= 0 then relScale = 1 end
+                if type(ownScale) ~= "number" or ownScale <= 0 then ownScale = 1 end
+                local into = relScale / ownScale
+                horiz[#horiz + 1] = {
+                    frac = ownX,
+                    at = (rr.l + relX * rr.w) * into + (ox or 0),
+                }
                 vert[#vert + 1] = {
                     frac = ANCHOR_Y[point],
-                    at = rr.b + ANCHOR_Y[relPoint] * rr.h + (oy or 0),
+                    at = (rr.b + ANCHOR_Y[relPoint] * rr.h) * into + (oy or 0),
                 }
             end
         end
