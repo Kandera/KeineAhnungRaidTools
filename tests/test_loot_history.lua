@@ -680,7 +680,6 @@ T.eq(KART_LootHistory[1].boss, "", "an empty boss string is kept")
 KART.L = KART.L or {}
 KART.L.LH_COUNT_FORMAT = "%d of %d entries"
 KART.L.LH_PAGE_INDICATOR = "Page %d / %d"
-KART.L.LH_NO_REASON = "No reason"
 KART.UI = KART.UI or {}
 function KART.UI:RegisterLabel() end
 function KART.UI:GetRowStripeColor() return 0.2, 0.2, 0.2 end

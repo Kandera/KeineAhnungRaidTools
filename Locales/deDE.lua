@@ -338,7 +338,6 @@ KART.L_deDE = {
     LH_VOTE_WINNERS        = "Bereits vergeben",
     LH_DELETE_CONFIRM_TEXT = "Diesen Eintrag aus der Loot-Historie löschen? Das kann nicht rückgängig gemacht werden.",
     LH_TIP_DELETE          = "Eintrag löschen.",
-    LH_NO_REASON           = "Ohne Grund",
     LH_EMPTY               = "Noch keine Einträge.",
     LH_COUNT_FORMAT        = "%d von %d Einträgen",
     LH_PAGE_INDICATOR      = "Seite %d / %d",
