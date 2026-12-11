@@ -1712,6 +1712,45 @@ do
 end
 
 do
+    local _, lm = F.NewRaid()
+    WithDurability({ [1] = { 199, 200 } }, function()
+        RaidSim.As(lm, function()
+            T.eq(lm.KART.OwnDurabilityPercent(), 99, "199 of 200 rounds down to 99, not up to a whole 100")
+        end)
+    end)
+    -- A real secret number reads as a number; the stub marks the plain value secret.
+    WithDurability({ [1] = { 50, 100 }, [5] = { 77, 100 } }, function()
+        KARTTEST.secretValues[77] = true
+        RaidSim.As(lm, function()
+            T.is_nil(lm.KART.OwnDurabilityPercent(), "one secret slot refuses the whole reading")
+        end)
+        KARTTEST.secretValues[77] = nil
+    end)
+end
+
+do
+    local sim, lm = F.NewRaid()
+    KARTTEST.now = KARTTEST.now + 10
+    RaidSim.ClearLog(sim)
+    local function asks()
+        KARTTEST.AdvanceTime(0)
+        local n = 0
+        for _, e in ipairs(sim.log) do
+            if e.msg == "REQ_DUR" then n = n + 1 end
+        end
+        return n
+    end
+    RaidSim.As(lm, function() lm.KART.RequestDurability() end)
+    T.eq(asks(), 1, "the first refresh asks the raid for durability")
+    KARTTEST.now = KARTTEST.now + 4.9
+    RaidSim.As(lm, function() lm.KART.RequestDurability() end)
+    T.eq(asks(), 1, "a second refresh within 5 s does not ask again")
+    KARTTEST.now = KARTTEST.now + 0.2
+    RaidSim.As(lm, function() lm.KART.RequestDurability() end)
+    T.eq(asks(), 2, "after 5 s the next refresh asks again")
+end
+
+do
     local sim, lm = F.NewRaid()
     local alric = sim.byName.Alric
     Say(alric, "DUR:40")

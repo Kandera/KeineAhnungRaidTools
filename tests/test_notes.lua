@@ -321,6 +321,28 @@ do
     NT.OnEvent("ENCOUNTER_END", 3497, "Next", 16, 20, 0)
     T.eq(env.KART_Settings.ntCursor, 3497, "a wipe leaves the pulled boss selected")
 
+    -- The real path: the client fires ENCOUNTER_START at the module's event frame.
+    resetNT()
+    KARTTEST.FireEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "the event frame hands a pull to the cursor")
+    resetNT()
+    env.KART_Settings.ntModuleEnabled = false
+    KARTTEST.FireEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3470, "with the module off a pull leaves the cursor")
+    T.eq(#env._ntSent, 0, "and publishes nothing")
+
+    -- A real secret number reads as a number; the stub marks the plain value secret.
+    resetNT()
+    KARTTEST.secretValues[3497] = true
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    KARTTEST.secretValues[3497] = nil
+    T.eq(env.KART_Settings.ntCursor, 3470, "a secret encounter id leaves the cursor")
+    KARTTEST.secretValues[15] = true
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 15, 20)
+    KARTTEST.secretValues[15] = nil
+    T.eq(env.KART_Settings.ntCursor, 3470, "a secret difficulty leaves the cursor")
+    T.eq(#env._ntSent, 0, "and neither publishes")
+
     resetNT()
     NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
     T.eq(env.KART_Settings.ntCursor, 3497, "kill advances cursor via NextAfter")
@@ -2667,6 +2689,10 @@ do
     T.eq(diff, 15, "solo, the own raid difficulty leaves the note majority")
     T.eq(mapId, 2805, "solo still uses the inferred map")
     env.IsInGroup = savedInGroup
+    KARTTEST.secretValues[16] = true
+    mapId, diff = NT.RaidMapDiff()
+    KARTTEST.secretValues[16] = nil
+    T.eq(diff, 15, "a secret group difficulty leaves the note majority")
     env.GetRaidDifficultyID = function() return 17 end
     mapId, diff = NT.RaidMapDiff()
     T.eq(diff, 15, "a non-notes difficulty leaves the note majority")
