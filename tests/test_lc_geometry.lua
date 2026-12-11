@@ -2402,6 +2402,24 @@ local ok, err = xpcall(function()
         columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
             "a mythic award keeps the difficulty whole")
 
+        -- A bonus roll or auto-award arrives through RC's history event. It
+        -- paints and replans like every other write.
+        RaidSim.As(merrit, function()
+            seedPlan({ {
+                id = "plan-send-old", epoch = 1, time = 1,
+                item = "Sword", winner = "Ann", reason = "Need",
+                difficulty = "Normal", exported = true,
+            } })
+            showPlan()
+            lh.Layout()
+            lh.OnHistorySend({ lootWon = "item:77", response = "Bonus Loot" },
+                "Durchgehalten", nil)
+        end)
+        local sendRow = frame.rows and frame.rows[1]
+        T.eq(sendRow and sendRow.playerText:GetText(), "Durchgehalten",
+            "a history event paints its row")
+        columnFits(sendRow and sendRow.playerText, "a history event gives its name the width")
+
         RaidSim.As(merrit, function()
             seedPlan({ planShort })
             showPlan()

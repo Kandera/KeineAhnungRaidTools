@@ -224,6 +224,7 @@ function LH.OnHistorySend(history, winner, session)
     SendRow(row, nil)
     LH._loggedThisCall = true
     print("|cffffd100KART:|r " .. (row.winner or "") .. " " .. (row.item or ""))
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
 
 -- RC drops the history event when logging is off or the award reason says log = false.
