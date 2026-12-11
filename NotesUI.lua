@@ -242,8 +242,10 @@ function NT.RefreshBossList() -- luacheck: ignore 561
                 self:SetScript("OnUpdate", function()
                     paintDragHighlight(self)
                 end)
+                if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
             end)
             row:SetScript("OnDragStop", function()
+                if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(row) end
                 local dest = rowAtCursor()
                 local from = NT._dragFrom
                 NT._dragFrom = nil

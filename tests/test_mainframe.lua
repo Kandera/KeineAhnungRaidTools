@@ -399,8 +399,63 @@ do
     T.eq(row and row.nameText:GetText():find("%(2%)") ~= nil, true,
         "the row shows the invite count")
     T.truthy(row and row.btnInvite and row.btnRemove, "Invite and Remove sit on the row")
+    if row then
+        local stops = 0
+        local orig = row:GetScript("OnDragStop")
+        row:SetScript("OnDragStop", function(...)
+            stops = stops + 1
+            return orig(...)
+        end)
+        local prevDown = _G.IsMouseButtonDown
+        _G.IsMouseButtonDown = function() return false end
+        row:GetScript("OnDragStart")(row)
+        local tick = row:GetScript("OnUpdate")
+        T.eq(type(tick), "function", "a notes drag watches the button")
+        if tick then tick(row) end
+        T.eq(stops, 1, "a notes drag ends when the button is up")
+        _G.IsMouseButtonDown = prevDown
+        row:SetScript("OnDragStop", orig)
+    end
     KART.NT._encountersForMap = nil
     KART.WU.bosses = {}
+end
+
+-- Changelog rules are 1px textures. They take the same pixel height as a header line.
+do
+    KART.ShowChangelogPopup()
+    local pop = KART.changelogPopup
+    local child = pop and pop.scrollChild
+    local pinned = 0
+    local regions = child and child._regions or {}
+    for i = 1, #regions do
+        local region = regions[i]
+        if region.GetSnapToPixelGrid and region:GetSnapToPixelGrid() == false then
+            pinned = pinned + 1
+        end
+    end
+    T.eq(pinned > 0, true, "changelog rules are pixel lines")
+    if pop and pop.Hide then pop:Hide() end
+end
+
+-- The main window's drag ends when the button is up and OnDragStop did not run.
+do
+    local area = KART.MainFrame.clickArea
+    local frame = KART.MainFrame
+    local n = 0
+    local orig = frame.StopMovingOrSizing
+    frame.StopMovingOrSizing = function(self, ...)
+        n = n + 1
+        return orig(self, ...)
+    end
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return false end
+    area:GetScript("OnDragStart")(area)
+    local tick = area:GetScript("OnUpdate")
+    T.eq(type(tick), "function", "the main window watches the drag button")
+    if tick then tick(area) end
+    T.eq(n, 1, "the main window stops moving when the button is up")
+    _G.IsMouseButtonDown = prev
+    frame.StopMovingOrSizing = orig
 end
 
 -- Settings / Raidlead card packing: accent+profiles share a parent, look sliders sit on the

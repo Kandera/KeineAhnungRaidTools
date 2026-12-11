@@ -2,6 +2,7 @@ local addonName, KART = ...
 local CT = KART.CT
 local LSM = LibStub("LibSharedMedia-3.0", true)
 local KAUI = LibStub("KAUI-1.0")
+local KAUtil = LibStub("KAUtil-1.0")
 
 -- Row chrome, aura strips, layout, and paint. CoTank.lua loads first and owns KART.CT.
 -- The alert line reuses the strip helpers through CT. They are assigned here at file load.
@@ -118,8 +119,8 @@ local function HealthBarColor(snap, ct)
         mode = "class"
     end
     if mode == "class" then
-        local c = RAID_CLASS_COLORS and snap.classFile and RAID_CLASS_COLORS[snap.classFile]
-        if c then return c.r, c.g, c.b end
+        local r, g, b = KAUtil.ClassColor(snap.classFile)
+        if r then return r, g, b end
         return 0.5, 0.5, 0.5
     elseif mode == "custom" then
         local c = (ct and ct.healthCustom) or CT_LAYOUT_DEFAULTS.healthCustom
@@ -267,8 +268,7 @@ local function ApplyLabel(fs, row, style, defaults, snap)
     if fs.SetFont then fs:SetFont(ContentFontPath(), size, outline) end
     local r, g, b
     if style.classColor and snap and snap.classFile then
-        local c = RAID_CLASS_COLORS and RAID_CLASS_COLORS[snap.classFile]
-        if c then r, g, b = c.r, c.g, c.b end
+        r, g, b = KAUtil.ClassColor(snap.classFile)
     end
     if not r then
         r, g, b = ColorRGB(style.color, defaults.color)
@@ -349,9 +349,11 @@ function CT.EnsureRow()
         local editMode = KART.IsEditModeActive and KART.IsEditModeActive()
         if ct and (not ct.locked or editMode) and not InCombatLockdown() then
             self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
         end
     end)
     row:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing()
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         local s = KART_Settings

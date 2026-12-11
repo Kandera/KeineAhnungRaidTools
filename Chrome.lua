@@ -196,6 +196,8 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**Thin dividers stay one solid pixel.**",
+            "**A window drag ends when the mouse button comes up.**",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",
             "**A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.",
             "**A BoE recipe stays tradable.** The trade window no longer locks it, and a chat-link click follows the key you bound.",
@@ -383,6 +385,8 @@ KART.InGameChangelogForever = {
     {
         version = "5.0.0",
         entries = {
+            "**Thin dividers stay one solid pixel.**",
+            "**A window drag ends when the mouse button comes up.**",
             "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
             "**Notes and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",

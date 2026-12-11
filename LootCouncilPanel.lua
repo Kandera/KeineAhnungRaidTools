@@ -669,10 +669,10 @@ local function ClassToken(guid)
 end
 
 local function ClassColor(guid)
-    local token = ClassToken(guid)
-    local row = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-    if type(row) == "table" and type(row.r) == "number" then
-        return row.r, row.g, row.b
+    local util = LibStub("KAUtil-1.0", true)
+    if util and util.ClassColor then
+        local r, g, b = util.ClassColor(ClassToken(guid))
+        if r then return r, g, b end
     end
     return 0.92, 0.92, 0.94
 end
@@ -822,10 +822,7 @@ local function RememberEscape()
         return
     end
     if type(UISpecialFrames) ~= "table" then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == "KART_LCPanel" then return end
-    end
-    table.insert(UISpecialFrames, "KART_LCPanel")
+    tInsertUnique(UISpecialFrames, "KART_LCPanel")
 end
 
 local function EnsurePopup()

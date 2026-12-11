@@ -131,8 +131,14 @@ clickArea:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", 65, -64)
 clickArea:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -64, 64)
 clickArea:EnableMouse(true)
 clickArea:RegisterForDrag("LeftButton")
-clickArea:SetScript("OnDragStart", function() mainFrame:StartMoving() end)
-clickArea:SetScript("OnDragStop", function() mainFrame:StopMovingOrSizing() end)
+clickArea:SetScript("OnDragStart", function(self)
+    mainFrame:StartMoving()
+    KART.UI:WatchDrag(self)
+end)
+clickArea:SetScript("OnDragStop", function(self)
+    KART.UI:EndDragWatch(self)
+    mainFrame:StopMovingOrSizing()
+end)
 mainFrame.clickArea = clickArea
 
 -- Version string, bottom-left of the baked sidebar. Core.lua overwrites
@@ -756,8 +762,14 @@ function KART.ShowChangelogPopup()
         f:EnableMouse(true)
         f:RegisterForDrag("LeftButton")
         f:SetClampedToScreen(true)
-        f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-        f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        f:SetScript("OnDragStart", function(self)
+            self:StartMoving()
+            KART.UI:WatchDrag(self)
+        end)
+        f:SetScript("OnDragStop", function(self)
+            KART.UI:EndDragWatch(self)
+            self:StopMovingOrSizing()
+        end)
         KART.RegisterEscapeFrame(f)
 
         local scrollFrame = CreateFrame("ScrollFrame", "KART_ChangelogPopupScroll", f, "UIPanelScrollFrameTemplate")
@@ -832,7 +844,11 @@ function KART.ShowChangelogPopup()
         y = y - (header:GetStringHeight() or headerSize) - 6
         local rule = NextTex()
         rule:SetColorTexture(ar, ag, ab, 0.45)
-        rule:SetHeight(1)
+        if KART.UI.PinPixelLine then
+            KART.UI:PinPixelLine(rule)
+        else
+            rule:SetHeight(1)
+        end
         rule:SetPoint("TOPLEFT", child, "TOPLEFT", 0, y)
         rule:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, y)
         y = y - 10

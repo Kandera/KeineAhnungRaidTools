@@ -134,6 +134,46 @@ KAUtil.MergeDefaults(fresh, defaults)
 fresh.nested.x = 42
 T.eq(defaults.nested.x, 1, "MergeDefaults deep-copies table defaults instead of sharing them")
 
+-- ClassColor -------------------------------------------------------------------------
+-- C_ClassColor.GetClassColor is ClassColorDocumentation.lua:7 (MayReturnNothing).
+-- GetClassColorObj is ColorUtil.lua.annotated.lua:75 and returns nil when the
+-- class is unknown, unlike GetClassColor which falls back to white.
+do
+    local prevC = _G.C_ClassColor
+    local prevObj = _G.GetClassColorObj
+    _G.C_ClassColor = nil
+    _G.GetClassColorObj = nil
+    T.is_nil(KAUtil.ClassColor(nil), "ClassColor rejects nil")
+    T.is_nil(KAUtil.ClassColor(""), "ClassColor rejects an empty token")
+    T.is_nil(KAUtil.ClassColor("NOBODY"), "an unknown class stays nil")
+    local r = KAUtil.ClassColor("WARRIOR")
+    T.eq(r, _G.RAID_CLASS_COLORS.WARRIOR.r, "the class table is the last resort")
+    _G.GetClassColorObj = function(token)
+        if token == "MAGE" then return { r = 0.2, g = 0.4, b = 0.6 } end
+    end
+    local mr, mg, mb = KAUtil.ClassColor("MAGE")
+    T.eq(mr, 0.2, "GetClassColorObj supplies the red")
+    T.eq(mg, 0.4, "GetClassColorObj supplies the green")
+    T.eq(mb, 0.6, "GetClassColorObj supplies the blue")
+    _G.C_ClassColor = {
+        GetClassColor = function() return { r = 0.9, g = 0.1, b = 0.1 } end,
+    }
+    T.eq(KAUtil.ClassColor("MAGE"), 0.9, "C_ClassColor wins over GetClassColorObj")
+    _G.C_ClassColor = { GetClassColor = function() error("class color down") end }
+    T.eq(KAUtil.ClassColor("MAGE"), 0.2, "a throwing C_ClassColor falls through")
+    _G.C_ClassColor = { GetClassColor = function() end }
+    T.is_nil(KAUtil.ClassColor("NOPE"), "MayReturnNothing stays nil")
+    local prevSecret = _G.issecretvalue
+    _G.issecretvalue = function(v) return v == "secret-class" end
+    _G.C_ClassColor = { GetClassColor = function() return { r = 0.3, g = 0.3, b = 0.3 } end }
+    T.eq(KAUtil.ClassColor("secret-class"), 0.3, "a secret class file still asks C_ClassColor")
+    _G.C_ClassColor = { GetClassColor = function() end }
+    T.is_nil(KAUtil.ClassColor("secret-class"), "a secret without a color does not read the table")
+    _G.issecretvalue = prevSecret
+    _G.C_ClassColor = prevC
+    _G.GetClassColorObj = prevObj
+end
+
 -- CallReported ----------------------------------------------------------------------
 do
     local ok, n = KAUtil.CallReported(function(x) return x + 1 end, 4)

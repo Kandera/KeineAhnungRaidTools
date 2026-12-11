@@ -50,8 +50,14 @@ function KART.CreateBuffCheckFrame()
     f:SetResizeBounds(BC_BASE_WIDTH, 250, 1200, math.max(600, math.floor(UIParent:GetHeight())))
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function(self) if not IsShiftKeyDown() then self:StartMoving() end end)
-    f:SetScript("OnDragStop", function(self) 
+    f:SetScript("OnDragStart", function(self)
+        if not IsShiftKeyDown() then
+            self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+        end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing() 
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         KART_Settings.bcPoint = point
@@ -887,8 +893,9 @@ local function PaintLiveRow(row, player, i)
 
     KART.SetReadyCheckIcon(row.rcIcon, player.rcStatus)
     SetTruncatedName(row.name, player.name, row.name:GetWidth())
-    local c = RAID_CLASS_COLORS[player.class] or { r = 1, g = 1, b = 1 }
-    row.name:SetTextColor(c.r, c.g, c.b)
+    local cr, cg, cb = KAUtil.ClassColor(player.class)
+    if not cr then cr, cg, cb = 1, 1, 1 end
+    row.name:SetTextColor(cr, cg, cb)
 
     if player.reason then
         row.reasonIcon.reasonText = player.reason

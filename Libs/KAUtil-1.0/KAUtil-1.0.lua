@@ -3,7 +3,7 @@
 -- set of fault texts CallReported has already handed to the error handler, the chat
 -- gate bound at load, the chat lines SendChat is holding until that gate opens, and
 -- the report click token BeginHeldReport last issued for each channel.
-local MAJOR, MINOR = "KAUtil-1.0", 9
+local MAJOR, MINOR = "KAUtil-1.0", 10
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -428,4 +428,39 @@ function KAUtil.WeaponEnchantInfo()
     if type(GetWeaponEnchantInfo) == "function" then
         return GetWeaponEnchantInfo()
     end
+end
+
+-- One class color for every name and bar. C_ClassColor.GetClassColor is
+-- ClassColorDocumentation.lua:7 and may return nothing. GetClassColorObj is
+-- ColorUtil.lua.annotated.lua:75 and is nil for an unknown class. GetClassColor
+-- is not used: its miss is white, and each caller keeps its own fallback.
+-- A secret token still goes to C_ClassColor (SecretArguments AllowedWhenTainted).
+-- It does not index RAID_CLASS_COLORS. A throw falls through, so a client
+-- without the C_ call keeps the older tables. Forever loads this file.
+function KAUtil.ClassColor(classFile)
+    if classFile == nil or classFile == "" then return nil end
+    local secret = KAUtil.IsSecret(classFile)
+    if not secret and type(classFile) ~= "string" then return nil end
+    local api = C_ClassColor
+    if type(api) == "table" and type(api.GetClassColor) == "function" then
+        local ok, color = pcall(api.GetClassColor, classFile)
+        if ok and type(color) == "table" then
+            local r, g, b = color.r, color.g, color.b
+            if type(r) == "number" or KAUtil.IsSecret(r) then
+                return r, g, b
+            end
+        end
+    end
+    if secret then return nil end
+    if type(GetClassColorObj) == "function" then
+        local obj = GetClassColorObj(classFile)
+        if type(obj) == "table" and type(obj.r) == "number" then
+            return obj.r, obj.g, obj.b
+        end
+    end
+    local row = RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
+    if type(row) == "table" and type(row.r) == "number" then
+        return row.r, row.g, row.b
+    end
+    return nil
 end

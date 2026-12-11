@@ -723,6 +723,18 @@ T.eq(window.nextPageBtn.text:GetTextColor(), 1, "page 1 leaves the next button l
 local newest = window.rows[1]
 T.eq(newest.playerText:GetText(), "Ann", "page 1 paints the newest row")
 T.eq(newest.playerText:GetTextColor(), RAID_CLASS_COLORS.WARRIOR.r, "the name uses the class color")
+do
+    local prev = _G.C_ClassColor
+    _G.C_ClassColor = {
+        GetClassColor = function(token)
+            if token == "WARRIOR" then return { r = 0.11, g = 0.22, b = 0.33 } end
+        end,
+    }
+    LH.Refresh()
+    T.eq(window.rows[1].playerText:GetTextColor(), 0.11, "the name follows C_ClassColor")
+    _G.C_ClassColor = prev
+    LH.Refresh()
+end
 T.eq(newest.itemText:GetText(), link, "a real item link is shown as itself")
 T.eq(newest.icon:IsShown(), true, "a real item link shows the icon")
 T.eq(newest.icon:GetTexture(), "Interface\\Icons\\INV_Misc_QuestionMark",

@@ -226,8 +226,12 @@ ctFlyout:SetClampedToScreen(true)
 ctFlyout:SetMovable(true)
 ctFlyout:EnableMouse(true)
 ctFlyout:RegisterForDrag("LeftButton")
-ctFlyout:SetScript("OnDragStart", function(self) self:StartMoving() end)
+ctFlyout:SetScript("OnDragStart", function(self)
+    self:StartMoving()
+    if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+end)
 ctFlyout:SetScript("OnDragStop", function(self)
+    if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
     self:StopMovingOrSizing()
     self.userPlaced = true
 end)
@@ -260,8 +264,12 @@ ctFlyTabBar:SetPoint("TOPRIGHT", ctFlyout, "TOPRIGHT", -12, -36)
 ctFlyTabBar:SetHeight(28)
 ctFlyTabBar:EnableMouse(true)
 ctFlyTabBar:RegisterForDrag("LeftButton")
-ctFlyTabBar:SetScript("OnDragStart", function() ctFlyout:StartMoving() end)
-ctFlyTabBar:SetScript("OnDragStop", function()
+ctFlyTabBar:SetScript("OnDragStart", function(self)
+    ctFlyout:StartMoving()
+    if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+end)
+ctFlyTabBar:SetScript("OnDragStop", function(self)
+    if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
     ctFlyout:StopMovingOrSizing()
     ctFlyout.userPlaced = true
 end)

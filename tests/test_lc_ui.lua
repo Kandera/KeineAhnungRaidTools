@@ -34,6 +34,49 @@ local sim, bramor, merrit, alric = F.NewRaid({
 local sinja = sim.byName.Sinja
 local corvin = sim.byName.Corvin
 
+-- Escape names go through tInsertUnique / tDeleteItem. A second register
+-- does not duplicate, and a drop removes every copy.
+do
+    local frame = CreateFrame("Frame", "KART_N7Escape", UIParent)
+    local list = _G.UISpecialFrames
+    local function copies(name)
+        local n = 0
+        for i = 1, #list do
+            if list[i] == name then n = n + 1 end
+        end
+        return n
+    end
+    RaidSim.As(bramor, function()
+        KARTTEST.tInsertUnique = 0
+        KARTTEST.tDeleteItem = 0
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        T.eq(copies("KART_N7Escape"), 1, "a second escape register does not duplicate")
+        T.eq(KARTTEST.tInsertUnique >= 1, true, "escape register uses tInsertUnique")
+        list[#list + 1] = "KART_N7Escape"
+        T.eq(copies("KART_N7Escape"), 2, "the probe planted a second copy")
+        bramor.KART.LCWindows.SetEscape(frame, false)
+        KARTTEST.AdvanceTime(0)
+        T.eq(copies("KART_N7Escape"), 0, "dropping escape removes every copy")
+        T.eq(KARTTEST.tDeleteItem >= 1, true, "escape drop uses tDeleteItem")
+    end)
+end
+
+-- MoveHeaderLine must not put a raw 1 back onto a pixel line.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local frame = CreateFrame("Frame", nil, UIParent)
+        bramor.KART.UI:CreateHeaderLine(frame, -10)
+        bramor.KART.LCWindows.MoveHeaderLine(frame, 36)
+        local h = frame.headerLine:GetHeight()
+        T.eq(math.abs(h - 4 / 3) < 1e-6, true, "moving a header line keeps one physical pixel")
+        T.eq(frame.headerLine:GetSnapToPixelGrid(), false, "moving a header line keeps snapping off")
+        KARTTEST.uiScale = saved
+    end)
+end
+
 local function key(itemID, copy, enc, at)
     return "k" .. itemID .. "c" .. copy .. "e" .. enc .. "t" .. at
 end

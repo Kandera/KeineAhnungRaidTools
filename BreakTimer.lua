@@ -212,8 +212,12 @@ function BT.EnsureFrame()
     bar:SetHeight(BAR_HEIGHT)
     bar:EnableMouse(true)
     bar:RegisterForDrag("LeftButton")
-    local function onDragStart() f:StartMoving() end
-    local function onDragStop()
+    local function onDragStart(self)
+        f:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+    end
+    local function onDragStop(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         f:StopMovingOrSizing()
         savePosition(f)
     end

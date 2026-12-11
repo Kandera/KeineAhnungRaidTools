@@ -1292,6 +1292,14 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     function f:SetDesaturated(v) desaturated = v and true or false; return f end
     function f:IsDesaturated() return desaturated end
 
+    -- TextureBase.lua:151 and :171. A 1px line turns both off so the texel stays
+    -- visible on every side when one UI unit is not one physical pixel.
+    local snapToPixel, texelBias
+    function f:SetSnapToPixelGrid(snap) snapToPixel = snap and true or false; return f end
+    function f:GetSnapToPixelGrid() return snapToPixel end
+    function f:SetTexelSnappingBias(bias) texelBias = bias; return f end
+    function f:GetTexelSnappingBias() return texelBias end
+
     -- Where the mouse is. The catch-all answered this with the frame -- truthy for every frame at
     -- once, which is not a state a mouse can be in. The council panel's tab close button decides
     -- whether to hide itself from exactly this, and got it wrong twice in ways that cost clicks, so
@@ -1395,6 +1403,10 @@ _G.PixelUtil = {
             end
         end
         return numPixels * factor / layoutScale
+    end,
+    -- PixelUtil.lua.annotated.lua:42. Height is the nearest whole pixel, at least minPixels.
+    SetHeight = function(region, height, minPixels)
+        region:SetHeight(PixelUtil.GetNearestPixelSize(height, region:GetEffectiveScale(), minPixels))
     end,
 }
 
@@ -2362,6 +2374,36 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
+
+-- TableUtil.lua.annotated.lua:72, :229 and :60. Counters let a test see that the
+-- escape list goes through these instead of a hand-written loop.
+function _G.tIndexOf(tbl, item)
+    KARTTEST.tIndexOf = (KARTTEST.tIndexOf or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #tbl do
+        if tbl[i] == item then return i end
+    end
+end
+
+function _G.tInsertUnique(tbl, item)
+    KARTTEST.tInsertUnique = (KARTTEST.tInsertUnique or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    if _G.tIndexOf(tbl, item) then return nil end
+    tbl[#tbl + 1] = item
+    return #tbl
+end
+
+function _G.tDeleteItem(tbl, item)
+    KARTTEST.tDeleteItem = (KARTTEST.tDeleteItem or 0) + 1
+    if type(tbl) ~= "table" then return 0 end
+    local size = #tbl
+    local index = size
+    while index > 0 do
+        if tbl[index] == item then table.remove(tbl, index) end
+        index = index - 1
+    end
+    return size - #tbl
+end
 -- CloseSpecialWindows is UIParentPanelManager.lua:1041. It walks
 -- UISpecialFrames with pairs and hides every shown frame. Removing the
 -- current name inside that Hide skips the next one, so this loop does not

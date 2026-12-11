@@ -120,9 +120,8 @@ local escapeDrop = {}
 local function DropEscapeName(name)
     escapeDrop[name] = nil
     if type(UISpecialFrames) ~= "table" then return end
-    for i = #UISpecialFrames, 1, -1 do
-        if UISpecialFrames[i] == name then table.remove(UISpecialFrames, i) end
-    end
+    -- tDeleteItem is TableUtil.lua.annotated.lua:60. It removes every copy.
+    tDeleteItem(UISpecialFrames, name)
 end
 
 function LCWindows.SetEscape(frame, on)
@@ -132,21 +131,17 @@ function LCWindows.SetEscape(frame, on)
     if type(UISpecialFrames) ~= "table" then return end
     if on then
         escapeDrop[name] = nil
-        for i = 1, #UISpecialFrames do
-            if UISpecialFrames[i] == name then return end
-        end
-        table.insert(UISpecialFrames, name)
+        -- tInsertUnique is TableUtil.lua.annotated.lua:229. Nil means it was already there.
+        tInsertUnique(UISpecialFrames, name)
         return
     end
     if escapeDrop[name] then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == name then
-            escapeDrop[name] = true
-            C_Timer.After(0, function()
-                if escapeDrop[name] then DropEscapeName(name) end
-            end)
-            return
-        end
+    -- tIndexOf is TableUtil.lua.annotated.lua:72.
+    if tIndexOf(UISpecialFrames, name) then
+        escapeDrop[name] = true
+        C_Timer.After(0, function()
+            if escapeDrop[name] then DropEscapeName(name) end
+        end)
     end
 end
 
@@ -204,8 +199,12 @@ local function ArmSavedDrag(window)
     window:SetScript("OnDragStart", function(self)
         self._lcDragged = true
         self:StartMoving()
+        local ui = UI()
+        if ui and ui.WatchDrag then ui:WatchDrag(self) end
     end)
     window:SetScript("OnDragStop", function(self)
+        local ui = UI()
+        if ui and ui.EndDragWatch then ui:EndDragWatch(self) end
         self:StopMovingOrSizing()
         SavePos(self)
     end)
@@ -221,8 +220,16 @@ local function ArmSavedDrag(window)
 end
 
 local function ArmPlainDrag(window)
-    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    window:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+        local ui = UI()
+        if ui and ui.WatchDrag then ui:WatchDrag(self) end
+    end)
+    window:SetScript("OnDragStop", function(self)
+        local ui = UI()
+        if ui and ui.EndDragWatch then ui:EndDragWatch(self) end
+        self:StopMovingOrSizing()
+    end)
 end
 
 local function EnsureChrome(window)
@@ -435,7 +442,12 @@ function LCWindows.MoveHeaderLine(frame, headerH)
     local line = frame and frame.headerLine
     if not line then return end
     line:ClearAllPoints()
-    line:SetHeight(1)
+    local ui = UI()
+    if ui and ui.PinPixelLine then
+        ui:PinPixelLine(line)
+    else
+        line:SetHeight(1)
+    end
     line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -headerH)
     line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -headerH)
 end
