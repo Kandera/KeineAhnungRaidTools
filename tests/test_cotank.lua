@@ -2068,6 +2068,33 @@ do
     T.eq(CT.pendingTauntSounds, nil, "and ends")
     env.KART_Settings.ct.taunt.alert.sound = true
 
+    -- Point 8: AddAuraSound HasRestrictions. The KASC lock (encounter,
+    -- challenge mode) holds the registration like combat does, and the end of
+    -- the lock catches up. The newest CoTankTaunt load answers the KASC call.
+    local KASC = LibStub("KASC-1.0")
+    KASC._kartCtTauntSound = CT
+    local savedEncounter = _G.C_InstanceEncounter
+    local inEncounter = true
+    _G.C_InstanceEncounter = { IsEncounterInProgress = function() return inEncounter end }
+    Fresh()
+    CT.SyncTauntSounds()
+    T.eq(#added, 0, "an encounter does not register")
+    T.eq(CT.pendingTauntSounds, true, "and waits for the lock to lift")
+    inEncounter = false
+    KASC:OnEncounterEnd()
+    T.eq(#added, perSync, "the end of the encounter registers")
+    T.eq(CT.pendingTauntSounds, nil, "and the wait ends")
+    inEncounter = true
+    KARTTEST.inCombat = true
+    CT.SyncTauntSounds()
+    inEncounter = false
+    KASC:OnEncounterEnd()
+    KARTTEST.inCombat = false
+    CT.SyncTauntSounds()
+    T.eq(#added, perSync, "a registered set is not rebuilt after a boss")
+    T.eq(#removed, 0, "nor removed")
+    _G.C_InstanceEncounter = savedEncounter
+
     Fresh()
     _G.C_UnitAuras.AddAuraSound = savedAdd
     _G.C_UnitAuras.RemoveAuraSound = savedRemove

@@ -896,7 +896,9 @@ end
 -- Taunt debuffs sit on the enemy. Same tokens as the alert icon.
 -- throttle 0: a swap is two taunts close together. The API allows 0 to 5 and
 -- rejects anything else. Playback stops after five seconds on its own.
--- AddAuraSound is restricted in combat, so a change during a pull waits.
+-- AddAuraSound has HasRestrictions (live UnitAuraDocumentation). KART holds it
+-- in combat and while the KASC lock (encounter, challenge mode) is up, and
+-- catches up at regen or when the lock lifts.
 local TAUNT_SOUND_THROTTLE = 0
 -- soundFileID is a file, not a sound kit. SOUNDKIT.RAID_WARNING is kit 8959.
 -- wago.tools SoundKitEntry, build 12.1.7.71401, one row: ID 9400,
@@ -942,7 +944,7 @@ function CT.SyncTauntSounds()
     if CT.tauntSoundKey == "on" and CT.tauntSoundIds and #CT.tauntSoundIds > 0 then
         return
     end
-    if InCombatLockdown() then
+    if InCombatLockdown() or (KASC and KASC.CommsRestricted and KASC.CommsRestricted()) then
         CT.pendingTauntSounds = true
         return
     end
@@ -973,6 +975,19 @@ function CT.SyncTauntSounds()
     if #ids == 0 then return end
     CT.tauntSoundIds = ids
     CT.tauntSoundKey = "on"
+end
+
+-- One listener per KASC. The newest load answers, so a test reload does not
+-- stack listeners. Only a held registration syncs here.
+if KASC and KASC.WhenChatOpens then
+    local first = KASC._kartCtTauntSound == nil
+    KASC._kartCtTauntSound = CT
+    if first then
+        KASC:WhenChatOpens(function()
+            local ct = KASC._kartCtTauntSound
+            if ct and ct.pendingTauntSounds and ct.SyncTauntSounds then ct.SyncTauntSounds() end
+        end)
+    end
 end
 
 function CT.RefreshAlertWatcher()
