@@ -451,18 +451,12 @@ local function ReadOneDrop(encounterID, lootListID)
 end
 
 -- An event on a kill that is not staged yet. While the ENCOUNTER_END chain
--- still rereads, the event reads once: no promotion, no new chain, so the
--- last read and its unclear line stay the chain's. A chain that already
--- ended is started again.
+-- still rereads, the event does nothing: only the chain stages, so a list
+-- that is still growing is not staged half. A chain that already ended is
+-- started again.
 local function ReadUnstaged(encounterID, killedAt)
-    if not chained[KillKey(encounterID, killedAt)] then
-        TryRead(encounterID, killedAt, 0)
-        return
-    end
-    local raw = ReadDrops(encounterID)
-    if not raw or #raw == 0 then return end
-    local rows = Classify(raw, false)
-    if rows then Stage(encounterID, killedAt, rows) end
+    if chained[KillKey(encounterID, killedAt)] then return end
+    TryRead(encounterID, killedAt, 0)
 end
 
 local function OnHistoryDrop(encounterID, lootListID)

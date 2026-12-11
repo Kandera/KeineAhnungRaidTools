@@ -845,10 +845,12 @@ local ok, err = xpcall(function()
         { lootListID = 3, itemHyperlink = plate.link },
     }
     fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", histEnc)
+    T.is_nil(queued(histEnc), "the encounter event does not stage while the chain still reads")
+    KARTTEST.AdvanceTime(2)
     local histKill = queued(histEnc)
-    T.truthy(histKill, "the encounter event queues the list without waiting")
-    T.eq(histKill and histKill.killedAt, histAt, "the encounter event keeps the kill clock")
-    T.eq(histKill ~= nil and start() == true, true, "the encounter-event kill starts")
+    T.truthy(histKill, "the chain's next read queues the list")
+    T.eq(histKill and histKill.killedAt, histAt, "the chain keeps the kill clock")
+    T.eq(histKill ~= nil and start() == true, true, "the chain-read kill starts")
     local histKey = key(PLATE, 1, histEnc, histAt)
     KARTTEST.encounterDrops[histEnc][1].winner = { playerGUID = BRAMOR }
     local histWatch = watchHistory()
@@ -881,6 +883,37 @@ local ok, err = xpcall(function()
     T.eq(twoFirst and twoFirst.playerGUID, BRAMOR, "the drop that fired again is held")
     T.eq(twoSecond and twoSecond.playerGUID, BRAMOR, "the silent drop is held by the timer net")
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 2, "each drop is held once")
+
+    -- A list that grows after an encounter event is staged whole. The event does
+    -- not stage while the chain still reads, so the second drop is not left out.
+    reset()
+    local growEnc = 3215
+    KARTTEST.encounterDrops[growEnc] = {}
+    encounter(merrit, growEnc, 1)
+    KARTTEST.encounterDrops[growEnc] = { { lootListID = 1, itemHyperlink = plate.link } }
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", growEnc)
+    KARTTEST.encounterDrops[growEnc][2] = { lootListID = 2, itemHyperlink = recipe.link }
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", growEnc)
+    KARTTEST.AdvanceTime(60)
+    local growKill = queued(growEnc)
+    T.eq(growKill and #growKill.drops, 2, "a list that grows after the event is staged with both drops")
+
+    -- The 3-second rescan and two events on the same winner write one hold.
+    reset()
+    local tickEnc = 3216
+    local tickWinner = {}
+    KARTTEST.encounterDrops[tickEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link, winner = tickWinner },
+    }
+    encounter(merrit, tickEnc, 1)
+    T.eq(start(), true, "the tick session starts")
+    tickWinner.playerGUID = BRAMOR
+    KARTTEST.AdvanceTime(3)
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", tickEnc, 1)
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", tickEnc)
+    KARTTEST.AdvanceTime(20)
+    T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "a timer and two events write one hold")
+    T.eq(#RaidSim.Sent(sim, "CL_HELD"), 1, "a timer and two events send one hold")
 
     -- The ENCOUNTER_END chain read an empty list to its end. A later event starts
     -- a new chain, and that chain's last read stages the unknown bind.
@@ -933,8 +966,8 @@ local ok, err = xpcall(function()
     KARTTEST.secretValues[secretEnc] = nil
     secretWatch.restore()
 
-    -- An event before the kill is staged reads once. The ENCOUNTER_END chain stays
-    -- the only one that rereads, so the last read names the unclear drop once.
+    -- An event before the kill is staged reads nothing while the ENCOUNTER_END chain
+    -- runs. The chain stays the only reader, so its last read names the unclear drop once.
     reset()
     local chainEnc = 3209
     KARTTEST.encounterDrops[chainEnc] = {
@@ -951,8 +984,8 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(60)
     T.truthy(queued(chainEnc), "the encounter chain still stages on its last read")
     T.eq(#notices, chainSaid + 1, "events before staging leave one unclear line")
-    -- Eight chain reads, one per event, and the 3/8/20 rescans after the last read stages.
-    T.eq(chainWatch.drops(), 8 + 3 + 3, "each event reads once and the chain reads eight times")
+    -- Eight chain reads and the 3/8/20 rescans after the last read stages. No event reads.
+    T.eq(chainWatch.drops(), 8 + 3, "events add no read while the chain reads eight times")
     chainWatch.restore()
 
     -- A single-drop read that returns nothing does not switch the net off.
