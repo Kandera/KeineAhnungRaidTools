@@ -904,10 +904,9 @@ local TAUNT_SOUND_THROTTLE = 0
 -- https://wago.tools/db2/SoundKitEntry?filter[SoundKitID]=exact:8959
 local TAUNT_SOUND_FILE = 567397
 
+-- Same gate as the icon: module, alert switch, no arena or battleground.
 function CT.TauntSoundWanted()
-    local s = KART_Settings
-    if not s or s.ctModuleEnabled ~= true then return false end
-    if AlertOpt("enabled") ~= true then return false end
+    if not CT.ShouldShowAlert() then return false end
     return AlertOpt("sound") == true
 end
 

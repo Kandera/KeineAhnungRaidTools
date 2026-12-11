@@ -1989,3 +1989,53 @@ do
     _G.C_UnitAuras = savedAuras
     KARTTEST.secretValues[secret] = nil
 end
+
+-- Taunt sound registration: filters, partial removes, and the KASC restriction.
+do
+    local added, removed = {}, {}
+    local savedAdd = _G.C_UnitAuras.AddAuraSound
+    local savedRemove = _G.C_UnitAuras.RemoveAuraSound
+    local savedTrigger = _G.Enum.UnitAuraSoundTrigger
+    local savedInstance = KARTTEST.instance
+    _G.Enum.UnitAuraSoundTrigger = { Added = 0 }
+    _G.C_UnitAuras.AddAuraSound = function(trigger, info)
+        added[#added + 1] = { trigger = trigger, info = info }
+        return #added
+    end
+    local function RemoveOk(id) removed[#removed + 1] = id end
+    _G.C_UnitAuras.RemoveAuraSound = RemoveOk
+    local CT = KART.CT
+    local perSync = #CT.AlertWatchUnits() * 12
+    local function Fresh()
+        added, removed = {}, {}
+        CT.tauntSoundIds, CT.tauntSoundKey, CT.pendingTauntSounds = nil, nil, nil
+    end
+    env.KART_Settings = {
+        ctModuleEnabled = true,
+        ct = { taunt = { alert = { enabled = true, sound = true } } },
+    }
+
+    -- Point 6: the icon's filters (ShouldShowAlert) gate the engine sound too.
+    for _, kind in ipairs({ "arena", "pvp" }) do
+        Fresh()
+        KARTTEST.instance = { instanceType = kind }
+        CT.SyncTauntSounds()
+        T.eq(#added, 0, kind .. " does not register the taunt sound")
+    end
+    Fresh()
+    CT.tauntSoundIds, CT.tauntSoundKey = { 41 }, "on"
+    KARTTEST.instance = { instanceType = "arena" }
+    CT.SyncTauntSounds()
+    T.eq(removed[1], 41, "entering an arena removes a registered sound")
+    KARTTEST.instance = { instanceType = "raid" }
+    Fresh()
+    CT.SyncTauntSounds()
+    T.eq(#added, perSync, "a raid registers")
+
+    Fresh()
+    _G.C_UnitAuras.AddAuraSound = savedAdd
+    _G.C_UnitAuras.RemoveAuraSound = savedRemove
+    _G.Enum.UnitAuraSoundTrigger = savedTrigger
+    KARTTEST.instance = savedInstance
+    KARTTEST.inCombat = false
+end
