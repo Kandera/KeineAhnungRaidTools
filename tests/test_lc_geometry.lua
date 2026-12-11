@@ -1811,7 +1811,15 @@ local ok, err = xpcall(function()
         local windows = merrit.KART.LCWindows
         local metrics = windows.Metrics()
         local expectH = (metrics.headerH >= 40) and 600 or 560
-        T.eq(math.abs(frame:GetWidth() - 840) <= SLOP, true, tag .. " uses the history width")
+        if content > 13 then
+            local screen = _G.GetScreenWidth()
+            local frameScale = frame:GetScale() or 1
+            local rightEdge = (frame:GetLeft() or 0) + frame:GetWidth() * frameScale
+            T.eq(frame:GetWidth() + SLOP >= 840, true, tag .. " keeps at least the history width")
+            T.eq(rightEdge <= screen + SLOP, true, tag .. " stays inside the screen")
+        else
+            T.eq(math.abs(frame:GetWidth() - 840) <= SLOP, true, tag .. " uses the history width")
+        end
         T.eq(math.abs(frame:GetHeight() - expectH) <= SLOP, true, tag .. " uses the history height")
         local longCount = string.format(merrit.KART.L.LH_COUNT_FORMAT, 16, 16)
         T.eq(frame.countBadge.text:GetText(), longCount, tag .. " counts every row")
@@ -1822,6 +1830,15 @@ local ok, err = xpcall(function()
             local icon = row.itemIcon or row.icon
             T.eq(row.dateText:GetRight() <= row.playerText:GetLeft() + SLOP, true,
                 tag .. " keeps the date clear of the player")
+            if content > 13 then
+                T.eq(row.dateText:GetWidth() + SLOP >= row.dateText:GetUnboundedStringWidth(), true,
+                    tag .. " does not shorten the date")
+                T.eq(row.difficultyText:GetWidth() + SLOP >= row.difficultyText:GetUnboundedStringWidth(), true,
+                    tag .. " does not shorten the difficulty")
+                local bonus = frame.btnBonus
+                T.eq(bonus:GetWidth() + SLOP >= bonus.text:GetUnboundedStringWidth(), true,
+                    tag .. " sizes the bonus button to its label")
+            end
             T.eq(icon:GetRight() <= row.itemText:GetLeft() + SLOP, true,
                 tag .. " keeps the icon clear of the item")
             T.eq(row.deleteBtn:GetRight() <= row:GetRight() + SLOP, true,
@@ -1989,6 +2006,19 @@ local ok, err = xpcall(function()
         end)
         slider.GetValue, slider.SetValue = prevGet, prevSet
         T.eq(setValue, 100, "resetpos sets the history slider")
+        -- OnShow writes GetValue into the box. This stub still answers 150,
+        -- so the box text is covered below, where the thumb is already 100.
+        slider.valueText:SetText("127")
+        function slider:GetValue() return 100 end
+        settings.lcHistoryScale = 100
+        frame:Show()
+        RaidSim.As(merrit, function()
+            merrit.env.SlashCmdList.KART("council resetpos")
+        end)
+        slider.GetValue, slider.SetValue = prevGet, prevSet
+        T.eq(slider.valueText:GetText(), "100",
+            "resetpos writes the scale box when the thumb is already there")
+        T.eq(frame:IsShown(), true, "resetpos leaves the open history open")
         T.eq(frame.minBtn.text:GetText(), "–", "resetpos shows the minimize glyph")
         T.eq(frame.minBtn.tooltipText, "Minimieren", "resetpos says minimize")
         T.is_nil(settings.lcHistoryWindowPos, "resetpos clears the history point")
@@ -2110,9 +2140,13 @@ local ok, err = xpcall(function()
             local text = pageLabel:GetText() or ""
             local page = tonumber(text:match("(%d+)"))
             local pages = tonumber(text:match("(%d+)%s*$"))
+            local longForm = string.format(merrit.KART.L.LH_PAGE_INDICATOR, page or 0, pages or 0)
+            local shortForm = string.format("%d/%d", page or 0, pages or 0)
             T.eq(page ~= nil and page >= 10, true, tag .. " is on page 10 or later")
-            T.eq(text, string.format("%d/%d", page or 0, pages or 0),
-                tag .. " uses the short page label")
+            T.eq(text == longForm or text == shortForm, true,
+                tag .. " uses the long page label or the short one")
+            T.eq(pageLabel:GetWidth() + SLOP >= pageLabel:GetUnboundedStringWidth(), true,
+                tag .. " page label is measured past its box")
             local value = frame.scaleSlider and frame.scaleSlider.valueText
             local prev = frame.prevPageBtn
             T.eq(value and prev and prev:GetLeft() + SLOP >= value:GetRight(), true,
@@ -2124,6 +2158,49 @@ local ok, err = xpcall(function()
         checkHistoryPageClear(0.64)
         checkHistoryPageClear(1)
         KARTTEST.uiScale = 1
+
+        -- A screen that ends just right of the window makes the long page
+        -- label miss, and the short one miss too, until the scale track gives
+        -- up width. GetScreenWidth is UIParent.lua. The stub is only for this
+        -- layout.
+        local function checkHistoryPageTight()
+            local tag = "history page on a narrow screen"
+            local prevScreen = _G.GetScreenWidth
+            _G.GetScreenWidth = function() return 640 end
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UIParent, "CENTER", -420, 280)
+            RaidSim.As(merrit, function()
+                merrit.env.KART_LootHistory = historyRows(500, true)
+                lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+                lh.filters.search, lh.filters.hideBonus = "", false
+                lh._lastFilterSig = nil
+                lh.currentPage = 1
+                if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+                frame:Show()
+                lh.Layout()
+                lh.currentPage = 10
+                lh.Refresh()
+            end)
+            _G.GetScreenWidth = prevScreen
+            local pageLabel = frame.pageIndicator
+            local text = pageLabel:GetText() or ""
+            local page = tonumber(text:match("(%d+)"))
+            local pages = tonumber(text:match("(%d+)%s*$"))
+            local shortForm = string.format("%d/%d", page or 0, pages or 0)
+            T.eq(text, shortForm, tag .. " uses the short page label")
+            T.eq(pageLabel:GetWidth() + SLOP >= pageLabel:GetUnboundedStringWidth(), true,
+                tag .. " keeps the short label's full width")
+            local value = frame.scaleSlider and frame.scaleSlider.valueText
+            local prevBtn = frame.prevPageBtn
+            T.eq(value and prevBtn and prevBtn:GetLeft() + SLOP >= value:GetRight(), true,
+                tag .. " keeps the page label clear of the scale")
+            local nxt, exportBtn = frame.nextPageBtn, frame.btnExport
+            T.eq(nxt and exportBtn and nxt:GetRight() <= exportBtn:GetLeft() + SLOP, true,
+                tag .. " keeps the page label clear of export")
+            T.eq(frame.scaleSlider:GetWidth() < 72, true,
+                tag .. " gives the scale track to the page label")
+        end
+        checkHistoryPageTight()
         RaidSim.As(merrit, function()
             merrit.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,

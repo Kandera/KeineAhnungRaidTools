@@ -60,7 +60,7 @@ Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. C
 #### Council-Fenster
 Auf dem KART-Weg nutzt das Council drei Fenster.
 Das Antwortfenster zeigt jeden Drop mit den Antwortknöpfen, und Escape lässt es offen.
-Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende. Die Loot-Historie nutzt denselben Rahmen, minimiert auf einen Zähler und exportiert JSON in einem eigenen Dialog.
+Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende. Die Loot-Historie nutzt denselben Rahmen, minimiert auf einen Zähler und exportiert JSON in einem eigenen Dialog. Eine größere Schrift verbreitert die Spalten, hält die Seitenzahl lesbar und zeigt Bonus Loot, Personal Loot und einen leeren Grund als BonusLoot, PersoLoot und No Reason.
 Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ohne offene Übergabe steht dort, dass es wartet.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.

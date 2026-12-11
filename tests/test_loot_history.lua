@@ -742,7 +742,7 @@ LH.Refresh()
 T.eq(window.rows[1].playerText:GetText(), "Bob", "page 2 paints the older row")
 T.eq(window.rows[1].itemText:GetText(), "???", "an empty item paints ???")
 T.eq(window.rows[1].icon:IsShown(), false, "an empty item hides the icon")
-T.eq(window.rows[1].reasonText:GetText(), "|cff666666No reason|r", "a missing reason uses the grey label")
+T.eq(window.rows[1].reasonText:GetText(), "No Reason", "a missing reason is No Reason")
 T.eq(window.rows[1].playerText:GetTextColor(), 0.8, "a row without a class uses the grey name")
 T.eq(window.rows[1].difficultyText:GetText(), "—", "a missing difficulty paints an em dash")
 T.eq(window.prevPageBtn.text:GetTextColor(), 1, "page 2 lights the previous button")
@@ -773,6 +773,107 @@ T.eq(LH.currentPage, 1, "changing the search snaps back to page 1")
 T.eq(window.countText:GetText(), "0 of 2 entries", "the count is filtered against the whole log")
 T.eq(window.emptyLabel:IsShown(), true, "a filter that matches nothing shows the empty label")
 LH.filters.search = ""
+
+-- Max's live counts name these strings: Bonus Loot 380, BONUSROLL 19,
+-- Bonusbeute 5, Personal Loot - Non tradeable 126, PL 3, empty 6, and one
+-- English wait. One row each is enough. Two Bonus Loot rows make that
+-- color the group color. The German personal-loot line does not contain
+-- "personal loot", so it stays the stored text.
+local gold = { r = 1, g = 0.8, b = 0 }
+local dark = { r = 0.2, g = 0.2, b = 0.2 }
+local sources = {
+    { reason = "Bonus Loot", color = gold, shown = "BonusLoot" },
+    { reason = "Bonus Loot", color = gold, shown = "BonusLoot" },
+    { reason = "BONUSROLL", color = dark, shown = "BonusLoot" },
+    { reason = "Bonusbeute", shown = "BonusLoot" },
+    { reason = "bonus loot", shown = "BonusLoot" },
+    { reason = "  Bonus Loot  ", shown = "BonusLoot" },
+    { reason = "BoNuSbEuTe", shown = "BonusLoot" },
+    { reason = "Personal Loot - Non tradeable", shown = "PersoLoot" },
+    { reason = "PL", shown = "PersoLoot" },
+    { reason = "Personal Loot - Rejected Trade", shown = "PersoLoot" },
+    { reason = "", shown = "No Reason" },
+    { reason = nil, shown = "No Reason" },
+    { reason = "Candidate is selecting response, please wait", shown = "No Reason" },
+    { reason = "Kandidat wählt die Antwort aus, bitte warten", shown = "No Reason" },
+    { reason = "BiS Overall", color = gold, shown = "BiS Overall" },
+    { reason = "Persönliche Beute – Nicht handelbar", shown = "Persönliche Beute – Nicht handelbar" },
+}
+local log, nBonus, nNone = {}, 0, 0
+for i = 1, #sources do
+    local src = sources[i]
+    if src.shown == "BonusLoot" then nBonus = nBonus + 1 end
+    if src.shown == "No Reason" then nNone = nNone + 1 end
+    log[i] = {
+        id = "reason-" .. i, epoch = 1, time = 1787097600 + i,
+        item = "Blade", winner = "P" .. i, reason = src.reason, color = src.color,
+    }
+end
+_G.KART_LootHistory = log
+window.rows = {}
+window.pageSize = 40
+LH.filters.player, LH.filters.playerIds, LH.filters.reason = nil, nil, nil
+LH.filters.search, LH.filters.hideBonus = "", false
+LH._lastFilterSig = nil
+LH.currentPage = 1
+LH.Refresh()
+local function paintedReason(shown, color)
+    if not color then return shown end
+    return string.format("|cff%02x%02x%02x%s|r",
+        math.floor(color.r * 255), math.floor(color.g * 255), math.floor(color.b * 255), shown)
+end
+local function rowFor(winner)
+    for slot = 1, #window.rows do
+        local painted = window.rows[slot]
+        if painted and painted:IsShown() and painted.playerText:GetText() == winner then
+            return painted
+        end
+    end
+end
+for i = 1, #sources do
+    local src = sources[i]
+    local painted = rowFor("P" .. i)
+    local groupColor = (src.shown == "BonusLoot" or src.shown == "BiS Overall") and gold or nil
+    T.truthy(painted, "a mapped reason paints a row")
+    if painted then
+        T.eq(painted.reasonText:GetText(), paintedReason(src.shown, groupColor),
+            "the row shows " .. src.shown)
+    end
+    if src.reason == nil then
+        T.is_nil(KART_LootHistory[i].reason, "a missing reason stays unset in the log")
+    else
+        T.eq(KART_LootHistory[i].reason, src.reason, "the stored reason stays raw")
+    end
+end
+T.eq(table.concat(LH.GetUniqueReasons(), "|"),
+    "BiS Overall|BonusLoot|No Reason|PersoLoot|Persönliche Beute – Nicht handelbar",
+    "the reason menu shows the collapsed names")
+LH.filters.reason = "BonusLoot"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), string.format("%d of %d entries", nBonus, #sources),
+    "the bonus filter keeps every bonus source")
+local bonusJson = LH.BuildRCLootCouncilJSON({ log[1] })
+T.truthy(bonusJson:find('"response":"BonusLoot"', 1, true), "JSON maps bonus loot")
+T.eq(bonusJson:find('"response":"Bonus Loot"', 1, true), nil,
+    "JSON does not export the raw bonus text")
+local persoJson = LH.BuildRCLootCouncilJSON({ log[8] })
+T.truthy(persoJson:find('"response":"PersoLoot"', 1, true), "JSON maps personal loot")
+LH.filters.reason = "No Reason"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), string.format("%d of %d entries", nNone, #sources),
+    "the empty filter keeps a blank reason and both wait lines")
+LH.filters.reason = "Persönliche Beute – Nicht handelbar"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), "1 of 16 entries",
+    "the German personal loot line stays its own filter")
+T.eq(window.rows[1].reasonText:GetText(), "Persönliche Beute – Nicht handelbar",
+    "the German personal loot line is not PersoLoot")
+LH.filters.reason = nil
+LH.filters.search = ""
+LH._lastFilterSig = nil
 LH.historyWindow = nil
 
 KARTTEST.RestoreRoster(rosterBefore)

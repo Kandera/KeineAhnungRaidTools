@@ -2639,6 +2639,28 @@ local ok, err = xpcall(function()
                 "escape does not save a history minimize")
             T.eq(_G.CloseSpecialWindows(), false,
                 "the next escape reaches the game menu after history")
+
+            -- The bar drops its name on the next frame. Escape still reaches
+            -- it before that, and the saved minimize stays for the next open.
+            alric.KART.LH.Toggle()
+            hist.minBtn:Click()
+            T.eq(alric.env.KART_Settings.lcHistoryMin, true, "the history minimize button saves")
+            _G.KART_LootHistoryFrame = hist
+            local barEsc = _G.CloseSpecialWindows()
+            T.eq(barEsc, true, "escape hides the minimized history bar")
+            T.eq(hist:IsShown(), false, "escape hides the history bar")
+            T.eq(alric.env.KART_Settings.lcHistoryMin, true,
+                "escape on the history bar keeps the saved minimize")
+            KARTTEST.AdvanceTime(0)
+            T.eq(_G.CloseSpecialWindows(), false,
+                "the next escape reaches the game menu after the history bar")
+            alric.KART.LH.Toggle()
+            T.eq(alric.KART.LCWindows.Minimized(hist), true,
+                "the next history open stays minimized")
+            alric.KART.LCWindows.SetMinimized(hist, false)
+            hist:Hide()
+            T.eq(alric.env.KART_Settings.lcHistoryMin, false,
+                "the history test leaves the window expanded")
         end)
 
         RaidSim.As(alric, function()

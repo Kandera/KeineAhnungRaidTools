@@ -1336,6 +1336,10 @@ local function HistoryFontLarge()
     return type(size) == "number" and size > 13
 end
 
+-- GetScreenWidth is UIParent.lua. The set width is in frame units, and the
+-- on-screen span is that width times the frame scale. The room is what is
+-- left of the screen to the right of the current left edge, so a window that
+-- is not at x = 0 does not grow past the close button.
 local function ScreenPx()
     if type(GetScreenWidth) == "function" then
         local w = GetScreenWidth()
@@ -1355,7 +1359,14 @@ local function FrameBudget(f)
         local got = f:GetScale()
         if type(got) == "number" and got > 0 then scale = got end
     end
-    return ScreenPx() / scale
+    local left = 0
+    if f and f.GetLeft then
+        local got = f:GetLeft()
+        if type(got) == "number" and got > 0 then left = got end
+    end
+    local room = (ScreenPx() - left) / scale
+    if room < 200 then room = 200 end
+    return room
 end
 
 local function FixedPlan()
@@ -1410,7 +1421,7 @@ local function HeaderText(head, key)
     return ""
 end
 
-local function ShownItem(e)
+local function CellItem(e)
     local item = e and e.item or ""
     if item == "" then return "???" end
     return item
@@ -1441,7 +1452,7 @@ local function ColumnNaturals(f, rows)
         local e = rows[i]
         cols.date = Wider(f, date("%d.%m %H:%M", e.time or 0), cols.date)
         cols.player = Wider(f, e.winner or "", cols.player)
-        cols.item = Wider(f, ShownItem(e), cols.item)
+        cols.item = Wider(f, CellItem(e), cols.item)
         cols.diff = Wider(f, ShownDiff(e), cols.diff)
         cols.reason = Wider(f, LH.DisplayReason(e.reason), cols.reason)
         cols.note = Wider(f, e.note or "", cols.note)
@@ -1460,20 +1471,27 @@ local function ColumnWindow(cols)
         + ROW_EXTRA + ROW_CHROME
 end
 
-local function CutColumn(cols, key, budget)
+local SHRINK_ORDER = { "player", "item", "reason", "note" }
+
+local function CutColumn(cols, key, budget, floor)
     local over = ColumnWindow(cols) - budget
     if over <= 0 then return end
-    local room = cols[key] - COL_FLOOR
+    local room = cols[key] - floor
     if room <= 0 then return end
     if room > over then room = over end
     cols[key] = cols[key] - room
 end
 
+-- Player, then item, then reason, then the note. Date and difficulty stay.
+-- The floor is the first stop. What is still past the screen goes down to 1.
 local function ShrinkColumns(cols, budget)
-    CutColumn(cols, "player", budget)
-    CutColumn(cols, "item", budget)
-    CutColumn(cols, "reason", budget)
-    CutColumn(cols, "note", budget)
+    for i = 1, #SHRINK_ORDER do
+        CutColumn(cols, SHRINK_ORDER[i], budget, COL_FLOOR)
+    end
+    if ColumnWindow(cols) <= budget then return end
+    for i = 1, #SHRINK_ORDER do
+        CutColumn(cols, SHRINK_ORDER[i], budget, 1)
+    end
 end
 
 local function PackedWidth(widths)
@@ -1520,19 +1538,18 @@ local function HistoryPlan(f)
     if not HistoryFontLarge() then return FixedPlan() end
     local widths = ColumnNaturals(f, GetFilteredEntries())
     local budget = FrameBudget(f)
-    if budget < 200 then budget = 200 end
     ShrinkColumns(widths, budget)
     local winW = ColumnWindow(widths)
-    if winW < 840 then winW = 840 end
+    if winW < 840 and budget >= 840 then winW = 840 end
     if winW > budget then winW = budget end
     local filterW = FilterWindowNeed(f)
-    if filterW > winW and filterW < budget then winW = filterW end
-    if filterW >= budget and budget > winW then winW = budget end
-    local packed = PackedWidth(widths)
+    if filterW > winW and filterW <= budget then winW = filterW end
     local rowW = winW - ROW_CHROME
-    if rowW < packed then
+    if PackedWidth(widths) > rowW then ShrinkColumns(widths, winW) end
+    local packed = PackedWidth(widths)
+    if packed + ROW_CHROME <= budget and packed > rowW then
         rowW = packed
-        winW = rowW + ROW_CHROME
+        winW = packed + ROW_CHROME
     end
     local plan = LayoutColumns(widths, rowW)
     plan.winW = winW
@@ -1636,6 +1653,8 @@ local function HeaderLabel(parent, key, x, width, m)
 end
 
 local function PlaceTable(f, m)
+    local cols = ColsOf(f)
+    local rowW = cols.rowW or ROW_W
     local top = m.headerH + 8 + (math.max(m.btnH, m.editH) + 16) + 8
     local tableH = m.winH - top - m.actionBarH - 8
     if tableH < m.tableHeadH + m.rowH then tableH = m.tableHeadH + m.rowH end
@@ -1646,29 +1665,30 @@ local function PlaceTable(f, m)
     Anchor(head, "TOPLEFT", card, "TOPLEFT", 0, 0)
     head:SetSize(m.winW - 24, m.tableHeadH)
     local ox = SCROLL_X
-    HeaderLabel(head, "date", ox + COL_DATE + 2, 80, m)
-    HeaderLabel(head, "player", ox + COL_PLAYER + 2, 112, m)
-    HeaderLabel(head, "item", ox + COL_ICON + 2, 240, m)
-    HeaderLabel(head, "diff", ox + COL_DIFF + 2, 80, m)
-    HeaderLabel(head, "reason", ox + COL_REASON + 2, 104, m)
-    HeaderLabel(head, "note", ox + COL_NOTE + 2, 132, m)
+    HeaderLabel(head, "date", ox + cols.date.x + 2, cols.date.w, m)
+    HeaderLabel(head, "player", ox + cols.player.x + 2, cols.player.w, m)
+    local itemHead = (cols.item.x + cols.item.w) - cols.icon.x
+    HeaderLabel(head, "item", ox + cols.icon.x + 2, itemHead, m)
+    HeaderLabel(head, "diff", ox + cols.diff.x + 2, cols.diff.w, m)
+    HeaderLabel(head, "reason", ox + cols.reason.x + 2, cols.reason.w, m)
+    HeaderLabel(head, "note", ox + cols.note.x + 2, cols.note.w, m)
     local scrollH = tableH - m.tableHeadH - 8
     if scrollH < m.rowH then scrollH = m.rowH end
     local scroll = f.scrollFrame
     Anchor(scroll, "TOPLEFT", card, "TOPLEFT", SCROLL_X, -m.tableHeadH)
-    scroll:SetSize(ROW_W, scrollH)
+    scroll:SetSize(rowW, scrollH)
     local child = f.scrollChild
     if child then
         child:ClearAllPoints()
         child:SetPoint("TOPLEFT", scroll, "TOPLEFT", 0, 0)
-        child:SetSize(ROW_W, scrollH)
+        child:SetSize(rowW, scrollH)
     end
     f._lcRowH = m.rowH
     f._lcLineH = m.lineH
     f.pageSize = math.max(1, math.floor(scrollH / m.rowH))
     if f.emptyLabel then
         Anchor(f.emptyLabel, "TOP", child, "TOP", 0, -12)
-        FitInto(f.emptyLabel, ROW_W - 24, m.lineH)
+        FitInto(f.emptyLabel, math.max(rowW - 24, 1), m.lineH)
     end
 end
 
@@ -1749,10 +1769,14 @@ local function PlaceFooter(f, m)
     PlacePaging(f, m, leftLimit, rightLimit, indCap)
 end
 
+-- TextWidth is the full line. An empty label is 1, not the 40px stand-in
+-- LabelWidth uses when nothing was measured. GetStringWidth would stop at
+-- the box and keep a shortened page label short.
 local function IndicatorWidth(ind)
     local w = 1
-    if not ind or not ind.GetStringWidth then return w end
-    local got = ind:GetStringWidth()
+    if not ind then return w end
+    local windows = KART.LCWindows
+    local got = windows and windows.TextWidth and windows.TextWidth(ind)
     if type(got) == "number" and got > w then return got end
     return w
 end
@@ -1779,9 +1803,70 @@ local function ShortPageLabel(text)
     return short
 end
 
+local function ClusterNeed(f, indW)
+    local prev = f.prevPageBtn
+    local nxt = f.nextPageBtn
+    local prevW = prev and prev.GetWidth and prev:GetWidth() or 28
+    local nextW = nxt and nxt.GetWidth and nxt:GetWidth() or 28
+    if type(prevW) ~= "number" or prevW < 1 then prevW = 28 end
+    if type(nextW) ~= "number" or nextW < 1 then nextW = 28 end
+    return prevW + 6 + indW + 6 + nextW
+end
+
+local function ClipButtonText(btn, lineH)
+    if not btn or not btn.text then return end
+    local inner = (btn:GetWidth() or 1) - 8
+    if inner < 1 then inner = 1 end
+    FitInto(btn.text, inner, lineH or 14)
+end
+
+-- The short page label keeps its measured width. The scale track and the
+-- export buttons give up width so the cluster still clears both of them.
+local function OpenPageGap(f, need, lineH)
+    local left = f._lcPageLeft or 0
+    local right = f._lcPageRight or left
+    local missing = need - (right - left)
+    if missing <= 0 then return left, right end
+    local slider = f.scaleSlider
+    local sliderW = slider and slider.GetWidth and slider:GetWidth() or 0
+    if type(sliderW) == "number" and sliderW > 1 and slider.SetWidth then
+        local cut = sliderW - 1
+        if cut > missing then cut = missing end
+        slider:SetWidth(sliderW - cut)
+        left = left - cut
+        f._lcPageLeft = left
+        missing = missing - cut
+    end
+    local function shrink(btn)
+        if missing <= 0 or not btn or not btn.GetWidth or not btn.SetWidth then return end
+        local w = btn:GetWidth()
+        if type(w) ~= "number" or w <= 1 then return end
+        local cut = w - 1
+        if cut > missing then cut = missing end
+        btn:SetWidth(w - cut)
+        ClipButtonText(btn, lineH)
+        missing = missing - cut
+    end
+    shrink(f.btnExport)
+    shrink(f.btnClear)
+    local footer = f.footer
+    if footer and f.btnClear and f.btnExport then
+        Anchor(f.btnClear, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -12, 8)
+        local clearW = f.btnClear:GetWidth() or 0
+        Anchor(f.btnExport, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -(12 + clearW + 8), 8)
+        local winW = footer:GetWidth() or 0
+        if type(winW) == "number" and winW > 0 then
+            right = winW - 12 - clearW - 8 - (f.btnExport:GetWidth() or 0) - 8
+            f._lcPageRight = right
+        end
+    end
+    return left, right
+end
+
 -- Layout fits the indicator while it is still empty, and FitText's floor is
--- 1px. A later Refresh fills in "Seite 1 / N" and has to grow the box itself,
--- but not past the scale percent box. What does not fit is shown as "37/39".
+-- 1px. A later Refresh fills in "Seite 1 / N" and measures that text. What
+-- does not fit becomes "37/39". If the short form still does not fit, the
+-- box keeps that width and the neighbours move.
 local function FitPageIndicator(f)
     local cap = f._lcPageCap
     local ind = f.pageIndicator
@@ -1790,19 +1875,19 @@ local function FitPageIndicator(f)
     local leftLimit = f._lcPageLeft or 0
     local rightLimit = f._lcPageRight
     if type(rightLimit) ~= "number" then rightLimit = leftLimit + cap end
-    local room = PageClusterRoom(f, leftLimit, rightLimit)
     local sw = IndicatorWidth(ind)
-    if sw > room then
+    if sw > PageClusterRoom(f, leftLimit, rightLimit) then
         local short = ShortPageLabel(ind:GetText())
         if short then
             ind:SetText(short)
             sw = IndicatorWidth(ind)
         end
     end
-    local maxW = cap
-    if sw > maxW then maxW = sw end
-    if maxW > room then maxW = room end
-    PlacePaging(f, m, leftLimit, rightLimit, maxW)
+    if sw > PageClusterRoom(f, leftLimit, rightLimit) then
+        leftLimit, rightLimit = OpenPageGap(f, ClusterNeed(f, sw), m.lineH)
+    end
+    if sw < 1 then sw = 1 end
+    PlacePaging(f, m, leftLimit, rightLimit, sw)
 end
 
 local function SyncHistoryGlyph(f, minimized)
@@ -1855,8 +1940,12 @@ local function PlaceHistory(f)
     local windows = KART.LCWindows
     local minimized = windows and windows.Minimized and windows.Minimized(f)
     if minimized then
+        f._lcCols = nil
         f:SetSize(m.minW, m.headerH)
     else
+        local plan = HistoryPlan(f)
+        f._lcCols = plan
+        if type(plan.winW) == "number" and plan.winW > 1 then m.winW = plan.winW end
         f:SetSize(m.winW, m.winH)
     end
     ShowHistoryBody(f, not minimized)
@@ -2394,33 +2483,37 @@ local function PlaceRowText(fs, row, x, width, lineH)
 end
 
 local function PlaceRowCells(row, f)
+    local cols = ColsOf(f)
     local lineH = f._lcLineH or 14
     local rowH = f._lcRowH or 26
-    row:SetSize(ROW_W, rowH)
-    PlaceRowText(row.dateText, row, COL_DATE, 80, lineH)
-    PlaceRowText(row.playerText, row, COL_PLAYER, 112, lineH)
+    local rowW = cols.rowW or ROW_W
+    row:SetSize(rowW, rowH)
+    PlaceRowText(row.dateText, row, cols.date.x, cols.date.w, lineH)
+    PlaceRowText(row.playerText, row, cols.player.x, cols.player.w, lineH)
     local icon = row.itemIcon or row.icon
     if icon then
-        Anchor(icon, "LEFT", row, "LEFT", COL_ICON, 0)
-        icon:SetSize(20, 20)
+        Anchor(icon, "LEFT", row, "LEFT", cols.icon.x, 0)
+        icon:SetSize(cols.icon.w, cols.icon.w)
     end
-    PlaceRowText(row.itemText, row, COL_ITEM, 216, lineH)
-    PlaceRowText(row.difficultyText, row, COL_DIFF, 80, lineH)
-    PlaceRowText(row.reasonText, row, COL_REASON, 104, lineH)
-    PlaceRowText(row.noteText, row, COL_NOTE, 132, lineH)
+    PlaceRowText(row.itemText, row, cols.item.x, cols.item.w, lineH)
+    PlaceRowText(row.difficultyText, row, cols.diff.x, cols.diff.w, lineH)
+    PlaceRowText(row.reasonText, row, cols.reason.x, cols.reason.w, lineH)
+    PlaceRowText(row.noteText, row, cols.note.x, cols.note.w, lineH)
     if row.deleteBtn then
-        Anchor(row.deleteBtn, "LEFT", row, "LEFT", COL_DELETE, 0)
-        row.deleteBtn:SetSize(20, 20)
+        Anchor(row.deleteBtn, "LEFT", row, "LEFT", cols.delete.x, 0)
+        row.deleteBtn:SetSize(cols.delete.w, cols.delete.w)
         -- Same two-byte glyph as the header. Wrap off, and do not restyle the template font.
         FitInto(row.deleteBtn.text, 16, 14)
     end
     if row.itemHit then
-        Anchor(row.itemHit, "TOPLEFT", row, "TOPLEFT", COL_ICON, 0)
-        row.itemHit:SetSize((COL_ITEM + 216) - COL_ICON, rowH)
+        local hitW = (cols.item.x + cols.item.w) - cols.icon.x
+        if hitW < 1 then hitW = 1 end
+        Anchor(row.itemHit, "TOPLEFT", row, "TOPLEFT", cols.icon.x, 0)
+        row.itemHit:SetSize(hitW, rowH)
     end
     if row.noteHit then
-        Anchor(row.noteHit, "TOPLEFT", row, "TOPLEFT", COL_NOTE, 0)
-        row.noteHit:SetSize(132, rowH)
+        Anchor(row.noteHit, "TOPLEFT", row, "TOPLEFT", cols.note.x, 0)
+        row.noteHit:SetSize(cols.note.w, rowH)
     end
 end
 
@@ -2451,18 +2544,28 @@ local function PaintItemCell(row, e)
     end
 end
 
-local function PaintReasonCell(row, e)
-    if e.reason and e.reason ~= "" then
-        local reason = EscapePipes(e.reason)
-        local c = e.color
-        if c then
-            row.reasonText:SetText(string.format("|cff%02x%02x%02x%s|r",
-                math.floor(c.r * 255), math.floor(c.g * 255), math.floor(c.b * 255), reason))
-        else
-            row.reasonText:SetText(reason)
-        end
+local function ReasonTint(colors, shown, own)
+    local group = colors and colors[shown]
+    local c = group or own
+    if type(c) ~= "table" then return nil end
+    local r = c.r or c[1]
+    local g = c.g or c[2]
+    local b = c.b or c[3]
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return nil end
+    return r, g, b
+end
+
+-- The stored reason stays raw. The cell, the filter and the export share
+-- DisplayReason. The group's color is the most common raw source.
+local function PaintReasonCell(row, e, colors)
+    local shown = LH.DisplayReason(e.reason)
+    local reason = EscapePipes(shown)
+    local r, g, b = ReasonTint(colors, shown, e.color)
+    if r then
+        row.reasonText:SetText(string.format("|cff%02x%02x%02x%s|r",
+            math.floor(r * 255), math.floor(g * 255), math.floor(b * 255), reason))
     else
-        row.reasonText:SetText("|cff666666" .. KART.L.LH_NO_REASON .. "|r")
+        row.reasonText:SetText(reason)
     end
 end
 
@@ -2492,7 +2595,7 @@ local function PaintHistoryRow(row, e, i, f)
     PaintItemCell(row, e)
     local diffName = LH.DifficultyDisplay(e)
     row.difficultyText:SetText((diffName and diffName ~= "") and diffName or "—")
-    PaintReasonCell(row, e)
+    PaintReasonCell(row, e, f._reasonColors)
     row.entryId = e.id
     row.note = e.note
     row.noteText:SetText(EscapePipes(e.note))
@@ -2550,6 +2653,7 @@ function LH.Refresh()
     local f = LH.historyWindow
     if not f then return end
     local filtered = GetFilteredEntries()
+    f._reasonColors = LH.ReasonGroupColors(filtered)
     local total = #HistoryRows()
     PaintCount(f, #filtered, total)
     if f.emptyLabel then f.emptyLabel:SetShown(#filtered == 0) end
