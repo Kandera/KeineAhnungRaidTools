@@ -178,7 +178,18 @@ function CT.WrapSecret(value)
     return value
 end
 
+-- A secret table, or one whose contents are secret (issecrettable, ketho
+-- FrameScriptDocumentation.lua:92), is not indexed: that can throw. type() is
+-- safe on a secret (Blizzard Dump.lua.annotated.lua:308 calls it first).
+local function SecretTable(a)
+    if type(a) ~= "table" then return false end
+    if CT.IsSecret(a) then return true end
+    local probe = _G.issecrettable
+    return type(probe) == "function" and probe(a) == true
+end
+
 local function CurveProbeKind(a, b)
+    if SecretTable(a) then return "secret color" end
     if not CT.IsSecret(a) and a == nil then return "none" end
     if CT.IsSecret(a) then
         if CT.IsSecret(b) or b ~= nil then return "four" end

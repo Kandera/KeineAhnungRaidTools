@@ -2102,3 +2102,38 @@ do
     KARTTEST.instance = savedInstance
     KARTTEST.inCombat = false
 end
+
+-- Point 9: /kart cotank names a secret color object without indexing it.
+do
+    local CT = KART.CT
+    local secretColor = setmetatable({}, { __index = function() error("secret indexed") end })
+    KARTTEST.secretValues[secretColor] = true
+    local saved = {
+        UnitHealthPercent = _G.UnitHealthPercent, C_CurveUtil = _G.C_CurveUtil,
+        CreateColor = _G.CreateColor, issecrettable = _G.issecrettable,
+    }
+    local savedType = _G.Enum.LuaCurveType
+    _G.C_CurveUtil = {
+        CreateColorCurve = function()
+            return { SetType = function() end, AddPoint = function() end }
+        end,
+    }
+    _G.CreateColor = function() return {} end
+    _G.Enum.LuaCurveType = { Linear = 0 }
+    local answer = secretColor
+    _G.UnitHealthPercent = function() return answer end
+    local function CurveLine()
+        local lines = CT.ProbeSecrets()
+        for i = 1, #lines do
+            if lines[i]:find("^curve") then return lines[i] end
+        end
+    end
+    T.eq(CurveLine(), "curve secret color", "a secret color object is a secret color")
+    KARTTEST.secretValues[secretColor] = nil
+    local contents = setmetatable({}, { __index = function() error("secret contents indexed") end })
+    answer = contents
+    _G.issecrettable = function(t) return t == contents end
+    T.eq(CurveLine(), "curve secret color", "a color with secret contents is a secret color")
+    for name, value in pairs(saved) do _G[name] = value end
+    _G.Enum.LuaCurveType = savedType
+end
