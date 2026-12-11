@@ -781,6 +781,8 @@ LH.filters.search = ""
 -- "personal loot", so it stays the stored text.
 local gold = { r = 1, g = 0.8, b = 0 }
 local dark = { r = 0.2, g = 0.2, b = 0.2 }
+local blue = { r = 0.2, g = 0.4, b = 0.9 }
+local green = { r = 0.1, g = 0.7, b = 0.2 }
 local sources = {
     { reason = "Bonus Loot", color = gold, shown = "BonusLoot" },
     { reason = "Bonus Loot", color = gold, shown = "BonusLoot" },
@@ -797,6 +799,10 @@ local sources = {
     { reason = "Candidate is selecting response, please wait", shown = "No Reason" },
     { reason = "Kandidat wählt die Antwort aus, bitte warten", shown = "No Reason" },
     { reason = "BiS Overall", color = gold, shown = "BiS Overall" },
+    { reason = "BiS Overall", color = blue, shown = "BiS Overall" },
+    { reason = "Mainspec", color = green, shown = "Mainspec" },
+    { reason = "Upgrade", color = gold, shown = "Upgrade" },
+    { reason = "Upgrade", color = blue, shown = "Upgrade" },
     { reason = "Persönliche Beute – Nicht handelbar", shown = "Persönliche Beute – Nicht handelbar" },
 }
 local log, nBonus, nNone = {}, 0, 0
@@ -833,7 +839,8 @@ end
 for i = 1, #sources do
     local src = sources[i]
     local painted = rowFor("P" .. i)
-    local groupColor = (src.shown == "BonusLoot" or src.shown == "BiS Overall") and gold or nil
+    -- Only the three mapped names share a color. A clean reason keeps its own.
+    local groupColor = (src.shown == "BonusLoot") and gold or src.color
     T.truthy(painted, "a mapped reason paints a row")
     if painted then
         T.eq(painted.reasonText:GetText(), paintedReason(src.shown, groupColor),
@@ -846,8 +853,24 @@ for i = 1, #sources do
     end
 end
 T.eq(table.concat(LH.GetUniqueReasons(), "|"),
-    "BiS Overall|BonusLoot|No Reason|PersoLoot|Persönliche Beute – Nicht handelbar",
+    "BiS Overall|BonusLoot|Mainspec|No Reason|PersoLoot|Persönliche Beute – Nicht handelbar|Upgrade",
     "the reason menu shows the collapsed names")
+-- A filter does not change a group's color. Only the dark BONUSROLL row is
+-- left, and it still paints the gold of the most common bonus source.
+LH.filters.search = "p3"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), string.format("1 of %d entries", #sources),
+    "the search leaves only the BONUSROLL row")
+T.eq(window.rows[1].reasonText:GetText(), paintedReason("BonusLoot", gold),
+    "a filtered bonus row keeps the group color of the whole log")
+LH.filters.search = ""
+-- The vote tooltip shares the rule: a clean reason keeps its own color,
+-- a mapped one takes the group color.
+local tipUpgrade = LH.RecentFor("P19", 5)[1]
+T.eq(tipUpgrade and tipUpgrade.color, blue, "the vote tooltip keeps a clean reason's own color")
+local tipPerso = LH.RecentFor("P9", 5)[1]
+T.eq(tipPerso and tipPerso.reason, "PersoLoot", "the vote tooltip shows the mapped name")
 LH.filters.reason = "BonusLoot"
 LH._lastFilterSig = nil
 LH.Refresh()
@@ -867,7 +890,7 @@ T.eq(window.countText:GetText(), string.format("%d of %d entries", nNone, #sourc
 LH.filters.reason = "Persönliche Beute – Nicht handelbar"
 LH._lastFilterSig = nil
 LH.Refresh()
-T.eq(window.countText:GetText(), "1 of 16 entries",
+T.eq(window.countText:GetText(), "1 of 20 entries",
     "the German personal loot line stays its own filter")
 T.eq(window.rows[1].reasonText:GetText(), "Persönliche Beute – Nicht handelbar",
     "the German personal loot line is not PersoLoot")

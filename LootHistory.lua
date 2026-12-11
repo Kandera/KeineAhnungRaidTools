@@ -337,23 +337,32 @@ local function ReasonChannels(color)
     return r, g, b
 end
 
--- The group's color is the color of its most common raw text.
+-- Only the three mapped names are groups. A clean reason keeps its own
+-- color on every row.
+local REASON_GROUPS = { [REASON_BONUS] = true, [REASON_PERSO] = true, [REASON_NONE] = true }
+
+local function CountReasonSource(counts, colors, e, shown)
+    local raw = ReasonRaw(e.reason)
+    local bucket = counts[shown]
+    if not bucket then
+        bucket = {}
+        counts[shown] = bucket
+    end
+    bucket[raw] = (bucket[raw] or 0) + 1
+    if not colors[raw] then
+        local r, g, b = ReasonChannels(e.color)
+        if r then colors[raw] = { r = r, g = g, b = b } end
+    end
+end
+
+-- The group's color is the color of its most common raw text. Callers pass
+-- every row, not the filtered ones, so a filter does not change it.
 function LH.ReasonGroupColors(rows)
     local counts, colors = {}, {}
     for i = 1, #(rows or {}) do
         local e = rows[i]
-        local raw = ReasonRaw(e.reason)
         local shown = LH.DisplayReason(e.reason)
-        local bucket = counts[shown]
-        if not bucket then
-            bucket = {}
-            counts[shown] = bucket
-        end
-        bucket[raw] = (bucket[raw] or 0) + 1
-        if not colors[raw] then
-            local r, g, b = ReasonChannels(e.color)
-            if r then colors[raw] = { r = r, g = g, b = b } end
-        end
+        if REASON_GROUPS[shown] then CountReasonSource(counts, colors, e, shown) end
     end
     local out = {}
     for shown, bucket in pairs(counts) do
@@ -2583,7 +2592,7 @@ local function ReasonTint(colors, shown, own)
 end
 
 -- The stored reason stays raw. The cell, the filter and the export share
--- DisplayReason. The group's color is the most common raw source.
+-- DisplayReason. A mapped group's color is its most common raw source.
 local function PaintReasonCell(row, e, colors)
     local shown = LH.DisplayReason(e.reason)
     local reason = EscapePipes(shown)
@@ -2680,7 +2689,7 @@ function LH.Refresh()
     local f = LH.historyWindow
     if not f then return end
     local filtered = GetFilteredEntries()
-    f._reasonColors = LH.ReasonGroupColors(filtered)
+    f._reasonColors = LH.ReasonGroupColors(HistoryRows())
     local total = #HistoryRows()
     PaintCount(f, #filtered, total)
     if f.emptyLabel then f.emptyLabel:SetShown(#filtered == 0) end
