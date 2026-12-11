@@ -1987,6 +1987,31 @@ do
     ok, where = NoBareSecretCompare(function() CT.FindAlertTauntSpell() end)
     T.truthy(ok, "FindAlertTauntSpell asks IsSecret before nil: " .. tostring(where))
     _G.C_UnitAuras = savedAuras
+    local savedName = _G.UnitName
+    _G.UnitName = function() return secret end
+    ok, where = NoBareSecretCompare(function() CT.AlertCasterLabel("raid2") end)
+    T.truthy(ok, "PublicString asks IsSecret before nil: " .. tostring(where))
+    _G.UnitName = savedName
+    local savedProbe = {
+        UnitHealthPercent = _G.UnitHealthPercent, C_CurveUtil = _G.C_CurveUtil,
+        CreateColor = _G.CreateColor,
+    }
+    local savedCurveType = _G.Enum.LuaCurveType
+    _G.C_CurveUtil = {
+        CreateColorCurve = function()
+            return { SetType = function() end, AddPoint = function() end }
+        end,
+    }
+    _G.CreateColor = function() return {} end
+    _G.Enum.LuaCurveType = { Linear = 0 }
+    _G.UnitHealthPercent = function() return secret end
+    ok, where = NoBareSecretCompare(function() CT.ProbeSecrets() end)
+    T.truthy(ok, "the probe asks IsSecret before nil on a secret first value: " .. tostring(where))
+    _G.UnitHealthPercent = function() return 0.5, secret end
+    ok, where = NoBareSecretCompare(function() CT.ProbeSecrets() end)
+    T.truthy(ok, "and on a secret second value: " .. tostring(where))
+    for name, value in pairs(savedProbe) do _G[name] = value end
+    _G.Enum.LuaCurveType = savedCurveType
     KARTTEST.secretValues[secret] = nil
 end
 

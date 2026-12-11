@@ -903,7 +903,7 @@ local TAUNT_SOUND_THROTTLE = 0
 -- soundFileID is a file, not a sound kit. SOUNDKIT.RAID_WARNING is kit 8959.
 -- wago.tools SoundKitEntry, build 12.1.7.71401, one row: ID 9400,
 -- SoundKitID 8959, FileDataID 567397.
--- https://wago.tools/db2/SoundKitEntry?filter[SoundKitID]=exact:8959
+-- https://wago.tools/db2/SoundKitEntry?build=12.1.7.71401&filter[SoundKitID]=exact:8959
 local TAUNT_SOUND_FILE = 567397
 
 -- Same gate as the icon: module, alert switch, no arena or battleground.
