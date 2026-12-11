@@ -281,8 +281,12 @@ do
     resetNT()
     NT.OnEvent("ENCOUNTER_START", 3445, "Skipped", 16, 20)
     T.eq(env.KART_Settings.ntCursor, 3445, "pulling a skipped boss selects it")
-    T.is_nil(env.KART_Settings.ntOrderByInstance["1:16"].skipped[3445],
-        "pulling a skipped boss clears that skip")
+    T.eq(env.KART_Settings.ntOrderByInstance["1:16"].skipped[3445], true,
+        "a pull leaves that boss skipped")
+    local pulled = stateSent()
+    local pulledState = pulled and NT.DecodeState(pulled:sub(10))
+    T.eq(pulledState and pulledState.skipped[3445], true, "NT_STATE still skips the pulled boss")
+    T.eq(pulledState and pulledState.cursor, 3445, "NT_STATE cursor is the pulled boss")
 
     resetNT()
     env._isLead = false

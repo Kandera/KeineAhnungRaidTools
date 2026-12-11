@@ -707,15 +707,14 @@ local function selectPulledBoss(encID)
     if KAUtil.IsSecret(encID) then return end
     encID = tonumber(encID)
     if not encID or not KART_Settings then return end
-    local order, skipped = orderBag(KART_Settings)
+    -- The skip list is the planner's. A pull moves only the cursor.
+    local order = orderBag(KART_Settings)
     local known
     for i = 1, #order do
         if order[i] == encID then known = true break end
     end
     if not known then return end
-    local wasSkipped = skipped[encID] and true or false
-    if wasSkipped then skipped[encID] = nil end
-    if not wasSkipped and tonumber(KART_Settings.ntCursor) == encID then return end
+    if tonumber(KART_Settings.ntCursor) == encID then return end
     KART_Settings.ntCursor = encID
     -- The flush still waiting on the previous kill captured that next id.
     -- Letting it run would send the old note and put the cursor back.
