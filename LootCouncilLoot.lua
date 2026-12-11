@@ -48,6 +48,8 @@ local reading
 -- A kill whose loot-history event already read it. The 3/8/20 rescans and the
 -- later drop-list polls run only when that event never arrived.
 local heard = {}
+-- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
+local chained = {}
 -- Set only when CL_GEAR actually left this client. A restricted open still
 -- stores the snapshot locally and leaves this false, so the next click can send it.
 local gearWired = {}
@@ -241,13 +243,16 @@ local function FillWinners(kill, drops)
     end
 end
 
+-- True when the list was there to read. An empty or failed read is false,
+-- so a history event that read nothing leaves the timer net on.
 local function Rescan(encounterID, killedAt)
-    if not AmWriter() then return end
+    if not AmWriter() then return false end
     local kill = FindKill(encounterID, killedAt)
-    if not kill then return end
+    if not kill then return false end
     local raw = ReadDrops(encounterID)
-    if not raw or #raw == 0 then return end
+    if not raw or #raw == 0 then return false end
     FillWinners(kill, Numbered(KnownRows(raw), encounterID, killedAt))
+    return true
 end
 
 local function RaidGUIDs()
@@ -289,6 +294,7 @@ local function NoteUnclear(ids)
 end
 
 local function TryRead(encounterID, killedAt, attempt)
+    chained[HeardKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
     local raw = ReadDrops(encounterID)
     if raw and #raw > 0 then
@@ -304,6 +310,7 @@ local function TryRead(encounterID, killedAt, attempt)
     end
     local nextAttempt = attempt + 1
     if nextAttempt >= READS then return end
+    chained[HeardKey(encounterID, killedAt)] = true
     After(math.min(1 + nextAttempt, 4), function()
         if Heard(encounterID, killedAt) then return end
         TryRead(encounterID, killedAt, nextAttempt)
@@ -462,6 +469,21 @@ local function ReadOneDrop(encounterID, lootListID)
     return row, true
 end
 
+-- An event on a kill that is not staged yet. While the ENCOUNTER_END chain
+-- still rereads, the event reads once: no promotion, no new chain, so the
+-- last read and its unclear line stay the chain's. A chain that already
+-- ended is started again.
+local function ReadUnstaged(encounterID, killedAt)
+    if not chained[HeardKey(encounterID, killedAt)] then
+        TryRead(encounterID, killedAt, 0)
+        return
+    end
+    local raw = ReadDrops(encounterID)
+    if not raw or #raw == 0 then return end
+    local rows = Classify(raw, false)
+    if rows then Stage(encounterID, killedAt, rows) end
+end
+
 local function OnHistoryDrop(encounterID, lootListID)
     if not AmWriter() then return end
     encounterID = PlainNumber(encounterID)
@@ -471,17 +493,19 @@ local function OnHistoryDrop(encounterID, lootListID)
     if not killedAt then return end
     local kill = FindKill(encounterID, killedAt)
     if not kill then
-        TryRead(encounterID, killedAt, 0)
+        ReadUnstaged(encounterID, killedAt)
         kill = FindKill(encounterID, killedAt)
     end
     if not kill then return end
+    -- Only a read that returned the row switches the timer net off.
     local row, haveApi = ReadOneDrop(encounterID, lootListID)
-    if row then
-        FillWinners(kill, Numbered(KnownRows({ row }), encounterID, killedAt))
-    elseif not haveApi then
-        Rescan(encounterID, killedAt)
+    local known = row and KnownRows({ row }) or {}
+    if #known > 0 then
+        FillWinners(kill, Numbered(known, encounterID, killedAt))
+        MarkHeard(encounterID, killedAt)
+    elseif not haveApi and Rescan(encounterID, killedAt) then
+        MarkHeard(encounterID, killedAt)
     end
-    MarkHeard(encounterID, killedAt)
 end
 
 local function OnHistoryEncounter(encounterID)
@@ -491,11 +515,10 @@ local function OnHistoryEncounter(encounterID)
     local killedAt = KilledAtFor(encounterID)
     if not killedAt then return end
     if FindKill(encounterID, killedAt) then
-        Rescan(encounterID, killedAt)
-        MarkHeard(encounterID, killedAt)
+        if Rescan(encounterID, killedAt) then MarkHeard(encounterID, killedAt) end
         return
     end
-    TryRead(encounterID, killedAt, 0)
+    ReadUnstaged(encounterID, killedAt)
     if FindKill(encounterID, killedAt) then
         MarkHeard(encounterID, killedAt)
     end
@@ -677,6 +700,7 @@ function LCLoot.Reset()
     rolledByMe = {}
     reading = nil
     heard = {}
+    chained = {}
     gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end

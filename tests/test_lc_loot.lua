@@ -898,6 +898,83 @@ local ok, err = xpcall(function()
     KARTTEST.secretValues[secretEnc] = nil
     secretWatch.restore()
 
+    -- An event before the kill is staged reads once. The ENCOUNTER_END chain stays
+    -- the only one that rereads, so the last read names the unclear drop once.
+    reset()
+    local chainEnc = 3209
+    KARTTEST.encounterDrops[chainEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListID = 2, itemHyperlink = KARTTEST.items[UNBOUND].link },
+    }
+    local chainWatch = watchHistory()
+    encounter(merrit, chainEnc, 1)
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", chainEnc, 1)
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", chainEnc, 2)
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", chainEnc)
+    T.is_nil(queued(chainEnc), "an event on an unknown bind does not stage early")
+    local chainSaid = #notices
+    KARTTEST.AdvanceTime(60)
+    T.truthy(queued(chainEnc), "the encounter chain still stages on its last read")
+    T.eq(#notices, chainSaid + 1, "events before staging leave one unclear line")
+    -- Eight chain reads, one per event, and the 3/8/20 rescans after the last read stages.
+    T.eq(chainWatch.drops(), 8 + 3 + 3, "each event reads once and the chain reads eight times")
+    chainWatch.restore()
+
+    -- A single-drop read that returns nothing does not switch the net off.
+    reset()
+    local nilEnc = 3210
+    KARTTEST.encounterDrops[nilEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    local nilRowAt = encounter(merrit, nilEnc, 1)
+    local nilKey = key(PLATE, 1, nilEnc, nilRowAt)
+    T.eq(start(), true, "the nil-row session starts")
+    local keptOne = C_LootHistory.GetSortedInfoForDrop
+    C_LootHistory.GetSortedInfoForDrop = function() return nil end
+    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", nilEnc, 1)
+    C_LootHistory.GetSortedInfoForDrop = keptOne
+    KARTTEST.encounterDrops[nilEnc][1].winner = { playerGUID = BRAMOR }
+    KARTTEST.AdvanceTime(20)
+    local nilHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), nilKey)
+    T.eq(nilHeld and nilHeld.playerGUID, BRAMOR, "a nil single-drop read leaves the timer net on")
+
+    -- An encounter event on a staged kill whose list reads empty does not switch the net off.
+    reset()
+    local emptyEnc = 3211
+    KARTTEST.encounterDrops[emptyEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link },
+    }
+    local emptyListAt = encounter(merrit, emptyEnc, 1)
+    local emptyKey = key(PLATE, 1, emptyEnc, emptyListAt)
+    T.eq(start(), true, "the empty-list session starts")
+    local keptList = KARTTEST.encounterDrops[emptyEnc]
+    KARTTEST.encounterDrops[emptyEnc] = nil
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", emptyEnc)
+    KARTTEST.encounterDrops[emptyEnc] = keptList
+    keptList[1].winner = { playerGUID = BRAMOR }
+    KARTTEST.AdvanceTime(20)
+    local emptyHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), emptyKey)
+    T.eq(emptyHeld and emptyHeld.playerGUID, BRAMOR, "an empty encounter read leaves the timer net on")
+
+    -- An encounter event on a staged kill reads the list now and stops the net.
+    reset()
+    local nowEnc = 3212
+    local nowWinner = {}
+    KARTTEST.encounterDrops[nowEnc] = {
+        { lootListID = 1, itemHyperlink = plate.link, winner = nowWinner },
+    }
+    local nowAt = encounter(merrit, nowEnc, 1)
+    local nowKey = key(PLATE, 1, nowEnc, nowAt)
+    T.eq(start(), true, "the staged encounter-event session starts")
+    nowWinner.playerGUID = BRAMOR
+    fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", nowEnc)
+    local nowHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), nowKey)
+    T.eq(nowHeld and nowHeld.playerGUID, BRAMOR, "the encounter event holds a staged winner now")
+    local nowWatch = watchHistory()
+    KARTTEST.AdvanceTime(20)
+    T.eq(nowWatch.drops(), 0, "the rescan timers do not run after a read encounter event")
+    nowWatch.restore()
+
     -- ===== Queue until the session ends ----------------------------------------------
     reset()
     KARTTEST.encounterDrops[QA] = {
