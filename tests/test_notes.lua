@@ -298,6 +298,8 @@ do
     local pulledState = pulled and NT.DecodeState(pulled:sub(10))
     T.eq(pulledState and pulledState.skipped[3445], true, "NT_STATE still skips the pulled boss")
     T.eq(pulledState and pulledState.cursor, 3445, "NT_STATE cursor is the pulled boss")
+    T.is_nil(NT.ResolveSendableCursor(env.KART_Settings.ntCursor),
+        "a skipped pulled boss has no note to send; the last boss has nothing after it")
 
     resetNT()
     env._isLead = false
