@@ -272,9 +272,36 @@ local ok, err = xpcall(function()
     local cleared = known and pcall(function() known:SetText("x") end)
     T.eq(cleared, false, "clearing the font object leaves the line without a font")
     T.eq(type(probe.linkWidth), "number", "a link has a width")
+    -- The card line is anchored and shown, then read on the next frame.
+    KARTTEST.AdvanceTime(0)
     T.eq(type(probe.card and probe.card.width), "number", "the card line has a width")
     T.eq(type(probe.card.unbounded), "number", "the card line records the full width")
-    T.eq(probe.card.unbounded, probe.card.width, "the unbounded width is the full string")
+    T.eq(probe.card.width <= 120, true, "a wrapped-off line reports at most its box")
+    T.eq(probe.card.unbounded > probe.card.width, true, "the unbounded width is the full string")
+    -- The card line is a region of the gauge parent on UIParent. Both stay
+    -- shown until publish hides them. IsShown is ScriptRegion.lua:179.
+    local function probeCard()
+        local children = { UIParent:GetChildren() }
+        for i = 1, #children do
+            local child = children[i]
+            if child.GetRegions then
+                local regions = { child:GetRegions() }
+                for j = 1, #regions do
+                    local region = regions[j]
+                    if region.GetText and region:GetText()
+                        == "KartRaider01 BIS note that is wider than the card" then
+                        return child, region
+                    end
+                end
+            end
+        end
+    end
+    local host, cardLine = probeCard()
+    T.eq(host ~= nil, true, "the probe card has a parent on UIParent")
+    T.eq(cardLine and cardLine.IsShown and cardLine:IsShown(), false,
+        "the probe card line is hidden after the reading")
+    T.eq(host and host.IsShown and host:IsShown(), false,
+        "the probe card parent is hidden after the reading")
     T.eq(probe.letters and probe.letters.max, 120, "the letter cap is stored")
     T.is_nil(probe.letters.inserted, "this harness has no Insert")
     T.eq(probe.confirmLootRoll, "raid-only", "a roll confirm is not attempted")

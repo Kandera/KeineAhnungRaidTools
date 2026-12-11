@@ -41,6 +41,20 @@ local function PaintBackdrop(window, bg, border)
     window:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
 end
 
+-- GetUnboundedStringWidth is FontString.lua:134. GetStringWidth
+-- (FontString.lua:115) stops at the box once wrapping is off, so a line
+-- that was narrowed would stay narrowed. The full width is the one to trust.
+function LCWindows.TextWidth(fs)
+    if not fs then return 0 end
+    local w
+    if fs.GetUnboundedStringWidth then w = fs:GetUnboundedStringWidth() end
+    if type(w) ~= "number" or w < 1 then
+        w = fs.GetStringWidth and fs:GetStringWidth() or 0
+    end
+    if type(w) ~= "number" or w < 0 then return 0 end
+    return w
+end
+
 -- One anchor plus an explicit size. A glyph wider than the 26px button would
 -- stick into its neighbour, so the drawn width is capped.
 -- FontString:SetWordWrap is FontString.lua:245. SetSize is ScriptRegionResizing.lua:77.
@@ -49,8 +63,8 @@ function LCWindows.FitText(fs, maxW, height)
     if not fs._lcKind then fs._lcKind = "text" end
     if fs.SetWordWrap then fs:SetWordWrap(false) end
     if fs.SetMaxLines then fs:SetMaxLines(1) end
-    local w = fs.GetStringWidth and fs:GetStringWidth() or 0
-    if type(w) ~= "number" or w < 1 then w = 1 end
+    local w = LCWindows.TextWidth(fs)
+    if w < 1 then w = 1 end
     if type(maxW) == "number" and w > maxW then w = maxW end
     local h = height
     if type(h) ~= "number" or h < 1 then
@@ -61,6 +75,38 @@ function LCWindows.FitText(fs, maxW, height)
     return w
 end
 
+-- The title keeps its full width when the row has room. Spare room goes to
+-- the suffix. A title that itself does not fit is the one that gets capped,
+-- and then the suffix is hidden.
+function LCWindows.FitTitle(title, tag, room, height)
+    local titleFull = LCWindows.TextWidth(title)
+    local tagOn = tag and tag.IsShown and tag:IsShown()
+    local tagFull = tagOn and LCWindows.TextWidth(tag) or 0
+    local gap = tagFull > 0 and 6 or 0
+    if type(room) ~= "number" or room < 1 then room = titleFull + gap + tagFull end
+    local titleW, tagW
+    if titleFull + gap + tagFull <= room + 0.01 then
+        titleW, tagW = titleFull, tagFull
+    elseif titleFull <= room then
+        titleW = titleFull
+        tagW = room - titleFull - gap
+        if tagW < 1 then tagW = 0 end
+    else
+        titleW, tagW = room, 0
+    end
+    if titleW < 1 then titleW = 1 end
+    LCWindows.FitText(title, titleW, height)
+    if tagOn then
+        if tagW < 1 then
+            tag:Hide()
+        else
+            LCWindows.FitText(tag, tagW, height)
+            tag:Show()
+        end
+    end
+    return titleW, tagW
+end
+
 local function FitGlyph(btn)
     local text = btn and btn.text
     if not text then return end
@@ -68,11 +114,10 @@ local function FitGlyph(btn)
     LCWindows.FitText(text, 16, text.GetStringHeight and text:GetStringHeight() or 20)
 end
 
--- _lcHeldMin is this session's tuck (Escape, the close button, CloseAllWindows).
--- It is not the saved key. SetMinimized(false) and the next council open clear it.
+-- Minimized is the saved key. Escape and the close button do not write it.
+-- Only the minimize button does.
 function LCWindows.Minimized(frame)
     if not frame then return false end
-    if frame._lcHeldMin then return true end
     local key = frame._lcMinKey
     if not key or type(KART_Settings) ~= "table" then return false end
     return KART_Settings[key] == true
@@ -81,7 +126,6 @@ end
 function LCWindows.SetMinimized(frame, on)
     if not frame then return end
     local want = on and true or false
-    if not want then frame._lcHeldMin = nil end
     local key = frame._lcMinKey
     if key and type(KART_Settings) == "table" then
         KART_Settings[key] = want
@@ -96,24 +140,19 @@ function LCWindows.SetMinimized(frame, on)
     if frame._lcRelayout then frame._lcRelayout() end
 end
 
--- Session tuck. The saved key stays untouched, so the next council open can
--- come back full unless the player minimized with the button.
-function LCWindows.HoldMinimized(frame)
-    if not frame then return end
-    frame._lcHeldMin = true
-    if frame.IsShown and not frame:IsShown() and frame.Show then frame:Show() end
-    if frame._lcRelayout then frame._lcRelayout() end
-end
-
--- A minimized bar stays on screen. Leaving its name in UISpecialFrames makes
--- the next Escape hide it, and the tuck shows it again, so the game menu
--- never opens. RegisterEscapeFrame stays the one-time hook.
+-- A minimized bar drops its name from UISpecialFrames on the next frame, so
+-- the next Escape reaches the game menu. The saved key stays as it was.
 --
--- CloseSpecialWindows walks that list with pairs (UIParentPanelManager.lua:1041).
--- table.remove inside the Hide it just called shifts the next name out of the
--- walk, so one Escape skips the trade window. The name comes off on the next
--- frame. A second call while that drop is waiting does not schedule another,
--- and putting the name back cancels the drop. C_Timer.After is
+-- CloseAllWindows is Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1179 (Gethe wow-ui-source, live).
+-- It calls CloseWindows, and CloseWindows securecalls CloseSpecialWindows at
+-- :1172. CloseSpecialWindows is defined at :1110 and walks UISpecialFrames
+-- with pairs, hiding each shown frame. Escape is registered at :1194 with
+-- RegisterGameMenuEscHandler(..., CloseAllWindows). CloseAllWindows_WithExceptions
+-- at :1190 is the loss-of-control path and calls the same CloseAllWindows.
+-- table.remove inside the Hide that walk just called shifts the next name
+-- out, so one Escape would skip the trade window. The name comes off on the
+-- next frame. A second call while that drop is waiting does not schedule
+-- another, and putting the name back cancels the drop. C_Timer.After is
 -- UITimerDocumentation.lua:8.
 local escapeDrop = {}
 
@@ -183,7 +222,6 @@ function LCWindows.ResetPos()
     end
     for i = 1, #tracked do
         local frame = tracked[i]
-        frame._lcHeldMin = nil
         LCWindows.PlaceDefault(frame)
         if frame._lcRelayout then frame._lcRelayout() end
     end
@@ -426,7 +464,8 @@ function LCWindows.CapTitle(title, stop, gap, height, reserved)
         room = edge - left - (gap or 6) - (reserved or 0)
     end
     if type(room) ~= "number" or room < 1 then
-        room = title.GetStringWidth and title:GetStringWidth() or 1
+        room = LCWindows.TextWidth(title)
+        if room < 1 then room = 1 end
     end
     return LCWindows.FitText(title, room, height)
 end
@@ -721,10 +760,8 @@ LCWindows.Listen("council", {
         local writer = type(state) == "table" and state.writer == me
         local council = lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state)
         if writer or council then
-            -- A tuck from the previous session ends here. A saved minimize stays.
+            -- A saved minimize stays. Escape and the close button do not clear it.
             local panel = KART.LCPanel
-            local win = panel and panel.Window and panel.Window()
-            if win then win._lcHeldMin = nil end
             if panel and panel.Show then panel.Show() end
         end
     end,

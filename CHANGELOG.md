@@ -8,10 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.0.0] - Unreleased
 ### Changed
+- **The loot council reads a winner when the loot history updates.** A timer keeps checking as well.
 - **An error in the RC companion reaches the error window.** The same error is reported once, and RC's own award call is left alone.
 - **A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.
 - **A stuck trade is written down.** /kart probe trade off stops that reading.
 - **Council window scrollbars can be dragged.**
+- **Escape and the close button hide the council panel.** They do not leave the minimized bar. The minimize button still does.
+- **Council text grows back when the font does.** A narrowed line is measured again and does not stay an ellipsis. The vote title stays whole when there is room; the test tag shortens first.
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 

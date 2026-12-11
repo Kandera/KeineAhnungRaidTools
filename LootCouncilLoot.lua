@@ -19,6 +19,9 @@ local KASC = LibStub("KASC-1.0")
 -- the reason, once per kill.
 -- No visible frame. The listener registers only while the switch is on.
 -- While it is off there is no roll, no council event, and no timer.
+-- LOOT_HISTORY_UPDATE_DROP reads that one drop as soon as it arrives.
+-- LOOT_HISTORY_UPDATE_ENCOUNTER reads the kill's list the same way.
+-- An event only reads earlier. The timers below always run as the net.
 -- Waiting kills are saved with the session on logout. A reload arms one
 -- three-second read when a winner is still missing, and only for the distributor.
 
@@ -42,6 +45,8 @@ local warned = false
 local pending = {}
 local rolledByMe = {}
 local reading
+-- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
+local chained = {}
 -- Set only when CL_GEAR actually left this client. A restricted open still
 -- stores the snapshot locally and leaves this false, so the next click can send it.
 local gearWired = {}
@@ -157,6 +162,33 @@ local function After(delay, fn)
     end)
 end
 
+local function KillKey(encounterID, killedAt)
+    return tostring(encounterID) .. ":" .. tostring(killedAt)
+end
+
+-- A secret id must not reach the loot-history readers. Their arguments are
+-- AllowedWhenUntainted (LootHistoryDocumentation.lua.annotated.lua:46 and :61).
+local function PlainNumber(value)
+    if KAUtil.IsSecret(value) or type(value) ~= "number" then return nil end
+    return value
+end
+
+-- The event carries an encounter id only. The kill clock is the one this
+-- client already stored for that encounter.
+local function KilledAtFor(encounterID)
+    if reading and reading.encounterID == encounterID then
+        return reading.killedAt
+    end
+    if openKill and openKill.encounterID == encounterID then
+        return openKill.killedAt
+    end
+    local at
+    for i = 1, #queue do
+        if queue[i].encounterID == encounterID then at = queue[i].killedAt end
+    end
+    return at
+end
+
 local function EmitHeld(drop)
     if not drop or not drop.playerGUID then return end
     local state = LC.State()
@@ -245,6 +277,7 @@ local function NoteUnclear(ids)
 end
 
 local function TryRead(encounterID, killedAt, attempt)
+    chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
     local raw = ReadDrops(encounterID)
     if raw and #raw > 0 then
@@ -260,6 +293,7 @@ local function TryRead(encounterID, killedAt, attempt)
     end
     local nextAttempt = attempt + 1
     if nextAttempt >= READS then return end
+    chained[KillKey(encounterID, killedAt)] = true
     After(math.min(1 + nextAttempt, 4), function()
         TryRead(encounterID, killedAt, nextAttempt)
     end)
@@ -404,6 +438,62 @@ local function OnCancel(rollID)
     rolledByMe[rollID] = nil
 end
 
+-- GetSortedInfoForDrop returns one EncounterLootDropInfo, the same shape as
+-- one row of GetSortedDropsForEncounter (LootHistoryDocumentation.lua:22-26).
+-- haveApi is false when this client has no such function. A throw or a nil
+-- row still means the function was there.
+local function ReadOneDrop(encounterID, lootListID)
+    local api = C_LootHistory and C_LootHistory.GetSortedInfoForDrop
+    if type(api) ~= "function" then return nil, false end
+    local ok, row = pcall(api, encounterID, lootListID)
+    if not ok or type(row) ~= "table" then return nil, true end
+    return row, true
+end
+
+-- An event on a kill that is not staged yet. While the ENCOUNTER_END chain
+-- still rereads, the event does nothing: only the chain stages, so a list
+-- that is still growing is not staged half. A chain that already ended is
+-- started again.
+local function ReadUnstaged(encounterID, killedAt)
+    if chained[KillKey(encounterID, killedAt)] then return end
+    TryRead(encounterID, killedAt, 0)
+end
+
+local function OnHistoryDrop(encounterID, lootListID)
+    if not AmWriter() then return end
+    encounterID = PlainNumber(encounterID)
+    lootListID = PlainNumber(lootListID)
+    if not encounterID or not lootListID then return end
+    local killedAt = KilledAtFor(encounterID)
+    if not killedAt then return end
+    local kill = FindKill(encounterID, killedAt)
+    if not kill then
+        ReadUnstaged(encounterID, killedAt)
+        kill = FindKill(encounterID, killedAt)
+    end
+    if not kill then return end
+    local row, haveApi = ReadOneDrop(encounterID, lootListID)
+    local known = row and KnownRows({ row }) or {}
+    if #known > 0 then
+        FillWinners(kill, Numbered(known, encounterID, killedAt))
+    elseif not haveApi then
+        Rescan(encounterID, killedAt)
+    end
+end
+
+local function OnHistoryEncounter(encounterID)
+    if not AmWriter() then return end
+    encounterID = PlainNumber(encounterID)
+    if not encounterID then return end
+    local killedAt = KilledAtFor(encounterID)
+    if not killedAt then return end
+    if FindKill(encounterID, killedAt) then
+        Rescan(encounterID, killedAt)
+        return
+    end
+    ReadUnstaged(encounterID, killedAt)
+end
+
 local function OnEvent(_, event, ...)
     if event == "ENCOUNTER_END" or event == "START_LOOT_ROLL" then
         local test = KART.LCTest
@@ -418,6 +508,10 @@ local function OnEvent(_, event, ...)
         OnConfirm(...)
     elseif event == "CANCEL_LOOT_ROLL" then
         OnCancel(...)
+    elseif event == "LOOT_HISTORY_UPDATE_DROP" then
+        OnHistoryDrop(...)
+    elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+        OnHistoryEncounter(...)
     end
 end
 
@@ -425,6 +519,20 @@ local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", OnEvent)
 
 local LOOT_EVENTS = { "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL" }
+-- Event.lua:914-915. RegisterEvent throws on a name this client does not know,
+-- so each new name is its own pcall. The four events above stay plain.
+local HISTORY_EVENTS = { "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER" }
+
+local function BindHistory(on)
+    for i = 1, #HISTORY_EVENTS do
+        local name = HISTORY_EVENTS[i]
+        if on then
+            pcall(frame.RegisterEvent, frame, name)
+        else
+            pcall(frame.UnregisterEvent, frame, name)
+        end
+    end
+end
 
 function LCLoot.Bind(on)
     for i = 1, #LOOT_EVENTS do
@@ -434,6 +542,7 @@ function LCLoot.Bind(on)
             frame:UnregisterEvent(LOOT_EVENTS[i])
         end
     end
+    BindHistory(on)
 end
 
 local function Prune()
@@ -560,6 +669,7 @@ function LCLoot.Reset()
     pending = {}
     rolledByMe = {}
     reading = nil
+    chained = {}
     gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end
