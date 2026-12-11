@@ -8,6 +8,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 
 ## [5.0.0] - Unveröffentlicht
 ### Geändert
+- **Außerhalb des Raids nutzt die Notizliste die Raid-Schwierigkeit der Gruppe.** Die Karte bleibt geraten, bis jemand drin ist. Teilen wartet weiter darauf.
 - **Die Taunt-Swap-Zeile kann sich selbst vorlesen.** Das bleibt aus, bis du Sprache wählst.
 - **Die Notizliste springt auf den Boss, den der Raid pullt.** Ein Klick auf einen Boss setzt den Start weiter. Ein Wipe lässt diesen Boss ausgewählt.
 - **Haltbarkeit braucht kein weiteres Addon mehr.** Jeder Raider mit KART schickt seine eigene. Wer KART nicht hat, zeigt sie weiter, wenn LibDurability da ist.

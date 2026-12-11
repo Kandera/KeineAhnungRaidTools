@@ -2587,6 +2587,81 @@ do
     env.EJ_GetInstanceForMap = nil
 end
 
+-- Outside a raid, the group's raid difficulty replaces only the note-majority
+-- guess. The map stays inferred. A town difficulty does not become a stand.
+do
+    local inst = KARTTEST.instance
+    local saved = { instanceType = inst.instanceType, difficultyID = inst.difficultyID, mapID = inst.mapID }
+    local savedNSRT = env.NSRT
+    inst.instanceType = "none"
+    inst.difficultyID = 0
+    inst.mapID = 0
+    env.KART_Settings.ntMapId = 0
+    env.KART_Settings.ntDiff = 0
+    env.NSRT = { Reminders = {
+        ["Nekzali - Heroic"] = "EncounterID:3470;Name:Nekzali;Difficulty:Heroic\nheroic note",
+    }}
+    env.EJ_GetNumTiers = function() return 2 end
+    env.EJ_SelectTier = function() end
+    env.EJ_SelectInstance = function() end
+    env.EJ_GetInstanceByIndex = function(idx, isRaid)
+        if not isRaid then return nil end
+        if idx == 1 then return 1 end
+        if idx == 2 then return 77 end
+        return nil
+    end
+    env.EJ_GetInstanceInfo = function(journalId)
+        if journalId == 77 then
+            return "Voidspire", nil, nil, nil, nil, nil, nil, nil, nil, 2805
+        end
+    end
+    env.EJ_GetEncounterInfoByIndex = function(i, journalId)
+        if journalId == 77 and i == 1 then return "Nekzali", nil, nil, nil, nil, nil, 3470 end
+        return nil
+    end
+    NT._encountersForMap = nil
+    env.GetRaidDifficultyID = function() return 16 end
+    local mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 16, "group raid difficulty replaces the note majority")
+    T.eq(mapId, 2805, "the map stays the inferred raid")
+    T.eq(env.KART_Settings.ntMapId, 0, "a town difficulty does not stamp the map")
+    T.eq(env.KART_Settings.ntDiff, 0, "a town difficulty does not stamp the difficulty")
+    T.eq(NT.HasPublishedStand(env.KART_Settings), false, "a town difficulty is not a published stand")
+    env.GetRaidDifficultyID = function() return 17 end
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 15, "a non-notes difficulty leaves the note majority")
+    T.eq(mapId, 2805, "and still uses the inferred map")
+    env.GetRaidDifficultyID = nil
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 15, "a missing raid-difficulty API leaves the note majority")
+    T.eq(mapId, 2805, "and still uses the inferred map")
+    env.KART_Settings.ntMapId = 2805
+    env.KART_Settings.ntDiff = 14
+    env.GetRaidDifficultyID = function() return 16 end
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(mapId, 2805, "a published stand keeps its map")
+    T.eq(diff, 14, "a published stand keeps its difficulty")
+    inst.instanceType = "raid"
+    inst.difficultyID = 15
+    inst.mapID = 2912
+    env.KART_Settings.ntMapId = 0
+    env.KART_Settings.ntDiff = 0
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(mapId, 2912, "inside a raid the live map wins")
+    T.eq(diff, 15, "inside a raid the live difficulty wins")
+    T.eq(env.KART_Settings.ntDiff, 15, "the live raid still stamps the stand")
+    inst.instanceType, inst.difficultyID, inst.mapID = saved.instanceType, saved.difficultyID, saved.mapID
+    env.NSRT = savedNSRT
+    env.GetRaidDifficultyID = nil
+    NT._encountersForMap = nil
+    env.EJ_GetNumTiers = nil
+    env.EJ_SelectTier = nil
+    env.EJ_SelectInstance = nil
+    env.EJ_GetInstanceByIndex = nil
+    env.EJ_GetInstanceInfo = nil
+    env.EJ_GetEncounterInfoByIndex = nil
+end
+
 -- After a lair import the stand stays unpublished (map 0). Share now must still
 -- Load & Send from the inferred difficulty — the list is visible, so the button must work.
 do

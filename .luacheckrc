@@ -112,7 +112,7 @@ read_globals = {
     "IsInRaid", "IsInGroup", "IsInGuild", "IsInGuildGroup", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
     "Ambiguate", "GetGuildInfo", "PromoteToAssistant", "UninviteUnit",
     "ClearOverrideBindings", "SetOverrideBindingClick", "GetReadyCheckStatus", "ConfirmReadyCheck",
-    "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetDifficultyInfo",
+    "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetRaidDifficultyID", "GetDifficultyInfo",
     "IsEncounterInProgress",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",
