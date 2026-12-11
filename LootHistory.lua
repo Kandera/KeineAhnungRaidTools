@@ -802,11 +802,26 @@ local function Anchor(widget, point, rel, relPoint, x, y)
     widget:SetPoint(point, rel, relPoint, x or 0, y or 0)
 end
 
+-- Two pixels of air past the measured line, as the council badge has: at a
+-- crooked scale the last glyph sits on a fraction and the client ellipsizes
+-- a box that is exactly the string width. maxW still caps it.
+local TEXT_AIR = 2
+
+local function AiredWidth(w)
+    return math.ceil(w) + TEXT_AIR
+end
+
 local function FitInto(fs, maxW, height)
     if not fs then return end
     local windows = KART.LCWindows
     if windows and windows.FitText then
         windows.FitText(fs, maxW, height)
+        local full = windows.TextWidth and windows.TextWidth(fs) or 0
+        if type(full) == "number" and full >= 1 and fs.SetWidth then
+            local want = AiredWidth(full)
+            if type(maxW) == "number" and want > maxW then want = maxW end
+            if want > (fs:GetWidth() or 0) then fs:SetWidth(want) end
+        end
         return
     end
     if fs.SetWordWrap then fs:SetWordWrap(false) end
@@ -832,8 +847,9 @@ end
 
 -- KAUI sizes button captions by the menu font. The history table follows
 -- the content font, so its controls take that font too (CaptionFont), and
--- every control box is derived from the content line here. The copy keeps
--- these keys out of LCWindows.last.
+-- every control box is derived from the content line here: btnH and
+-- actionBarH drop LCWindows' menu-font values for the content line with
+-- the council's floors. The copy keeps these keys out of LCWindows.last.
 local function HistoryMetrics()
     local windows = KART.LCWindows
     local base = (windows and windows.Metrics and windows.Metrics()) or {}
@@ -847,8 +863,8 @@ local function HistoryMetrics()
     if type(m.tableHeadH) ~= "number" then m.tableHeadH = 24 end
     if type(m.actionBarH) ~= "number" then m.actionBarH = 40 end
     if type(m.badgeH) ~= "number" then m.badgeH = 20 end
-    m.btnH = math.max(m.btnH, m.lineH + 10)
-    m.actionBarH = math.max(m.actionBarH, m.btnH + 16)
+    m.btnH = math.max(24, m.lineH + 10)
+    m.actionBarH = math.max(40, m.btnH + 16)
     m.arrow = math.max(14, m.lineH)
     m.deleteW = math.max(20, m.lineH + 2)
     m.winW = 840
@@ -1334,9 +1350,15 @@ end
 local function ApplyHistoryScale(f)
     local pct = (KART_Settings and KART_Settings.lcHistoryScale) or 100
     if type(pct) ~= "number" then pct = 100 end
-    f:SetScale(pct / 100)
-    -- PixelUtil sized the 1px lines at the old scale, so they are pinned again.
-    if KART.UI and KART.UI.RefreshPixelBorders then KART.UI:RefreshPixelBorders() end
+    -- Only a real change re-pins. PixelUtil sized the 1px lines at the old
+    -- scale. Every layout passes here (council Show, catch-up, search), and
+    -- RefreshPixelBorders touches every pixel backdrop, secure buttons too.
+    local want = pct / 100
+    local now = f.GetScale and f:GetScale()
+    if type(now) ~= "number" or math.abs(now - want) > 1e-6 then
+        f:SetScale(want)
+        if KART.UI and KART.UI.RefreshPixelBorders then KART.UI:RefreshPixelBorders() end
+    end
     -- The slider writes the store from its thumb. A thumb left at the old
     -- percent would put that percent back the next time it moves. The harness
     -- answers GetValue with the frame, so only a real number is safe to read.
@@ -1651,7 +1673,7 @@ local function FooterNaturals(f, m)
     local ind = Measured(f, string.format(KART.L.LH_PAGE_INDICATOR, 88, 88))
     if ind < IND_MIN then ind = IND_MIN end
     return {
-        label = LabelWidth(slider and slider.title),
+        label = AiredWidth(LabelWidth(slider and slider.title)),
         value = value,
         pager = PAGER_W,
         ind = ind,
@@ -1920,7 +1942,7 @@ local function IndicatorWidth(ind)
     if not ind then return w end
     local windows = KART.LCWindows
     local got = windows and windows.TextWidth and windows.TextWidth(ind)
-    if type(got) == "number" and got > w then return got end
+    if type(got) == "number" and got >= 1 then return AiredWidth(got) end
     return w
 end
 

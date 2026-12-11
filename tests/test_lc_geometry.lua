@@ -1978,6 +1978,13 @@ local ok, err = xpcall(function()
         T.eq(ind:IsShown(), true, tag .. " shows the page label")
         T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
             tag .. " does not cut the page label")
+        -- Two pixels of air, like the council badge: the client ellipsizes
+        -- a box that is exactly the string width at a crooked scale.
+        T.eq(ind:GetWidth() + SLOP >= math.ceil(ind:GetUnboundedStringWidth()) + 2, true,
+            tag .. " gives the page label two pixels of air")
+        local title = frame.scaleSlider.title
+        T.eq(title:GetWidth() + SLOP >= math.ceil(title:GetUnboundedStringWidth()) + 2, true,
+            tag .. " gives the scale caption two pixels of air")
         T.eq(frame.prevPageBtn:GetRight() <= ind:GetLeft() + SLOP, true,
             tag .. " keeps the page label right of prev")
         T.eq(ind:GetRight() <= frame.nextPageBtn:GetLeft() + SLOP, true,
@@ -2031,6 +2038,27 @@ local ok, err = xpcall(function()
         T.eq(ind:GetText(), full, "history content 20 wide screen shows the whole page label again")
         T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
             "history content 20 wide screen does not cut the page label")
+    end
+    -- Menu 20, content 12: the controls take the content line, not the
+    -- menu-font button height LCWindows.Metrics derives.
+    layHistory(20, 12)
+    checkCaptions(12, "history menu 20 content 12")
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local lineH = merrit.KART.LCWindows.Metrics().lineH
+        local want = math.max(24, lineH + 10)
+        local list = {
+            frame.btnPlayer, frame.btnReason, frame.btnBonus, frame.btnReset,
+            frame.prevPageBtn, frame.nextPageBtn, frame.btnExport, frame.btnClear,
+            dialog.btnNew, dialog.btnAll, dialog.btnMark, dialog.btnClose,
+        }
+        for n = 1, #list do
+            T.eq(math.abs(list[n]:GetHeight() - want) <= SLOP, true,
+                "history menu 20 content 12 button " .. n .. " takes the content height")
+        end
+        T.eq(math.abs(frame.footer:GetHeight() - math.max(40, want + 16)) <= SLOP, true,
+            "history menu 20 content 12 footer takes the content height")
     end
     layHistory(11, 12)
     checkCaptions(12, "history back to content 12")

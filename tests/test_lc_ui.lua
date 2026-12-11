@@ -101,6 +101,27 @@ do
         T.eq(onePixel(f.actionDiv), true, "the history footer divider is one pixel at the new scale")
         T.eq(onePixel(f.headerLine), true, "the history header line is one pixel at the new scale")
         T.eq(f.actionDiv:GetSnapToPixelGrid(), false, "the history footer divider has snapping off")
+        -- A plain relayout does not re-pin every pixel border. Only a scale change does.
+        local ui = bramor.KART.UI
+        local origRefresh = ui.RefreshPixelBorders
+        local refreshes = 0
+        ui.RefreshPixelBorders = function(...)
+            refreshes = refreshes + 1
+            return origRefresh(...)
+        end
+        f:Show()
+        LH.Layout()
+        LH.Layout()
+        T.eq(refreshes, 0, "a history relayout leaves the pixel borders alone")
+        settings.lcHistoryScale = 120
+        LH.Layout()
+        T.eq(refreshes, 1, "a history scale change re-pins the pixel borders once")
+        LH.Layout()
+        T.eq(refreshes, 1, "the same scale does not re-pin again")
+        settings.lcHistoryScale = 150
+        LH.Layout()
+        f:Hide()
+        ui.RefreshPixelBorders = origRefresh
         settings.lcHistoryScale = savedPct
         for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
             hook(f.scaleSlider)
