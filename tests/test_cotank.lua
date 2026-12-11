@@ -853,6 +853,7 @@ do
     }
     env.KART_Settings.ct.taunt.swapLine = { sound = "speech" }
     KARTTEST.sounds = {}
+    KARTTEST.AdvanceTime(3.1)
     KART.CT.ShowSwapLine("Other, please taunt!")
     T.eq(#spoken, 1, "speech reads the swap line")
     T.eq(spoken[1] and spoken[1][1], 11, "with the standard text-to-speech voice")
@@ -862,24 +863,37 @@ do
     T.eq(spoken[1] and spoken[1][5], false, "without overlapping the previous line")
     T.eq(#KARTTEST.sounds, 0, "and without a sound kit")
     T.eq(KART.CT.swapLine.text:GetText(), "Other, please taunt!", "the shown text stays the line")
+    KARTTEST.AdvanceTime(2.9)
+    KART.CT.ShowSwapLine("second ask")
+    T.eq(#spoken, 1, "a second line within 3 s is not spoken")
+    T.eq(KART.CT.swapLine.text:GetText(), "second ask", "but is shown")
+    KARTTEST.AdvanceTime(0.2)
+    KART.CT.ShowSwapLine("Me <3 <silence msec=\"5000\"/>you")
+    T.eq(#spoken, 2, "after 3 s the next line is spoken")
+    T.eq(spoken[2] and spoken[2][2], "Me 3 silence msec=\"5000\"/you", "without < or > for TTS tags")
+    T.eq(KART.CT.swapLine.text:GetText(), "Me <3 <silence msec=\"5000\"/>you", "the shown line keeps them")
+    KARTTEST.AdvanceTime(3.1)
+    KART.CT.ShowSwapLine("<>")
+    T.eq(#spoken, 2, "a line of only tags says nothing")
+    KARTTEST.AdvanceTime(3.1)
     env.KART_Settings.ct.taunt.swapLine.sound = "off"
     KART.CT.ShowSwapLine("quiet")
-    T.eq(#spoken, 1, "off does not speak")
+    T.eq(#spoken, 2, "off does not speak")
     env.KART_Settings.ct.taunt.swapLine.sound = "warning"
     KART.CT.ShowSwapLine("warn")
-    T.eq(#spoken, 1, "a sound kit does not also speak")
+    T.eq(#spoken, 2, "a sound kit does not also speak")
     T.eq(KARTTEST.sounds[1], 8959, "and still plays the kit")
     env.C_VoiceChat = nil
     env.KART_Settings.ct.taunt.swapLine.sound = "speech"
     KART.CT.ShowSwapLine("still shown")
     T.eq(KART.CT.swapLine.text:GetText(), "still shown", "a missing voice API still shows the line")
-    T.eq(#spoken, 1, "and does not speak")
+    T.eq(#spoken, 2, "and does not speak")
     env.C_VoiceChat = {
         SpeakText = function() spoken[#spoken + 1] = true end,
     }
     env.C_TTSSettings = nil
     KART.CT.ShowSwapLine("no settings")
-    T.eq(#spoken, 1, "without text-to-speech settings nothing is spoken")
+    T.eq(#spoken, 2, "without text-to-speech settings nothing is spoken")
     env.Enum = nil
     env.C_VoiceChat = nil
     env.C_TTSSettings = nil

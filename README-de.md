@@ -38,7 +38,7 @@ Fenster zur Raid-Vorbereitung:
 *   Aus, bis du es im Co-Tank-Tab einschaltest. Der Tab zeigt eine Vorschau in der Stadt. Der Testmodus lässt die erfundene Zeile nach dem Schließen stehen.
 *   Live: Leben, Debuffs und Buffs des anderen Tanks. Optionale Gruppen-/Instanzfilter (Dungeons bleiben aus; Raids standardmäßig an). Entsperren zum Platzieren ohne Gruppe. Linksklick zielt den anderen Tank an.
 *   Look, Text und Auren öffnen sich in einem Begleitfenster (Balkentextur und optionaler Verlauf, LibSharedMedia wenn installiert).
-*   Optional: **Taunt-Anzeige** auf dem Bildschirm, **Übernehmen**-Button und Taunt-Swap-Zeile. Die Zeile kann sich selbst vorlesen. Das bleibt aus, bis du Sprache wählst.
+*   Optional: **Taunt-Anzeige** auf dem Bildschirm, **Übernehmen**-Button und Taunt-Swap-Zeile. Die Zeile kann sich selbst vorlesen, höchstens eine Zeile alle 3 Sekunden. Das bleibt aus, bis du Sprache wählst.
 *   Optional: ein blinkender Hinweis **Keine Aggro**, wenn du Tank bist, im Kampf, und dein Ziel nicht von dir getankt wird. Aus, bis du es einschaltest. Im Bearbeiten-Modus platzieren.
 
 ### 6. NSRT Notes
