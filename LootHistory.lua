@@ -2222,8 +2222,9 @@ local EXPORT_W = 540
 
 local function ExportWidth(f)
     local tabs = ButtonNeed(f.btnNew) + 8 + ButtonNeed(f.btnAll)
+    -- Mark counts while hidden too: switching tabs does not lay out again.
     local foot = ButtonNeed(f.btnClose)
-    if f.btnMark and f.btnMark:IsShown() then foot = foot + 8 + ButtonNeed(f.btnMark) end
+    if f.btnMark then foot = foot + 8 + ButtonNeed(f.btnMark) end
     local width = math.max(EXPORT_W, tabs + 24, foot + 24)
     local scale = f.GetScale and f:GetScale() or 1
     if type(scale) ~= "number" or scale <= 0 then scale = 1 end

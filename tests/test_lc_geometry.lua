@@ -1967,6 +1967,13 @@ local ok, err = xpcall(function()
                 end
             end
         end
+        local arrow = tonumber((frame.btnPlayer.text:GetText() or ""):match(":(%d+)|t"))
+        T.eq(arrow ~= nil and arrow >= content, true, tag .. " sizes the menu arrow to the font")
+        local row = frame.rows and frame.rows[1]
+        if row and row:IsShown() then
+            T.eq(row.deleteBtn:GetWidth() + SLOP >= row.deleteBtn.text:GetStringHeight(), true,
+                tag .. " sizes delete to the font")
+        end
         local ind = frame.pageIndicator
         T.eq(ind:IsShown(), true, tag .. " shows the page label")
         T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
