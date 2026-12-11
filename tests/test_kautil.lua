@@ -175,6 +175,10 @@ do
     _G.issecretvalue = function(v) return v == "" end
     _G.C_ClassColor = { GetClassColor = function() return { r = 0.7, g = 0.7, b = 0.7 } end }
     T.eq(KAUtil.ClassColor(""), 0.7, "a secret is checked before any compare")
+    -- A secret real token: C_ClassColor has nothing, and the table is not read.
+    _G.issecretvalue = function(v) return v == "WARRIOR" end
+    _G.C_ClassColor = { GetClassColor = function() end }
+    T.is_nil(KAUtil.ClassColor("WARRIOR"), "a secret WARRIOR does not read RAID_CLASS_COLORS")
     _G.issecretvalue = prevSecret
     _G.C_ClassColor = prevC
     _G.GetClassColorObj = prevObj
