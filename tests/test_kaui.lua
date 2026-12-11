@@ -714,6 +714,32 @@ do
     _G.IsMouseButtonDown = prev
 end
 
+-- A hide mid-drag stops the move, on the mover when a handle is watched. A
+-- hide with no drag stops nothing.
+do
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local halts = 0
+    frame.StopMovingOrSizing = function() halts = halts + 1 end
+    ns:WatchDrag(frame)
+    frame:Hide()
+    T.eq(halts, 1, "a hide mid-drag stops the move")
+    frame:Show()
+    frame:Hide()
+    T.eq(halts, 1, "a hide with no drag stops nothing")
+    local window = CreateFrame("Frame", nil, UIParent)
+    local handle = CreateFrame("Frame", nil, window)
+    local windowHalts, handleHalts = 0, 0
+    window.StopMovingOrSizing = function() windowHalts = windowHalts + 1 end
+    handle.StopMovingOrSizing = function() handleHalts = handleHalts + 1 end
+    ns:WatchDrag(handle, nil, window)
+    window:Hide()
+    T.eq(windowHalts, 1, "a hide stops the window a handle moves")
+    T.eq(handleHalts, 0, "a hide does not stop the handle itself")
+    _G.IsMouseButtonDown = prev
+end
+
 -- Parent hide/show reaches shown children and leaves their shown flag alone.
 -- A hidden child, and a child whose parent is already hidden, stay quiet.
 do

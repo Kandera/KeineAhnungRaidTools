@@ -976,29 +976,39 @@ end
 -- that stop once. EndDragWatch clears the watch so a real OnDragStop does not
 -- run twice. An OnUpdate the drag set before the watch (the notes rows paint
 -- the drop row) runs under it and ends with it. A hide ends the watch without
--- a stop, like the scroll grip, so a later show does not run a stale one.
+-- a stop, like the scroll grip, so a later show does not run a stale one. It
+-- does stop the move (Frame:StopMovingOrSizing, Frame.lua:544), so the frame
+-- does not follow the cursor after the show. The position is not saved.
+-- mover is the frame that called StartMoving when the watched frame is a
+-- handle; it defaults to the watched frame.
 function nsProto:EndDragWatch(frame)
     if not frame or not frame._kartDragWatch then return end
     frame._kartDragWatch = nil
     frame._kartDragPrev = nil
+    frame._kartDragMover = nil
     if frame.SetScript then frame:SetScript("OnUpdate", nil) end
 end
 
-function nsProto:WatchDrag(frame, button)
+function nsProto:WatchDrag(frame, button, mover)
     if not frame or not frame.SetScript or not frame.GetScript then return end
     if not frame._kartDragHooked and frame.HookScript then
         frame._kartDragHooked = true
         local ui = self
-        local function stopWatch(selfFrame)
+        frame:HookScript("OnDragStop", function(selfFrame)
             ui:EndDragWatch(selfFrame)
-        end
-        frame:HookScript("OnDragStop", stopWatch)
-        frame:HookScript("OnHide", stopWatch)
+        end)
+        frame:HookScript("OnHide", function(selfFrame)
+            if not selfFrame._kartDragWatch then return end
+            local moving = selfFrame._kartDragMover or selfFrame
+            ui:EndDragWatch(selfFrame)
+            if moving.StopMovingOrSizing then moving:StopMovingOrSizing() end
+        end)
     end
     if not frame._kartDragWatch then
         frame._kartDragPrev = frame:GetScript("OnUpdate")
     end
     frame._kartDragWatch = true
+    frame._kartDragMover = mover
     local ui = self
     frame:SetScript("OnUpdate", function(selfFrame, elapsed)
         if not ui:DragButtonHeld(button) then

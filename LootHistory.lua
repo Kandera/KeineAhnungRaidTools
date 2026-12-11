@@ -969,7 +969,7 @@ function LH.CreateWindow()
     hdr:RegisterForDrag("LeftButton")
     hdr:SetScript("OnDragStart", function(self)
         f:StartMoving()
-        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self, nil, f) end
     end)
     hdr:SetScript("OnDragStop", function(self)
         if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end

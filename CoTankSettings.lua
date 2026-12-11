@@ -266,7 +266,7 @@ ctFlyTabBar:EnableMouse(true)
 ctFlyTabBar:RegisterForDrag("LeftButton")
 ctFlyTabBar:SetScript("OnDragStart", function(self)
     ctFlyout:StartMoving()
-    if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+    if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self, nil, ctFlyout) end
 end)
 ctFlyTabBar:SetScript("OnDragStop", function(self)
     if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end

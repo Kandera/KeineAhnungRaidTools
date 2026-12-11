@@ -214,7 +214,7 @@ function BT.EnsureFrame()
     bar:RegisterForDrag("LeftButton")
     local function onDragStart(self)
         f:StartMoving()
-        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self, nil, f) end
     end
     local function onDragStop(self)
         if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end

@@ -507,6 +507,14 @@ do
     T.eq(type(tick), "function", "the main window watches the drag button")
     if tick then tick(area) end
     T.eq(n, 1, "the main window stops moving when the button is up")
+    -- A hide mid-drag stops the main window, not just its drag handle.
+    _G.IsMouseButtonDown = function() return true end
+    local wasShown = frame:IsShown()
+    frame:Show()
+    area:GetScript("OnDragStart")(area)
+    frame:Hide()
+    T.eq(n, 2, "hiding the main window mid-drag stops it moving")
+    if wasShown then frame:Show() end
     _G.IsMouseButtonDown = prev
     frame.StopMovingOrSizing = orig
 end
