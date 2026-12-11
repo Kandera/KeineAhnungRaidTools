@@ -938,9 +938,15 @@ LH.historyWindow = nil
 -- A layout pass that throws does not leave the guard set: the next pass
 -- runs again instead of returning early.
 local exportBefore = LH.exportDialog
-LH.historyWindow, LH.exportDialog = setmetatable({}, { __index = function() error("broken window") end }), nil
-T.eq(pcall(LH.Layout), false, "a broken window throws inside the layout pass")
-T.eq(pcall(LH.Layout), false, "the next layout pass runs again")
+local passes = 0
+LH.historyWindow, LH.exportDialog = setmetatable({}, { __index = function()
+    passes = passes + 1
+    error("broken window")
+end }), nil
+pcall(LH.Layout)
+T.eq(passes, 1, "a broken window throws inside the layout pass")
+pcall(LH.Layout)
+T.eq(passes, 2, "the next layout pass runs again")
 LH.historyWindow, LH.exportDialog = nil, exportBefore
 
 KARTTEST.RestoreRoster(rosterBefore)

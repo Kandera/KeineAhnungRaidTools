@@ -2166,13 +2166,13 @@ local function PlaceAll()
 end
 
 -- A throw inside the pass must not leave the guard set, or every later
--- layout would return early until a reload.
+-- layout would return early until a reload. CallReported hands the error
+-- with its stack to the error window and returns.
 function LH.Layout()
     if layingOut then return end
     layingOut = true
-    local ok, err = pcall(PlaceAll)
+    KAUtil.CallReported(PlaceAll)
     layingOut = false
-    if not ok then error(err, 0) end
 end
 
 local function OnSearchChanged(self)
