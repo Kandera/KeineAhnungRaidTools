@@ -196,6 +196,7 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**The loot council reads a winner when the loot history updates.** A timer keeps checking as well.",
             "**Thin dividers stay one solid pixel.**",
             "**A window drag ends when the mouse button comes up.**",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",
