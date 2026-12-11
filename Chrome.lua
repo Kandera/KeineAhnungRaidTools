@@ -197,6 +197,7 @@ KART.InGameChangelog = {
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
             "**Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.",
+            "**The note list jumps to the boss the raid pulls.** A click on a boss still sets the start. A wipe leaves that boss selected.",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",
             "**A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.",
             "**A BoE recipe stays tradable.** The trade window no longer locks it, and a chat-link click follows the key you bound.",
@@ -387,6 +388,7 @@ KART.InGameChangelogForever = {
         version = "5.0.0",
         entries = {
             "**Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.",
+            "**The note list jumps to the boss the raid pulls.** A click on a boss still sets the start. A wipe leaves that boss selected.",
             "**Title size and window background are the standard again.** The sliders have been gone since July, and old saved values no longer apply.",
             "**Notes and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.",
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",

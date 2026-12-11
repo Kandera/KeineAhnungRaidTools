@@ -264,6 +264,43 @@ do
     T.eq(env._shared, nil, "wipe does not Load & Send")
 
     resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a pull of another boss moves the cursor")
+    T.eq(flushSent(), 0, "a pull does not flush")
+    T.truthy(stateSent(), "the lead publishes the pulled boss")
+    T.eq(env._shared, nil, "a pull does not Load & Send")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3470, "Boss", 16, 20)
+    T.eq(#env._ntSent, 0, "pulling the current boss publishes nothing")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 9999, "Trash", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3470, "an encounter off the list leaves the cursor")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3445, "Skipped", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3445, "pulling a skipped boss selects it")
+    T.is_nil(env.KART_Settings.ntOrderByInstance["1:16"].skipped[3445],
+        "pulling a skipped boss clears that skip")
+
+    resetNT()
+    env._isLead = false
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a non-lead still moves the local cursor")
+    T.eq(#env._ntSent, 0, "a non-lead pull does not publish")
+
+    resetNT()
+    NT.SetCursor(3497)
+    NT.OnEvent("ENCOUNTER_START", 3470, "Boss", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3470, "a pull replaces a hand-picked start")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3497, "Next", 16, 20, 0)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a wipe leaves the pulled boss selected")
+
+    resetNT()
     NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
     T.eq(env.KART_Settings.ntCursor, 3497, "kill advances cursor via NextAfter")
     local nFlush, lastFlush = flushSent()

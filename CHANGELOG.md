@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [5.0.0] - Unreleased
 ### Changed
+- **The note list jumps to the boss the raid pulls.** A click on a boss still sets the start. A wipe leaves that boss selected.
 - **Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.
 - **An error in the RC companion reaches the error window.** The same error is reported once, and RC's own award call is left alone.
 - **A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.

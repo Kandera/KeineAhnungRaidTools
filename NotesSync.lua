@@ -10,6 +10,7 @@ local NT = KART.NT
 -- =====================================================================
 
 local KASC = LibStub("KASC-1.0")
+local KAUtil = LibStub("KAUtil-1.0")
 
 NT.generation = NT.generation or 0
 
@@ -548,7 +549,6 @@ local function operatorUnit()
     if not KART_Settings then return nil end
     local op = KART_Settings.ntOperatorName
     if not op or op == "" then return nil end
-    local KAUtil = LibStub("KAUtil-1.0")
     for unit in KAUtil.EachGroupUnit() do
         local name, realm = UnitName(unit)
         local nick = KASC.Identity.GetNickname(unit)
@@ -700,7 +700,32 @@ local function ensureLeadWindowPoll()
     tick()
 end
 
+-- EncounterInfoDocumentation.lua.annotated.lua:54-62. No secret mark.
+-- A pull selects that boss. A click still sets the start until the next
+-- different pull. A wipe does not advance. Load & Send stays on the kill.
+local function selectPulledBoss(encID)
+    if KAUtil.IsSecret(encID) then return end
+    encID = tonumber(encID)
+    if not encID or not KART_Settings then return end
+    local order, skipped = orderBag(KART_Settings)
+    local known
+    for i = 1, #order do
+        if order[i] == encID then known = true break end
+    end
+    if not known then return end
+    local wasSkipped = skipped[encID] and true or false
+    if wasSkipped then skipped[encID] = nil end
+    if not wasSkipped and tonumber(KART_Settings.ntCursor) == encID then return end
+    KART_Settings.ntCursor = encID
+    NT.bumpAndPublish()
+end
+
 function NT.OnEvent(e, ...)
+    if e == "ENCOUNTER_START" then
+        selectPulledBoss(...)
+        return
+    end
+
     if e == "ENCOUNTER_END" then
         NT.RaidMapDiff()
         local encID, _, _, _, kill = ...
@@ -767,6 +792,7 @@ end
 if not NT._eventFrame then
     local f = CreateFrame("Frame")
     f:RegisterEvent("ENCOUNTER_END")
+    f:RegisterEvent("ENCOUNTER_START")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:RegisterEvent("GROUP_ROSTER_UPDATE")
     f:SetScript("OnEvent", function(_, e, ...)
