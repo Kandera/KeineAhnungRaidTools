@@ -2203,8 +2203,12 @@ local function BuildFooter(f, ui)
     f.actionDiv:SetHeight(1)
 
     local function ApplyScale()
+        -- PlaceHistory applies the scale and then measures. A slider write
+        -- during that pass must not lay the window out again.
+        if layingOut then return end
         if f.scaleSlider and f.scaleSlider.isDragging then return end
         ApplyHistoryScale(f)
+        LH.RelayoutIfShown()
     end
     local slider
     slider = ui:CreateSettingsSlider(footer, {
@@ -2221,7 +2225,11 @@ local function BuildFooter(f, ui)
         onChanged = ApplyScale,
     })
     f.scaleSlider = slider
-    slider:HookScript("OnMouseUp", function() ApplyHistoryScale(f) end)
+    slider:HookScript("OnMouseUp", function()
+        if layingOut then return end
+        ApplyHistoryScale(f)
+        LH.RelayoutIfShown()
+    end)
     slider:SetValue((KART_Settings and KART_Settings.lcHistoryScale) or 100)
 
     f.prevPageBtn = ui:CreateModernButton(footer, "<")

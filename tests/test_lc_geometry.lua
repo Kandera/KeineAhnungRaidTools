@@ -2307,6 +2307,65 @@ local ok, err = xpcall(function()
         columnFits(frame.rows and frame.rows[1] and frame.rows[1].playerText,
             "opening the window gives a long name its width")
 
+        -- Scale 127 multiplies a font-20 window that was planned at 100.
+        -- The slider callback has to lay out again. PlaceHistory already
+        -- applies the scale, so the callback must not loop back into it.
+        local function historyScreenRight(box)
+            return (box:GetLeft() or 0) + (box:GetWidth() or 0) * (box:GetScale() or 1)
+        end
+        local wideRows = {}
+        for i = 1, 4 do
+            wideRows[i] = {
+                id = "wide-" .. i, epoch = 1, time = 1787097600 + i,
+                item = "Klinge der langen deutschen Nacht die noch breiter wird",
+                winner = "Durchgehaltenvonlangerhand", reason = "Durchgehalten",
+                difficulty = "Mythisch",
+                note = "Eine sehr lange Notiz die in die Spalte passen muss und noch mehr",
+                exported = true,
+            }
+        end
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            seedPlan(wideRows)
+            settings.lcHistoryScale = 100
+            showPlan()
+            lh.Layout()
+        end)
+        T.eq(frame:GetWidth() > 900, true, "font 20 lays out a wide history window")
+        local function fireScale(value, dragging)
+            local slider = frame.scaleSlider
+            slider.isDragging = dragging and true or false
+            slider:GetScript("OnValueChanged")(slider, value)
+        end
+        local function releaseScale()
+            local slider = frame.scaleSlider
+            local hooks = slider:GetScriptHooks("OnMouseUp") or {}
+            for i = 1, #hooks do hooks[i](slider) end
+        end
+        RaidSim.As(merrit, function()
+            fireScale(127, false)
+        end)
+        local screen = _G.GetScreenWidth()
+        T.eq(math.abs((frame:GetScale() or 1) - 1.27) < 0.001, true,
+            "a slider change sets scale 127")
+        T.eq(historyScreenRight(frame) <= screen + SLOP, true,
+            "scale 127 keeps the history window on the screen")
+
+        RaidSim.As(merrit, function()
+            settings.lcHistoryScale = 100
+            lh.Layout()
+            fireScale(127, true)
+        end)
+        T.eq(math.abs((frame:GetScale() or 1) - 1) < 0.001, true,
+            "a drag does not apply the scale until mouse up")
+        RaidSim.As(merrit, function() releaseScale() end)
+        T.eq(math.abs((frame:GetScale() or 1) - 1.27) < 0.001, true,
+            "mouse up applies scale 127")
+        T.eq(historyScreenRight(frame) <= screen + SLOP, true,
+            "mouse up keeps the scaled history window on the screen")
+
         RaidSim.As(merrit, function()
             merrit.KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
