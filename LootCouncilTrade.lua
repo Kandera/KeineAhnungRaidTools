@@ -1543,22 +1543,11 @@ local function PlaceTitle(frame, badge, mid, m)
     tradeTitle:Show()
 end
 
+-- LootCouncilWindows.lua loads first (.toc), so MoveHeaderLine places and pins it.
 local function PlaceHeaderLine(frame, m)
-    local line = frame.headerLine
-    if not line then return end
     local windows = KART.LCWindows
     if windows and windows.MoveHeaderLine then
         windows.MoveHeaderLine(frame, m.headerH)
-        return
-    end
-    line:ClearAllPoints()
-    line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -m.headerH)
-    line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -m.headerH)
-    local ui = KART.UI
-    if ui and ui.PinPixelLine then
-        ui:PinPixelLine(line)
-    else
-        line:SetHeight(1)
     end
 end
 

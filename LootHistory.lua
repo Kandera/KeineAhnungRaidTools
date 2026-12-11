@@ -990,10 +990,12 @@ function LH.CreateWindow()
 
     -- The artwork background does not survive free resizing, same as the main window.
     -- Scale the whole frame. Apply it when the drag ends: scaling mid-drag moves the
-    -- thumb under the cursor.
+    -- thumb under the cursor. PixelUtil sized the 1px lines at the old scale, so they
+    -- are pinned again.
     local function ApplyHistoryScale()
         local pct = (KART_Settings and KART_Settings.lcHistoryScale) or 100
         f:SetScale(pct / 100)
+        KART.UI:RefreshPixelBorders()
     end
     f.scaleSlider = KART.UI:CreateSettingsSlider(hdr, {
         name = "KART_LHScaleSlider",
@@ -1150,11 +1152,8 @@ function LH.CreateWindow()
 
     local divider = f:CreateTexture(nil, "ARTWORK")
     divider:SetColorTexture(0.22, 0.22, 0.22, 1)
-    if KART.UI and KART.UI.PinPixelLine then
-        KART.UI:PinPixelLine(divider)
-    else
-        divider:SetHeight(1)
-    end
+    KART.UI:PinPixelLine(divider)
+    f.divider = divider
     divider:SetPoint("TOPLEFT", 5, -92)
     divider:SetPoint("TOPRIGHT", -5, -92)
 

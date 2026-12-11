@@ -77,6 +77,57 @@ do
     end)
 end
 
+-- The history scale slider re-pins its 1px lines. PixelUtil read the old scale.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local LH = bramor.KART.LH
+        if not LH.historyWindow then LH.CreateWindow() end
+        local f = LH.historyWindow
+        local settings = bramor.env.KART_Settings
+        local savedPct = settings.lcHistoryScale
+        settings.lcHistoryScale = 100
+        bramor.KART.UI:RefreshPixelBorders()
+        settings.lcHistoryScale = 150
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        T.eq(f:GetScale(), 1.5, "the history slider scales the window")
+        local function onePixel(line)
+            local want = PixelUtil.GetNearestPixelSize(1, line:GetEffectiveScale(), 1)
+            return math.abs(line:GetHeight() - want) < 1e-6
+        end
+        T.eq(onePixel(f.divider), true, "the history divider is one pixel at the new scale")
+        T.eq(onePixel(f.headerLine), true, "the history header line is one pixel at the new scale")
+        T.eq(f.divider:GetSnapToPixelGrid(), false, "the history divider has snapping off")
+        settings.lcHistoryScale = savedPct
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
+-- The panel's action divider is a pixel line. A second layout keeps it one pixel.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local panel = bramor.KART.LCPanel
+        panel.Show()
+        panel.Hide()
+        panel.Show()
+        local div = panel.Window().actionDiv
+        T.eq(math.abs(div:GetHeight() - 4 / 3) < 1e-6, true, "the panel action divider keeps one physical pixel")
+        T.eq(div:GetSnapToPixelGrid(), false, "the panel action divider has snapping off")
+        panel.Hide()
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
 local function key(itemID, copy, enc, at)
     return "k" .. itemID .. "c" .. copy .. "e" .. enc .. "t" .. at
 end

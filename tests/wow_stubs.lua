@@ -1262,12 +1262,22 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
     -- frame's effective scale to size its border, and RefreshPixelBorders has to hand the colors
     -- back over a SetBackdrop that drops them. Effective scale is the UI scale times the frame's
-    -- own, which is all the real parent chain amounts to here (KART sets a scale on top-level
-    -- windows only).
+    -- own and every parent's, as in the client: a line on a scaled window is drawn at the
+    -- window's scale.
     local scale = 1
     function f:SetScale(value) scale = value; return f end
     function f:GetScale() return scale end
-    function f:GetEffectiveScale() return KARTTEST.uiScale * scale end
+    function f:GetEffectiveScale()
+        local s = KARTTEST.uiScale * scale
+        local p = f.GetParent and f:GetParent()
+        local depth = 0
+        while p and p.GetScale and depth < 64 do
+            s = s * (p:GetScale() or 1)
+            p = p.GetParent and p:GetParent()
+            depth = depth + 1
+        end
+        return s
+    end
 
     local backdrop, bg, edge
     -- Only BackdropTemplate frames have these. Everyone else errors on

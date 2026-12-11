@@ -1878,7 +1878,8 @@ local function PlaceActions(m)
     end
     actionDiv:Show()
     Anchor(actionDiv, "BOTTOMLEFT", frame, "BOTTOMLEFT", 12, m.actionBarH)
-    actionDiv:SetSize(m.panelW - 24, 1)
+    actionDiv:SetWidth(m.panelW - 24)
+    UI():PinPixelLine(actionDiv)
 end
 
 local function PlaceColumns(m)
