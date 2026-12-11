@@ -225,7 +225,7 @@ KART.InGameChangelog = {
             "**The Loot tab opens loot history.** The button under the status line opens it on KART, on RC, and while the path is off.",
             "**The council panel opens loot history.** A History button in the footer stays after the session ends.",
             "**Loot history uses the council frame.** It minimizes to a count, and the JSON export dialog matches that frame.",
-            "**Loot history columns follow a larger font.** Date and difficulty stay whole, the page count stays readable, and Bonus Loot, Personal Loot in English or German, and an empty reason show as BonusLoot, PersoLoot, and No Reason.",
+            "**Loot history follows a larger font.** Columns, buttons and the page count grow and stay whole, and Bonus Loot, Personal Loot in English or German, and an empty reason show as BonusLoot, PersoLoot, and No Reason.",
         },
     },
     {

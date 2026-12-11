@@ -48,7 +48,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Ein geheimer Bossname aus RC wird nicht gespeichert.** Ein Name, den der Client einem Addon nicht zum Lesen gibt, oder ein Bossfeld, das kein Text ist, bleibt weg. RC's eigene Tabelle bleibt unverändert.
 - **Ein älterer gespeicherter Verteilername fällt beim Laden weg.** Die Karte sendet keinen. Der Stift wandert weiter nur aus dem Panel.
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
-- **Die Spalten der Loot-Historie folgen einer größeren Schrift.** Datum und Schwierigkeit bleiben ganz, die Seitenzahl bleibt lesbar, und Bonus Loot, Personal Loot auf Englisch oder Deutsch und ein leerer Grund stehen als BonusLoot, PersoLoot und No Reason.
+- **Die Loot-Historie folgt einer größeren Schrift.** Spalten, Knöpfe und die Seitenzahl wachsen mit und bleiben ganz, und Bonus Loot, Personal Loot auf Englisch oder Deutsch und ein leerer Grund stehen als BonusLoot, PersoLoot und No Reason.
 
 ## [4.7.0] - 2026-12-02
 ### Behoben

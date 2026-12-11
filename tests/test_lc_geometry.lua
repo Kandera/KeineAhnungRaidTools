@@ -1856,7 +1856,14 @@ local ok, err = xpcall(function()
         checkText(items, tag)
         checkButtons(items, tag)
         local expectEH = (metrics.headerH >= 40) and 400 or 360
-        T.eq(math.abs(dialog:GetWidth() - 540) <= SLOP, true, tag .. " uses the export width")
+        if content > 13 then
+            -- A large font widens the dialog to its buttons, never past the screen.
+            T.eq(dialog:GetWidth() + SLOP >= 540, true, tag .. " keeps at least the export width")
+            T.eq(dialog:GetWidth() * (dialog:GetScale() or 1) <= _G.GetScreenWidth() + SLOP, true,
+                tag .. " keeps the export dialog inside the screen")
+        else
+            T.eq(math.abs(dialog:GetWidth() - 540) <= SLOP, true, tag .. " uses the export width")
+        end
         T.eq(math.abs(dialog:GetHeight() - expectEH) <= SLOP, true, tag .. " uses the export height")
         T.eq(dialog.btnMark:IsShown(), true, tag .. " shows mark")
         T.eq(dialog.btnMark:IsEnabled(), true, tag .. " enables mark")
@@ -1923,6 +1930,109 @@ local ok, err = xpcall(function()
         "the style round trip keeps the history left")
     T.eq(math.abs(histFrame:GetTop() - histTop) <= SLOP, true,
         "the style round trip keeps the history top")
+
+    -- Max's client: menu font 11, content font 20. The table follows the
+    -- content font, so every history and export control has to as well, and
+    -- a bare Layout (the open and the style pass) must not leave the page
+    -- label cut to "Seite 1 /…".
+    local function captionsOf(frame, dialog)
+        local list = {
+            { "player", frame.btnPlayer }, { "reason", frame.btnReason },
+            { "bonus", frame.btnBonus }, { "reset", frame.btnReset },
+            { "prev", frame.prevPageBtn }, { "next", frame.nextPageBtn },
+            { "export", frame.btnExport }, { "clear", frame.btnClear },
+            { "new", dialog.btnNew }, { "all", dialog.btnAll },
+            { "mark", dialog.btnMark }, { "close", dialog.btnClose },
+        }
+        local row = frame.rows and frame.rows[1]
+        if row then list[#list + 1] = { "delete", row.deleteBtn, true } end
+        return list
+    end
+    local function checkCaptions(content, tag)
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local list = captionsOf(frame, dialog)
+        for n = 1, #list do
+            local name, btn, glyph = list[n][1], list[n][2], list[n][3]
+            local text = btn and btn.text
+            T.eq(text and text._fontSize, content, tag .. " " .. name .. " follows the content font")
+            if text and btn:IsShown() then
+                T.eq(btn:GetHeight() + SLOP >= text:GetStringHeight(), true,
+                    tag .. " " .. name .. " is as tall as its caption")
+                if not glyph then
+                    T.eq(text:GetWidth() + SLOP >= text:GetUnboundedStringWidth(), true,
+                        tag .. " " .. name .. " shows its whole caption")
+                    T.eq(btn:GetWidth() + SLOP >= text:GetUnboundedStringWidth(), true,
+                        tag .. " " .. name .. " is as wide as its caption")
+                end
+            end
+        end
+        local ind = frame.pageIndicator
+        T.eq(ind:IsShown(), true, tag .. " shows the page label")
+        T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
+            tag .. " does not cut the page label")
+        T.eq(frame.prevPageBtn:GetRight() <= ind:GetLeft() + SLOP, true,
+            tag .. " keeps the page label right of prev")
+        T.eq(ind:GetRight() <= frame.nextPageBtn:GetLeft() + SLOP, true,
+            tag .. " keeps the page label left of next")
+        T.eq(frame.nextPageBtn:GetRight() <= frame.btnExport:GetLeft() + SLOP, true,
+            tag .. " keeps the pager clear of export")
+        local value = frame.scaleSlider.valueText
+        T.eq(frame.prevPageBtn:GetLeft() + SLOP >= value:GetRight(), true,
+            tag .. " keeps the pager clear of the scale value")
+    end
+    KARTTEST.uiScale = 1
+    layHistory(11, 20)
+    checkCaptions(20, "history menu 11 content 20")
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local shownRows = frame.rows or {}
+        for i = 3, #shownRows do
+            if shownRows[i] then shownRows[i]:Hide() end
+        end
+        local tag = "history menu 11 content 20"
+        local items = collect(frame)
+        checkContain(frame, items, tag)
+        checkGaps(items, tag)
+        checkText(items, tag)
+        checkButtons(items, tag)
+        items = collect(dialog)
+        checkContain(dialog, items, tag .. " export")
+        checkGaps(items, tag .. " export")
+        checkText(items, tag .. " export")
+        checkButtons(items, tag .. " export")
+    end
+    -- A narrow screen leaves only room for "1/2". The open and the style
+    -- pass end on Layout with no Refresh after it, so that Layout has to fit
+    -- the label itself, and a wide screen afterwards has to show it whole.
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local ind = frame.pageIndicator
+        local prevScreen = _G.GetScreenWidth
+        _G.GetScreenWidth = function() return 640 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        local tag = "history content 20 narrow screen"
+        T.eq(ind:GetText(), "1/2", tag .. " shortens the page label")
+        T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
+            tag .. " does not cut the short page label")
+        T.eq(frame.nextPageBtn:GetRight() <= frame.btnExport:GetLeft() + SLOP, true,
+            tag .. " keeps the pager clear of export")
+        layHistory(11, 20)
+        local full = string.format(merrit.KART.L.LH_PAGE_INDICATOR, 1, 2)
+        T.eq(ind:GetText(), full, "history content 20 wide screen shows the whole page label again")
+        T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
+            "history content 20 wide screen does not cut the page label")
+    end
+    layHistory(11, 12)
+    checkCaptions(12, "history back to content 12")
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local full = string.format(merrit.KART.L.LH_PAGE_INDICATOR, 1, 2)
+        T.eq(frame.pageIndicator:GetText(), full, "content 12 shows the whole page label again")
+    end
+    layHistory(11, 13)
 
     local function historyRows(n, exported)
         local rows = {}

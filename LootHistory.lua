@@ -823,16 +823,22 @@ local function EscapePipes(text)
     return (text or ""):gsub("|", "||")
 end
 
-local function WithArrow(label)
+local function WithArrow(label, size)
     local windows = KART.LCWindows
-    local arrow = windows and windows.DropArrow and windows.DropArrow(14) or ""
+    local arrow = windows and windows.DropArrow and windows.DropArrow(size or 14) or ""
     if type(arrow) ~= "string" or arrow == "" then return label or "" end
     return (label or "") .. " " .. arrow
 end
 
+-- KAUI sizes button captions by the menu font. The history table follows
+-- the content font, so its controls take that font too (CaptionFont), and
+-- every control box is derived from the content line here. The copy keeps
+-- these keys out of LCWindows.last.
 local function HistoryMetrics()
     local windows = KART.LCWindows
-    local m = (windows and windows.Metrics and windows.Metrics()) or {}
+    local base = (windows and windows.Metrics and windows.Metrics()) or {}
+    local m = {}
+    for k, v in pairs(base) do m[k] = v end
     if type(m.lineH) ~= "number" then m.lineH = 14 end
     if type(m.headerH) ~= "number" then m.headerH = 34 end
     if type(m.btnH) ~= "number" then m.btnH = 24 end
@@ -841,6 +847,10 @@ local function HistoryMetrics()
     if type(m.tableHeadH) ~= "number" then m.tableHeadH = 24 end
     if type(m.actionBarH) ~= "number" then m.actionBarH = 40 end
     if type(m.badgeH) ~= "number" then m.badgeH = 20 end
+    m.btnH = math.max(m.btnH, m.lineH + 10)
+    m.actionBarH = math.max(m.actionBarH, m.btnH + 16)
+    m.arrow = math.max(14, m.lineH)
+    m.deleteW = math.max(20, m.lineH + 2)
     m.winW = 840
     m.winH = (m.headerH >= 40) and 600 or 560
     m.minW = (m.headerH >= 40) and 360 or 300
@@ -850,6 +860,26 @@ local function HistoryMetrics()
         if type(w) == "number" and w > 1 then m.minW = w end
     end
     return m
+end
+
+-- ApplyStyle gives button captions the menu size. The style pass then
+-- calls LH.Layout (OnStyleUpdate, LCWindows.Layout), and the layout puts the
+-- content size on them before it measures, like the council badge does.
+-- FontString:SetFont is FontString.lua:161.
+local function CaptionFont(fs)
+    local ui = KART.UI
+    if not fs or not fs.SetFont or not ui then return end
+    local font, size = ui.lastFont, ui.lastContentSize
+    if type(font) ~= "string" or font == "" then return end
+    if type(size) ~= "number" or size < 1 then return end
+    fs:SetFont(font, size, "")
+end
+
+local function CaptionFonts(list)
+    for i = 1, #list do
+        local btn = list[i]
+        if btn and btn.text then CaptionFont(btn.text) end
+    end
 end
 
 -- GetStringWidth stops at the box once wrapping is off (FontString.lua:115).
@@ -1330,12 +1360,13 @@ local function FilterBusy()
     return filters.hideBonus and true or false
 end
 
-local function FilterLabels(f)
+local function FilterLabels(f, m)
     local player = f._playerLabel or KART.L.LH_FILTER_ALL_PLAYERS
     local reason = f._reasonLabel or KART.L.LH_FILTER_ALL_REASONS
     local bonus = LH.filters.hideBonus and KART.L.LH_BONUS_SHOW or KART.L.LH_BONUS_HIDE
-    f.btnPlayer.text:SetText(WithArrow(EscapePipes(player)))
-    f.btnReason.text:SetText(WithArrow(EscapePipes(reason)))
+    local arrow = m and m.arrow
+    f.btnPlayer.text:SetText(WithArrow(EscapePipes(player), arrow))
+    f.btnReason.text:SetText(WithArrow(EscapePipes(reason), arrow))
     f.btnBonus.text:SetText(bonus)
     f.btnReset.text:SetText(KART.L.LH_BTN_RESET_FILTERS)
 end
@@ -1350,7 +1381,7 @@ end
 local function PaintFilters(f)
     if not f.btnPlayer then return end
     local m = HistoryMetrics()
-    FilterLabels(f)
+    FilterLabels(f, m)
     local function fit(btn)
         local inner = (btn:GetWidth() or 48) - 8
         if inner < 1 then inner = 1 end
@@ -1385,7 +1416,11 @@ local COL_GAP = 4
 local COL_PAD = 8
 local COL_FLOOR = 48
 local ROW_CHROME = 40
-local ROW_EXTRA = ICON_W + DELETE_W + COL_GAP * 8
+
+-- The delete column grows with the content line (HistoryMetrics deleteW).
+local function RowExtra(widths)
+    return ICON_W + (widths.delete or DELETE_W) + COL_GAP * 8
+end
 
 local function HistoryFontLarge()
     local ui = KART.UI
@@ -1494,9 +1529,10 @@ local function ShownDiff(e)
     return name
 end
 
-local function ColumnNaturals(f, rows)
+local function ColumnNaturals(f, rows, m)
     local head = f.tableHead
     local cols = {
+        delete = m and m.deleteW or DELETE_W,
         date = Measured(f, HeaderText(head, "date")),
         player = Measured(f, HeaderText(head, "player")),
         item = Measured(f, HeaderText(head, "item")),
@@ -1529,7 +1565,7 @@ end
 
 local function ColumnWindow(cols)
     return cols.date + cols.player + cols.item + cols.diff + cols.reason + cols.note
-        + ROW_EXTRA + ROW_CHROME
+        + RowExtra(cols) + ROW_CHROME
 end
 
 local SHRINK_ORDER = { "player", "item", "reason", "note" }
@@ -1557,7 +1593,7 @@ end
 
 local function PackedWidth(widths)
     return widths.date + widths.player + widths.item + widths.diff
-        + widths.reason + widths.note + ROW_EXTRA
+        + widths.reason + widths.note + RowExtra(widths)
 end
 
 local function LayoutColumns(widths, rowW)
@@ -1577,7 +1613,7 @@ local function LayoutColumns(widths, rowW)
     put("diff", widths.diff)
     put("reason", widths.reason)
     put("note", note)
-    put("delete", DELETE_W)
+    put("delete", widths.delete or DELETE_W)
     return plan
 end
 
@@ -1587,24 +1623,59 @@ local function ButtonNeed(btn)
     return need
 end
 
-local function FilterWindowNeed(f)
+local function FilterWindowNeed(f, m)
     if not f.btnPlayer then return 840 end
-    FilterLabels(f)
+    FilterLabels(f, m)
     local inner = 196 + ButtonNeed(f.btnPlayer) + ButtonNeed(f.btnReason)
         + ButtonNeed(f.btnBonus) + ButtonNeed(f.btnReset) + 6 * 4
     return inner + 16 + 24 + 8
 end
 
-local function HistoryPlan(f)
+-- The footer's own widths at the current font: the scale caption, the value
+-- box, both pager buttons, a two-digit page label, export and clear.
+local SLIDER_MIN, SLIDER_W, IND_MIN, PAGER_W = 72, 140, 96, 28
+local FOOT_GAP = 8
+
+local function FooterNaturals(f, m)
+    local slider = f.scaleSlider
+    local value = Measured(f, "150") + 12
+    if value < 44 then value = 44 end
+    local ind = Measured(f, string.format(KART.L.LH_PAGE_INDICATOR, 88, 88))
+    if ind < IND_MIN then ind = IND_MIN end
+    return {
+        label = LabelWidth(slider and slider.title),
+        value = value,
+        pager = PAGER_W,
+        ind = ind,
+        export = ButtonNeed(f.btnExport),
+        clear = ButtonNeed(f.btnClear),
+    }
+end
+
+local function FooterRowNeed(nat, labelW, sliderW, indW, exportW, clearW)
+    local left = labelW + 6 + sliderW + FOOT_GAP + nat.value
+    local paging = nat.pager + 6 + indW + 6 + nat.pager
+    return left + FOOT_GAP + paging + FOOT_GAP + exportW + FOOT_GAP + clearW
+end
+
+local function FooterWindowNeed(f, m)
+    if not f.footer or not f.scaleSlider or not f.btnExport then return 840 end
+    local nat = FooterNaturals(f, m)
+    return FooterRowNeed(nat, nat.label, SLIDER_MIN, nat.ind, nat.export, nat.clear) + 24
+end
+
+local function HistoryPlan(f, m)
     if not HistoryFontLarge() then return FixedPlan() end
-    local widths = ColumnNaturals(f, GetFilteredEntries())
+    local widths = ColumnNaturals(f, GetFilteredEntries(), m)
     local budget = FrameBudget(f)
     ShrinkColumns(widths, budget)
     local winW = ColumnWindow(widths)
     if winW < 840 and budget >= 840 then winW = 840 end
     if winW > budget then winW = budget end
-    local filterW = FilterWindowNeed(f)
+    local filterW = FilterWindowNeed(f, m)
     if filterW > winW and filterW <= budget then winW = filterW end
+    local footW = FooterWindowNeed(f, m)
+    if footW > winW and footW <= budget then winW = footW end
     local rowW = winW - ROW_CHROME
     if PackedWidth(widths) > rowW then ShrinkColumns(widths, winW) end
     local packed = PackedWidth(widths)
@@ -1696,7 +1767,7 @@ local function PlaceFilter(f, m)
     local cardW = m.winW - 24
     Anchor(card, "TOPLEFT", f, "TOPLEFT", 12, -(m.headerH + 8))
     card:SetSize(cardW, cardH)
-    FilterLabels(f)
+    FilterLabels(f, m)
     local searchW, playerW, reasonW, bonusW, resetW
     if HistoryFontLarge() then
         searchW, playerW, reasonW, bonusW, resetW = FilterWidthsLarge(f, m, cardW)
@@ -1753,35 +1824,30 @@ local function PlaceTable(f, m)
     end
 end
 
-local function FooterCaps(pagingOn, inner)
-    local labelCap, sliderW, indCap = 110, 140, 96
-    local exportCap, clearCap = 180, 168
-    local function need()
-        local paging = pagingOn and (28 + 6 + indCap + 6 + 28) or 0
-        local left = labelCap + 6 + sliderW + 52
-        local right = exportCap + 8 + clearCap
-        local gaps = pagingOn and 16 or 8
-        return left + paging + right + gaps
-    end
+-- Starts from the natural widths. What does not fit takes the scale track
+-- first, then the page label's reserve, then export and clear, down to a floor.
+local function FooterCaps(nat, inner)
+    local labelCap, sliderW, indCap = nat.label, SLIDER_W, nat.ind
+    local exportCap, clearCap = nat.export, nat.clear
     local guard = 0
-    while need() > inner and guard < 12 do
+    while FooterRowNeed(nat, labelCap, sliderW, indCap, exportCap, clearCap) > inner and guard < 60 do
         guard = guard + 1
-        if sliderW > 72 then sliderW = sliderW - 17
-        elseif indCap > 64 then indCap = indCap - 16
-        elseif exportCap > 96 then exportCap = exportCap - 12
-        elseif clearCap > 96 then clearCap = clearCap - 12
+        if sliderW > SLIDER_MIN then sliderW = math.max(SLIDER_MIN, sliderW - 17)
+        elseif indCap > 64 then indCap = math.max(64, indCap - 16)
+        elseif exportCap > 96 then exportCap = math.max(96, exportCap - 12)
+        elseif clearCap > 96 then clearCap = math.max(96, clearCap - 12)
         else break end
     end
-    if sliderW < 72 then sliderW = 72 end
     return labelCap, sliderW, indCap, exportCap, clearCap
 end
 
 local function PlacePaging(f, m, leftLimit, rightLimit, indCap)
     local prev, nxt, ind = f.prevPageBtn, f.nextPageBtn, f.pageIndicator
-    prev:SetSize(28, m.btnH)
-    nxt:SetSize(28, m.btnH)
-    FitInto(prev.text, 20, m.lineH)
-    FitInto(nxt.text, 20, m.lineH)
+    local pagerW = PAGER_W
+    prev:SetSize(pagerW, m.btnH)
+    nxt:SetSize(pagerW, m.btnH)
+    FitInto(prev.text, pagerW - 8, m.lineH)
+    FitInto(nxt.text, pagerW - 8, m.lineH)
     FitInto(ind, indCap, m.lineH)
     local group = prev:GetWidth() + 6 + (ind:GetWidth() or indCap) + 6 + nxt:GetWidth()
     local footerW = f.footer:GetWidth() or 0
@@ -1805,7 +1871,8 @@ local function PlaceFooter(f, m)
         div:SetSize(m.winW - 24, 1)
     end
     local inner = m.winW - 24
-    local labelCap, sliderW, indCap, exportCap, clearCap = FooterCaps(true, inner)
+    local nat = FooterNaturals(f, m)
+    local labelCap, sliderW, indCap, exportCap, clearCap = FooterCaps(nat, inner)
     local slider = f.scaleSlider
     FitInto(slider.title, labelCap, m.lineH)
     local labelW = slider.title:GetWidth() or labelCap
@@ -1815,19 +1882,21 @@ local function PlaceFooter(f, m)
     slider:SetWidth(sliderW)
     Anchor(slider, "BOTTOMLEFT", footer, "BOTTOMLEFT", sliderX, trackY)
     Anchor(slider.title, "RIGHT", slider, "LEFT", -6, 0)
+    if slider.valueText then slider.valueText:SetSize(nat.value, m.editH) end
     ButtonWidth(f.btnClear, clearCap, m)
     ButtonWidth(f.btnExport, exportCap, m)
     local clearW = f.btnClear:GetWidth()
     local exportW = f.btnExport:GetWidth()
     Anchor(f.btnClear, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -12, 8)
     Anchor(f.btnExport, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -(12 + clearW + 8), 8)
-    local leftLimit = sliderX + sliderW + 52 + 8
+    local leftLimit = sliderX + sliderW + FOOT_GAP + nat.value + FOOT_GAP
     local rightLimit = m.winW - 12 - clearW - 8 - exportW - 8
     f._lcPageLeft = leftLimit
     f._lcPageRight = rightLimit
     f._lcPageBase = {
         left = leftLimit, right = rightLimit,
         slider = sliderW, clear = clearW, export = exportW,
+        title = labelW, sliderX = sliderX, trackY = trackY,
     }
     f._lcPageCap = indCap
     f._lcPageMetrics = m
@@ -1892,8 +1961,12 @@ local function RestorePageGap(f, lineH)
     local base = f._lcPageBase
     if not base then return end
     local slider = f.scaleSlider
-    if slider and slider.SetWidth then slider:SetWidth(base.slider) end
     local footer = f.footer
+    if slider and slider.SetWidth then slider:SetWidth(base.slider) end
+    if slider and slider.title and footer and base.title then
+        FitInto(slider.title, base.title, lineH or 14)
+        Anchor(slider, "BOTTOMLEFT", footer, "BOTTOMLEFT", base.sliderX, base.trackY)
+    end
     if f.btnClear and f.btnExport then
         f.btnClear:SetWidth(base.clear)
         f.btnExport:SetWidth(base.export)
@@ -1908,8 +1981,22 @@ local function RestorePageGap(f, lineH)
     f._lcPageRight = base.right
 end
 
--- The short page label keeps its measured width. The scale track and the
--- export buttons give up width so the cluster still clears both of them.
+-- The last to give: the scale caption. The track moves left with it.
+local function YieldScaleTitle(f, missing, lineH)
+    local slider, footer, base = f.scaleSlider, f.footer, f._lcPageBase
+    local title = slider and slider.title
+    if missing <= 0 or not title or not footer or not base or not base.title then return 0 end
+    if base.title <= 1 then return 0 end
+    local cut = base.title - 1
+    if cut > missing then cut = missing end
+    FitInto(title, base.title - cut, lineH or 14)
+    Anchor(slider, "BOTTOMLEFT", footer, "BOTTOMLEFT", base.sliderX - cut, base.trackY)
+    return cut
+end
+
+-- The short page label keeps its measured width. The scale track, the
+-- export buttons and last the scale caption give up width so the cluster
+-- still clears all of them.
 local function OpenPageGap(f, need, lineH)
     local left = f._lcPageLeft or 0
     local right = f._lcPageRight or left
@@ -1922,7 +2009,6 @@ local function OpenPageGap(f, need, lineH)
         if cut > missing then cut = missing end
         slider:SetWidth(sliderW - cut)
         left = left - cut
-        f._lcPageLeft = left
         missing = missing - cut
     end
     local function shrink(btn)
@@ -1937,6 +2023,8 @@ local function OpenPageGap(f, need, lineH)
     end
     shrink(f.btnExport)
     shrink(f.btnClear)
+    left = left - YieldScaleTitle(f, missing, lineH)
+    f._lcPageLeft = left
     local footer = f.footer
     if footer and f.btnClear and f.btnExport then
         Anchor(f.btnClear, "BOTTOMRIGHT", footer, "BOTTOMRIGHT", -12, 8)
@@ -1951,15 +2039,19 @@ local function OpenPageGap(f, need, lineH)
     return left, right
 end
 
--- Layout fits the indicator while it is still empty, and FitText's floor is
--- 1px. A later Refresh fills in "Seite 1 / N" and measures that text. What
--- does not fit becomes "37/39". If the short form still does not fit, the
--- box keeps that width and the neighbours move.
+-- Refresh fills in "Seite 1 / N" and fits it here. PlaceHistory runs that
+-- Refresh before PlaceFooter, whose PlacePaging caps the label at the
+-- footer's reserve, so PlaceHistory fits it once more after the footer.
+-- Every fit starts from the full text: an earlier fit against the old
+-- footer may have left "1/2". What does not fit becomes "37/39". If the
+-- short form still does not fit, the box keeps that width and the
+-- neighbours move.
 local function FitPageIndicator(f)
     local cap = f._lcPageCap
     local ind = f.pageIndicator
     local m = f._lcPageMetrics
     if not ind or not m or type(cap) ~= "number" then return end
+    if type(f._lcPageFull) == "string" then ind:SetText(f._lcPageFull) end
     RestorePageGap(f, m.lineH)
     local leftLimit = f._lcPageLeft or 0
     local rightLimit = f._lcPageRight
@@ -2026,13 +2118,17 @@ local function PlaceHistory(f)
     if not f or not f._lcHistory then return end
     ApplyHistoryScale(f)
     local m = HistoryMetrics()
+    CaptionFonts({
+        f.btnPlayer, f.btnReason, f.btnBonus, f.btnReset,
+        f.prevPageBtn, f.nextPageBtn, f.btnExport, f.btnClear,
+    })
     local windows = KART.LCWindows
     local minimized = windows and windows.Minimized and windows.Minimized(f)
     if minimized then
         f._lcCols = nil
         f:SetSize(m.minW, m.headerH)
     else
-        local plan = HistoryPlan(f)
+        local plan = HistoryPlan(f, m)
         f._lcCols = plan
         if type(plan.winW) == "number" and plan.winW > 1 then m.winW = plan.winW end
         f:SetSize(m.winW, m.winH)
@@ -2045,7 +2141,10 @@ local function PlaceHistory(f)
     end
     -- Texts (page label, badge, cells) have to exist before the boxes are fitted.
     LH.Refresh()
-    if not minimized then PlaceFooter(f, m) end
+    if not minimized then
+        PlaceFooter(f, m)
+        if f.pageIndicator and f.pageIndicator:IsShown() then FitPageIndicator(f) end
+    end
     PlaceHistoryHeader(f, m, minimized and true or false)
 end
 
@@ -2056,13 +2155,10 @@ FitExportFooter = function(f)
     local inner = width - 24
     if inner < 80 then inner = 80 end
     local closeCap = 160
-    local markCap = inner - closeCap - 8
-    if markCap < 80 then
-        closeCap = 100
-        markCap = inner - closeCap - 8
-    end
+    if inner - closeCap - 8 < 80 then closeCap = 100 end
+    local closeW = ButtonWidth(f.btnClose, closeCap, m)
+    local markCap = inner - closeW - 8
     if markCap < 48 then markCap = 48 end
-    ButtonWidth(f.btnClose, closeCap, m)
     if not f.btnMark then return end
     ButtonWidth(f.btnMark, markCap, m)
     if not f.btnMark:IsShown() then return end
@@ -2120,10 +2216,27 @@ local function PlaceExportScroll(f, m, width, top, height)
     FitExportScrollText(f)
 end
 
+-- 540 at every font where both button rows fit. A larger font widens the
+-- dialog to its tabs or its footer, up to the screen.
+local EXPORT_W = 540
+
+local function ExportWidth(f)
+    local tabs = ButtonNeed(f.btnNew) + 8 + ButtonNeed(f.btnAll)
+    local foot = ButtonNeed(f.btnClose)
+    if f.btnMark and f.btnMark:IsShown() then foot = foot + 8 + ButtonNeed(f.btnMark) end
+    local width = math.max(EXPORT_W, tabs + 24, foot + 24)
+    local scale = f.GetScale and f:GetScale() or 1
+    if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+    local room = ScreenPx() / scale
+    if width > room then width = math.max(EXPORT_W, room) end
+    return math.ceil(width)
+end
+
 local function PlaceExport(f)
     if not f or not f.btnNew then return end
     local m = HistoryMetrics()
-    local width = 540
+    CaptionFonts({ f.btnNew, f.btnAll, f.btnMark, f.btnClose })
+    local width = ExportWidth(f)
     local height = (m.headerH >= 40) and 400 or 360
     f:SetSize(width, height)
     if f.GetNumPoints and f:GetNumPoints() == 0 then f:SetPoint("CENTER") end
@@ -2477,7 +2590,8 @@ end
 local function ShowHistoryPageControls(f, totalPages)
     if not f.pageIndicator then return end
     if totalPages > 1 then
-        f.pageIndicator:SetText(string.format(KART.L.LH_PAGE_INDICATOR, LH.currentPage, totalPages))
+        f._lcPageFull = string.format(KART.L.LH_PAGE_INDICATOR, LH.currentPage, totalPages)
+        f.pageIndicator:SetText(f._lcPageFull)
         f.pageIndicator:Show()
         FitPageIndicator(f)
         f.prevPageBtn:Show()
@@ -2634,10 +2748,14 @@ local function PlaceRowCells(row, f)
     PlaceRowText(row.reasonText, row, cols.reason.x, cols.reason.w, lineH)
     PlaceRowText(row.noteText, row, cols.note.x, cols.note.w, lineH)
     if row.deleteBtn then
-        Anchor(row.deleteBtn, "LEFT", row, "LEFT", cols.delete.x, 0)
-        row.deleteBtn:SetSize(cols.delete.w, cols.delete.w)
-        -- Same two-byte glyph as the header. Wrap off, and do not restyle the template font.
-        FitInto(row.deleteBtn.text, 16, 14)
+        local del = row.deleteBtn
+        Anchor(del, "LEFT", row, "LEFT", cols.delete.x, 0)
+        local delH = math.max(cols.delete.w, lineH + 6)
+        if delH > rowH then delH = rowH end
+        del:SetSize(cols.delete.w, delH)
+        -- The × takes the content font like the cells. Wrap off, one line.
+        CaptionFont(del.text)
+        FitInto(del.text, cols.delete.w, lineH)
     end
     if row.itemHit then
         local hitW = (cols.item.x + cols.item.w) - cols.icon.x
