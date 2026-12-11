@@ -34,7 +34,8 @@ files["tests/"] = {
                 "UnitIsGroupLeader",
                 "UnitIsGroupAssistant", "IsInRaid", "IsInGroup", "GetNumGroupMembers",
                 "Ambiguate", "GetRealmName", "GetNormalizedRealmName", "GetTime",
-                "GetInventoryItemLink", "GetWeaponEnchantInfo", "GetAverageItemLevel",
+                "GetInventoryItemLink", "GetInventoryItemDurability", "GetWeaponEnchantInfo", "GetAverageItemLevel",
+                "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED",
                 "CreateFrame", "time", "PixelUtil", "GetPhysicalScreenSize", "GameTooltip",
                 -- ChatThrottleLib is a plain global, not a LibStub library, and the harness both
                 -- reads and writes it: run.lua relaxes the start-up clamp on its own instance, and
@@ -111,13 +112,15 @@ read_globals = {
     "IsInRaid", "IsInGroup", "IsInGuild", "IsInGuildGroup", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
     "Ambiguate", "GetGuildInfo", "PromoteToAssistant", "UninviteUnit",
     "ClearOverrideBindings", "SetOverrideBindingClick", "GetReadyCheckStatus", "ConfirmReadyCheck",
-    "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetDifficultyInfo",
+    "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetRaidDifficultyID", "GetDifficultyInfo",
     "IsEncounterInProgress",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",
+    "C_VoiceChat", "C_TTSSettings",
     "GetMacroIndexByName", "EditMacro", "CreateMacro", "InitiateRolePoll",
     -- Items / trade
-    "GetInventoryItemLink", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "GetInventoryItemLink", "GetInventoryItemDurability", "GetAverageItemLevel", "GetWeaponEnchantInfo",
+    "INVSLOT_FIRST_EQUIPPED", "INVSLOT_LAST_EQUIPPED",
     "C_PaperDollInfo", "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",

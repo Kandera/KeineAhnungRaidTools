@@ -1663,6 +1663,150 @@ do
 end
 
 -- ==========================================================================
+--  Durability — own minimum over KASC, LibDurability only when KART has not answered
+-- ==========================================================================
+-- GetInventoryItemDurability is Wiki.lua:5056. The number sent is the worst equipped
+-- slot, not the sum LibDurability publishes. A missing answer still paints as 100.
+
+local function WithDurability(slots, fn)
+    local prevFn = _G.GetInventoryItemDurability
+    local prevFirst = _G.INVSLOT_FIRST_EQUIPPED
+    local prevLast = _G.INVSLOT_LAST_EQUIPPED
+    _G.INVSLOT_FIRST_EQUIPPED = 1
+    _G.INVSLOT_LAST_EQUIPPED = 19
+    _G.GetInventoryItemDurability = function(slot)
+        local row = slots[slot]
+        if not row then return nil end
+        return row[1], row[2]
+    end
+    local ok, err = pcall(fn)
+    _G.GetInventoryItemDurability = prevFn
+    _G.INVSLOT_FIRST_EQUIPPED = prevFirst
+    _G.INVSLOT_LAST_EQUIPPED = prevLast
+    if not ok then error(err, 2) end
+end
+
+do
+    local sim, lm = F.NewRaid()
+    WithDurability({
+        [1] = { 50, 100 },
+        [5] = { 10, 100 },
+        [16] = { 80, 200 },
+    }, function()
+        RaidSim.As(lm, function()
+            T.eq(lm.KART.OwnDurabilityPercent(), 10, "the worst slot is the percent we send")
+        end)
+        KARTTEST.now = KARTTEST.now + 10
+        RaidSim.As(lm, function()
+            lm.KASC.Dispatch("REQ_DUR", "RAID", "Alric-TarrenMill")
+        end)
+    end)
+    KARTTEST.AdvanceTime(0)
+    local saw
+    for _, e in ipairs(sim.log) do
+        if e.msg == "DUR:10" then saw = true end
+    end
+    T.eq(saw, true, "REQ_DUR answers the worst slot")
+    T.eq(lm.KART.DurabilityCache["Bramor"], 10, "the sender keeps their own number")
+    T.eq(lm.KART.DurabilityFromKart["Bramor"], true, "that number is a KART answer")
+end
+
+do
+    local _, lm = F.NewRaid()
+    WithDurability({ [1] = { 199, 200 } }, function()
+        RaidSim.As(lm, function()
+            T.eq(lm.KART.OwnDurabilityPercent(), 99, "199 of 200 rounds down to 99, not up to a whole 100")
+        end)
+    end)
+    -- A real secret number reads as a number; the stub marks the plain value secret.
+    WithDurability({ [1] = { 50, 100 }, [5] = { 77, 100 } }, function()
+        KARTTEST.secretValues[77] = true
+        RaidSim.As(lm, function()
+            T.is_nil(lm.KART.OwnDurabilityPercent(), "one secret slot refuses the whole reading")
+        end)
+        KARTTEST.secretValues[77] = nil
+    end)
+end
+
+do
+    local sim, lm = F.NewRaid()
+    KARTTEST.now = KARTTEST.now + 10
+    RaidSim.ClearLog(sim)
+    local function asks()
+        KARTTEST.AdvanceTime(0)
+        local n = 0
+        for _, e in ipairs(sim.log) do
+            if e.msg == "REQ_DUR" then n = n + 1 end
+        end
+        return n
+    end
+    RaidSim.As(lm, function() lm.KART.RequestDurability() end)
+    T.eq(asks(), 1, "the first refresh asks the raid for durability")
+    KARTTEST.now = KARTTEST.now + 4.9
+    RaidSim.As(lm, function() lm.KART.RequestDurability() end)
+    T.eq(asks(), 1, "a second refresh within 5 s does not ask again")
+    KARTTEST.now = KARTTEST.now + 0.2
+    RaidSim.As(lm, function() lm.KART.RequestDurability() end)
+    T.eq(asks(), 2, "after 5 s the next refresh asks again")
+end
+
+do
+    local sim, lm = F.NewRaid()
+    local alric = sim.byName.Alric
+    Say(alric, "DUR:40")
+    T.eq(lm.KART.DurabilityCache["Alric"], 40, "a peer DUR is cached")
+    T.eq(lm.KART.DurabilityFromKart["Alric"], true, "and marked so the lib cannot replace it")
+    Render(lm)
+    local row
+    for i = 1, #lm.KART.BuffCheckFrame.rows do
+        local name = lm.KART.BuffCheckFrame.rows[i].name
+        if name and name:GetText() == "Alric" then row = lm.KART.BuffCheckFrame.rows[i] end
+    end
+    T.eq(row and row.indicators[13].text:GetText(), "40%", "the column shows the KART percent")
+
+    local good = lm.KART.DurabilityCache["Alric"]
+    for _, bad in ipairs({ "DUR:no", "DUR:101", "DUR:-1", "DUR:40.5", "DUR:40:1" }) do
+        Say(alric, bad)
+        T.eq(lm.KART.DurabilityCache["Alric"], good, "rejected durability leaves the last good answer: " .. bad)
+    end
+
+    RaidSim.As(lm, function()
+        lm.KART.NoteLibDurability(99, "Alric-TarrenMill")
+        lm.KART.NoteLibDurability(55, "Merrit")
+    end)
+    T.eq(lm.KART.DurabilityCache["Alric"], 40, "LibDurability does not overwrite a KART answer")
+    T.eq(lm.KART.DurabilityCache["Merrit"], 55, "LibDurability still fills a raider with no KART answer")
+    T.is_nil(lm.KART.DurabilityFromKart["Merrit"], "a lib value is not a KART answer")
+
+    Say(alric, "DUR:12")
+    RaidSim.As(lm, function() lm.KART.NoteLibDurability(90, "Alric") end)
+    T.eq(lm.KART.DurabilityCache["Alric"], 12, "a later KART answer replaces the lib and then sticks")
+
+    RaidSim.Leave(sim, "Alric")
+    RaidSim.As(lm, function() lm.KART.PruneDepartedPeers() end)
+    T.is_nil(lm.KART.DurabilityCache["Alric"], "a departed raider's durability is dropped")
+    T.is_nil(lm.KART.DurabilityFromKart["Alric"], "and so is the KART mark")
+end
+
+do
+    local sim, lm = F.NewRaid()
+    KARTTEST.now = KARTTEST.now + 10
+    RaidSim.ClearLog(sim)
+    RaidSim.As(lm, function()
+        lm.env.KART_Settings.bcModuleEnabled = true
+        lm.KART.CreateTabTitle = lm.KART.CreateTabTitle or function() end
+        lm.KART.UpdateStyles = lm.KART.UpdateStyles or function() end
+        lm.KART.ShowBuffCheck()
+    end)
+    KARTTEST.AdvanceTime(0)
+    local asked
+    for _, e in ipairs(sim.log) do
+        if e.msg == "REQ_DUR" then asked = true end
+    end
+    T.eq(asked, true, "opening Buff Check asks the raid for durability")
+end
+
+-- ==========================================================================
 --  Fleeting pots / flasks — Advanced bag counts, not a report line
 -- ==========================================================================
 -- Same pipe as Healthstone (own GetItemCount, peers answer a KASC token), except the

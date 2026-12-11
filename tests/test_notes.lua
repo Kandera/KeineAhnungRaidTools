@@ -264,6 +264,88 @@ do
     T.eq(env._shared, nil, "wipe does not Load & Send")
 
     resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a pull of another boss moves the cursor")
+    T.eq(flushSent(), 0, "a pull does not flush")
+    T.truthy(stateSent(), "the lead publishes the pulled boss")
+    T.eq(env._shared, nil, "a pull does not Load & Send")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3470, "Boss", 16, 20)
+    T.eq(#env._ntSent, 0, "pulling the current boss publishes nothing")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 17, 25)
+    T.eq(env.KART_Settings.ntCursor, 3470, "an LFR pull of a listed boss leaves the cursor")
+    T.eq(#env._ntSent, 0, "an LFR pull publishes nothing")
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 8, 5)
+    T.eq(env.KART_Settings.ntCursor, 3470, "a Mythic+ pull leaves the raid cursor")
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 23, 5)
+    T.eq(env.KART_Settings.ntCursor, 3470, "a Mythic dungeon pull leaves the raid cursor")
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 15, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a Heroic raid pull moves the cursor")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 9999, "Trash", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3470, "an encounter off the list leaves the cursor")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3445, "Skipped", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3445, "pulling a skipped boss selects it")
+    T.eq(env.KART_Settings.ntOrderByInstance["1:16"].skipped[3445], true,
+        "a pull leaves that boss skipped")
+    local pulled = stateSent()
+    local pulledState = pulled and NT.DecodeState(pulled:sub(10))
+    T.eq(pulledState and pulledState.skipped[3445], true, "NT_STATE still skips the pulled boss")
+    T.eq(pulledState and pulledState.cursor, 3445, "NT_STATE cursor is the pulled boss")
+    T.is_nil(NT.ResolveSendableCursor(env.KART_Settings.ntCursor),
+        "a skipped pulled boss has no note to send; the last boss has nothing after it")
+
+    resetNT()
+    env._isLead = false
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a non-lead still moves the local cursor")
+    T.eq(#env._ntSent, 0, "a non-lead pull does not publish")
+
+    resetNT()
+    NT.SetCursor(3497)
+    NT.OnEvent("ENCOUNTER_START", 3470, "Boss", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3470, "a pull replaces a hand-picked start")
+    local overHand
+    for _, m in ipairs(env._ntSent) do
+        if type(m) == "string" and m:sub(1, 9) == "NT_STATE:" then overHand = m end
+    end
+    local overHandState = overHand and NT.DecodeState(overHand:sub(10))
+    T.eq(overHandState and overHandState.cursor, 3470, "the lead shares the pull over the hand-picked start")
+
+    resetNT()
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3497, "Next", 16, 20, 0)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a wipe leaves the pulled boss selected")
+
+    -- The real path: the client fires ENCOUNTER_START at the module's event frame.
+    resetNT()
+    KARTTEST.FireEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3497, "the event frame hands a pull to the cursor")
+    resetNT()
+    env.KART_Settings.ntModuleEnabled = false
+    KARTTEST.FireEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    T.eq(env.KART_Settings.ntCursor, 3470, "with the module off a pull leaves the cursor")
+    T.eq(#env._ntSent, 0, "and publishes nothing")
+
+    -- A real secret number reads as a number; the stub marks the plain value secret.
+    resetNT()
+    KARTTEST.secretValues[3497] = true
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    KARTTEST.secretValues[3497] = nil
+    T.eq(env.KART_Settings.ntCursor, 3470, "a secret encounter id leaves the cursor")
+    KARTTEST.secretValues[15] = true
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 15, 20)
+    KARTTEST.secretValues[15] = nil
+    T.eq(env.KART_Settings.ntCursor, 3470, "a secret difficulty leaves the cursor")
+    T.eq(#env._ntSent, 0, "and neither publishes")
+
+    resetNT()
     NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
     T.eq(env.KART_Settings.ntCursor, 3497, "kill advances cursor via NextAfter")
     local nFlush, lastFlush = flushSent()
@@ -292,6 +374,43 @@ do
     T.eq(nFlush, 1, "flush fires once auras clear")
     T.eq(lastFlush, "NT_FLUSH:3497", "deferred flush is the advanced cursor")
     T.eq(env._shared and env._shared[1], "NSI_REM_SHARE", "deferred flush Load & Sends")
+
+    resetNT()
+    env.KART_Settings.ntOrderByInstance["1:16"].skipped = {}
+    KARTTEST.aurasSecret = true
+    NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
+    NT.OnEvent("ENCOUNTER_START", 3445, "Other", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3445, "Other", 16, 20, 0)
+    KARTTEST.aurasSecret = false
+    KARTTEST.AdvanceTime(1.1)
+    nFlush, lastFlush = flushSent()
+    T.eq(env.KART_Settings.ntCursor, 3445, "a pull during a held flush keeps that boss after the wipe")
+    T.eq(nFlush, 0, "a pull drops the flush that was waiting on the previous kill")
+    T.eq(lastFlush, nil, "and does not send NT_FLUSH for the old next boss")
+
+    resetNT()
+    env.KART_Settings.ntOrderByInstance["1:16"].skipped = {}
+    KARTTEST.aurasSecret = true
+    NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
+    NT.OnEvent("ENCOUNTER_START", 3497, "Next", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3497, "Next", 16, 20, 0)
+    KARTTEST.aurasSecret = false
+    KARTTEST.AdvanceTime(1.1)
+    lastFlush = select(2, flushSent())
+    T.eq(lastFlush, "NT_FLUSH:3497", "pulling the boss the held flush is for keeps that flush")
+
+    resetNT()
+    env.KART_Settings.ntOrderByInstance["1:16"].skipped = {}
+    KARTTEST.aurasSecret = true
+    NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)
+    NT.SetCursor(3445)
+    NT.OnEvent("ENCOUNTER_START", 3445, "Other", 16, 20)
+    NT.OnEvent("ENCOUNTER_END", 3445, "Other", 16, 20, 0)
+    KARTTEST.aurasSecret = false
+    KARTTEST.AdvanceTime(1.1)
+    nFlush = flushSent()
+    T.eq(nFlush, 0, "a pull of a clicked boss still drops the flush for the old next boss")
+    T.eq(env.KART_Settings.ntCursor, 3445, "and the clicked, pulled boss stays selected")
 
     resetNT()
     KARTTEST.instance.mapID = 9001
@@ -2548,6 +2667,91 @@ do
     env.EJ_GetInstanceInfo = nil
     env.EJ_GetEncounterInfoByIndex = nil
     env.EJ_GetInstanceForMap = nil
+end
+
+-- Outside a raid, the group's raid difficulty replaces only the note-majority
+-- guess. The map stays inferred. A town difficulty does not become a stand.
+do
+    local inst = KARTTEST.instance
+    local saved = { instanceType = inst.instanceType, difficultyID = inst.difficultyID, mapID = inst.mapID }
+    local savedNSRT = env.NSRT
+    inst.instanceType = "none"
+    inst.difficultyID = 0
+    inst.mapID = 0
+    env.KART_Settings.ntMapId = 0
+    env.KART_Settings.ntDiff = 0
+    env.NSRT = { Reminders = {
+        ["Nekzali - Heroic"] = "EncounterID:3470;Name:Nekzali;Difficulty:Heroic\nheroic note",
+    }}
+    env.EJ_GetNumTiers = function() return 2 end
+    env.EJ_SelectTier = function() end
+    env.EJ_SelectInstance = function() end
+    env.EJ_GetInstanceByIndex = function(idx, isRaid)
+        if not isRaid then return nil end
+        if idx == 1 then return 1 end
+        if idx == 2 then return 77 end
+        return nil
+    end
+    env.EJ_GetInstanceInfo = function(journalId)
+        if journalId == 77 then
+            return "Voidspire", nil, nil, nil, nil, nil, nil, nil, nil, 2805
+        end
+    end
+    env.EJ_GetEncounterInfoByIndex = function(i, journalId)
+        if journalId == 77 and i == 1 then return "Nekzali", nil, nil, nil, nil, nil, 3470 end
+        return nil
+    end
+    NT._encountersForMap = nil
+    env.GetRaidDifficultyID = function() return 16 end
+    local mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 16, "group raid difficulty replaces the note majority")
+    T.eq(mapId, 2805, "the map stays the inferred raid")
+    T.eq(env.KART_Settings.ntMapId, 0, "a town difficulty does not stamp the map")
+    T.eq(env.KART_Settings.ntDiff, 0, "a town difficulty does not stamp the difficulty")
+    T.eq(NT.HasPublishedStand(env.KART_Settings), false, "a town difficulty is not a published stand")
+    local savedInGroup = env.IsInGroup
+    env.IsInGroup = function() return false end
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 15, "solo, the own raid difficulty leaves the note majority")
+    T.eq(mapId, 2805, "solo still uses the inferred map")
+    env.IsInGroup = savedInGroup
+    KARTTEST.secretValues[16] = true
+    diff = select(2, NT.RaidMapDiff())
+    KARTTEST.secretValues[16] = nil
+    T.eq(diff, 15, "a secret group difficulty leaves the note majority")
+    env.GetRaidDifficultyID = function() return 17 end
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 15, "a non-notes difficulty leaves the note majority")
+    T.eq(mapId, 2805, "and still uses the inferred map")
+    env.GetRaidDifficultyID = nil
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(diff, 15, "a missing raid-difficulty API leaves the note majority")
+    T.eq(mapId, 2805, "and still uses the inferred map")
+    env.KART_Settings.ntMapId = 2805
+    env.KART_Settings.ntDiff = 14
+    env.GetRaidDifficultyID = function() return 16 end
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(mapId, 2805, "a published stand keeps its map")
+    T.eq(diff, 14, "a published stand keeps its difficulty")
+    inst.instanceType = "raid"
+    inst.difficultyID = 15
+    inst.mapID = 2912
+    env.KART_Settings.ntMapId = 0
+    env.KART_Settings.ntDiff = 0
+    mapId, diff = NT.RaidMapDiff()
+    T.eq(mapId, 2912, "inside a raid the live map wins")
+    T.eq(diff, 15, "inside a raid the live difficulty wins")
+    T.eq(env.KART_Settings.ntDiff, 15, "the live raid still stamps the stand")
+    inst.instanceType, inst.difficultyID, inst.mapID = saved.instanceType, saved.difficultyID, saved.mapID
+    env.NSRT = savedNSRT
+    env.GetRaidDifficultyID = nil
+    NT._encountersForMap = nil
+    env.EJ_GetNumTiers = nil
+    env.EJ_SelectTier = nil
+    env.EJ_SelectInstance = nil
+    env.EJ_GetInstanceByIndex = nil
+    env.EJ_GetInstanceInfo = nil
+    env.EJ_GetEncounterInfoByIndex = nil
 end
 
 -- After a lair import the stand stays unpublished (map 0). Share now must still

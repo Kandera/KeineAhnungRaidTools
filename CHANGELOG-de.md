@@ -8,6 +8,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 
 ## [5.0.0] - Unveröffentlicht
 ### Geändert
+- **Außerhalb des Raids nutzt die Notizliste die Raid-Schwierigkeit der Gruppe.** Die Karte bleibt geraten, bis jemand drin ist. Teilen wartet weiter darauf.
+- **Die Taunt-Swap-Zeile kann sich selbst vorlesen.** Das bleibt aus, bis du Sprache wählst. Sie liest höchstens eine Zeile alle 3 Sekunden.
+- **Ein Raid-Pull setzt die Notizliste für den ganzen Raid auf diesen Boss, auch über einen angeklickten.** Nur Normal, Heroisch und Mythisch. Ein ausgelassener Boss bleibt ausgelassen.
+- **Haltbarkeit braucht kein weiteres Addon mehr.** Jeder Raider mit KART schickt seine eigene. Wer KART nicht hat, zeigt sie weiter, wenn LibDurability da ist.
 - **Das Loot-Council liest den Gewinner, sobald die Loot-Historie sich aktualisiert.** Ein Timer prüft weiterhin mit.
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Derselbe Fehler wird einmal gemeldet, und RCs eigene Vergabe bleibt unangetastet.
 - **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Flüstern aus dem Fenster warten ebenfalls, und es sagt, wie viele nach dem Kampf gesendet werden. Eine Spott-Ansage in der Sperre entfällt.

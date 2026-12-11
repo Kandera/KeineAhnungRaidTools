@@ -8,7 +8,9 @@ local L = KART.L
 -- The window is BuffCheckerWindow.lua. The KASC receivers are BuffCheckerComms.lua
 -- and register at file load, whether or not this player's window is enabled.
 
-KART.DurabilityCache = {} -- Cache für Reparaturstatus (Haltbarkeit in %)
+KART.DurabilityCache = {} -- percent, short name. Missing still paints as 100.
+-- Names whose percent came from a KART DUR reply. LibDurability must not overwrite those.
+KART.DurabilityFromKart = {}
 
 -- Zentrale Buff-Konfiguration für einfachere Wartung.
 -- Reviewed 2026-07 (see docs/REVIEW-DECISIONS.md): name fallbacks kept on purpose —
@@ -234,31 +236,82 @@ KART.UI:RegisterLocaleRefresher(function()
     end
 end)
 
--- Integration von LibDurability (wird durch BigWigs/MRT bereitgestellt). LibDurability is
--- LibStub-only (no global) and may be provided by an addon that loads AFTER KART (e.g. MRT — "M"
--- sorts after "K"), so the lookup can be nil at parse time. Idempotent + retried from the buff
--- module's OnEnteringWorld hook once every addon has loaded, otherwise the repair column stays
--- 100% for everyone else forever.
+-- Worst equipped slot, as a whole percent. GetInventoryItemDurability is Wiki.lua:5056
+-- and has no secret annotation; a secret slot still refuses the whole reading, because
+-- a minimum that skipped it would be a guess. Shirt and tabard return nothing and are
+-- skipped. No durable item, or no API, returns nil and the column stays at 100.
+function KART.OwnDurabilityPercent()
+    if type(GetInventoryItemDurability) ~= "function" then return nil end
+    local first = INVSLOT_FIRST_EQUIPPED or 1
+    local last = INVSLOT_LAST_EQUIPPED or 19
+    if type(first) ~= "number" or type(last) ~= "number" or last < first then return nil end
+    local worst
+    for slot = first, last do
+        local cur, maxv = GetInventoryItemDurability(slot)
+        if cur ~= nil or maxv ~= nil then
+            if KAUtil.IsSecret(cur) or KAUtil.IsSecret(maxv) then return nil end
+            if type(cur) == "number" and type(maxv) == "number" and maxv > 0 then
+                local pct = math.floor(cur / maxv * 100)
+                if pct < 0 then pct = 0 end
+                if pct > 100 then pct = 100 end
+                if not worst or pct < worst then worst = pct end
+            end
+        end
+    end
+    return worst
+end
+
+function KART.StoreDurability(shortName, percent, fromKart)
+    if type(shortName) ~= "string" or shortName == "" or type(percent) ~= "number" then return end
+    KART.DurabilityCache[shortName] = percent
+    if fromKart then KART.DurabilityFromKart[shortName] = true end
+    if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
+        KART.UpdateBuffCheckThrottled()
+    end
+end
+
+-- KASC drops our own echo, so the sender writes their row here.
+function KART.NoteOwnDurability()
+    local pct = KART.OwnDurabilityPercent()
+    if pct == nil then return nil end
+    local name = UnitName("player")
+    local shortName = type(name) == "string" and name:match("([^%-]+)") or nil
+    if not shortName then return nil end
+    KART.StoreDurability(shortName, pct, true)
+    return pct
+end
+
+-- LibDurability (BigWigs, MRT, NSRT) is the fallback for a raider who does not run
+-- KART. Its callback is percent, broken, sender. A KART answer already in the cache wins.
+function KART.NoteLibDurability(percent, sender)
+    if type(sender) ~= "string" or type(percent) ~= "number" then return end
+    local shortName = sender:match("([^%-]+)")
+    if not shortName or KART.DurabilityFromKart[shortName] then return end
+    KART.StoreDurability(shortName, percent, false)
+end
+
+-- LibDurability is LibStub-only and may load after KART, so this is idempotent and
+-- retried from the buff module's OnEnteringWorld hook.
 function KART.RegisterLibDurability()
     if KART._durabilityRegistered then return end
     local LibDurability = LibStub and LibStub("LibDurability", true)
     if not (LibDurability and LibDurability.Register) then return end
     LibDurability:Register("KeineAhnungRaidTools", function(percent, _, sender)
-        if type(sender) ~= "string" or type(percent) ~= "number" then return end
-        -- Keyed by short name only — the render side reads DurabilityCache[shortName]. (A full
-        -- "Name-Realm" entry was never read.)
-        local shortName = sender:match("([^%-]+)")
-        if shortName then
-            KART.DurabilityCache[shortName] = percent
-        end
-        -- Live-Update falls Fenster offen
-        if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then
-            KART.UpdateBuffCheckThrottled()
-        end
+        KART.NoteLibDurability(percent, sender)
     end)
     KART._durabilityRegistered = true
 end
 KART.RegisterLibDurability()
+
+local lastDurRequest = -5
+function KART.RequestDurability()
+    KART.NoteOwnDurability()
+    if not IsInGroup() then return end
+    local now = GetTime()
+    if now - lastDurRequest < 5 then return end
+    lastDurRequest = now
+    KASC:Send("REQ_DUR")
+end
 
 KART.BuffCheckMode = "default" -- Standardmodus: "default" oder "advanced"
 
@@ -290,6 +343,7 @@ function KART.PruneDepartedPeers()
     prune(KART.ILvlCache)
     prune(KART.GearCache)
     prune(KART.DurabilityCache)
+    prune(KART.DurabilityFromKart)
     prune(KART.EnchantScan)
     prune(KART.HSCache)
     prune(KART.ConsCache)

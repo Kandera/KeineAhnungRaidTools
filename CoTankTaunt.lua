@@ -344,6 +344,40 @@ function CT.RefreshSwapLine()
     end
 end
 
+-- VoiceChatDocumentation.lua.annotated.lua:817-829. SpeakText is AllowedWhenTainted.
+-- The line is the CT_ASK payload, a plain addon-message string.
+-- TTSSettingsDocumentation.lua.annotated.lua:65-96. Voice, rate and volume are the
+-- player's own text-to-speech settings. A missing API says nothing.
+-- SpeakText reads XML TTS tags on Windows (:820), so < and > are dropped: a name or
+-- a typed line must not turn into markup. overlap false queues each call behind the
+-- last; a burst of asks would read old lines long after the swap. One spoken line
+-- takes about 3 s, so at most one line starts per 3 s and the rest stay on screen only.
+local SPEAK_GAP = 3
+local lastSpokenAt
+local function SpeakSwapLine(text)
+    local voice = C_VoiceChat
+    if not voice or not voice.SpeakText then return end
+    if type(text) ~= "string" then return end
+    text = text:gsub("[<>]", "")
+    if not text:find("%S") then return end
+    local now = GetTime()
+    if lastSpokenAt and now - lastSpokenAt < SPEAK_GAP then return end
+    local tts = C_TTSSettings
+    local kinds = Enum and Enum.TtsVoiceType
+    if not tts or not tts.GetVoiceOptionID or not tts.GetSpeechRate or not tts.GetSpeechVolume then
+        return
+    end
+    if not kinds or kinds.Standard == nil then return end
+    local voiceID = tts.GetVoiceOptionID(kinds.Standard)
+    local rate = tts.GetSpeechRate()
+    local volume = tts.GetSpeechVolume()
+    if type(voiceID) ~= "number" or type(rate) ~= "number" or type(volume) ~= "number" then
+        return
+    end
+    lastSpokenAt = now
+    voice.SpeakText(voiceID, text, rate, volume, false)
+end
+
 function CT.ShowSwapLine(msg)
     if type(msg) ~= "string" or msg == "" then return end
     if SwapLineOpt("enabled") == false then
@@ -361,6 +395,8 @@ function CT.ShowSwapLine(msg)
         PlaySound((kit and kit.RAID_WARNING) or 8959)
     elseif sound == "ready" then
         PlaySound((kit and kit.READY_CHECK) or 8960)
+    elseif sound == "speech" then
+        SpeakSwapLine(msg)
     end
     if SwapLinePreviewing() then return end
     CancelSwapLineTimer()

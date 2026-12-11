@@ -1245,9 +1245,9 @@ local swapSoundHost = CreateFrame("Frame", nil, ctSwapCard)
 swapSoundHost:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -256)
 swapSoundHost:SetSize(460, 22)
 
-local function CreateSwapSoundChip(labelKey, key)
+local function CreateSwapSoundChip(labelKey, key, tooltipKey)
     local btn = KART.UI:CreateToggleChip(ctSwapCard, KART.UI:LocaleString(labelKey) or "")
-    KART.UI:BindLocale(btn, labelKey)
+    KART.UI:BindLocale(btn, labelKey, tooltipKey)
     btn:SetHeight(22)
     function btn:Refresh()
         if not KART_Settings then
@@ -1268,8 +1268,10 @@ end
 KART.CbCtSwapSoundOff = CreateSwapSoundChip("SET_CT_SWAP_SOUND_OFF", "off")
 KART.CbCtSwapSoundWarning = CreateSwapSoundChip("SET_CT_SWAP_SOUND_WARNING", "warning")
 KART.CbCtSwapSoundReady = CreateSwapSoundChip("SET_CT_SWAP_SOUND_READY", "ready")
+KART.CbCtSwapSoundSpeech = CreateSwapSoundChip("SET_CT_SWAP_SOUND_SPEECH", "speech", "DESC_CT_SWAP_SOUND_SPEECH")
 KART.SwapSoundChips = {
     KART.CbCtSwapSoundOff, KART.CbCtSwapSoundWarning, KART.CbCtSwapSoundReady,
+    KART.CbCtSwapSoundSpeech,
 }
 function KART.RefreshSwapSoundChips()
     for _, chip in ipairs(KART.SwapSoundChips) do chip:Refresh() end
