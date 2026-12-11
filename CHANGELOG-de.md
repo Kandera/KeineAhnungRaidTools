@@ -8,6 +8,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 
 ## [5.0.0] - Unveröffentlicht
 ### Geändert
+- **Die Taunt-Anzeige folgt den Gruppen- und Instanzfiltern des Co-Tanks.** In Arena, Schlachtfeld und außerhalb einer Schlachtzugsgruppe bleibt sie aus, bis du die Filter abschaltest.
 - **Das Loot-Council liest den Gewinner, sobald die Loot-Historie sich aktualisiert.** Ein Timer prüft weiterhin mit.
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Derselbe Fehler wird einmal gemeldet, und RCs eigene Vergabe bleibt unangetastet.
 - **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Flüstern aus dem Fenster warten ebenfalls, und es sagt, wie viele nach dem Kampf gesendet werden. Eine Spott-Ansage in der Sperre entfällt.

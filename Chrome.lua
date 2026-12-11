@@ -196,6 +196,7 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**The taunt alert follows the Co-Tank group and instance filters.** It stays off in arenas, battlegrounds, and outside a raid group unless you turn those filters off.",
             "**The loot council reads a winner when the loot history updates.** A timer keeps checking as well.",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",
             "**A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.",
@@ -394,6 +395,7 @@ KART.InGameChangelogForever = {
             "**Co-Tank: \"Hide Long Duration\" is translated.** German clients showed its label and tooltip in English.",
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode.",
             "**The taunt alert can play a sound.** Off until you turn it on.",
+            "**The taunt alert follows the Co-Tank group and instance filters.** It stays off in arenas, battlegrounds, and outside a raid group unless you turn those filters off.",
         },
     },
     {

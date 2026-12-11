@@ -732,6 +732,10 @@ function CT.RefreshAlertLine()
         end
         return
     end
+    if not CT.ShouldShowAlert() then
+        CT.HideAlertLine()
+        return
+    end
     -- Live: AuraContainer paints only includeSpellIDs taunts. No name line.
     SetAlertChromeShown(f, false)
     local strips = EnsureAlertAuras()
@@ -804,12 +808,19 @@ for i = 1, #ALERT_AURA_UNITS do
     ALERT_UNITS[ALERT_AURA_UNITS[i]] = true
 end
 
+-- Icon (Lua and engine) and sound share this gate. The group and instance
+-- switches are the Co-Tank tab's, the same ones the row reads.
 function CT.ShouldShowAlert()
     local s = KART_Settings
     if not s or s.ctModuleEnabled ~= true then return false end
     if AlertOpt("enabled") ~= true then return false end
     local _, instanceType = IsInInstance()
     if instanceType == "arena" or instanceType == "pvp" then return false end
+    local ct = s.ct
+    if ct and ct.onlyInGroup ~= false and not IsInGroup() then return false end
+    if (not ct or ct.onlyInInstance ~= false) and not CT.INSTANCE_OK[instanceType] then
+        return false
+    end
     return true
 end
 

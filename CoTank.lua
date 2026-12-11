@@ -343,6 +343,8 @@ local CT_EVENTS = {
 
 function CT.OnRoster()
     CT.Refresh()
+    -- The taunt sound follows the group switch.
+    if CT.SyncTauntSounds then CT.SyncTauntSounds() end
 end
 
 function CT.OnInstance()

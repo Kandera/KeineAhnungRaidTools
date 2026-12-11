@@ -2188,3 +2188,52 @@ do
     _G.C_UnitAuras.RemoveAuraSound = savedRemove
     CT.tauntSoundIds, CT.tauntSoundKey, CT.pendingTauntSounds = nil, nil, nil
 end
+
+-- N6 Fix 2: the retail engine icon uses the alert filters (ShouldShowAlert):
+-- no arena or battleground, and the Co-Tank tab's group and instance switches.
+do
+    local CT = KART.CT
+    local savedInstance = KARTTEST.instance
+    local wasEditing = KART.editModeActive
+    local function EngineIcon(setup)
+        AlertReady({ enabled = true })
+        KART.editModeActive = false
+        setup()
+        local f = CT.EnsureAlertLine()
+        local strip = CreateFrame("Frame")
+        strip._alertUnit = "target"
+        f.auras = { strip }
+        CT.RefreshAlertLine()
+        local shown = f:IsShown()
+        f.auras = nil
+        return shown
+    end
+    T.eq(EngineIcon(function() end), true, "the engine icon shows in a raid group")
+    T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "arena" } end), false,
+        "the engine icon stays hidden in an arena")
+    T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "pvp" } end), false,
+        "and in a battleground")
+    T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "party" } end), false,
+        "and outside a raid while only-in-instance is on")
+    T.eq(EngineIcon(function()
+        KARTTEST.instance = { instanceType = "party" }
+        env.KART_Settings.ct.onlyInInstance = false
+    end), true, "the instance switch off lets it show in a dungeon")
+    T.eq(EngineIcon(function() KARTTEST.solo[KARTTEST.activeUnit] = true end), false,
+        "and solo while only-in-group is on")
+    KARTTEST.solo[KARTTEST.activeUnit] = nil
+    T.eq(EngineIcon(function()
+        KARTTEST.instance = { instanceType = "arena" }
+        KART.editModeActive = true
+    end), true, "edit mode still shows the sample in an arena")
+    KART.editModeActive = wasEditing
+
+    -- The sound follows the same switches, so a roster change syncs it.
+    local syncs = 0
+    local orig = CT.SyncTauntSounds
+    CT.SyncTauntSounds = function() syncs = syncs + 1 end
+    CT.OnRoster()
+    T.eq(syncs, 1, "a roster change syncs the taunt sound")
+    CT.SyncTauntSounds = orig
+    KARTTEST.instance = savedInstance
+end
