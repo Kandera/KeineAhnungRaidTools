@@ -496,6 +496,34 @@ T.eq(winners["Ann-TarrenMill"] and winners["Ann-TarrenMill"][1].response, "Offsp
 T.is_nil(winners["Bob-TarrenMill"], "a different item is not a winner of this one")
 T.eq(#winners["Ann-TarrenMill"], 1, "bonus loot is not listed as an award of this item")
 
+-- The vote tooltip calls RecentFor and WinnersOf on every hover, over the
+-- whole log. Each stored text is mapped once, not once per row per hover.
+do
+    local saved = _G.KART_LootHistory
+    local big = {}
+    local texts = { "Bonus Loot", "Personal Loot - Non tradeable", "BiS Overall", "" }
+    for i = 1, 2000 do
+        big[i] = { id = "cost-" .. i, epoch = 1, time = 1787097600 + i,
+            item = "|Hitem:" .. (i % 40) .. "|h[X]|h", winner = "W" .. (i % 9) .. "-TarrenMill",
+            reason = texts[i % #texts + 1] .. (i % 3 == 0 and " " or "") }
+    end
+    _G.KART_LootHistory = big
+    local KAUtil = LibStub("KAUtil-1.0")
+    local fold, calls = KAUtil.CaseFold, 0
+    KAUtil.CaseFold = function(text) calls = calls + 1 return fold(text) end
+    for _ = 1, 3 do
+        LH.RecentFor("W4", 5)
+        LH.WinnersOf("|Hitem:7|h[X]|h")
+    end
+    KAUtil.CaseFold = fold
+    T.eq(calls <= 2 * #texts, true, "three hovers map each stored reason text once")
+    -- Past the memo's cap the map still answers.
+    for i = 1, 600 do LH.DisplayReason("Free text " .. i) end
+    T.eq(LH.DisplayReason(" Bonus Loot "), "BonusLoot", "the map answers after the memo is full")
+    T.eq(LH.DisplayReason("Free text 7"), "Free text 7", "a clean free text stays itself")
+    _G.KART_LootHistory = saved
+end
+
 ResetLog()
 KARTTEST.SetUnit("raid1", { name = "Bob", realm = KARTTEST.realm })
 KARTTEST.tradePartnerUnit = "raid1"

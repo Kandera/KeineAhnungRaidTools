@@ -318,7 +318,7 @@ local function ReasonRaw(reason)
     return (reason:match("^%s*(.-)%s*$")) or ""
 end
 
-function LH.DisplayReason(reason)
+local function MapReason(reason)
     local raw = ReasonRaw(reason)
     if raw == "" then return REASON_NONE end
     local fold = KAUtil.CaseFold(raw)
@@ -332,6 +332,33 @@ function LH.DisplayReason(reason)
     end
     if fold and REASON_WAIT[fold] then return REASON_NONE end
     return raw
+end
+
+-- The vote tooltip maps every row of the log on each hover. The map is pure,
+-- so each stored text is mapped once and never goes stale. RC's answers are
+-- a short list; the cap only guards against a log full of free text.
+local reasonMemo, trimMemo, reasonMemoN = {}, {}, 0
+
+local function Remember(reason)
+    if reasonMemoN >= 512 then
+        reasonMemo, trimMemo, reasonMemoN = {}, {}, 0
+    end
+    reasonMemo[reason] = MapReason(reason)
+    trimMemo[reason] = ReasonRaw(reason)
+    reasonMemoN = reasonMemoN + 1
+end
+
+function LH.DisplayReason(reason)
+    if type(reason) ~= "string" then return REASON_NONE end
+    if not reasonMemo[reason] then Remember(reason) end
+    return reasonMemo[reason]
+end
+
+-- The stored text without the spaces around it, from the same memo.
+local function TrimmedReason(reason)
+    if type(reason) ~= "string" then return "" end
+    if not trimMemo[reason] then Remember(reason) end
+    return trimMemo[reason]
 end
 
 local function ReasonChannels(color)
@@ -348,7 +375,7 @@ end
 local REASON_GROUPS = { [REASON_BONUS] = true, [REASON_PERSO] = true, [REASON_NONE] = true }
 
 local function CountReasonSource(counts, colors, e, shown)
-    local raw = ReasonRaw(e.reason)
+    local raw = TrimmedReason(e.reason)
     local bucket = counts[shown]
     if not bucket then
         bucket = {}
@@ -393,7 +420,6 @@ function LH.RecentFor(name, limit)
     LH.EnsureStore()
     limit = limit or 5
     local pool = {}
-    local groups = LH.ReasonGroupColors(KART_LootHistory)
     for _, e in ipairs(KART_LootHistory) do
         if LH.SameWinner(e.winner, name) and not IsBonusEntry(e)
             and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
@@ -402,9 +428,13 @@ function LH.RecentFor(name, limit)
     end
     table.sort(pool, function(a, b) return (a.time or 0) > (b.time or 0) end)
     local out = {}
+    local groups
     for i = 1, math.min(limit, #pool) do
         local e = pool[i]
         local shown = LH.DisplayReason(e.reason)
+        if REASON_GROUPS[shown] and not groups then
+            groups = LH.ReasonGroupColors(KART_LootHistory)
+        end
         local group = groups and groups[shown]
         out[i] = {
             item = e.item, reason = shown, dateStr = e.dateStr,
@@ -418,13 +448,16 @@ function LH.WinnersOf(link)
     local want = type(link) == "string" and link:match("item:(%d+)")
     if not want then return {} end
     LH.EnsureStore()
-    local groups = LH.ReasonGroupColors(KART_LootHistory)
+    local groups
     local out = {}
     for _, e in ipairs(KART_LootHistory) do
         local id = type(e.item) == "string" and e.item:match("item:(%d+)")
         if id == want and not IsBonusEntry(e) and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
             local name = e.winner or ""
             local shown = LH.DisplayReason(e.reason)
+            if REASON_GROUPS[shown] and not groups then
+                groups = LH.ReasonGroupColors(KART_LootHistory)
+            end
             local group = groups and groups[shown]
             local color = group or e.color or {}
             out[name] = out[name] or {}
