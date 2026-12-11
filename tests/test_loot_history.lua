@@ -517,6 +517,18 @@ do
     end
     KAUtil.CaseFold = fold
     T.eq(calls <= 2 * #texts, true, "three hovers map each stored reason text once")
+    -- The group colors are counted only for a row that shows a mapped name.
+    local groupColors, counted = LH.ReasonGroupColors, 0
+    LH.ReasonGroupColors = function(rows) counted = counted + 1 return groupColors(rows) end
+    big[#big + 1] = { id = "cost-clean", epoch = 1, time = 1787097600 + 5000,
+        item = "|Hitem:99|h[X]|h", winner = "Clean-TarrenMill", reason = "BiS Overall" }
+    LH.RecentFor("Clean", 5)
+    LH.WinnersOf("|Hitem:99|h[X]|h")
+    T.eq(counted, 0, "a clean reason does not count the group colors")
+    LH.RecentFor("W4", 5)
+    LH.WinnersOf("|Hitem:7|h[X]|h")
+    T.eq(counted, 2, "a mapped reason counts them once per call")
+    LH.ReasonGroupColors = groupColors
     -- Past the memo's cap the map still answers.
     for i = 1, 600 do LH.DisplayReason("Free text " .. i) end
     T.eq(LH.DisplayReason(" Bonus Loot "), "BonusLoot", "the map answers after the memo is full")
