@@ -436,3 +436,108 @@ do
     me.env.print = nil
     S.pullTimerDuration = nil
 end
+
+-- A countdown that runs out sends no CANCEL (Timer.lua counts down locally). The button must
+-- drop "running" by itself, or the next boss's left click and the pull key both cancel nothing.
+do
+    S.showRaidleadBar = true
+    S.pullTimerDuration = 15
+    S.keybinds = { pullTimer = "F5" }
+    As(KART.UpdateRaidleadBarVisibility)
+    local btn = KART.PullBtn
+    local calls = {}
+    local saved = C_PartyInfo.DoCountdown
+    C_PartyInfo.DoCountdown = function(seconds)
+        calls[#calls + 1] = seconds
+        return true
+    end
+    local function swipe() return btn.pullSwipe and btn.pullSwipe._cooldown end
+    local function Start(left, total)
+        As(function()
+            KARTTEST.FireEvent("START_PLAYER_COUNTDOWN", "Player-1", left, total, false, "Bramor")
+        end)
+    end
+    local function Cancel()
+        As(function() KARTTEST.FireEvent("CANCEL_PLAYER_COUNTDOWN", "Player-1", false, "Bramor") end)
+    end
+    local function LeftClick()
+        local n = #calls
+        As(function() KARTTEST.Click(btn, "LeftButton") end)
+        return calls[n + 1]
+    end
+    local function PressKey()
+        local n = #calls
+        As(function() KARTTEST.PressBinding(KART.RaidleadBar, "F5") end)
+        return calls[n + 1]
+    end
+
+    Start(10, 10)
+    KARTTEST.AdvanceTime(9)
+    T.eq(LeftClick(), 0, "one second before the end a left click still cancels")
+    KARTTEST.AdvanceTime(2)
+    T.is_nil(swipe(), "a countdown that ran out leaves no swipe")
+    T.eq(LeftClick(), 15, "after a countdown ran out a left click starts the saved length")
+
+    Start(10, 10)
+    KARTTEST.AdvanceTime(11)
+    T.eq(PressKey(), 15, "after a countdown ran out the pull key starts the saved length")
+    Start(10, 10)
+    T.eq(PressKey(), 0, "the pull key cancels a running countdown")
+    Cancel()
+
+    -- A new start replaces the old end.
+    Start(10, 10)
+    KARTTEST.AdvanceTime(5)
+    Start(10, 10)
+    KARTTEST.AdvanceTime(6)
+    T.eq(LeftClick(), 0, "a restarted countdown keeps running past the first end")
+    KARTTEST.AdvanceTime(5)
+    T.eq(LeftClick(), 15, "and ends at its own end")
+
+    Start(0, 10)
+    T.is_nil(swipe(), "a start with nothing left paints no swipe")
+    T.eq(LeftClick(), 15, "a start with nothing left is not running")
+
+    -- Secret remaining time: a readable total is the end.
+    KARTTEST.secretValues[8] = true
+    Start(8, 10)
+    KARTTEST.AdvanceTime(9.5)
+    T.eq(LeftClick(), 0, "a secret remaining time runs until the total")
+    KARTTEST.AdvanceTime(0.5)
+    T.eq(LeftClick(), 15, "and ends with the total")
+
+    -- Both secret: the saved pull length plus a second.
+    KARTTEST.secretValues[10] = true
+    Start(8, 10)
+    KARTTEST.AdvanceTime(15.5)
+    T.eq(LeftClick(), 0, "a fully secret countdown runs for the saved length and a second")
+    KARTTEST.AdvanceTime(0.5)
+    T.eq(LeftClick(), 15, "and then ends")
+    KARTTEST.secretValues[10] = nil
+
+    -- A zero total is not a length to wait for.
+    Start(8, 0)
+    KARTTEST.AdvanceTime(1)
+    T.eq(LeftClick(), 0, "a secret remaining time with a zero total falls back to the saved length")
+    Cancel()
+    KARTTEST.secretValues[8] = nil
+
+    -- The swipe: a remaining time above the total starts full, a zero total uses the remaining time.
+    Start(12, 10)
+    local cd = swipe()
+    T.truthy(cd, "a remaining time above the total still swipes")
+    if cd then
+        T.eq(cd.start, GetTime(), "that swipe starts full, not in the future")
+        T.eq(cd.duration, 10, "and lasts the total")
+    end
+    Cancel()
+    Start(5, 0)
+    cd = swipe()
+    T.truthy(cd, "a zero total still swipes")
+    if cd then T.eq(cd.duration, 5, "that swipe uses the remaining time") end
+    Cancel()
+
+    if saved then C_PartyInfo.DoCountdown = saved else C_PartyInfo.DoCountdown = nil end
+    S.keybinds = nil
+    S.pullTimerDuration = nil
+end

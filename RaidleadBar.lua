@@ -385,6 +385,9 @@ end, 135932, nil, nil, nil, L.RL_BUFFCHECK, "KART_RL_BuffCheckToggleBtn") -- Ico
 -- A countdown the pull button is showing. The start event is the proof. A secret
 -- payload still counts: the click cancels, and the swipe is skipped.
 local pullRunning = false
+-- A countdown that runs out sends no CANCEL: Blizzard's timer counts down on its own
+-- clock and hides itself. This timer ends "running" at the same moment.
+local pullExpiry
 
 local function PlainSeconds(value)
     if KAUtil and KAUtil.IsSecret and KAUtil.IsSecret(value) then return nil end
@@ -408,18 +411,16 @@ local function WipePullSwipe()
     if swipe.Hide then swipe:Hide() end
 end
 
-local function ShowPullSwipe(totalTime, timeRemaining)
+-- total and left are plain numbers or nil (PlainSeconds).
+local function ShowPullSwipe(total, left)
     local swipe = KART.PullBtn and KART.PullBtn.pullSwipe
     if not swipe or type(GetTime) ~= "function" then return end
-    local total = PlainSeconds(totalTime)
-    local left = PlainSeconds(timeRemaining)
     -- Blizzard's timer reads these same fields as seconds (Timer.lua StartTimerOfType).
+    -- The caller already ended a start with nothing left, so a readable left is above 0.
     if total and left and total > 0 then
-        local elapsed = total - left
-        if elapsed < 0 then elapsed = 0 end
-        swipe:SetCooldown(GetTime() - elapsed, total)
+        swipe:SetCooldown(GetTime() - math.max(0, total - left), total)
         swipe:Show()
-    elseif left and left > 0 then
+    elseif left then
         swipe:SetCooldown(GetTime(), left)
         swipe:Show()
     else
@@ -429,7 +430,20 @@ end
 
 local function ClearPullCountdown()
     pullRunning = false
+    if pullExpiry then
+        pullExpiry:Cancel()
+        pullExpiry = nil
+    end
     WipePullSwipe()
+end
+
+-- How long "running" lasts. A secret remaining time falls back to a readable total, which
+-- is never shorter than what is left. With both secret, the saved pull length is the best
+-- guess; the extra second keeps a click near the end on the cancel side.
+local function PullLength(left, total)
+    if left then return left end
+    if total and total > 0 then return total end
+    return ((KART_Settings and KART_Settings.pullTimerDuration) or 10) + 1
 end
 
 local function PullClick(_, button)
@@ -461,8 +475,14 @@ pullWatch:SetScript("OnEvent", function(_, event, _, timeRemaining, totalTime)
         return
     end
     if event ~= "START_PLAYER_COUNTDOWN" then return end
+    ClearPullCountdown()
+    local left = PlainSeconds(timeRemaining)
+    if left and left <= 0 then return end
+    local total = PlainSeconds(totalTime)
     pullRunning = true
-    ShowPullSwipe(totalTime, timeRemaining)
+    ShowPullSwipe(total, left)
+    -- C_Timer.NewTimer is UITimerDocumentation.lua:21.
+    pullExpiry = C_Timer.NewTimer(PullLength(left, total), ClearPullCountdown)
 end)
 pcall(pullWatch.RegisterEvent, pullWatch, "START_PLAYER_COUNTDOWN")
 pcall(pullWatch.RegisterEvent, pullWatch, "CANCEL_PLAYER_COUNTDOWN")

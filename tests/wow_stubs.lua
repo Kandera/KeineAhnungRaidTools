@@ -1995,11 +1995,25 @@ end
 -- Override bindings outrank the player's own keybinds for the whole session, so which frame owns
 -- them and whether they were given back is the only interesting thing about them.
 KARTTEST.overrideBindings = {}
-function _G.SetOverrideBindingClick(owner, _, key, button)
+-- The mouse button the binding clicks with, kept apart so the table above keeps its shape.
+KARTTEST.overrideBindingMouse = {}
+function _G.SetOverrideBindingClick(owner, _, key, button, mouseButton)
     KARTTEST.overrideBindings[owner] = KARTTEST.overrideBindings[owner] or {}
     KARTTEST.overrideBindings[owner][key] = button or true
+    KARTTEST.overrideBindingMouse[owner] = KARTTEST.overrideBindingMouse[owner] or {}
+    KARTTEST.overrideBindingMouse[owner][key] = mouseButton or "LeftButton"
 end
-function _G.ClearOverrideBindings(owner) KARTTEST.overrideBindings[owner] = nil end
+function _G.ClearOverrideBindings(owner)
+    KARTTEST.overrideBindings[owner] = nil
+    KARTTEST.overrideBindingMouse[owner] = nil
+end
+-- A key press on an override binding: the named button gets the click the binding asked for.
+function KARTTEST.PressBinding(owner, key)
+    local name = KARTTEST.overrideBindings[owner] and KARTTEST.overrideBindings[owner][key]
+    if type(name) ~= "string" then return false end
+    local mouse = KARTTEST.overrideBindingMouse[owner] and KARTTEST.overrideBindingMouse[owner][key]
+    return KARTTEST.Click(_G[name], mouse)
+end
 
 -- Values the client refuses to let an addon read (see KAUtil.IsSecret). A real secret string throws
 -- on every string operation and cannot be built in plain Lua, so what is modelled here is the part
