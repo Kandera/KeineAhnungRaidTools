@@ -2148,6 +2148,9 @@ do
     }
     function KARTTEST.NoBareSecretCompare(watched, fn)
         local bad
+        -- LuaJIT keeps one global hook. Put back whatever ran before (luacov under
+        -- KART_COVERAGE), or every later test file loses its line coverage.
+        local prevHook, prevMask, prevCount = debug.gethook()
         debug.sethook(function(_, lineNo)
             local info = debug.getinfo(2, "S")
             if bad or not info or not watched[info.source] then return end
@@ -2163,7 +2166,7 @@ do
             end
         end, "l")
         local ok, err = pcall(fn)
-        debug.sethook()
+        if prevHook then debug.sethook(prevHook, prevMask, prevCount) else debug.sethook() end
         return ok and bad == nil, bad or err
     end
 end

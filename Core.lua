@@ -315,7 +315,8 @@ local function OnReadyCheck(_, arg1)
     -- entry at all. arg1 is the initiator, who counts as ready without ever confirming.
     KART.ReadyCheckStatus = wipe(KART.ReadyCheckStatus or {})
     for unit in KAUtil.EachGroupUnit() do
-        local n = UnitName(unit)
+        -- UnitName is SecretWhenUnitIdentityRestricted; a secret is no table key.
+        local n = KAUtil.ReadableString(UnitName(unit))
         if n then KART.ReadyCheckStatus[n] = "waiting" end
     end
     -- READY_CHECK is SecretInChatMessagingLockdown (PartyInfoDocumentation.lua.annotated.lua:711).

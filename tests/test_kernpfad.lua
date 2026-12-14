@@ -179,6 +179,14 @@ if loadOk then
     KARTTEST.FireEvent("READY_CHECK", "Alric-TarrenMill", 35)
     T.eq(env.KART.ReadyCheckStatus.Alric, "ready", "a readable initiator counts as ready")
     T.eq(shown, 2, "and the buff check opens again")
+    -- UnitName is SecretWhenUnitIdentityRestricted: a secret group name is no key.
+    KARTTEST.secretValues.Bramor = true
+    local seedOk, seedErr = pcall(KARTTEST.FireEvent, "READY_CHECK", "Me", 35)
+    KARTTEST.secretValues.Bramor = nil
+    T.eq(seedOk, true, "READY_CHECK with a secret group name fires without error: " .. tostring(seedErr))
+    T.is_nil(env.KART.ReadyCheckStatus.Bramor, "a secret group name is not seeded")
+    T.eq(env.KART.ReadyCheckStatus.Alric, "waiting", "the readable names are seeded")
+    T.eq(shown, 3, "and the buff check opens")
     env.KART.ShowBuffCheck = realShow
     env.KART_Settings.showBuffCheck = nil
     env.KART_Settings.bcModuleEnabled = nil
