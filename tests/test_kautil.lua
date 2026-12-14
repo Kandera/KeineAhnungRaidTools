@@ -133,3 +133,89 @@ local fresh = {}
 KAUtil.MergeDefaults(fresh, defaults)
 fresh.nested.x = 42
 T.eq(defaults.nested.x, 1, "MergeDefaults deep-copies table defaults instead of sharing them")
+
+-- ClassColor -------------------------------------------------------------------------
+-- C_ClassColor.GetClassColor is ClassColorDocumentation.lua:7 (MayReturnNothing).
+-- GetClassColorObj is ColorUtil.lua.annotated.lua:75 and returns nil when the
+-- class is unknown, unlike GetClassColor which falls back to white.
+do
+    local prevC = _G.C_ClassColor
+    local prevObj = _G.GetClassColorObj
+    _G.C_ClassColor = nil
+    _G.GetClassColorObj = nil
+    T.is_nil(KAUtil.ClassColor(nil), "ClassColor rejects nil")
+    T.is_nil(KAUtil.ClassColor(""), "ClassColor rejects an empty token")
+    T.is_nil(KAUtil.ClassColor("NOBODY"), "an unknown class stays nil")
+    local r = KAUtil.ClassColor("WARRIOR")
+    T.eq(r, _G.RAID_CLASS_COLORS.WARRIOR.r, "the class table is the last resort")
+    _G.GetClassColorObj = function(token)
+        if token == "MAGE" then return { r = 0.2, g = 0.4, b = 0.6 } end
+    end
+    local mr, mg, mb = KAUtil.ClassColor("MAGE")
+    T.eq(mr, 0.2, "GetClassColorObj supplies the red")
+    T.eq(mg, 0.4, "GetClassColorObj supplies the green")
+    T.eq(mb, 0.6, "GetClassColorObj supplies the blue")
+    _G.C_ClassColor = {
+        GetClassColor = function() return { r = 0.9, g = 0.1, b = 0.1 } end,
+    }
+    T.eq(KAUtil.ClassColor("MAGE"), 0.9, "C_ClassColor wins over GetClassColorObj")
+    _G.C_ClassColor = { GetClassColor = function() error("class color down") end }
+    T.eq(KAUtil.ClassColor("MAGE"), 0.2, "a throwing C_ClassColor falls through")
+    _G.C_ClassColor = { GetClassColor = function() end }
+    T.is_nil(KAUtil.ClassColor("NOPE"), "MayReturnNothing stays nil")
+    local prevSecret = _G.issecretvalue
+    _G.issecretvalue = function(v) return v == "secret-class" end
+    _G.C_ClassColor = { GetClassColor = function() return { r = 0.3, g = 0.3, b = 0.3 } end }
+    T.eq(KAUtil.ClassColor("secret-class"), 0.3, "a secret class file still asks C_ClassColor")
+    _G.C_ClassColor = { GetClassColor = function() end }
+    T.is_nil(KAUtil.ClassColor("secret-class"), "a secret without a color does not read the table")
+    -- A secret throws on == in the client. The harness string does not, so the
+    -- stand-in is a secret whose compare would answer wrong: IsSecret has to run
+    -- before any compare, or the empty-token check drops it.
+    _G.issecretvalue = function(v) return v == "" end
+    _G.C_ClassColor = { GetClassColor = function() return { r = 0.7, g = 0.7, b = 0.7 } end }
+    T.eq(KAUtil.ClassColor(""), 0.7, "a secret is checked before any compare")
+    -- A secret real token: C_ClassColor has nothing, and the table is not read.
+    _G.issecretvalue = function(v) return v == "WARRIOR" end
+    _G.C_ClassColor = { GetClassColor = function() end }
+    T.is_nil(KAUtil.ClassColor("WARRIOR"), "a secret WARRIOR does not read RAID_CLASS_COLORS")
+    _G.issecretvalue = prevSecret
+    _G.C_ClassColor = prevC
+    _G.GetClassColorObj = prevObj
+end
+
+-- CallReported ----------------------------------------------------------------------
+do
+    local ok, n = KAUtil.CallReported(function(x) return x + 1 end, 4)
+    T.eq(ok, true, "CallReported returns success")
+    T.eq(n, 5, "CallReported returns the call's result")
+    T.eq(KAUtil.CallReported(nil), false, "CallReported refuses a non-function")
+
+    local reported = {}
+    local sawThrow = false
+    local prevHandler = geterrorhandler
+    geterrorhandler = function()
+        return function(err)
+            reported[#reported + 1] = err
+            for level = 1, 16 do
+                local info = debug.getinfo(level, "nS")
+                if not info then break end
+                if info.name == "error" and info.what == "C" then sawThrow = true end
+            end
+            error("kautil handler blew up")
+        end
+    end
+    local function once() error("kautil-once-key") end
+    local function other() error("kautil-other-key") end
+    local failed = KAUtil.CallReported(once)
+    T.eq(failed, false, "a reported fault returns false")
+    T.eq(sawThrow, true, "the handler still sees the throwing frame")
+    T.eq(#reported, 1, "CallReported hands the fault to the error handler")
+    T.truthy(type(reported[1]) == "string" and reported[1]:find("kautil-once-key", 1, true),
+        "the handler receives the fault text")
+    KAUtil.CallReported(once)
+    T.eq(#reported, 1, "the same fault is handed over once per session")
+    KAUtil.CallReported(other)
+    T.eq(#reported, 2, "a different fault is handed over too")
+    geterrorhandler = prevHandler
+end

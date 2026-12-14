@@ -34,6 +34,139 @@ local sim, bramor, merrit, alric = F.NewRaid({
 local sinja = sim.byName.Sinja
 local corvin = sim.byName.Corvin
 
+-- Escape names go through tInsertUnique / tDeleteItem. A second register
+-- does not duplicate, and a drop removes every copy.
+do
+    local frame = CreateFrame("Frame", "KART_N7Escape", UIParent)
+    local list = _G.UISpecialFrames
+    local function copies(name)
+        local n = 0
+        for i = 1, #list do
+            if list[i] == name then n = n + 1 end
+        end
+        return n
+    end
+    RaidSim.As(bramor, function()
+        KARTTEST.tInsertUnique = 0
+        KARTTEST.tDeleteItem = 0
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        bramor.KART.LCWindows.SetEscape(frame, true)
+        T.eq(copies("KART_N7Escape"), 1, "a second escape register does not duplicate")
+        T.eq(KARTTEST.tInsertUnique >= 1, true, "escape register uses tInsertUnique")
+        list[#list + 1] = "KART_N7Escape"
+        T.eq(copies("KART_N7Escape"), 2, "the probe planted a second copy")
+        bramor.KART.LCWindows.SetEscape(frame, false)
+        KARTTEST.AdvanceTime(0)
+        T.eq(copies("KART_N7Escape"), 0, "dropping escape removes every copy")
+        T.eq(KARTTEST.tDeleteItem >= 1, true, "escape drop uses tDeleteItem")
+    end)
+end
+
+-- MoveHeaderLine must not put a raw 1 back onto a pixel line.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local frame = CreateFrame("Frame", nil, UIParent)
+        bramor.KART.UI:CreateHeaderLine(frame, -10)
+        bramor.KART.LCWindows.MoveHeaderLine(frame, 36)
+        local h = frame.headerLine:GetHeight()
+        T.eq(math.abs(h - 4 / 3) < 1e-6, true, "moving a header line keeps one physical pixel")
+        T.eq(frame.headerLine:GetSnapToPixelGrid(), false, "moving a header line keeps snapping off")
+        KARTTEST.uiScale = saved
+    end)
+end
+
+-- The history scale slider re-pins its 1px lines. PixelUtil read the old scale.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local LH = bramor.KART.LH
+        if not LH.historyWindow then LH.CreateWindow() end
+        local f = LH.historyWindow
+        local settings = bramor.env.KART_Settings
+        local savedPct = settings.lcHistoryScale
+        settings.lcHistoryScale = 100
+        bramor.KART.UI:RefreshPixelBorders()
+        settings.lcHistoryScale = 150
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        T.eq(f:GetScale(), 1.5, "the history slider scales the window")
+        local function onePixel(line)
+            local want = PixelUtil.GetNearestPixelSize(1, line:GetEffectiveScale(), 1)
+            return math.abs(line:GetHeight() - want) < 1e-6
+        end
+        T.eq(onePixel(f.divider), true, "the history divider is one pixel at the new scale")
+        T.eq(onePixel(f.headerLine), true, "the history header line is one pixel at the new scale")
+        T.eq(f.divider:GetSnapToPixelGrid(), false, "the history divider has snapping off")
+        settings.lcHistoryScale = savedPct
+        for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
+            hook(f.scaleSlider)
+        end
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
+-- The panel's action divider is a pixel line. A second layout keeps it one pixel.
+do
+    RaidSim.As(bramor, function()
+        local saved = KARTTEST.uiScale
+        KARTTEST.uiScale = 768 / 1440
+        local panel = bramor.KART.LCPanel
+        panel.Show()
+        panel.Hide()
+        panel.Show()
+        local div = panel.Window().actionDiv
+        T.eq(math.abs(div:GetHeight() - 4 / 3) < 1e-6, true, "the panel action divider keeps one physical pixel")
+        T.eq(div:GetSnapToPixelGrid(), false, "the panel action divider has snapping off")
+        panel.Hide()
+        KARTTEST.uiScale = saved
+        bramor.KART.UI:RefreshPixelBorders()
+    end)
+end
+
+-- A hide mid-drag stops the window a handle moves, not the handle.
+local function HandleHideStops(label, mover)
+    local handle
+    for _, child in ipairs({ mover:GetChildren() }) do
+        if child:GetScript("OnDragStart") then handle = child break end
+    end
+    T.truthy(handle, label .. " has a drag handle")
+    if not handle then return end
+    local starts, halts, handleHalts = 0, 0, 0
+    local origStart, origStop = mover.StartMoving, mover.StopMovingOrSizing
+    local origHandleStop = handle.StopMovingOrSizing
+    mover.StartMoving = function() starts = starts + 1 end
+    mover.StopMovingOrSizing = function() halts = halts + 1 end
+    handle.StopMovingOrSizing = function() handleHalts = handleHalts + 1 end
+    local shown = {}
+    local p = mover
+    while p do
+        if not p:IsShown() then shown[#shown + 1] = p; p:Show() end
+        p = p:GetParent()
+    end
+    local prevDown = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    handle:GetScript("OnDragStart")(handle)
+    T.eq(starts, 1, label .. " handle moves the window")
+    mover:Hide()
+    T.eq(halts, 1, label .. " hidden mid-drag stops moving")
+    T.eq(handleHalts, 0, label .. " hide leaves the handle alone")
+    _G.IsMouseButtonDown = prevDown
+    mover.StartMoving, mover.StopMovingOrSizing = origStart, origStop
+    handle.StopMovingOrSizing = origHandleStop
+    for i = 1, #shown do if shown[i] ~= mover then shown[i]:Hide() end end
+end
+
+RaidSim.As(bramor, function()
+    local LH = bramor.KART.LH
+    if not LH.historyWindow then LH.CreateWindow() end
+    HandleHideStops("the history window", LH.historyWindow)
+end)
+
 local function key(itemID, copy, enc, at)
     return "k" .. itemID .. "c" .. copy .. "e" .. enc .. "t" .. at
 end
@@ -141,8 +274,16 @@ local function hasId(list, id)
     return false
 end
 
+local savedTipSet = GameTooltip.SetText
+local savedTipAdd = GameTooltip.AddLine
+local savedTipLines = GameTooltip.TipLines
+local savedLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+
 local function restore()
-    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = nil end
+    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = savedLockdown end
+    GameTooltip.SetText = savedTipSet
+    GameTooltip.AddLine = savedTipAdd
+    GameTooltip.TipLines = savedTipLines
     KARTTEST.bags = {}
     KARTTEST.bagTradeTime = {}
     if not sim then return end
@@ -1192,6 +1333,151 @@ local ok, err = xpcall(function()
             "a hold without a clock says who holds it")
     end)
 
+    -- A chat-link key that is not shift still inserts. The three item clicks
+    -- share one helper. Plain shift does nothing once that key is rebound.
+    local savedClick = {
+        mod = _G.IsModifiedClick,
+        handle = _G.HandleModifiedItemClick,
+        insert = _G.ChatEdit_InsertLink,
+        shift = KARTTEST.modifiers.shift,
+    }
+    local function installClick(chatlink)
+        local handled, inserted = {}, {}
+        KARTTEST.modifiers.shift = false
+        _G.IsModifiedClick = function(action) return action == "CHATLINK" and chatlink == true end
+        _G.HandleModifiedItemClick = function(link)
+            handled[#handled + 1] = link
+            return true
+        end
+        _G.ChatEdit_InsertLink = function(link)
+            inserted[#inserted + 1] = link
+        end
+        return handled, inserted
+    end
+    local function restoreClick()
+        _G.IsModifiedClick = savedClick.mod
+        _G.HandleModifiedItemClick = savedClick.handle
+        _G.ChatEdit_InsertLink = savedClick.insert
+        KARTTEST.modifiers.shift = savedClick.shift
+    end
+    local handled, inserted = installClick(true)
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+        local drop = bramor.KART.LCPanel.DropButton(keyA)
+        T.truthy(drop, "the panel drop accepts a click")
+        drop:GetScript("OnClick")(drop)
+        bramor.KART.LH.CreateWindow()
+        bramor.KART.LH.Refresh()
+        local hit
+        local window = bramor.KART.LH.historyWindow
+        local pageRows = window and window.rows or {}
+        for i = 1, #pageRows do
+            local row = pageRows[i]
+            if row.itemHit and row.itemHit.GetScript and row:IsShown()
+                and type(row.itemLink) == "string" and row.itemLink:find("|Hitem:", 1, true) then
+                hit = row.itemHit
+                break
+            end
+        end
+        T.truthy(hit, "the history item accepts a click")
+        local click = hit:GetScript("OnMouseUp")
+        T.eq(type(click), "function", "the history item has a modifier click")
+        if type(click) == "function" then click(hit) end
+    end)
+    T.eq(#handled, 3, "a rebound chat-link click reaches every item")
+    T.eq(handled[1], LINK, "the council icon passes its item link")
+    T.eq(#inserted, 0, "a rebound chat-link click skips the shift alias")
+    restoreClick()
+    handled, inserted = installClick(false)
+    KARTTEST.modifiers.shift = true
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+    end)
+    T.eq(#handled, 0, "shift alone does nothing when chat-link is another key")
+    T.eq(#inserted, 0, "shift alone does not use the alias while the new click exists")
+    restoreClick()
+    _G.IsModifiedClick = nil
+    _G.HandleModifiedItemClick = nil
+    KARTTEST.modifiers.shift = true
+    local legacy = {}
+    _G.ChatEdit_InsertLink = function(link) legacy[#legacy + 1] = link end
+    RaidSim.As(bramor, function()
+        local icon = bramor.KART.LCWindows.CreateItemIcon(UIParent, 34)
+        icon:SetItem(LINK)
+        icon:GetScript("OnClick")(icon)
+    end)
+    T.eq(legacy[1], LINK, "without the new click, shift still inserts the link")
+    restoreClick()
+
+    -- A coloured stand-in is not an item link. The history click must not
+    -- hand it to the modifier helper. A real link still goes through.
+    handled = installClick(true)
+    RaidSim.As(bramor, function()
+        bramor.KART.LH.CreateWindow()
+        bramor.KART.LH.Refresh()
+        local window = bramor.KART.LH.historyWindow
+        local pageRows = window and window.rows or {}
+        local hit, real
+        for i = 1, #pageRows do
+            local row = pageRows[i]
+            if row.itemHit and row:IsShown() and type(row.itemLink) == "string"
+                and row.itemLink:find("|Hitem:", 1, true) then
+                hit = row.itemHit
+                real = row.itemLink
+                break
+            end
+        end
+        T.truthy(hit, "the history row is still there")
+        hit:GetParent().itemLink = "|cff00ff00Fake Item|r"
+        hit:GetScript("OnMouseUp")(hit)
+        T.eq(#handled, 0, "a coloured name is not inserted")
+        hit:GetParent().itemLink = real
+        hit:GetScript("OnMouseUp")(hit)
+        T.eq(handled[1], real, "a real history link is still inserted")
+        bramor.KART.LCPanel.Show()
+        bramor.KART.LCPanel.Select(keyA)
+        bramor.KART.LCPanel.Refresh()
+        local other = bramor.KART.LCPanel.DropButton(keyB)
+        T.truthy(other and other.icon, "the other drop has an icon")
+        local prior = #handled
+        other.icon:Click()
+        T.eq(bramor.KART.LCPanel.Selected(), keyA,
+            "a chat-link click on the panel icon does not select")
+        T.eq(#handled, prior + 1, "a chat-link click on the panel icon still inserts")
+    end)
+    restoreClick()
+    handled = installClick(false)
+    KARTTEST.modifiers.shift = true
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Select(keyA)
+        bramor.KART.LCPanel.Refresh()
+        local other = bramor.KART.LCPanel.DropButton(keyB)
+        other.icon:Click()
+        T.eq(bramor.KART.LCPanel.Selected(), keyB,
+            "shift alone still selects when chat-link is another key")
+        T.eq(#handled, 0, "shift alone does not insert from the panel icon")
+    end)
+    restoreClick()
+    _G.IsModifiedClick = nil
+    _G.HandleModifiedItemClick = nil
+    KARTTEST.modifiers.shift = true
+    RaidSim.As(bramor, function()
+        bramor.KART.LCPanel.Select(keyA)
+        bramor.KART.LCPanel.Refresh()
+        local other = bramor.KART.LCPanel.DropButton(keyB)
+        other.icon:Click()
+        T.eq(bramor.KART.LCPanel.Selected(), keyA,
+            "without the new click, shift on the panel icon does not select")
+    end)
+    restoreClick()
+    RaidSim.As(bramor, function()
+        if bramor.KART.LH.historyWindow then bramor.KART.LH.historyWindow:Hide() end
+    end)
+
     RaidSim.As(bramor, function()
         local _, epoch = bramor.KART.LH.EnsureStore()
         bramor.KART.LH.Put({
@@ -1672,7 +1958,7 @@ local ok, err = xpcall(function()
     T.eq(state.loadouts[MERRIT].senderNo, 1, "the local gear row is sender 1")
     n = gearFrom(MERRIT)
     T.eq(n, 0, "lockdown sends no gear from the writer")
-    _G.C_ChatInfo.InChatMessagingLockdown = nil
+    _G.C_ChatInfo.InChatMessagingLockdown = savedLockdown
     refill()
     RaidSim.As(merrit, function()
         merrit.KART.LCPanel.Show()
@@ -1918,7 +2204,7 @@ local ok, err = xpcall(function()
         T.eq(#RaidSim.Sent(sim, "KA_SHEET"), sent, "lockdown does not send the long sheet")
         T.deep_eq(alric.env.KART_Settings.lcSheet.buttons, { "Later" },
             "the peer still has the list from before the hold")
-        _G.C_ChatInfo.InChatMessagingLockdown = nil
+        _G.C_ChatInfo.InChatMessagingLockdown = savedLockdown
         refill()
         RaidSim.As(bramor, function()
             bramor.KASC:OnEncounterEnd()
@@ -2186,9 +2472,11 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.Show()
         local panel = alric.KART.LCPanel.Window()
         panel.close:GetScript("OnClick")(panel)
-        T.eq(alric.KART.LCPanel.IsShown(), true,
-            "an open drop minimizes the panel instead of closing it")
-        T.eq(alric.KART.LCWindows.Minimized(panel), true, "the panel close leaves the bar")
+        T.eq(alric.KART.LCPanel.IsShown(), false,
+            "an open drop hides the panel instead of leaving the bar")
+        T.eq(alric.KART.LCWindows.Minimized(panel), false, "the panel close does not leave the bar")
+        T.eq(alric.env.KART_Settings.lcPanelMin ~= true, true,
+            "the panel close does not save the minimize")
         alric.KART.LCWindows.SetMinimized(panel, false)
         alric.KART.LCPanel.Hide()
         alric.KART.LCTrade.Show()
@@ -2429,20 +2717,24 @@ local ok, err = xpcall(function()
             alric.KART.LCPanel.Show()
             alric.KART.LCPanel.CloseButton():Click()
         end)
-        local shown, height, badgeOn, tip, header = barOf(alric)
-        T.eq(shown, true, "a council member's close minimizes the panel")
-        T.eq(height, header, "the minimized panel keeps the header height")
-        T.eq(badgeOn, true, "the progress badge stays on the bar")
-        T.eq(tip, alric.KART.L.LC_TIP_MIN, "the close button offers minimize")
-        T.eq(alric.env.KART_Settings.lcPanelMin, false,
+        local shown, _, _, tip = barOf(alric)
+        T.eq(shown, false, "a council member's close hides the panel")
+        T.eq(alric.KART.LCWindows.Minimized(alric.KART.LCPanel.Window()), false,
+            "a council member's close does not leave the bar")
+        T.eq(tip, alric.KART.L.BTN_CLOSE, "the close button offers close")
+        T.eq(alric.env.KART_Settings.lcPanelMin ~= true, true,
             "the close button does not save the panel minimize")
         RaidSim.As(alric, function()
+            alric.KART.LCWindows.SetMinimized(alric.KART.LCPanel.Window(), false)
+            alric.KART.LCPanel.Show()
             alric.KART.LCPanel.Window():Hide()
         end)
-        shown, height = barOf(alric)
-        T.eq(shown, true, "escape while drops are open keeps the bar")
-        T.eq(height, header, "escape does not grow the bar")
-        T.eq(alric.env.KART_Settings.lcPanelMin, false, "escape does not save the panel minimize")
+        shown = barOf(alric)
+        T.eq(shown, false, "escape while drops are open hides the panel")
+        T.eq(alric.KART.LCWindows.Minimized(alric.KART.LCPanel.Window()), false,
+            "escape does not leave the bar")
+        T.eq(alric.env.KART_Settings.lcPanelMin ~= true, true,
+            "escape does not save the panel minimize")
         RaidSim.As(merrit, function()
             merrit.env.KART_Settings.lcPanelMin = false
             merrit.KART.LCWindows.SetMinimized(merrit.KART.LCPanel.Window(), false)
@@ -2450,8 +2742,10 @@ local ok, err = xpcall(function()
             merrit.KART.LCPanel.CloseButton():Click()
         end)
         shown = barOf(merrit)
-        T.eq(shown, true, "the writer's close minimizes the panel")
-        T.eq(merrit.env.KART_Settings.lcPanelMin, false,
+        T.eq(shown, false, "the writer's close hides the panel")
+        T.eq(merrit.KART.LCWindows.Minimized(merrit.KART.LCPanel.Window()), false,
+            "the writer's close does not leave the bar")
+        T.eq(merrit.env.KART_Settings.lcPanelMin ~= true, true,
             "the writer's close does not save the panel minimize")
         local st = merrit.KART.LC.State()
         local awarded = {}
@@ -2612,15 +2906,25 @@ local ok, err = xpcall(function()
             local openFrames = shownSpecials()
             local first = _G.CloseSpecialWindows()
             T.eq(first, true, "the first escape closes a window")
-            T.eq(window:IsShown(), true, "the first escape leaves the panel bar")
-            T.eq(windows.Minimized(window), true, "the first escape minimizes the panel")
+            T.eq(window:IsShown(), false, "the first escape hides the panel")
+            T.eq(windows.Minimized(window), false, "the first escape does not leave the bar")
             T.eq(alric.env.KART_Settings.lcPanelMin, false, "the first escape does not save the minimize")
             KARTTEST.AdvanceTime(0)
-            T.eq(escapeListed("KART_LCPanel"), false, "the minimized panel leaves the escape list")
             local second = _G.CloseSpecialWindows()
             T.eq(second, false, "the second escape reaches the game menu")
-            T.eq(window:IsShown(), true, "the second escape leaves the bar")
+            T.eq(window:IsShown(), false, "the second escape leaves the panel hidden")
             restoreSpecials(openFrames, window)
+            alric.KART.LH.Toggle()
+            local hist = alric.KART.LH.historyWindow
+            _G.KART_LootHistoryFrame = hist
+            T.eq(hist and hist:IsShown(), true, "history is open for escape")
+            local histEsc = _G.CloseSpecialWindows()
+            T.eq(histEsc, true, "escape closes the history window")
+            T.eq(hist:IsShown(), false, "escape hides history and leaves no bar")
+            T.eq(alric.env.KART_Settings.lcHistoryMin ~= true, true,
+                "escape does not save a history minimize")
+            T.eq(_G.CloseSpecialWindows(), false,
+                "the next escape reaches the game menu after history")
         end)
 
         RaidSim.As(alric, function()
@@ -2674,14 +2978,13 @@ local ok, err = xpcall(function()
             local openFrames = shownSpecials()
             local first = _G.CloseSpecialWindows()
             T.eq(first, true, "one escape handles both council windows")
-            T.eq(panel:IsShown(), true, "one escape leaves the panel bar")
-            T.eq(windows.Minimized(panel), true, "one escape minimizes the panel")
+            T.eq(panel:IsShown(), false, "one escape hides the panel")
+            T.eq(windows.Minimized(panel), false, "one escape does not leave the panel bar")
             T.eq(lcTrade.IsShown(), false, "one escape closes the trade window")
             KARTTEST.AdvanceTime(0)
-            T.eq(escapeListed("KART_LCPanel"), false, "the next frame drops the minimized panel")
             local second = _G.CloseSpecialWindows()
             T.eq(second, false, "the next escape reaches the game menu")
-            T.eq(panel:IsShown(), true, "the next escape leaves the bar")
+            T.eq(panel:IsShown(), false, "the next escape leaves the panel hidden")
             restoreSpecials(openFrames, panel)
             lcTrade.Hide()
         end)
@@ -2698,6 +3001,57 @@ local ok, err = xpcall(function()
             T.eq(window:GetHeight() > alric.KART.LCWindows.Metrics().headerH, true,
                 "the session after escape is taller than the bar")
         end)
+
+        -- A saved bar stays saved. The close button and Escape hide it and
+        -- leave lcPanelMin true, so the next session opens minimized.
+        reset()
+        refill()
+        RaidSim.As(alric, function()
+            alric.env.KART_Settings.lcPanelMin = true
+            alric.KART.LCPanel.Show()
+            local window = alric.KART.LCPanel.Window()
+            local windows = alric.KART.LCWindows
+            local barH = windows.Metrics().headerH
+            T.eq(windows.Minimized(window), true, "a saved minimize opens the bar")
+            T.eq(window:GetHeight() <= barH + 0.5, true, "the saved panel is the bar")
+            window.closeBtn:Click()
+            T.eq(window:IsShown(), false, "the bar close hides the panel")
+            T.eq(alric.env.KART_Settings.lcPanelMin, true,
+                "the bar close keeps the saved minimize")
+        end)
+        openEsc("ui-esc-bar")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            local windows = alric.KART.LCWindows
+            T.eq(windows.Minimized(window), true, "the next session opens the saved bar")
+            T.eq(window:GetHeight() <= windows.Metrics().headerH + 0.5, true,
+                "the next session stays the bar")
+            T.eq(alric.env.KART_Settings.lcPanelMin, true,
+                "the next session keeps the saved minimize")
+        end)
+
+        reset()
+        refill()
+        RaidSim.As(alric, function()
+            alric.env.KART_Settings.lcPanelMin = true
+            alric.KART.LCPanel.Show()
+            local window = alric.KART.LCPanel.Window()
+            _G.KART_LCPanel = window
+            local first = _G.CloseSpecialWindows()
+            T.eq(first, true, "escape reaches the saved bar")
+            T.eq(window:IsShown(), false, "escape hides the saved bar")
+            T.eq(alric.env.KART_Settings.lcPanelMin, true,
+                "escape on the bar keeps the saved minimize")
+        end)
+        openEsc("ui-esc-bar-esc")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCPanel.Window()
+            T.eq(alric.KART.LCWindows.Minimized(window), true,
+                "the session after escape on the bar opens minimized")
+            T.eq(alric.env.KART_Settings.lcPanelMin, true,
+                "the session after escape on the bar keeps the saved minimize")
+        end)
+
         for _, client in ipairs(sim.clients) do
             client.env.KART_Settings.lcPanelMin = false
             client.env.KART_Settings.lcTradeMin = false

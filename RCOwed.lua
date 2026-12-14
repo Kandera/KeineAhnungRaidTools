@@ -102,8 +102,14 @@ local function EnsureOwedFrame()
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+    end)
+    f:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+        self:StopMovingOrSizing()
+    end)
     KART.UI:SetPixelBackdrop(f, {
         bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
         edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -293,7 +299,7 @@ local function EnsureOwedEvents()
         if event == "TRADE_SHOW" then
             wipe(incomingLinks)
         else
-            pcall(SnapshotIncoming)
+            KAUtil.CallReported(SnapshotIncoming)
         end
     end)
 end
@@ -305,7 +311,7 @@ local function HookTradeUI()
     if type(tradeUI) ~= "table" or type(tradeUI.OnAwardReceived) ~= "function" then return end
     hooksecurefunc(tradeUI, "OnAwardReceived", function(_, session, winner, trader)
         if RC.IsActive and not RC.IsActive() then return end
-        pcall(RC.HandleOwedAward, session, winner, trader)
+        KAUtil.CallReported(RC.HandleOwedAward, session, winner, trader)
     end)
     if type(tradeUI.OnEvent_UI_INFO_MESSAGE) == "function" then
         hooksecurefunc(tradeUI, "OnEvent_UI_INFO_MESSAGE", function(_, _, ...)
@@ -314,9 +320,9 @@ local function HookTradeUI()
                 -- TARGET_ITEM_CHANGED already filled incomingLinks. Re-reading
                 -- the slots here would wipe that snapshot once the frame is gone.
                 if #incomingLinks == 0 then
-                    pcall(SnapshotIncoming)
+                    KAUtil.CallReported(SnapshotIncoming)
                 end
-                pcall(RC.HandleOwedIncomingLinks, incomingLinks)
+                KAUtil.CallReported(RC.HandleOwedIncomingLinks, incomingLinks)
                 wipe(incomingLinks)
             end
         end)

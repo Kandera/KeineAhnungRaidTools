@@ -41,6 +41,20 @@ local function PaintBackdrop(window, bg, border)
     window:SetBackdropBorderColor(border[1], border[2], border[3], border[4])
 end
 
+-- GetUnboundedStringWidth is FontString.lua:134. GetStringWidth
+-- (FontString.lua:115) stops at the box once wrapping is off, so a line
+-- that was narrowed would stay narrowed. The full width is the one to trust.
+function LCWindows.TextWidth(fs)
+    if not fs then return 0 end
+    local w
+    if fs.GetUnboundedStringWidth then w = fs:GetUnboundedStringWidth() end
+    if type(w) ~= "number" or w < 1 then
+        w = fs.GetStringWidth and fs:GetStringWidth() or 0
+    end
+    if type(w) ~= "number" or w < 0 then return 0 end
+    return w
+end
+
 -- One anchor plus an explicit size. A glyph wider than the 26px button would
 -- stick into its neighbour, so the drawn width is capped.
 -- FontString:SetWordWrap is FontString.lua:245. SetSize is ScriptRegionResizing.lua:77.
@@ -49,8 +63,8 @@ function LCWindows.FitText(fs, maxW, height)
     if not fs._lcKind then fs._lcKind = "text" end
     if fs.SetWordWrap then fs:SetWordWrap(false) end
     if fs.SetMaxLines then fs:SetMaxLines(1) end
-    local w = fs.GetStringWidth and fs:GetStringWidth() or 0
-    if type(w) ~= "number" or w < 1 then w = 1 end
+    local w = LCWindows.TextWidth(fs)
+    if w < 1 then w = 1 end
     if type(maxW) == "number" and w > maxW then w = maxW end
     local h = height
     if type(h) ~= "number" or h < 1 then
@@ -61,6 +75,38 @@ function LCWindows.FitText(fs, maxW, height)
     return w
 end
 
+-- The title keeps its full width when the row has room. Spare room goes to
+-- the suffix. A title that itself does not fit is the one that gets capped,
+-- and then the suffix is hidden.
+function LCWindows.FitTitle(title, tag, room, height)
+    local titleFull = LCWindows.TextWidth(title)
+    local tagOn = tag and tag.IsShown and tag:IsShown()
+    local tagFull = tagOn and LCWindows.TextWidth(tag) or 0
+    local gap = tagFull > 0 and 6 or 0
+    if type(room) ~= "number" or room < 1 then room = titleFull + gap + tagFull end
+    local titleW, tagW
+    if titleFull + gap + tagFull <= room + 0.01 then
+        titleW, tagW = titleFull, tagFull
+    elseif titleFull <= room then
+        titleW = titleFull
+        tagW = room - titleFull - gap
+        if tagW < 1 then tagW = 0 end
+    else
+        titleW, tagW = room, 0
+    end
+    if titleW < 1 then titleW = 1 end
+    LCWindows.FitText(title, titleW, height)
+    if tagOn then
+        if tagW < 1 then
+            tag:Hide()
+        else
+            LCWindows.FitText(tag, tagW, height)
+            tag:Show()
+        end
+    end
+    return titleW, tagW
+end
+
 local function FitGlyph(btn)
     local text = btn and btn.text
     if not text then return end
@@ -68,11 +114,10 @@ local function FitGlyph(btn)
     LCWindows.FitText(text, 16, text.GetStringHeight and text:GetStringHeight() or 20)
 end
 
--- _lcHeldMin is this session's tuck (Escape, the close button, CloseAllWindows).
--- It is not the saved key. SetMinimized(false) and the next council open clear it.
+-- Minimized is the saved key. Escape and the close button do not write it.
+-- Only the minimize button does.
 function LCWindows.Minimized(frame)
     if not frame then return false end
-    if frame._lcHeldMin then return true end
     local key = frame._lcMinKey
     if not key or type(KART_Settings) ~= "table" then return false end
     return KART_Settings[key] == true
@@ -81,7 +126,6 @@ end
 function LCWindows.SetMinimized(frame, on)
     if not frame then return end
     local want = on and true or false
-    if not want then frame._lcHeldMin = nil end
     local key = frame._lcMinKey
     if key and type(KART_Settings) == "table" then
         KART_Settings[key] = want
@@ -96,33 +140,27 @@ function LCWindows.SetMinimized(frame, on)
     if frame._lcRelayout then frame._lcRelayout() end
 end
 
--- Session tuck. The saved key stays untouched, so the next council open can
--- come back full unless the player minimized with the button.
-function LCWindows.HoldMinimized(frame)
-    if not frame then return end
-    frame._lcHeldMin = true
-    if frame.IsShown and not frame:IsShown() and frame.Show then frame:Show() end
-    if frame._lcRelayout then frame._lcRelayout() end
-end
-
--- A minimized bar stays on screen. Leaving its name in UISpecialFrames makes
--- the next Escape hide it, and the tuck shows it again, so the game menu
--- never opens. RegisterEscapeFrame stays the one-time hook.
+-- A minimized bar drops its name from UISpecialFrames on the next frame, so
+-- the next Escape reaches the game menu. The saved key stays as it was.
 --
--- CloseSpecialWindows walks that list with pairs (UIParentPanelManager.lua:1041).
--- table.remove inside the Hide it just called shifts the next name out of the
--- walk, so one Escape skips the trade window. The name comes off on the next
--- frame. A second call while that drop is waiting does not schedule another,
--- and putting the name back cancels the drop. C_Timer.After is
+-- CloseAllWindows is Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1179 (Gethe wow-ui-source, live).
+-- It calls CloseWindows, and CloseWindows securecalls CloseSpecialWindows at
+-- :1172. CloseSpecialWindows is defined at :1110 and walks UISpecialFrames
+-- with pairs, hiding each shown frame. Escape is registered at :1194 with
+-- RegisterGameMenuEscHandler(..., CloseAllWindows). CloseAllWindows_WithExceptions
+-- at :1190 is the loss-of-control path and calls the same CloseAllWindows.
+-- table.remove inside the Hide that walk just called shifts the next name
+-- out, so one Escape would skip the trade window. The name comes off on the
+-- next frame. A second call while that drop is waiting does not schedule
+-- another, and putting the name back cancels the drop. C_Timer.After is
 -- UITimerDocumentation.lua:8.
 local escapeDrop = {}
 
 local function DropEscapeName(name)
     escapeDrop[name] = nil
     if type(UISpecialFrames) ~= "table" then return end
-    for i = #UISpecialFrames, 1, -1 do
-        if UISpecialFrames[i] == name then table.remove(UISpecialFrames, i) end
-    end
+    -- tDeleteItem is TableUtil.lua.annotated.lua:60. It removes every copy.
+    tDeleteItem(UISpecialFrames, name)
 end
 
 function LCWindows.SetEscape(frame, on)
@@ -132,21 +170,17 @@ function LCWindows.SetEscape(frame, on)
     if type(UISpecialFrames) ~= "table" then return end
     if on then
         escapeDrop[name] = nil
-        for i = 1, #UISpecialFrames do
-            if UISpecialFrames[i] == name then return end
-        end
-        table.insert(UISpecialFrames, name)
+        -- tInsertUnique is TableUtil.lua.annotated.lua:229. Nil means it was already there.
+        tInsertUnique(UISpecialFrames, name)
         return
     end
     if escapeDrop[name] then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == name then
-            escapeDrop[name] = true
-            C_Timer.After(0, function()
-                if escapeDrop[name] then DropEscapeName(name) end
-            end)
-            return
-        end
+    -- tIndexOf is TableUtil.lua.annotated.lua:72.
+    if tIndexOf(UISpecialFrames, name) then
+        escapeDrop[name] = true
+        C_Timer.After(0, function()
+            if escapeDrop[name] then DropEscapeName(name) end
+        end)
     end
 end
 
@@ -183,7 +217,6 @@ function LCWindows.ResetPos()
     end
     for i = 1, #tracked do
         local frame = tracked[i]
-        frame._lcHeldMin = nil
         LCWindows.PlaceDefault(frame)
         if frame._lcRelayout then frame._lcRelayout() end
     end
@@ -204,8 +237,12 @@ local function ArmSavedDrag(window)
     window:SetScript("OnDragStart", function(self)
         self._lcDragged = true
         self:StartMoving()
+        local ui = UI()
+        if ui and ui.WatchDrag then ui:WatchDrag(self) end
     end)
     window:SetScript("OnDragStop", function(self)
+        local ui = UI()
+        if ui and ui.EndDragWatch then ui:EndDragWatch(self) end
         self:StopMovingOrSizing()
         SavePos(self)
     end)
@@ -221,8 +258,16 @@ local function ArmSavedDrag(window)
 end
 
 local function ArmPlainDrag(window)
-    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
-    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    window:SetScript("OnDragStart", function(self)
+        self:StartMoving()
+        local ui = UI()
+        if ui and ui.WatchDrag then ui:WatchDrag(self) end
+    end)
+    window:SetScript("OnDragStop", function(self)
+        local ui = UI()
+        if ui and ui.EndDragWatch then ui:EndDragWatch(self) end
+        self:StopMovingOrSizing()
+    end)
 end
 
 local function EnsureChrome(window)
@@ -426,7 +471,8 @@ function LCWindows.CapTitle(title, stop, gap, height, reserved)
         room = edge - left - (gap or 6) - (reserved or 0)
     end
     if type(room) ~= "number" or room < 1 then
-        room = title.GetStringWidth and title:GetStringWidth() or 1
+        room = LCWindows.TextWidth(title)
+        if room < 1 then room = 1 end
     end
     return LCWindows.FitText(title, room, height)
 end
@@ -435,7 +481,12 @@ function LCWindows.MoveHeaderLine(frame, headerH)
     local line = frame and frame.headerLine
     if not line then return end
     line:ClearAllPoints()
-    line:SetHeight(1)
+    local ui = UI()
+    if ui and ui.PinPixelLine then
+        ui:PinPixelLine(line)
+    else
+        line:SetHeight(1)
+    end
     line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -headerH)
     line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -headerH)
 end
@@ -525,11 +576,32 @@ end
 -- Item icon. The click and the tooltip live here. The name is a font string,
 -- so it cannot take a click of its own.
 -- GameTooltip:SetOwner is GameTooltip.lua:171. SetHyperlink is GameTooltip.lua:287.
--- IsShiftKeyDown is InputDocumentation.lua:86.
--- ChatEdit_InsertLink is the InsertLink alias (Deprecated_ChatFrame.lua:43);
--- ChatFrameUtil.InsertLink is ChatFrameUtilOverrides.lua:1.
+-- IsModifiedClick is Core/Data/Wiki.lua:7314.
+-- HandleModifiedItemClick is live FrameXML, branch live, blob
+-- 3dada3313f637099f6f1fa75393f2186b1ff963f,
+-- Interface/AddOns/Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua:372-404.
+-- CHATLINK inserts, DRESSUP tries the item on, EXPANDITEM opens azerite or a
+-- profession. ChatEdit_InsertLink remains the fallback when those two are
+-- missing (Deprecated_ChatFrame.lua:43).
 -- C_Item.GetItemInfo's 3rd return is the quality (ItemDocumentation.lua:224).
 -- A Midnight link carries the same number as |cnIQn: before the item is cached.
+function LCWindows.ModifiedItemClick(link)
+    if type(link) ~= "string" or link == "" then return false end
+    if type(IsModifiedClick) == "function" and type(HandleModifiedItemClick) == "function" then
+        if IsModifiedClick("CHATLINK") or IsModifiedClick("DRESSUP")
+            or IsModifiedClick("EXPANDITEM") then
+            return HandleModifiedItemClick(link) and true or false
+        end
+        return false
+    end
+    if type(IsShiftKeyDown) == "function" and IsShiftKeyDown()
+        and type(ChatEdit_InsertLink) == "function" then
+        ChatEdit_InsertLink(link)
+        return true
+    end
+    return false
+end
+
 local function LinkQuality(link)
     if type(link) ~= "string" then return nil end
     if C_Item and C_Item.GetItemInfo then
@@ -591,9 +663,7 @@ function LCWindows.CreateItemIcon(parent, size)
     end)
     btn:SetScript("OnClick", function(self)
         if not self.link then return end
-        if not IsShiftKeyDown or not IsShiftKeyDown() then return end
-        if type(ChatEdit_InsertLink) ~= "function" then return end
-        ChatEdit_InsertLink(self.link)
+        LCWindows.ModifiedItemClick(self.link)
     end)
     function btn:SetItem(link, iconFile)
         self.link = link
@@ -702,10 +772,8 @@ LCWindows.Listen("council", {
         local writer = type(state) == "table" and state.writer == me
         local council = lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state)
         if writer or council then
-            -- A tuck from the previous session ends here. A saved minimize stays.
+            -- A saved minimize stays. Escape and the close button do not clear it.
             local panel = KART.LCPanel
-            local win = panel and panel.Window and panel.Window()
-            if win then win._lcHeldMin = nil end
             if panel and panel.Show then panel.Show() end
         end
     end,

@@ -63,6 +63,7 @@ do
 end
 
 do
+    local savedCopy = _G.CopyToClipboard
     KARTTEST.clipboard = nil
     _G.CopyToClipboard = function(text) KARTTEST.clipboard = text end
     KART.L.LINK_COPY_TITLE = "Copy this link (Ctrl+C)"
@@ -74,6 +75,7 @@ do
     T.eq(KART.UI.inputDialog.editBox:GetText(), "https://example.test/kart",
         "and the box holds the link")
     KART.UI.inputDialog:Hide()
+    _G.CopyToClipboard = savedCopy
 end
 
 do
@@ -99,6 +101,9 @@ do
     end
     foreverText = table.concat(foreverText, "\n")
     T.truthy(foreverText:find("/kartbreak", 1, true), "the Forever changelog names its break command")
+    T.truthy(foreverText:find("taunt alert can play a sound", 1, true), "Forever keeps the taunt sound")
+    T.eq(foreverText:find("plays it too", 1, true), nil,
+        "Forever does not claim the player's own taunt plays the sound")
     T.truthy(not foreverText:find("12.1", 1, true) and not foreverText:find("RCLootCouncil", 1, true),
         "and carries no retail release notes")
     local lead, rest = KART.ParseChangelogLine("**Lead** rest of the line")

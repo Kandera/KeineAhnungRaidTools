@@ -1,6 +1,12 @@
 local KASC = LibStub("KASC-1.0")
 KASC:Init("KART")
 
+local savedKart = _G.KART
+local savedHistory = _G.KART_LootHistory
+local savedEpoch = _G.KART_LootHistoryEpoch
+local savedCouncil = _G.RCLootCouncil
+local savedMl = _G.RCLootCouncilML
+
 local KART = {}
 _G.KART = KART
 KART.UnitLeads = function(unit) return UnitIsGroupLeader(unit) end
@@ -179,6 +185,44 @@ do
     KARTTEST.AdvanceTime(0)
     T.eq(#KART_LootHistory, 1, "an award RC refuses to log is still one KART row")
     T.eq(KART_LootHistory[1].reason, "Free", "the reason RC skipped is the one we kept")
+end
+
+-- A KART fault in the track hook reaches the error handler. RC's own track error
+-- still leaves the call, without this file's name in front of it.
+do
+    local reported = {}
+    local printed = {}
+    local prevHandler = geterrorhandler
+    local prevPrint = print
+    geterrorhandler = function()
+        return function(err) reported[#reported + 1] = err end
+    end
+    print = function(...)
+        printed[#printed + 1] = tostring((...))
+    end
+    local savedTrack = LH.OnTrackWithoutHistory
+    local function trackBoom() error("kart track once") end
+    LH.OnTrackWithoutHistory = trackBoom
+    local ml = { TrackAndLogLoot = function() return "kept" end }
+    LH.HookTrackAndLog(ml)
+    local trackOk, trackResult = pcall(ml.TrackAndLogLoot, ml, "Ann", "item:k", 1, "Boss")
+    pcall(ml.TrackAndLogLoot, ml, "Ann", "item:k", 1, "Boss")
+    LH.OnTrackWithoutHistory = savedTrack
+    local kartPrints = #printed
+    local rcMl = { TrackAndLogLoot = function() error("rc track plain") end }
+    LH.HookTrackAndLog(rcMl)
+    local rcOk, rcErr = pcall(rcMl.TrackAndLogLoot, rcMl, "Ann", "item:r", 1, "Boss")
+    print = prevPrint
+    geterrorhandler = prevHandler
+    T.eq(trackOk, true, "a KART history error leaves RC's track")
+    T.eq(trackResult, "kept", "RC's track result still returns")
+    T.eq(#reported, 1, "a KART history error reaches the error handler")
+    T.truthy(type(reported[1]) == "string" and reported[1]:find("kart track once", 1, true),
+        "the handler receives the history error")
+    T.eq(kartPrints, 0, "a KART history error is not printed")
+    T.eq(rcOk, false, "RC's TrackAndLogLoot error still leaves the call")
+    T.truthy(type(rcErr) == "string" and not rcErr:find("LootHistoryRC.lua", 1, true),
+        "RC's track error is not attributed to KART")
 end
 
 -- Authority and epoch ---------------------------------------------------------------------
@@ -679,6 +723,18 @@ T.eq(window.nextPageBtn.text:GetTextColor(), 1, "page 1 leaves the next button l
 local newest = window.rows[1]
 T.eq(newest.playerText:GetText(), "Ann", "page 1 paints the newest row")
 T.eq(newest.playerText:GetTextColor(), RAID_CLASS_COLORS.WARRIOR.r, "the name uses the class color")
+do
+    local prev = _G.C_ClassColor
+    _G.C_ClassColor = {
+        GetClassColor = function(token)
+            if token == "WARRIOR" then return { r = 0.11, g = 0.22, b = 0.33 } end
+        end,
+    }
+    LH.Refresh()
+    T.eq(window.rows[1].playerText:GetTextColor(), 0.11, "the name follows C_ClassColor")
+    _G.C_ClassColor = prev
+    LH.Refresh()
+end
 T.eq(newest.itemText:GetText(), link, "a real item link is shown as itself")
 T.eq(newest.icon:IsShown(), true, "a real item link shows the icon")
 T.eq(newest.icon:GetTexture(), "Interface\\Icons\\INV_Misc_QuestionMark",
@@ -721,3 +777,8 @@ LH.historyWindow = nil
 KARTTEST.RestoreRoster(rosterBefore)
 KARTTEST.activeUnit = activeBefore
 _G.C_ChatInfo.SendAddonMessage = sendBefore
+_G.KART_LootHistory = savedHistory
+_G.KART_LootHistoryEpoch = savedEpoch
+_G.RCLootCouncil = savedCouncil
+_G.RCLootCouncilML = savedMl
+_G.KART = savedKart

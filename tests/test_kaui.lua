@@ -219,6 +219,22 @@ do
     T.truthy(g and b and eg and eb, "all four components survive the refresh")
 end
 
+-- A 1px header line uses the same pixel size as a backdrop edge, and turns
+-- texel snapping off. Refresh recomputes it, because PixelUtil runs once.
+do
+    local saved = KARTTEST.uiScale
+    KARTTEST.uiScale = 768 / 1080
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local line = ns:CreateHeaderLine(frame, -12)
+    T.eq(line:GetSnapToPixelGrid(), false, "a header line does not snap to the pixel grid")
+    T.eq(line:GetTexelSnappingBias(), 0, "a header line clears the texel bias")
+    ApproxEq(line:GetHeight(), 1, "a matching scale keeps the header line at 1")
+    KARTTEST.uiScale = 768 / 1440
+    ns:RefreshPixelBorders()
+    ApproxEq(line:GetHeight(), 4 / 3, "a 1440-on-1080 scale widens the header line to one pixel")
+    KARTTEST.uiScale = saved
+end
+
 -- While one of our popups is up, OUR windows step below Blizzard's DIALOG stratum --------------
 -- B8's original symptom: a consumer whose windows sit at or above DIALOG buries its own confirm
 -- dialog behind the window that raised it, and the button looks like it did nothing. B8's fix
@@ -534,6 +550,225 @@ do
     function scroll:GetVerticalScrollRange() return 0 end
     wheel(scroll, -1)
     T.eq(scroll:GetVerticalScroll(), 36, "a stale scroll range does not pin the wheel")
+end
+
+-- Dragging the thumb moves the scroll by the same fraction of the range.
+do
+    local scroll, _, thumb = ns:CreateScrollArea(UIParent, nil)
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    scroll:UpdateScrollVisibility(240)
+    local grip = scroll.thumbGrip
+    T.eq(type(grip), "table", "the thumb has a drag grip")
+    T.eq(thumb:GetLeft() ~= nil, true, "the thumb is on screen")
+    local scale = scroll:GetEffectiveScale()
+    local top = thumb:GetTop()
+    KARTTEST.cursorX = (thumb:GetLeft() or 0) * scale
+    KARTTEST.cursorY = top * scale
+    grip:GetScript("OnMouseDown")(grip)
+    grip:GetScript("OnDragStart")(grip)
+    local drawn = thumb:GetHeight()
+    local travel = (scroll:GetHeight() - 8) - drawn
+    local dest = top - travel / 2
+    KARTTEST.cursorY = dest * scale
+    grip:GetScript("OnUpdate")(grip)
+    local range = 140
+    T.eq(math.abs(scroll:GetVerticalScroll() - range / 2) < 1, true,
+        "dragging the thumb halfway scrolls halfway")
+    dest = top - travel
+    KARTTEST.cursorY = dest * scale
+    grip:GetScript("OnUpdate")(grip)
+    T.eq(math.abs(scroll:GetVerticalScroll() - range) < 1, true,
+        "dragging the thumb to the end scrolls to the end")
+    grip:GetScript("OnDragStop")(grip)
+    T.eq(grip:GetScript("OnUpdate"), nil, "the drag releases the thumb")
+end
+
+-- A click in the middle of the thumb must not jump the list when the
+-- pointer has not moved. grab is the offset from that click to the top.
+do
+    local scroll, _, thumb = ns:CreateScrollArea(UIParent, nil)
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    scroll:UpdateScrollVisibility(240)
+    scroll:SetVerticalScroll(70)
+    scroll:UpdateScrollVisibility(240)
+    local grip = scroll.thumbGrip
+    local before = scroll:GetVerticalScroll()
+    local scale = scroll:GetEffectiveScale()
+    local mid = thumb:GetTop() - (thumb:GetHeight() / 2)
+    KARTTEST.cursorX = (thumb:GetLeft() or 0) * scale
+    KARTTEST.cursorY = mid * scale
+    grip:GetScript("OnMouseDown")(grip)
+    grip:GetScript("OnDragStart")(grip)
+    grip:GetScript("OnUpdate")(grip)
+    T.eq(math.abs(scroll:GetVerticalScroll() - before) < 1, true,
+        "a still thumb keeps the scroll")
+    grip:GetScript("OnDragStop")(grip)
+end
+
+-- Hiding the window mid-drag has to drop OnUpdate. Showing it again and
+-- moving the cursor must not keep scrolling.
+do
+    local host = CreateFrame("Frame", nil, UIParent)
+    host:SetSize(220, 140)
+    host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    local scroll, _, thumb = ns:CreateScrollArea(host, nil)
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+    scroll:UpdateScrollVisibility(240)
+    local grip = scroll.thumbGrip
+    local scale = scroll:GetEffectiveScale()
+    local top = thumb:GetTop()
+    KARTTEST.cursorX = (thumb:GetLeft() or 0) * scale
+    KARTTEST.cursorY = top * scale
+    grip:GetScript("OnMouseDown")(grip)
+    grip:GetScript("OnDragStart")(grip)
+    local before = scroll:GetVerticalScroll()
+    host:Hide()
+    host:Show()
+    KARTTEST.cursorY = (top - 80) * scale
+    local still = grip:GetScript("OnUpdate")
+    if still then still(grip) end
+    T.eq(grip:GetScript("OnUpdate"), nil, "hiding the window releases the thumb")
+    T.eq(math.abs(scroll:GetVerticalScroll() - before) < 1, true,
+        "showing the window does not keep scrolling")
+end
+
+-- A thumb drag whose OnDragStop never arrives ends when the left button is up.
+do
+    local scroll = ns:CreateScrollArea(UIParent, nil)
+    scroll:SetSize(200, 100)
+    scroll:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    scroll:UpdateScrollVisibility(240)
+    local grip = scroll.thumbGrip
+    local scale = scroll:GetEffectiveScale()
+    local top = grip:GetTop() or 0
+    KARTTEST.cursorX = (grip:GetLeft() or 0) * scale
+    KARTTEST.cursorY = top * scale
+    grip:GetScript("OnMouseDown")(grip)
+    grip:GetScript("OnDragStart")(grip)
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function(button) return button ~= "LeftButton" end
+    local tick = grip:GetScript("OnUpdate")
+    T.eq(type(tick), "function", "the thumb drag has an update")
+    if tick then tick(grip) end
+    T.eq(grip:GetScript("OnUpdate"), nil, "a released button ends the thumb drag")
+    _G.IsMouseButtonDown = prev
+end
+
+-- The same brake on a window: OnUpdate runs OnDragStop once the button is up.
+do
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local stops = 0
+    frame:SetScript("OnDragStop", function() stops = stops + 1 end)
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    ns:WatchDrag(frame)
+    local tick = frame:GetScript("OnUpdate")
+    T.eq(type(tick), "function", "a watched drag has an update")
+    if tick then tick(frame) end
+    T.eq(stops, 0, "a held button keeps the drag")
+    _G.IsMouseButtonDown = function() return false end
+    tick = frame:GetScript("OnUpdate")
+    if tick then tick(frame) end
+    T.eq(stops, 1, "a released button runs OnDragStop")
+    T.eq(frame:GetScript("OnUpdate"), nil, "the watch ends with the drag")
+    _G.IsMouseButtonDown = prev
+end
+
+-- The drag's own OnUpdate runs under the watch and ends with it.
+do
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local painted, lastElapsed = 0, nil
+    frame:SetScript("OnUpdate", function(_, elapsed)
+        painted = painted + 1
+        lastElapsed = elapsed
+    end)
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    ns:WatchDrag(frame)
+    frame:GetScript("OnUpdate")(frame, 0.25)
+    T.eq(painted, 1, "the drag's own update still runs under the watch")
+    T.eq(lastElapsed, 0.25, "the drag's own update gets the elapsed time")
+    ns:EndDragWatch(frame)
+    T.eq(frame:GetScript("OnUpdate"), nil, "the drag's own update ends with the watch")
+    _G.IsMouseButtonDown = prev
+end
+
+-- A hide mid-drag ends the watch without a stop. The next show runs none.
+do
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local stops = 0
+    frame:SetScript("OnDragStop", function() stops = stops + 1 end)
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    ns:WatchDrag(frame)
+    frame:Hide()
+    _G.IsMouseButtonDown = function() return false end
+    frame:Show()
+    local tick = frame:GetScript("OnUpdate")
+    if tick then tick(frame, 0) end
+    T.eq(tick, nil, "a hide ends the drag watch")
+    T.eq(stops, 0, "a hide runs no stop, now or after the show")
+    _G.IsMouseButtonDown = prev
+end
+
+-- A hide mid-drag stops the move, on the mover when a handle is watched. A
+-- hide with no drag stops nothing.
+do
+    local prev = _G.IsMouseButtonDown
+    _G.IsMouseButtonDown = function() return true end
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local halts = 0
+    frame.StopMovingOrSizing = function() halts = halts + 1 end
+    ns:WatchDrag(frame)
+    frame:Hide()
+    T.eq(halts, 1, "a hide mid-drag stops the move")
+    frame:Show()
+    frame:Hide()
+    T.eq(halts, 1, "a hide with no drag stops nothing")
+    local window = CreateFrame("Frame", nil, UIParent)
+    local handle = CreateFrame("Frame", nil, window)
+    local windowHalts, handleHalts = 0, 0
+    window.StopMovingOrSizing = function() windowHalts = windowHalts + 1 end
+    handle.StopMovingOrSizing = function() handleHalts = handleHalts + 1 end
+    ns:WatchDrag(handle, nil, window)
+    window:Hide()
+    T.eq(windowHalts, 1, "a hide stops the window a handle moves")
+    T.eq(handleHalts, 0, "a hide does not stop the handle itself")
+    _G.IsMouseButtonDown = prev
+end
+
+-- Parent hide/show reaches shown children and leaves their shown flag alone.
+-- A hidden child, and a child whose parent is already hidden, stay quiet.
+do
+    local host = CreateFrame("Frame", nil, UIParent)
+    local child = CreateFrame("Frame", nil, host)
+    local quiet = CreateFrame("Frame", nil, host)
+    quiet:Hide()
+    local hides, shows, quietHides, quietShows = 0, 0, 0, 0
+    child:SetScript("OnHide", function() hides = hides + 1 end)
+    child:SetScript("OnShow", function() shows = shows + 1 end)
+    quiet:SetScript("OnHide", function() quietHides = quietHides + 1 end)
+    quiet:SetScript("OnShow", function() quietShows = quietShows + 1 end)
+    host:Hide()
+    T.eq(hides, 1, "hiding a parent tells a shown child")
+    T.eq(child:IsShown(), true, "a parent hide leaves the child shown")
+    T.eq(quietHides, 0, "a parent hide skips a child that is already hidden")
+    local late = CreateFrame("Frame", nil, host)
+    local lateHides, lateShows = 0, 0
+    late:SetScript("OnHide", function() lateHides = lateHides + 1 end)
+    late:SetScript("OnShow", function() lateShows = lateShows + 1 end)
+    late:Hide()
+    T.eq(lateHides, 0, "hiding a child of a hidden parent does not run OnHide")
+    late:Show()
+    T.eq(lateShows, 0, "showing a child of a hidden parent waits for the parent")
+    host:Show()
+    T.eq(shows, 1, "showing a parent tells a shown child")
+    T.eq(lateShows, 1, "showing a parent tells a child that was shown while hidden")
+    T.eq(quietShows, 0, "showing a parent skips a hidden child")
+    T.eq(child:IsShown(), true, "the child stays shown after the parent returns")
 end
 
 do

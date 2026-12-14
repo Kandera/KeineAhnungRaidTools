@@ -93,7 +93,18 @@ _G.C_Container = {
     GetContainerNumSlots     = function(bag) return #(KARTTEST.bags[bag] or {}) end,
     GetContainerItemLink     = function(bag, slot) return (KARTTEST.bags[bag] or {})[slot] end,
     PickupContainerItem      = function() end,
-    GetContainerItemInfo     = function() return nil end,
+    -- Nil unless a test sets KARTTEST.bagBound[bag][slot]. "missing" is a
+    -- container table with no isBound field. Any other value is that field,
+    -- including false and a secret. Unset stays nil, which is what every
+    -- older "no trade line" test still expects.
+    GetContainerItemInfo     = function(bag, slot)
+        local opt = KARTTEST.bagBound
+        if type(opt) ~= "table" then return nil end
+        local row = opt[bag]
+        if type(row) ~= "table" or row[slot] == nil then return nil end
+        if row[slot] == "missing" then return {} end
+        return { isBound = row[slot] }
+    end,
 }
 
 -- Auras, per unit, in the order the buff check walks them. Absent until now, which is why the whole
@@ -656,6 +667,41 @@ local function ResolveRect(frame, stack)
     return { l = left, b = bottom, w = w, h = h, wFromAnchors = wAnch, hFromAnchors = hAnch }
 end
 
+-- OnShow / OnHide follow visibility, not the frame's own shown flag.
+-- UIHANDLER OnHide (warcraft.wiki.gg): hiding any parent hides the whole child
+-- hierarchy, and each shown child gets OnHide. wowprogramming OnShow: the
+-- handler runs when the frame becomes visible, including because a parent was
+-- shown, and does not run just because the frame was created shown.
+-- wowprogramming OnHide: the handler runs when visibility changes to hidden,
+-- including because a parent was hidden. IsShown() on the child stays as it was.
+local function fireScripts(frame, script)
+    if not frame or not frame.GetScript then return end
+    local handler = frame:GetScript(script)
+    if handler then handler(frame) end
+    if not frame.GetScriptHooks then return end
+    local hooks = frame:GetScriptHooks(script)
+    if not hooks then return end
+    for i = 1, #hooks do hooks[i](frame) end
+end
+
+local function propagateVisibility(frame, script, depth)
+    if depth > 40 then return end
+    local kids = frame._children
+    if not kids or #kids == 0 then return end
+    local copy = {}
+    for i = 1, #kids do copy[i] = kids[i] end
+    for i = 1, #copy do
+        local child = copy[i]
+        if child and child.IsShown and child:IsShown()
+            and child.GetParent and child:GetParent() == frame then
+            fireScripts(child, script)
+            if child.IsShown and child:IsShown() then
+                propagateVisibility(child, script, depth + 1)
+            end
+        end
+    end
+end
+
 -- Font name attributes from FrameXML FontStyles.xml. A typo or an
 -- empty string is what the client rejects.
 local FONT_TEMPLATES = {
@@ -1024,24 +1070,55 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- only a rendering concern: Escape closes anything registered in UISpecialFrames without running
     -- any button handler, so OnHide is the ONLY place a dialog can notice it was dismissed rather
     -- than answered. A stub that swallowed it made that whole class of bug invisible.
+    -- They fire only when visibility changes. A parent hide reaches every shown child without
+    -- clearing that child's shown flag; a later parent show reaches those same children.
     local shown = true
-    local function fire(f_, script)
-        local handler = f_:GetScript(script)
-        if handler then handler(f_) end
-        for _, hook in ipairs(f_:GetScriptHooks(script) or {}) do hook(f_) end
-    end
     function f:Show()
-        local was = shown; shown = true
-        if not was then fire(f, "OnShow") end
+        if shown then return f end
+        shown = true
+        if not f:IsVisible() then return f end
+        fireScripts(f, "OnShow")
+        propagateVisibility(f, "OnShow", 0)
         return f
     end
     function f:Hide()
-        local was = shown; shown = false
-        if was then fire(f, "OnHide") end
+        if not shown then return f end
+        local wasVisible = f:IsVisible()
+        shown = false
+        if not wasVisible then return f end
+        fireScripts(f, "OnHide")
+        propagateVisibility(f, "OnHide", 0)
         return f
     end
     function f:SetShown(v) if v then return f:Show() end return f:Hide() end
     function f:IsShown() return shown end
+    -- Slider and StatusBar values are numbers. The catch-all used to answer
+    -- GetValue with the frame, and the first real OnShow (parent shown) then
+    -- did math.floor on that table. SetValue does not fire OnValueChanged:
+    -- tests call that script themselves, and a fresh slider's SetValue(min)
+    -- is the no-op the settings slider already documents.
+    if widgetType == "Slider" or widgetType == "StatusBar" then
+        local value, vmin, vmax = 0, 0, 0
+        function f:SetMinMaxValues(minV, maxV)
+            vmin = tonumber(minV) or 0
+            vmax = tonumber(maxV) or vmin
+            if value < vmin then value = vmin end
+            if value > vmax then value = vmax end
+            return f
+        end
+        function f:GetMinMaxValues() return vmin, vmax end
+        function f:SetValue(v)
+            v = tonumber(v)
+            if not v then return f end
+            if v < vmin then v = vmin end
+            if v > vmax then v = vmax end
+            value = v
+            return f
+        end
+        function f:GetValue() return value end
+        function f:SetValueStep() return f end
+        function f:SetObeyStepOnDrag() return f end
+    end
     -- IsShown is ScriptRegion.lua:179. IsVisible is ScriptRegion.lua:183:
     -- shown, and every parent shown.
     function f:IsVisible()
@@ -1110,11 +1187,13 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Colour and hyperlink codes are not drawn. A link's visible text sits between
     -- the |h markers. GetStringWidth is FontString.lua:115. GetUnboundedStringWidth
     -- is FontString.lua:134. On the client they match when the line is not limited
-    -- by its box (KART_Probe.card writes both). This harness does not clip a line
-    -- down to SetWidth, so both getters return that full width: 0.75 of the font
-    -- size per visible character, plus the pixel width of each |Tpath:N|t. Without
-    -- a font size both use 6px per character plus the same texture width. 0.55 was
-    -- narrower than the client, so a title that ran into the next control still passed.
+    -- by its box. Once the line is anchored and shown, word wrap is off, and a
+    -- width is set, GetStringWidth is the rendered width, at most that box.
+    -- An unanchored line keeps the full width. GetUnboundedStringWidth always
+    -- stays the full line. Both use 0.75 of the font size per visible character,
+    -- plus the pixel width of each |Tpath:N|t. Without a font size both use 6px
+    -- per character plus the same texture width. 0.55 was narrower than the
+    -- client, so a title that ran into the next control still passed.
     local function visibleChars(value)
         local plain = value or ""
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
@@ -1140,7 +1219,17 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
         return base + textureWidth(raw)
     end
     function f:GetStringWidth()
-        return measuredWidth(text)
+        local full = measuredWidth(text)
+        -- Max, 2026-12-10: an anchored shown column head read GetWidth 24,
+        -- GetStringWidth 24, GetUnboundedStringWidth 27. The getter stops at
+        -- the box. An unanchored line with no parent reported the full width.
+        local anchored = f.GetNumPoints and f:GetNumPoints() > 0
+        local visible = f.IsVisible and f:IsVisible()
+        if wordWrap == false and f._sizedW and width > 0 and full > width
+            and anchored and visible then
+            return width
+        end
+        return full
     end
     function f:GetUnboundedStringWidth()
         return measuredWidth(text)
@@ -1176,12 +1265,22 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
     -- frame's effective scale to size its border, and RefreshPixelBorders has to hand the colors
     -- back over a SetBackdrop that drops them. Effective scale is the UI scale times the frame's
-    -- own, which is all the real parent chain amounts to here (KART sets a scale on top-level
-    -- windows only).
+    -- own and every parent's, as in the client: a line on a scaled window is drawn at the
+    -- window's scale.
     local scale = 1
     function f:SetScale(value) scale = value; return f end
     function f:GetScale() return scale end
-    function f:GetEffectiveScale() return KARTTEST.uiScale * scale end
+    function f:GetEffectiveScale()
+        local s = KARTTEST.uiScale * scale
+        local p = f.GetParent and f:GetParent()
+        local depth = 0
+        while p and p.GetScale and depth < 64 do
+            s = s * (p:GetScale() or 1)
+            p = p.GetParent and p:GetParent()
+            depth = depth + 1
+        end
+        return s
+    end
 
     local backdrop, bg, edge
     -- Only BackdropTemplate frames have these. Everyone else errors on
@@ -1217,6 +1316,14 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     function f:GetVertexColor() if vertexColor then return unpack(vertexColor) end end
     function f:SetDesaturated(v) desaturated = v and true or false; return f end
     function f:IsDesaturated() return desaturated end
+
+    -- TextureBase.lua:151 and :171. A 1px line turns both off so the texel stays
+    -- visible on every side when one UI unit is not one physical pixel.
+    local snapToPixel, texelBias
+    function f:SetSnapToPixelGrid(snap) snapToPixel = snap and true or false; return f end
+    function f:GetSnapToPixelGrid() return snapToPixel end
+    function f:SetTexelSnappingBias(bias) texelBias = bias; return f end
+    function f:GetTexelSnappingBias() return texelBias end
 
     -- Where the mouse is. The catch-all answered this with the frame -- truthy for every frame at
     -- once, which is not a state a mouse can be in. The council panel's tab close button decides
@@ -1334,6 +1441,10 @@ _G.PixelUtil = {
             end
         end
         return numPixels * factor / layoutScale
+    end,
+    -- PixelUtil.lua.annotated.lua:42. Height is the nearest whole pixel, at least minPixels.
+    SetHeight = function(region, height, minPixels)
+        region:SetHeight(PixelUtil.GetNearestPixelSize(height, region:GetEffectiveScale(), minPixels))
     end,
 }
 
@@ -1893,6 +2004,17 @@ function _G.C_LootHistory.GetSortedDropsForEncounter(encounterID)
     return all[encounterID]
 end
 
+-- One row of the same list. LootHistoryDocumentation.lua:22-26.
+function _G.C_LootHistory.GetSortedInfoForDrop(encounterID, lootListID)
+    local all = KARTTEST.encounterDrops
+    local drops = type(all) == "table" and all[encounterID] or nil
+    if type(drops) ~= "table" then return nil end
+    for i = 1, #drops do
+        if drops[i].lootListID == lootListID then return drops[i] end
+    end
+    return nil
+end
+
 function KARTTEST.CacheItem(id)
     local it = KARTTEST.items[id]
     if it then it.cached = true end
@@ -2315,11 +2437,44 @@ _G.C_TooltipInfo = {
 }
 
 _G.UISpecialFrames = {}
--- CloseSpecialWindows is UIParentPanelManager.lua:1041. It walks
--- UISpecialFrames with pairs and hides every shown frame. Removing the
--- current name inside that Hide skips the next one, so this loop does not
--- copy the list. The client returns 1 or nil. The harness returns true when
--- it hid one, which is what an Escape press consumes.
+
+-- TableUtil.lua.annotated.lua:72, :229 and :60. Counters let a test see that the
+-- escape list goes through these instead of a hand-written loop.
+function _G.tIndexOf(tbl, item)
+    KARTTEST.tIndexOf = (KARTTEST.tIndexOf or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    for i = 1, #tbl do
+        if tbl[i] == item then return i end
+    end
+end
+
+function _G.tInsertUnique(tbl, item)
+    KARTTEST.tInsertUnique = (KARTTEST.tInsertUnique or 0) + 1
+    if type(tbl) ~= "table" then return nil end
+    if _G.tIndexOf(tbl, item) then return nil end
+    tbl[#tbl + 1] = item
+    return #tbl
+end
+
+function _G.tDeleteItem(tbl, item)
+    KARTTEST.tDeleteItem = (KARTTEST.tDeleteItem or 0) + 1
+    if type(tbl) ~= "table" then return 0 end
+    local size = #tbl
+    local index = size
+    while index > 0 do
+        if tbl[index] == item then table.remove(tbl, index) end
+        index = index - 1
+    end
+    return size - #tbl
+end
+-- CloseSpecialWindows is
+-- Blizzard_UIParentPanelManager/Shared/UIParentPanelManager.lua:1110 (Gethe
+-- wow-ui-source, live). CloseAllWindows at :1179 calls CloseWindows, which
+-- securecalls this
+-- at :1172. It walks UISpecialFrames with pairs and hides every shown frame.
+-- Removing the current name inside that Hide skips the next one, so this
+-- loop does not copy the list. The client returns 1 or nil. The harness
+-- returns true when it hid one, which is what an Escape press consumes.
 function _G.CloseSpecialWindows()
     local list = _G.UISpecialFrames
     if type(list) ~= "table" then return false end

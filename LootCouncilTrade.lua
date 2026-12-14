@@ -217,6 +217,7 @@ local TRADE_EVENTS = {
     "TRADE_SHOW", "TRADE_CLOSED", "TRADE_REQUEST_CANCEL",
     "TRADE_PLAYER_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
     "UI_INFO_MESSAGE", "PLAYER_REGEN_DISABLED",
+    "BAG_UPDATE_DELAYED",
 }
 local CARD_BACKDROP = {
     bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -445,6 +446,21 @@ local function RememberHanded(key)
     state.tradeHanded[key] = true
 end
 
+-- Bag slot and the tooltip's trade window, from the last full walk.
+-- The one-second tick does not walk again while this is fresh.
+local spots = {}
+local spotsFresh = false
+
+local function ForgetSpots()
+    spotsFresh = false
+end
+
+function LCTrade.Spot(dropKey)
+    local spot = spots[dropKey]
+    if type(spot) ~= "table" then return nil end
+    return spot.bag, spot.slot, spot.expires
+end
+
 local function NoteSession(state)
     local id = type(state) == "table" and state.sessionId or nil
     if type(id) ~= "string" or id == "" then id = nil end
@@ -456,6 +472,7 @@ local function NoteSession(state)
     tradeToken = tradeToken + 1
     ClearStagger()
     CancelClose()
+    ForgetSpots()
 end
 
 local function HasHanded()
@@ -473,9 +490,51 @@ local function ReadingOk(bag, slot)
     return type(reading) == "number" or reading == false
 end
 
+-- C_Container.GetContainerItemInfo is ContainerDocumentation.lua:75.
+-- ContainerItemInfo.isBound is ContainerDocumentation.lua:256.
+-- false is not bound, so a BoE recipe with no trade-time line stays ready.
+-- true, a secret, or no answer keeps the tooltip path. That path is the
+-- only one that can still call the item bound.
+local function BoundFlag(bag, slot)
+    local ask = C_Container and C_Container.GetContainerItemInfo
+    if type(ask) ~= "function" then return nil end
+    local ok, info = pcall(ask, bag, slot)
+    if not ok or type(info) ~= "table" then return nil end
+    local flag = info.isBound
+    if KAUtil.IsSecret(flag) then return nil end
+    if flag == false then return false end
+    if flag == true then return true end
+    return nil
+end
+
+-- C_Item.IsBoundToAccountUntilEquip is ItemDocumentation.lua:434.
+-- ItemLocation:CreateFromBagAndSlot is
+-- Blizzard_ObjectAPI/Mainline/ItemLocation.lua.annotated.lua:9.
+-- true is not tradable. false, a secret, a throw, or a missing API leaves
+-- the bind flag in charge, so a BoE recipe is not locked by this check.
+local function WarboundUntilEquip(bag, slot)
+    local ask = C_Item and C_Item.IsBoundToAccountUntilEquip
+    local create = ItemLocation and ItemLocation.CreateFromBagAndSlot
+    if type(ask) ~= "function" or type(create) ~= "function" then return nil end
+    local placed, where = pcall(create, ItemLocation, bag, slot)
+    if not placed or where == nil then return nil end
+    local ok, flag = pcall(ask, where)
+    if not ok or KAUtil.IsSecret(flag) then return nil end
+    if flag == true then return true end
+    return false
+end
+
+-- A test session's copies are not the player's backpack. The row is soulbound
+-- and still inside one fixed trade window, so the clock stays on.
+local TEST_TRADE_SECONDS = 7200
+
 local function BagKind(bag, slot)
-    if LCTrade.TradeReading(bag, slot) == nil then return "bound" end
-    return "ready"
+    if TestRows() then return "ready", false, TEST_TRADE_SECONDS end
+    if WarboundUntilEquip(bag, slot) == true then return "bound", false, nil end
+    if BoundFlag(bag, slot) == false then return "ready", true, nil end
+    local reading = LCTrade.TradeReading(bag, slot)
+    if reading == nil then return "bound", false, nil end
+    return "ready", false, reading
 end
 
 local function Locate(itemID, link, used)
@@ -514,8 +573,18 @@ local function Locate(itemID, link, used)
     return fb, fs, BagKind(fb, fs)
 end
 
+local function KeepSpot(key, bag, slot, reading)
+    local expires
+    if type(reading) == "number" then
+        local now = GetServerTime()
+        if type(now) == "number" then expires = now + reading end
+    end
+    spots[key] = { bag = bag, slot = slot, expires = expires }
+end
+
 local function ClassifyTrade(state, rows)
     local used, out = {}, {}
+    spots = {}
     for i = 1, #rows do
         local row = rows[i]
         if handed[row.dropKey] then
@@ -524,13 +593,17 @@ local function ClassifyTrade(state, rows)
             out[row.dropKey] = { kind = "trading" }
         else
             local drop = state and state.drops and state.drops[row.dropKey]
-            local bag, slot, kind = nil, nil, "missing"
+            local bag, slot, kind, unbound, reading = nil, nil, "missing", false, nil
             if type(drop) == "table" then
-                bag, slot, kind = Locate(drop.itemID, drop.link, used)
+                bag, slot, kind, unbound, reading = Locate(drop.itemID, drop.link, used)
             end
-            out[row.dropKey] = { kind = kind, bag = bag, slot = slot }
+            KeepSpot(row.dropKey, bag, slot, reading)
+            out[row.dropKey] = {
+                kind = kind, bag = bag, slot = slot, unbound = unbound or nil,
+            }
         end
     end
+    spotsFresh = true
     return out
 end
 
@@ -753,9 +826,8 @@ local function ClassFile(guid)
 end
 
 local function ClassColor(guid)
-    local file = ClassFile(guid)
-    local row = file and RAID_CLASS_COLORS and RAID_CLASS_COLORS[file]
-    if type(row) == "table" then return row.r or 1, row.g or 1, row.b or 1 end
+    local r, g, b = KAUtil.ClassColor(ClassFile(guid))
+    if r then return r, g, b end
     return 1, 1, 1
 end
 
@@ -803,7 +875,8 @@ local function MakeBadge(parent)
     function badge:SetBadge(text, r, g, b, bgAlpha)
         self.text:SetText(text or "")
         self.text:SetTextColor(r or 1, g or 1, b or 1)
-        local w = (self.text:GetStringWidth() or 0) + 16
+        local measured = KART.LCWindows and KART.LCWindows.TextWidth(self.text) or 0
+        local w = (measured or 0) + 16
         if w < 40 then w = 40 end
         self:SetWidth(w)
         if self.SetBackdropColor then self:SetBackdropColor(r or 1, g or 1, b or 1, bgAlpha or 0.25) end
@@ -811,6 +884,26 @@ local function MakeBadge(parent)
     end
     HookTip(badge)
     return badge
+end
+
+-- Same rules as LCWindows.ModifiedItemClick. This icon is built only when
+-- that file did not load. IsModifiedClick is Core/Data/Wiki.lua:7314.
+-- HandleModifiedItemClick is live ItemButtonTemplate.lua:372-404.
+local function ClickModifiedItem(link)
+    if type(link) ~= "string" or link == "" then return false end
+    if type(IsModifiedClick) == "function" and type(HandleModifiedItemClick) == "function" then
+        if IsModifiedClick("CHATLINK") or IsModifiedClick("DRESSUP")
+            or IsModifiedClick("EXPANDITEM") then
+            return HandleModifiedItemClick(link) and true or false
+        end
+        return false
+    end
+    if type(IsShiftKeyDown) == "function" and IsShiftKeyDown()
+        and type(ChatEdit_InsertLink) == "function" then
+        ChatEdit_InsertLink(link)
+        return true
+    end
+    return false
 end
 
 local function MakeIcon(parent, size)
@@ -841,10 +934,12 @@ local function MakeIcon(parent, size)
     end)
     icon:SetScript("OnMouseUp", function(self)
         if type(self.link) ~= "string" then return end
-        if type(IsShiftKeyDown) == "function" and IsShiftKeyDown()
-            and type(ChatEdit_InsertLink) == "function" then
-            ChatEdit_InsertLink(self.link)
+        local shared = KART.LCWindows
+        if shared and shared.ModifiedItemClick then
+            shared.ModifiedItemClick(self.link)
+            return
         end
+        ClickModifiedItem(self.link)
     end)
     return icon
 end
@@ -876,10 +971,7 @@ local function RememberEscape(frame)
     end
     local name = frame:GetName()
     if not name or type(UISpecialFrames) ~= "table" then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == name then return end
-    end
-    table.insert(UISpecialFrames, name)
+    tInsertUnique(UISpecialFrames, name)
 end
 
 local function SavePos(self)
@@ -903,7 +995,7 @@ local function Anchor()
 end
 
 local lastBody = 0
-local StartClock, StopClock
+local StartClock, StopClock, ExpireSpots
 
 function StopClock()
     if not tradeTicker then return end
@@ -916,12 +1008,21 @@ function StartClock()
     if not tradeFrame or not tradeFrame:IsShown() then return end
     -- C_Timer.NewTicker is UITimerDocumentation.lua:15. One second, and only
     -- while this window is on screen. Hide cancels it.
+    -- BAG_UPDATE_DELAYED is Event.lua:141 and carries no payload. While the
+    -- cache is fresh the tick only lays the window out again, so the hold
+    -- clock moves and the bags stay unread. A saved trade window that has
+    -- ended locks that row here, still without a bag walk.
     tradeTicker = C_Timer.NewTicker(1, function()
         if not tradeFrame or not tradeFrame:IsShown() then
             StopClock()
             return
         end
-        LCTrade.Refresh()
+        if spotsFresh then
+            if ExpireSpots then ExpireSpots() end
+            LCTrade.Layout(LCTrade.token or 0)
+        else
+            LCTrade.Refresh()
+        end
     end)
 end
 
@@ -1047,7 +1148,10 @@ local function FillTradeRow(widget, row, info, m, state)
     widget.status:SetBadge(TradeText(StatusKey(st)), sr, sg, sb, 0.25)
     widget.status.tooltipText = TipFor(st)
     widget.status:Show()
-    local clock, cr, cg, cb = ClockPaint(row.deadline)
+    -- An unbound item has no trade window, so the hold deadline stays off it.
+    local deadline = row.deadline
+    if info and info.unbound then deadline = nil end
+    local clock, cr, cg, cb = ClockPaint(deadline)
     widget.clock:SetText(clock)
     widget.clock:SetTextColor(cr, cg, cb)
     widget.clock:Show()
@@ -1109,6 +1213,14 @@ local function OfferOf(group, classed)
     return "done"
 end
 
+-- Trade tests boot without the shared chrome file. The button still has a
+-- width then: the label measure is zero and the 64px floor stands.
+local function RemindWidth(text)
+    local windows = KART.LCWindows
+    if not windows or not windows.TextWidth then return 0 end
+    return windows.TextWidth(text) or 0
+end
+
 local function PlaceButton(card, group, classed, m)
     local btn = card.tradeBtn
     if not btn then return end
@@ -1120,7 +1232,7 @@ local function PlaceButton(card, group, classed, m)
     if btn.text then btn.text:SetText(TradeText("LC_TRADE_REMIND")) end
     local wide = 64
     if btn.text and btn.text.GetStringWidth then
-        wide = math.max(64, (btn.text:GetStringWidth() or 0) + 16)
+        wide = math.max(64, RemindWidth(btn.text) + 16)
     end
     local head = HeadBand(m)
     btn:SetSize(1, math.max(18, m.btnH - 2))
@@ -1328,6 +1440,24 @@ end
 
 local shownModel = { groups = {}, classed = {}, state = nil }
 
+-- The open window keeps the hold clock until the saved trade window ends.
+-- That flip uses the stored deadline only. It does not read the bags.
+function ExpireSpots()
+    local now = GetServerTime()
+    if type(now) ~= "number" then return end
+    local classed = shownModel.classed
+    if type(classed) ~= "table" then return end
+    for key, spot in pairs(spots) do
+        if type(spot) == "table" and type(spot.expires) == "number" and now >= spot.expires then
+            local info = classed[key]
+            if type(info) == "table" and info.kind == "ready" then
+                info.kind = "bound"
+                info.unbound = nil
+            end
+        end
+    end
+end
+
 local function PlaceHeaderButtons(frame, headerH)
     local minBtn = frame.minBtn
     if minBtn then
@@ -1388,7 +1518,8 @@ local function PlaceCountBadge(frame, anchor, mid, m)
 end
 
 local function TitleLimit(frame, badge)
-    local limit = tradeTitle.GetStringWidth and tradeTitle:GetStringWidth() or 0
+    local windows = KART.LCWindows
+    local limit = windows and windows.TextWidth and windows.TextWidth(tradeTitle) or 0
     if not badge or not badge.GetLeft or not frame.GetLeft then return limit end
     local left, edge = frame:GetLeft(), badge:GetLeft()
     if type(left) ~= "number" or type(edge) ~= "number" then return limit end
@@ -1412,18 +1543,12 @@ local function PlaceTitle(frame, badge, mid, m)
     tradeTitle:Show()
 end
 
+-- LootCouncilWindows.lua loads first (.toc), so MoveHeaderLine places and pins it.
 local function PlaceHeaderLine(frame, m)
-    local line = frame.headerLine
-    if not line then return end
     local windows = KART.LCWindows
     if windows and windows.MoveHeaderLine then
         windows.MoveHeaderLine(frame, m.headerH)
-        return
     end
-    line:ClearAllPoints()
-    line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -m.headerH)
-    line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, -m.headerH)
-    line:SetHeight(1)
 end
 
 local function PlaceHeader(m)
@@ -1460,7 +1585,7 @@ local function PlaceEmpty(m)
     note:SetTextColor(0.62, 0.64, 0.68)
     local windows = KART.LCWindows
     if windows and windows.FitText then
-        windows.FitText(note, note:GetStringWidth(), m.lineH)
+        windows.FitText(note, windows.TextWidth(note), m.lineH)
     end
     note:Show()
 end
@@ -1693,8 +1818,10 @@ local function WireFrame()
     tradeFrame:SetScript("OnDragStart", function(self)
         self._lcDragged = true
         self:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
     end)
     tradeFrame:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing()
         SavePos(self)
     end)
@@ -2088,6 +2215,7 @@ local function OnClosed()
     slotsLive = false
     AbortInsert()
     HoldSnap()
+    ForgetSpots()
     ShownRefresh()
 end
 
@@ -2234,6 +2362,9 @@ local function OnTradeEvent(_, event, a, b)
         end
     elseif event == "UI_INFO_MESSAGE" then
         OnInfo(a, b)
+    elseif event == "BAG_UPDATE_DELAYED" then
+        ForgetSpots()
+        if LCTrade.IsShown() then LCTrade.Refresh() end
     end
 end
 

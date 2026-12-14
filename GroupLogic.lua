@@ -58,12 +58,17 @@ function KART.MaybeInviteAutoReply(sender, reasonKey, event, ...)
     -- CHAT_MSG_BN_WHISPER's sender is a BattleTag. Character WHISPER does not reach them.
     if event == "CHAT_MSG_BN_WHISPER" then
         local bnetID = select(11, ...)
-        if bnetID and C_BattleNet and C_BattleNet.SendWhisper then
+        -- C_BattleNet.SendWhisper is HasRestrictions
+        -- (BattleNetDocumentation.lua.annotated.lua:151, SecretArguments AllowedWhenUntainted).
+        -- The character whisper below is dropped while chat is held. This reply is the same.
+        if bnetID and C_BattleNet and C_BattleNet.SendWhisper and not KASC:IsChatHeld() then
             C_BattleNet.SendWhisper(bnetID, msg)
         end
         return
     end
-    SendChatMessage(msg, "WHISPER", nil, sender)
+    -- A combat reply is false once the pull is over, and the other replies
+    -- answer a whisper the sender can repeat. A locked whisper is dropped.
+    KAUtil.SendChat(msg, "WHISPER", nil, sender)
 end
 
 -- Logik für Keyword-Einladungen
@@ -202,7 +207,14 @@ function KART.HandleAutoPromote()
                     -- NSRT nickname is only used for MATCHING above; the promote targets the real
                     -- character.
                     local target = (realm and realm ~= "") and (name .. "-" .. realm) or name
-                    PromoteToAssistant(target)
+                    -- Live PartyInfoDocumentation.lua:504. The global is the shim, and
+                    -- it is missing when loadDeprecationFallbacks is off (Forever keeps it).
+                    local promote = C_PartyInfo and C_PartyInfo.PromoteToAssistant
+                    if type(promote) == "function" then
+                        promote(target)
+                    else
+                        PromoteToAssistant(target)
+                    end
                 end
             end
         end

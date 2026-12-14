@@ -210,6 +210,21 @@ function NT.SetCursor(encID)
     bumpAndPublish()
 end
 
+-- InstanceDocumentation.lua.annotated.lua:145-151. No secret mark. Environment All.
+-- Outside a notes-valid raid this is only the difficulty. The map stays inferred,
+-- and nothing here is written into the published stand. Solo, the setting is
+-- only the player's own (Wiki.lua:7264 IsInGroup), so the note majority stays.
+local function GroupRaidDifficulty()
+    if type(GetRaidDifficultyID) ~= "function" then return nil end
+    if not IsInGroup() then return nil end
+    local diff = GetRaidDifficultyID()
+    local util = LibStub and LibStub("KAUtil-1.0", true)
+    if util and util.IsSecret(diff) then return nil end
+    diff = tonumber(diff)
+    if not NT.VALID_DIFFICULTY[diff] then return nil end
+    return diff
+end
+
 -- Local GetInstanceInfo when that is a notes-valid raid; otherwise the published stand.
 function NT.RaidMapDiff()
     local _, instanceType, diff = GetInstanceInfo()
@@ -232,12 +247,14 @@ function NT.RaidMapDiff()
     -- whose encounters overlap imported NSRT notes (not the world-boss journal).
     -- 1-boss lairs may have no EJ raid overlap — still use the note difficulty
     -- so AppendMissingNoteIds can populate the list (map stays unpublished).
+    -- The group's raid difficulty replaces that difficulty guess only.
     local infMap, infDiff = NT.InferRaidStand()
-    if infMap and NT.VALID_DIFFICULTY[infDiff] then
-        return infMap, infDiff
+    local chosen = GroupRaidDifficulty() or infDiff
+    if infMap and NT.VALID_DIFFICULTY[chosen] then
+        return infMap, chosen
     end
-    if NT.VALID_DIFFICULTY[infDiff] then
-        return 0, infDiff
+    if NT.VALID_DIFFICULTY[chosen] then
+        return 0, chosen
     end
     return mapId, diff
 end

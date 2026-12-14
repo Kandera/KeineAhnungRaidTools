@@ -8,12 +8,10 @@
 -- council member's by the same ask. A ballot stays on that list.
 -- End asks first when a drop is still open. Neither button starts a
 -- takeover timer, and neither one changes who holds the items.
--- While that session is still open and a drop is still open, the close
--- button and Escape minimize the panel for the writer and the council.
--- That tuck is not saved. The minimized bar leaves UISpecialFrames, so the
--- next Escape reaches the game menu. A hide while UIParent is hidden is
--- not a player close. A real close waits until the session has ended or
--- every drop is awarded.
+-- Escape and the close button hide the panel. They do not leave the bar,
+-- and they do not write lcPanelMin. Only the minimize button does. A hide
+-- while UIParent is hidden is the same hide. The vote window is separate:
+-- its close still minimizes while an answer is missing.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -37,9 +35,6 @@ local pick
 local sortKey, sortDir = "answer", 1
 local hintKind
 local copyByKey = {}
--- Set while a caller asked the panel to close. Escape and the close button
--- leave it clear, so a hide during an open session becomes the bar instead.
-local closing = false
 
 local POPUP = "KART_LC_END_CONFIRM"
 local PIXEL = {
@@ -218,17 +213,6 @@ local function OpenDropCount(state)
         if not AwardOf(state, keys[i]) then n = n + 1 end
     end
     return n
-end
-
--- The bar stays up for anyone who is running this session. A raider who is
--- neither the writer nor on the council list still closes the window.
-local function ShouldTuck()
-    if not On() then return false end
-    local state = State()
-    if type(state) ~= "table" or state.closed or not state.sessionId then return false end
-    if OpenDropCount(state) < 1 then return false end
-    if AmWriter(state) or InCouncil(state) then return true end
-    return false
 end
 
 -- ===== Text columns =====
@@ -669,10 +653,10 @@ local function ClassToken(guid)
 end
 
 local function ClassColor(guid)
-    local token = ClassToken(guid)
-    local row = token and RAID_CLASS_COLORS and RAID_CLASS_COLORS[token]
-    if type(row) == "table" and type(row.r) == "number" then
-        return row.r, row.g, row.b
+    local util = LibStub("KAUtil-1.0", true)
+    if util and util.ClassColor then
+        local r, g, b = util.ClassColor(ClassToken(guid))
+        if r then return r, g, b end
     end
     return 0.92, 0.92, 0.94
 end
@@ -698,10 +682,14 @@ local function AnswerColor(index)
 end
 
 local function InsertLink(link)
+    local windows = KART.LCWindows
+    if windows and windows.ModifiedItemClick then
+        windows.ModifiedItemClick(link)
+        return
+    end
     if type(link) ~= "string" or link == "" then return end
     if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then return end
-    local insert = _G.ChatEdit_InsertLink
-    if type(insert) == "function" then insert(link) end
+    if type(ChatEdit_InsertLink) == "function" then ChatEdit_InsertLink(link) end
 end
 
 -- ===== Widgets =====
@@ -818,10 +806,7 @@ local function RememberEscape()
         return
     end
     if type(UISpecialFrames) ~= "table" then return end
-    for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == "KART_LCPanel" then return end
-    end
-    table.insert(UISpecialFrames, "KART_LCPanel")
+    tInsertUnique(UISpecialFrames, "KART_LCPanel")
 end
 
 local function EnsurePopup()
@@ -1279,12 +1264,23 @@ local function TakeDrop(i)
     btn.icon = MakeIcon(btn, 32)
     Anchor(btn.icon, "LEFT", btn, "LEFT", 8, 0)
     -- The icon is its own button, so a click on it never reaches the row.
-    -- Shift-click still inserts the link and does not change the selection.
+    -- Its own click already inserts through ModifiedItemClick. Selection
+    -- uses the same chat-link key: that click inserts and does not select.
+    -- Shift alone selects once the new click exists. Without it, shift
+    -- still inserts and leaves the selection alone.
     btn.icon:HookScript("OnClick", function()
-        if not (IsShiftKeyDown and IsShiftKeyDown()) then
-            Panel.Select(btn.dropKey)
-            Panel.Refresh()
+        local windows = KART.LCWindows
+        local linked
+        if windows and windows.ModifiedItemClick
+            and type(IsModifiedClick) == "function"
+            and type(HandleModifiedItemClick) == "function" then
+            linked = IsModifiedClick("CHATLINK")
+        elseif type(IsShiftKeyDown) == "function" then
+            linked = IsShiftKeyDown()
         end
+        if linked then return end
+        Panel.Select(btn.dropKey)
+        Panel.Refresh()
     end)
     local ui = UI()
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1772,7 +1768,7 @@ local function PlaceHeader(m)
     if minBtn.text then minBtn.text:SetText(frame.minimized and "+" or "–") end
     minBtn.tooltipText = Text(frame.minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
     if closeBtn then
-        closeBtn.tooltipText = Text(ShouldTuck() and "LC_TIP_MIN" or "BTN_CLOSE")
+        closeBtn.tooltipText = Text("BTN_CLOSE")
     end
     FitBadge(progressBadge, m)
     FitBadge(penBadge, m)
@@ -1882,7 +1878,8 @@ local function PlaceActions(m)
     end
     actionDiv:Show()
     Anchor(actionDiv, "BOTTOMLEFT", frame, "BOTTOMLEFT", 12, m.actionBarH)
-    actionDiv:SetSize(m.panelW - 24, 1)
+    actionDiv:SetWidth(m.panelW - 24)
+    UI():PinPixelLine(actionDiv)
 end
 
 local function PlaceColumns(m)
@@ -2023,35 +2020,13 @@ local function ToggleSort(key)
     Panel.Refresh()
 end
 
--- Escape hides through UISpecialFrames. That hide has no button handler, so
--- the panel puts the bar back when the session still has an open drop.
--- The tuck is not written to lcPanelMin. Only the minimize button saves.
-local function KeepBar()
-    if not frame then return end
-    local windows = KART.LCWindows
-    if windows and windows.HoldMinimized then windows.HoldMinimized(frame) end
-end
-
+-- Escape hides through UISpecialFrames. The close button hides too.
+-- Neither leaves the bar, and neither writes lcPanelMin. Only the
+-- minimize button saves that. A hide while UIParent is hidden is the
+-- same hide: no bar, no saved flag.
 local function OnCloseClick()
-    if ShouldTuck() then
-        KeepBar()
-        return
-    end
     if not frame or not frame:IsShown() then return end
-    closing = true
     frame:Hide()
-end
-
-local function OnPanelHide()
-    if closing then
-        closing = false
-        return
-    end
-    -- Alt+Z and a cutscene hide UIParent. That is not the player closing
-    -- the panel, so it must not tuck and must not save.
-    if UIParent and UIParent.IsShown and not UIParent:IsShown() then return end
-    if not ShouldTuck() then return end
-    KeepBar()
 end
 
 local function AlignHead(label, btn, align, width)
@@ -2096,7 +2071,6 @@ local function Build()
     headerLine = frame.headerLine
     Clip(title)
     RememberEscape()
-    frame:HookScript("OnHide", OnPanelHide)
     if closeBtn then
         closeBtn:SetScript("OnClick", OnCloseClick)
     end
@@ -2220,12 +2194,8 @@ local function Build()
         end)
     end
     EnsurePopup()
-    -- The first hide only parks a frame CreateFrame left shown. It is not
-    -- Escape, so it must not turn into the bar. Clear the flag again in case
-    -- the frame was already hidden and OnHide did not run.
-    closing = true
+    -- CreateFrame leaves the frame shown. This hide only parks it.
     frame:Hide()
-    closing = false
 end
 
 function Panel.Refresh()
@@ -2291,7 +2261,6 @@ end
 
 function Panel.Hide()
     if not frame or not frame:IsShown() then return end
-    closing = true
     frame:Hide()
 end
 

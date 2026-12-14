@@ -19,7 +19,10 @@ do
         "OnRoster", "OnInstance", "AuraEngineAvailable", "BuildStrips",
         "OnUnitEvent", "SyncRowUnitEvents", "ReadInRange",
         "HostPreview", "ReleasePreview", "EnsurePreviewRow", "RefreshPreview",
-        "SetPreviewState",
+        "SetPreviewState", "PreviewSecrets", "WrapSecret", "ProbeSecrets",
+        "ApplyHealthText", "ApplyHealthBarColor", "PaintCurveColor", "HealthColorCurve",
+        "AuraDurationOptions",
+        "SyncTauntSounds", "ClearTauntSounds", "TauntSoundWanted",
         "IsTaunt", "FormatTauntMessage",
         "IsOwnSource", "AlertCasterLabel",
         "Ask", "CreateAskMacro",
@@ -206,6 +209,7 @@ do
     local snap = KART.CT.FillLiveSnapshot("raid2", KART.CT.BlankSnapshot({}))
     T.eq(snap.name, "Other", "live snapshot takes the co-tank name")
     T.eq(snap.health, 40000, "and their health")
+    T.eq(snap.unit, "raid2", "live snapshot keeps the unit token")
     T.eq(snap.absorb, 2000, "and absorb")
     T.eq(snap.healAbsorb, 500, "and heal absorb")
 end
@@ -698,6 +702,122 @@ end
 
 do
     TauntReady()
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    KART.CT.Ask()
+    T.eq(#KARTTEST.chat, 0, "a taunt line is dropped while chat is locked")
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    local owner
+    for i = #KARTTEST.eventFrames, 1, -1 do
+        local reg = KARTTEST.eventFrames[i]
+        if reg.event == "ENCOUNTER_END" and reg.owner then owner = reg.owner break end
+    end
+    local prevOwner = KARTTEST.frameOwner
+    KARTTEST.frameOwner = owner
+    KARTTEST.FireEvent("ENCOUNTER_END")
+    KARTTEST.frameOwner = prevOwner
+    KARTTEST.AdvanceTime(2)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local tauntSent = false
+    for _, m in ipairs(KARTTEST.chat) do
+        if type(m.msg) == "string" and m.msg:find("please taunt", 1, true) then
+            tauntSent = true
+        end
+    end
+    T.eq(tauntSent, false, "and a taunt line is not sent when the lockdown ends")
+end
+
+do
+    -- All five announce channels go through the chat helper.
+    TauntReady({
+        announce = true,
+        channels = { WHISPER = true, GROUP = true, RAID_WARNING = true, SAY = true, YELL = true },
+        message = "Taunt: %t",
+        ask = "%n, please taunt!",
+        onlyInGroup = true,
+        onlyInInstance = true,
+        button = true,
+    })
+    KARTTEST.SetRaid({
+        { name = "Me", realm = KARTTEST.realm, guid = "Player-1-AAAA", role = "TANK", class = "WARRIOR", classFile = "WARRIOR", leader = true },
+        { name = "Other", realm = KARTTEST.realm, guid = "Player-1-BBBB", role = "TANK", class = "PALADIN", classFile = "PALADIN" },
+    })
+    KARTTEST.activeUnit = "raid1"
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    KART.CT.SendTauntChat("taunt all", "raid2")
+    T.eq(#KARTTEST.chat, 0, "every taunt channel stays quiet while chat is locked")
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    KARTTEST.ClearChat()
+    KART.CT.SendTauntChat("taunt all", "raid2")
+    local channels = {}
+    for _, m in ipairs(KARTTEST.chat) do channels[m.channel] = true end
+    T.eq(channels.WHISPER, true, "taunt whisper is wired")
+    T.eq(channels.RAID, true, "taunt raid chat is wired")
+    T.eq(channels.RAID_WARNING, true, "taunt raid warning is wired")
+    T.eq(channels.SAY, true, "taunt say is wired")
+    T.eq(channels.YELL, true, "taunt yell is wired")
+    T.eq(#KARTTEST.chat, 5, "five taunt channels send five lines")
+end
+
+do
+    -- A locked taunt on every channel is still gone when the lock ends.
+    TauntReady({
+        announce = true,
+        channels = { WHISPER = true, GROUP = true, RAID_WARNING = true, SAY = true, YELL = true },
+        message = "taunt all",
+        ask = "%n, please taunt!",
+        onlyInGroup = true,
+        onlyInInstance = true,
+        button = true,
+    })
+    KARTTEST.SetRaid({
+        { name = "Me", realm = KARTTEST.realm, guid = "Player-1-AAAA", role = "TANK", class = "WARRIOR", classFile = "WARRIOR", leader = true },
+        { name = "Other", realm = KARTTEST.realm, guid = "Player-1-BBBB", role = "TANK", class = "PALADIN", classFile = "PALADIN" },
+    })
+    KARTTEST.activeUnit = "raid1"
+    local prevLock = C_ChatInfo.InChatMessagingLockdown
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    KARTTEST.ClearChat()
+    KART.CT.SendTauntChat("taunt all", "raid2")
+    C_ChatInfo.InChatMessagingLockdown = function() return false end
+    local owner
+    for i = #KARTTEST.eventFrames, 1, -1 do
+        local reg = KARTTEST.eventFrames[i]
+        if reg.event == "ENCOUNTER_END" and reg.owner then owner = reg.owner break end
+    end
+    local prevOwner = KARTTEST.frameOwner
+    KARTTEST.frameOwner = owner
+    KARTTEST.FireEvent("ENCOUNTER_END")
+    KARTTEST.frameOwner = prevOwner
+    KARTTEST.AdvanceTime(2)
+    C_ChatInfo.InChatMessagingLockdown = prevLock
+    local tauntSent = false
+    for _, m in ipairs(KARTTEST.chat) do
+        if type(m.msg) == "string" and m.msg:find("taunt all", 1, true) then tauntSent = true end
+    end
+    T.eq(tauntSent, false, "a locked taunt on every channel is not sent when the lockdown ends")
+end
+
+do
+    TauntReady()
+    local seen = {}
+    local prevSend = C_ChatInfo.SendChatMessage
+    C_ChatInfo.SendChatMessage = function(msg, channel, _, target)
+        seen[#seen + 1] = { msg = msg, channel = channel, target = target }
+    end
+    KARTTEST.ClearChat()
+    KART.CT.Ask()
+    C_ChatInfo.SendChatMessage = prevSend
+    T.eq(#seen, 1, "taunt chat uses C_ChatInfo.SendChatMessage when it exists")
+    T.eq(seen[1] and seen[1].channel, "WHISPER", "on the whisper channel")
+    T.eq(#KARTTEST.chat, 0, "and leaves the deprecated global alone")
+end
+
+do
+    TauntReady()
     KARTTEST.sounds = {}
     KART.CT.ShowSwapLine("Other, please taunt!")
     T.truthy(KART.CT.swapLine and KART.CT.swapLine:IsShown(), "a swap ping shows a text line")
@@ -717,6 +837,70 @@ do
     T.eq(KARTTEST.sounds[1], 8959, "raid-warning sound kit when chosen")
     KARTTEST.AdvanceTime(1.1)
     T.eq(KART.CT.swapLine:IsShown(), false, "duration slider is honoured")
+end
+
+do
+    TauntReady()
+    local spoken = {}
+    env.Enum = { TtsVoiceType = { Standard = 0 } }
+    env.C_TTSSettings = {
+        GetVoiceOptionID = function(kind)
+            if kind == 0 then return 11 end
+        end,
+        GetSpeechRate = function() return 2 end,
+        GetSpeechVolume = function() return 42 end,
+    }
+    env.C_VoiceChat = {
+        SpeakText = function(voiceID, text, rate, volume, overlap)
+            spoken[#spoken + 1] = { voiceID, text, rate, volume, overlap }
+        end,
+    }
+    env.KART_Settings.ct.taunt.swapLine = { sound = "speech" }
+    KARTTEST.sounds = {}
+    KARTTEST.AdvanceTime(3.1)
+    KART.CT.ShowSwapLine("Other, please taunt!")
+    T.eq(#spoken, 1, "speech reads the swap line")
+    T.eq(spoken[1] and spoken[1][1], 11, "with the standard text-to-speech voice")
+    T.eq(spoken[1] and spoken[1][2], "Other, please taunt!", "and the line that is shown")
+    T.eq(spoken[1] and spoken[1][3], 2, "at the player's speech rate")
+    T.eq(spoken[1] and spoken[1][4], 42, "and volume")
+    T.eq(spoken[1] and spoken[1][5], false, "without overlapping the previous line")
+    T.eq(#KARTTEST.sounds, 0, "and without a sound kit")
+    T.eq(KART.CT.swapLine.text:GetText(), "Other, please taunt!", "the shown text stays the line")
+    KARTTEST.AdvanceTime(2.9)
+    KART.CT.ShowSwapLine("second ask")
+    T.eq(#spoken, 1, "a second line within 3 s is not spoken")
+    T.eq(KART.CT.swapLine.text:GetText(), "second ask", "but is shown")
+    KARTTEST.AdvanceTime(0.2)
+    KART.CT.ShowSwapLine("Me <3 <silence msec=\"5000\"/>you")
+    T.eq(#spoken, 2, "after 3 s the next line is spoken")
+    T.eq(spoken[2] and spoken[2][2], "Me 3 silence msec=\"5000\"/you", "without < or > for TTS tags")
+    T.eq(KART.CT.swapLine.text:GetText(), "Me <3 <silence msec=\"5000\"/>you", "the shown line keeps them")
+    KARTTEST.AdvanceTime(3.1)
+    KART.CT.ShowSwapLine("<>")
+    T.eq(#spoken, 2, "a line of only tags says nothing")
+    KARTTEST.AdvanceTime(3.1)
+    env.KART_Settings.ct.taunt.swapLine.sound = "off"
+    KART.CT.ShowSwapLine("quiet")
+    T.eq(#spoken, 2, "off does not speak")
+    env.KART_Settings.ct.taunt.swapLine.sound = "warning"
+    KART.CT.ShowSwapLine("warn")
+    T.eq(#spoken, 2, "a sound kit does not also speak")
+    T.eq(KARTTEST.sounds[1], 8959, "and still plays the kit")
+    env.C_VoiceChat = nil
+    env.KART_Settings.ct.taunt.swapLine.sound = "speech"
+    KART.CT.ShowSwapLine("still shown")
+    T.eq(KART.CT.swapLine.text:GetText(), "still shown", "a missing voice API still shows the line")
+    T.eq(#spoken, 2, "and does not speak")
+    env.C_VoiceChat = {
+        SpeakText = function() spoken[#spoken + 1] = true end,
+    }
+    env.C_TTSSettings = nil
+    KART.CT.ShowSwapLine("no settings")
+    T.eq(#spoken, 2, "without text-to-speech settings nothing is spoken")
+    env.Enum = nil
+    env.C_VoiceChat = nil
+    env.C_TTSSettings = nil
 end
 
 do
@@ -1547,4 +1731,573 @@ do
     KART.CT.hosted = nil
     KART.CtPreviewSlot = nil
     KART.CT.previewState = nil
+end
+
+do
+    local secret = {}
+    KARTTEST.secretValues[secret] = true
+    local saved = {
+        UnitHealthPercent = _G.UnitHealthPercent,
+        UnitHealthMissing = _G.UnitHealthMissing,
+        AbbreviateNumbers = _G.AbbreviateNumbers,
+        C_StringUtil = _G.C_StringUtil,
+        CurveConstants = _G.CurveConstants,
+        C_CurveUtil = _G.C_CurveUtil,
+        CreateColor = _G.CreateColor,
+    }
+    local curveType = _G.Enum.LuaCurveType
+    _G.CurveConstants = { ScaleTo100 = {} }
+    _G.AbbreviateNumbers = function(n) return "40K:" .. tostring(n) end
+    _G.UnitHealthMissing = function() return 10 end
+    _G.C_StringUtil = {
+        RoundToNearestString = function() return "80" end,
+    }
+    _G.UnitHealthPercent = function(_, _, curve)
+        if curve == _G.CurveConstants.ScaleTo100 then return 0.8 end
+        return 0.2, 0.9, 0.3, 1
+    end
+    KART.CT.EnsureRow()
+    local fs = KART.CT.row.healthText
+    local snap = {
+        health = secret, healthMax = secret, unit = "raid2", classFile = "DEATHKNIGHT",
+    }
+    local ct = { healthText = "both" }
+    KART.CT.ApplyHealthText(fs, snap, ct)
+    T.eq(fs:GetText(), "40K:" .. tostring(_G.UnitHealth("raid2")) .. " / 80%",
+        "secret health text uses the unit apis")
+    T.eq(KART.CT.FormatHealthText(snap, ct), "", "plain formatter still refuses a secret")
+    ct.healthText = "percent"
+    KART.CT.ApplyHealthText(fs, snap, ct)
+    T.eq(fs:GetText(), "80%", "percent mode is the rounded unit percent")
+    ct.healthText = "deficit"
+    KART.CT.ApplyHealthText(fs, snap, ct)
+    T.eq(fs:GetText(), "40K:10", "deficit mode abbreviates missing health")
+
+    local calls = {}
+    local bar = { SetStatusBarColor = function(_, ...) calls[#calls + 1] = { ... } end }
+    local noUnit = { health = secret, healthMax = secret, classFile = "DEATHKNIGHT" }
+    KART.CT.ApplyHealthBarColor(bar, noUnit, { healthColor = "health" })
+    local dk = _G.RAID_CLASS_COLORS.DEATHKNIGHT
+    T.eq(calls[1][1], dk.r, "without a unit the secret bar stays on the class color")
+    T.eq(calls[1][2], dk.g, "class green")
+    T.eq(calls[1][3], dk.b, "class blue")
+
+    _G.C_CurveUtil = {
+        CreateColorCurve = function()
+            return { SetType = function() end, AddPoint = function() end }
+        end,
+    }
+    _G.CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
+    _G.Enum.LuaCurveType = { Linear = 0 }
+    calls = {}
+    KART.CT.ApplyHealthBarColor(bar, snap, {
+        healthColor = "health",
+        healthLow = { r = 1, g = 0, b = 0 },
+        healthMid = { r = 1, g = 1, b = 0 },
+        healthHigh = { r = 0, g = 1, b = 0 },
+    })
+    T.eq(calls[1][1], 0.2, "color curve four-values paint the bar")
+    T.eq(calls[1][2], 0.9, "green from the curve")
+    T.eq(calls[1][4], 1, "alpha from the curve")
+    local color = { GetRGBA = function() return 0.4, 0.5, 0.6, 0.7 end }
+    _G.UnitHealthPercent = function() return color end
+    calls = {}
+    KART.CT.ApplyHealthBarColor(bar, snap, {
+        healthColor = "health",
+        healthLow = { r = 0, g = 0, b = 1 },
+        healthMid = { r = 0, g = 0, b = 1 },
+        healthHigh = { r = 0, g = 0, b = 1 },
+    })
+    T.eq(calls[1][1], 0.4, "a color object is unpacked")
+    T.eq(calls[1][4], 0.7, "object alpha")
+
+    for name, value in pairs(saved) do _G[name] = value end
+    _G.Enum.LuaCurveType = curveType
+    KARTTEST.secretValues[secret] = nil
+end
+
+do
+    local saved = _G.secretwrap
+    local seen = {}
+    _G.secretwrap = function(v)
+        local wrapped = { wrapped = v }
+        KARTTEST.secretValues[wrapped] = true
+        seen[#seen + 1] = v
+        return wrapped
+    end
+    env.KART_Settings = { ct = { previewSecrets = true } }
+    KART.CT.previewState = "dead"
+    local snap = KART.CT.FillTestSnapshot(KART.CT.BlankSnapshot({}))
+    T.eq(KART.CT.IsSecret(snap.health), true, "secret preview wraps health")
+    T.eq(KART.CT.IsSecret(snap.healthMax), true, "and the max")
+    T.eq(KART.CT.IsSecret(snap.absorb), true, "and the absorb")
+    T.eq(snap.healAbsorb, 0, "heal absorb stays a plain zero")
+    T.eq(seen[1], 0, "dead preview wraps the zero, not the living sample")
+    T.truthy(UnitExists("player"), "the player exists, so a player unit would be taken")
+    T.eq(snap.unit, nil, "the secret preview stays on the sample, not the player's health")
+    env.KART_Settings.ct.previewSecrets = false
+    KART.CT.previewState = nil
+    snap = KART.CT.FillTestSnapshot(KART.CT.BlankSnapshot({}))
+    T.eq(snap.health, 40000, "the switch off keeps the plain sample")
+    T.eq(KART.CT.IsSecret(snap.health), false, "and does not wrap it")
+    _G.secretwrap = saved
+end
+
+do
+    local saved = _G.C_StringUtil
+    local points = {}
+    _G.C_StringUtil = {
+        CreateNumericRuleFormatter = function()
+            return {
+                AddBreakpoint = function(_, point) points[#points + 1] = point end,
+            }
+        end,
+    }
+    local opts = KART.CT.AuraDurationOptions()
+    T.truthy(opts.textFormatter, "duration text receives the formatter")
+    T.eq(points[1].threshold, 0, "under 3s keeps a tenth")
+    T.eq(points[1].format, "%.1f", "one decimal")
+    T.eq(points[2].threshold, 3, "from 3s whole seconds")
+    T.eq(points[3].threshold, 60, "from 60s minutes")
+    T.eq(points[3].components[1].div, 60, "minutes component")
+    _G.C_StringUtil = nil
+    -- The formatter is cached once it is built. A missing API still returns
+    -- the built one. Clearing the global must not be required to see {}.
+    T.truthy(KART.CT.AuraDurationOptions().textFormatter, "the formatter stays for the session")
+    _G.C_StringUtil = saved
+end
+
+do
+    local added, removed = {}, {}
+    local savedAdd = _G.C_UnitAuras.AddAuraSound
+    local savedRemove = _G.C_UnitAuras.RemoveAuraSound
+    local savedTrigger = _G.Enum.UnitAuraSoundTrigger
+    _G.Enum.UnitAuraSoundTrigger = { Added = 0 }
+    _G.C_UnitAuras.AddAuraSound = function(trigger, info)
+        added[#added + 1] = { trigger = trigger, info = info }
+        return #added
+    end
+    _G.C_UnitAuras.RemoveAuraSound = function(id)
+        removed[#removed + 1] = id
+    end
+    local units = KART.CT.AlertWatchUnits()
+    env.KART_Settings = {
+        ctModuleEnabled = true,
+        ct = { taunt = { alert = { enabled = true, sound = true } } },
+    }
+    KART.CT.tauntSoundIds = nil
+    KART.CT.tauntSoundKey = nil
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, #units * 12, "one sound per taunt spell on each watched enemy")
+    T.eq(added[1].trigger, 0, "trigger is applied")
+    T.eq(added[1].info.unitToken, "target", "first token is the alert target")
+    T.eq(added[1].info.throttleSeconds, 0, "no throttle, a swap still plays")
+    T.eq(added[1].info.soundFileID, 567397, "raid warning file id, not the sound kit")
+    local sawBoss, sawRaid = false, false
+    for i = 1, #added do
+        if added[i].info.unitToken == "boss8" then sawBoss = true end
+        if added[i].info.unitToken == "raid2" then sawRaid = true end
+        T.eq(added[i].info.spellID ~= nil, true, "each registration names a spell")
+    end
+    T.eq(sawBoss, true, "boss8 is registered")
+    T.eq(sawRaid, false, "a co-tank token is not a taunt target")
+    local before = #added
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, before, "a second sync does not register again")
+    env.KART_Settings.ct.taunt.alert.sound = false
+    KART.CT.SyncTauntSounds()
+    T.eq(#removed, before, "turning the sound off removes every id")
+    T.eq(KART.CT.tauntSoundIds, nil, "and forgets them")
+
+    added, removed = {}, {}
+    env.KART_Settings.ct.taunt.alert.sound = true
+    KARTTEST.inCombat = true
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, 0, "combat does not register")
+    T.eq(KART.CT.pendingTauntSounds, true, "and waits for regen")
+    KARTTEST.inCombat = false
+    KART.CT.SyncTauntSounds()
+    T.eq(#added, #units * 12, "regen registers")
+
+    local wasEditing = KART.editModeActive
+    KART.editModeActive = false
+    KARTTEST.sounds = {}
+    if KART.CT.alertLine then KART.CT.alertLine.auras = nil end
+    KART.CT.ShowAlertLine("Other", 355, "Boss")
+    T.eq(#(KARTTEST.sounds or {}), 0, "registered engine sound is not played again from lua")
+    KART.CT.ClearTauntSounds()
+    KART.CT.alertLine.auras = nil
+    KART.CT.ShowAlertLine("Other", 355, "Boss")
+    T.eq(KARTTEST.sounds[#KARTTEST.sounds], 8959, "without the engine registration lua plays the kit")
+
+    env.KART_Settings.ct.taunt.alert.sound = false
+    local n = #KARTTEST.sounds
+    KART.CT.ShowAlertLine("Other", 355, "Boss")
+    T.eq(#KARTTEST.sounds, n, "sound off stays quiet")
+
+    _G.C_UnitAuras.AddAuraSound = savedAdd
+    _G.C_UnitAuras.RemoveAuraSound = savedRemove
+    _G.Enum.UnitAuraSoundTrigger = savedTrigger
+    KART.CT.tauntSoundIds = nil
+    KART.CT.tauntSoundKey = nil
+    KART.CT.pendingTauntSounds = nil
+    KARTTEST.inCombat = false
+    KART.editModeActive = wasEditing
+end
+
+do
+    local lines = KART.CT.ProbeSecrets()
+    local joined = table.concat(lines, "\n")
+    T.truthy(joined:find("curve api missing", 1, true), "probe names a missing curve api")
+    T.truthy(joined:find("wrap missing", 1, true), "probe names a missing secretwrap")
+    T.truthy(joined:find("taunt sounds", 1, true), "probe counts registrations")
+end
+
+-- Live NumericRuleFormatterAPI is ObjectType Userdata. A fresh load skips the
+-- formatter the earlier tests cached for the session.
+do
+    local fresh = setmetatable({}, { __index = _G })
+    fresh.KART_Settings = {}
+    local kart = { L = {} }
+    fresh.KART = kart
+    function kart.IsEditModeActive() return false end
+    for _, path in ipairs({ "CoTank.lua", "CoTankUI.lua", "CoTankTaunt.lua" }) do
+        local handle = assert(io.open(path, "r"))
+        local chunk = assert(loadstring(handle:read("*a"), "@" .. path))
+        handle:close()
+        setfenv(chunk, fresh)
+        chunk("KeineAhnungRaidTools", kart)
+    end
+    local points = {}
+    local savedString = _G.C_StringUtil
+    local formatter = newproxy(true)
+    getmetatable(formatter).__index = {
+        AddBreakpoint = function(_, point) points[#points + 1] = point end,
+    }
+    _G.C_StringUtil = {
+        CreateNumericRuleFormatter = function() return formatter end,
+    }
+    local opts = kart.CT.AuraDurationOptions()
+    T.eq(opts.textFormatter, formatter, "a userdata duration formatter is kept")
+    T.eq(points[1] and points[1].format, "%.1f", "and gets the tenth under 3s")
+    _G.C_StringUtil = savedString
+end
+
+-- Equality on a secret throws in the client. Lua 5.1 never calls __eq against
+-- nil, so a line hook stands in: it fails when a line compares a local that
+-- holds a secret with nil and the same line has not asked IsSecret first.
+do
+    local watched = { ["@CoTank.lua"] = true, ["@CoTankUI.lua"] = true, ["@CoTankTaunt.lua"] = true }
+    local sources = {}
+    local function SourceLines(source)
+        if sources[source] then return sources[source] end
+        local lines = {}
+        local handle = assert(io.open(source:sub(2), "r"))
+        for line in handle:lines() do lines[#lines + 1] = line end
+        handle:close()
+        sources[source] = lines
+        return lines
+    end
+    local function LocalValue(level, name)
+        local i = 1
+        local found, value = false, nil
+        while true do
+            local n, v = debug.getlocal(level, i)
+            if not n then break end
+            if n == name then found, value = true, v end
+            i = i + 1
+        end
+        return found, value
+    end
+    local function NoBareSecretCompare(fn)
+        local bad
+        debug.sethook(function(_, lineNo)
+            local info = debug.getinfo(2, "S")
+            if bad or not info or not watched[info.source] then return end
+            local line = SourceLines(info.source)[lineNo] or ""
+            for at, name in line:gmatch("()([%a_][%w_]*)%s*[=~]=%s*nil") do
+                local found, value = LocalValue(3, name)
+                local asked = line:find("IsSecret(" .. name .. ")", 1, true)
+                if found and KARTTEST.secretValues[value] and not (asked and asked < at) then
+                    bad = info.source .. ":" .. lineNo
+                end
+            end
+        end, "l")
+        local ok, err = pcall(fn)
+        debug.sethook()
+        return ok and bad == nil, bad or err
+    end
+    local secret = newproxy(true)
+    getmetatable(secret).__index = function() error("secret indexed") end
+    KARTTEST.secretValues[secret] = true
+    local CT = KART.CT
+    local painted
+    local bar = { SetStatusBarColor = function() painted = true end }
+    local ok, where = NoBareSecretCompare(function()
+        CT.PaintCurveColor(bar, secret, secret, secret, secret)
+    end)
+    T.truthy(ok, "PaintCurveColor asks IsSecret before nil: " .. tostring(where))
+    T.truthy(painted, "and paints four secret components")
+    local savedWrap = _G.secretwrap
+    _G.secretwrap = function() return secret end
+    ok, where = NoBareSecretCompare(function() CT.WrapSecret(1) end)
+    T.truthy(ok, "WrapSecret asks IsSecret before nil: " .. tostring(where))
+    _G.secretwrap = savedWrap
+    ok, where = NoBareSecretCompare(function() CT.IsTaunt(secret) end)
+    T.truthy(ok, "IsTaunt asks IsSecret before nil: " .. tostring(where))
+    local savedAuras = _G.C_UnitAuras
+    _G.C_UnitAuras = setmetatable({ GetUnitAuraBySpellID = function() return secret end },
+        { __index = savedAuras })
+    ok, where = NoBareSecretCompare(function() CT.FindAlertTauntSpell() end)
+    T.truthy(ok, "FindAlertTauntSpell asks IsSecret before nil: " .. tostring(where))
+    _G.C_UnitAuras = savedAuras
+    local savedName = _G.UnitName
+    _G.UnitName = function() return secret end
+    ok, where = NoBareSecretCompare(function() CT.AlertCasterLabel("raid2") end)
+    T.truthy(ok, "PublicString asks IsSecret before nil: " .. tostring(where))
+    _G.UnitName = savedName
+    local savedProbe = {
+        UnitHealthPercent = _G.UnitHealthPercent, C_CurveUtil = _G.C_CurveUtil,
+        CreateColor = _G.CreateColor,
+    }
+    local savedCurveType = _G.Enum.LuaCurveType
+    _G.C_CurveUtil = {
+        CreateColorCurve = function()
+            return { SetType = function() end, AddPoint = function() end }
+        end,
+    }
+    _G.CreateColor = function() return {} end
+    _G.Enum.LuaCurveType = { Linear = 0 }
+    _G.UnitHealthPercent = function() return secret end
+    ok, where = NoBareSecretCompare(function() CT.ProbeSecrets() end)
+    T.truthy(ok, "the probe asks IsSecret before nil on a secret first value: " .. tostring(where))
+    _G.UnitHealthPercent = function() return 0.5, secret end
+    ok, where = NoBareSecretCompare(function() CT.ProbeSecrets() end)
+    T.truthy(ok, "and on a secret second value: " .. tostring(where))
+    for name, value in pairs(savedProbe) do _G[name] = value end
+    _G.Enum.LuaCurveType = savedCurveType
+    KARTTEST.secretValues[secret] = nil
+end
+
+-- Taunt sound registration: filters, partial removes, and the KASC restriction.
+do
+    local added, removed = {}, {}
+    local savedAdd = _G.C_UnitAuras.AddAuraSound
+    local savedRemove = _G.C_UnitAuras.RemoveAuraSound
+    local savedTrigger = _G.Enum.UnitAuraSoundTrigger
+    local savedInstance = KARTTEST.instance
+    _G.Enum.UnitAuraSoundTrigger = { Added = 0 }
+    _G.C_UnitAuras.AddAuraSound = function(trigger, info)
+        added[#added + 1] = { trigger = trigger, info = info }
+        return #added
+    end
+    local function RemoveOk(id) removed[#removed + 1] = id end
+    _G.C_UnitAuras.RemoveAuraSound = RemoveOk
+    local CT = KART.CT
+    local perSync = #CT.AlertWatchUnits() * 12
+    local function Fresh()
+        added, removed = {}, {}
+        CT.tauntSoundIds, CT.tauntSoundKey, CT.pendingTauntSounds = nil, nil, nil
+    end
+    env.KART_Settings = {
+        ctModuleEnabled = true,
+        ct = { taunt = { alert = { enabled = true, sound = true } } },
+    }
+
+    -- Point 6: the icon's filters (ShouldShowAlert) gate the engine sound too.
+    for _, kind in ipairs({ "arena", "pvp" }) do
+        Fresh()
+        KARTTEST.instance = { instanceType = kind }
+        CT.SyncTauntSounds()
+        T.eq(#added, 0, kind .. " does not register the taunt sound")
+    end
+    Fresh()
+    CT.tauntSoundIds, CT.tauntSoundKey = { 41 }, "on"
+    KARTTEST.instance = { instanceType = "arena" }
+    CT.SyncTauntSounds()
+    T.eq(removed[1], 41, "entering an arena removes a registered sound")
+    KARTTEST.instance = { instanceType = "raid" }
+    Fresh()
+    CT.SyncTauntSounds()
+    T.eq(#added, perSync, "a raid registers")
+    Fresh()
+    KARTTEST.inCombat = true
+    CT.SyncTauntSounds()
+    KARTTEST.inCombat = false
+    CT.SyncTauntSounds()
+    T.eq(#added, perSync, "regen registers what combat held back")
+    T.eq(CT.pendingTauntSounds, nil, "and the wait ends")
+
+    -- Point 7: a refused remove must not leave "on" behind, or no sync rebuilds.
+    Fresh()
+    CT.tauntSoundIds, CT.tauntSoundKey = { 4, 5 }, "on"
+    _G.C_UnitAuras.RemoveAuraSound = function(id)
+        if id == 5 then error("remove refused") end
+        RemoveOk(id)
+    end
+    CT.ClearTauntSounds()
+    T.eq(CT.tauntSoundKey, nil, "a partial remove clears the key")
+    T.eq(CT.pendingTauntSounds, true, "and marks a retry")
+    T.eq(CT.tauntSoundIds and CT.tauntSoundIds[1], 5, "the refused id stays")
+    CT.SyncTauntSounds()
+    T.eq(#added, 0, "a still refused id is not stacked over")
+    T.eq(CT.tauntSoundIds and CT.tauntSoundIds[1], 5, "and stays for the next try")
+    _G.C_UnitAuras.RemoveAuraSound = RemoveOk
+    CT.SyncTauntSounds()
+    T.eq(removed[#removed], 5, "the next sync removes the refused id")
+    T.eq(#added, perSync, "and registers again")
+    T.eq(CT.pendingTauntSounds, nil, "with no retry left")
+    _G.C_UnitAuras.RemoveAuraSound = function() error("remove refused") end
+    env.KART_Settings.ct.taunt.alert.sound = false
+    CT.SyncTauntSounds()
+    T.eq(CT.pendingTauntSounds, true, "turning off with a refused remove keeps the retry")
+    _G.C_UnitAuras.RemoveAuraSound = RemoveOk
+    CT.SyncTauntSounds()
+    T.eq(CT.tauntSoundIds, nil, "the retry removes the rest")
+    T.eq(CT.pendingTauntSounds, nil, "and ends")
+    env.KART_Settings.ct.taunt.alert.sound = true
+
+    -- Point 8: AddAuraSound HasRestrictions. The KASC lock (encounter,
+    -- challenge mode) holds the registration like combat does, and the end of
+    -- the lock catches up. The newest CoTankTaunt load answers the KASC call.
+    local KASC = LibStub("KASC-1.0")
+    KASC._kartCtTauntSound = CT
+    local savedEncounter = _G.C_InstanceEncounter
+    local inEncounter = true
+    _G.C_InstanceEncounter = { IsEncounterInProgress = function() return inEncounter end }
+    Fresh()
+    CT.SyncTauntSounds()
+    T.eq(#added, 0, "an encounter does not register")
+    T.eq(CT.pendingTauntSounds, true, "and waits for the lock to lift")
+    inEncounter = false
+    KASC:OnEncounterEnd()
+    T.eq(#added, perSync, "the end of the encounter registers")
+    T.eq(CT.pendingTauntSounds, nil, "and the wait ends")
+    inEncounter = true
+    KARTTEST.inCombat = true
+    CT.SyncTauntSounds()
+    inEncounter = false
+    KASC:OnEncounterEnd()
+    KARTTEST.inCombat = false
+    CT.SyncTauntSounds()
+    T.eq(#added, perSync, "a registered set is not rebuilt after a boss")
+    T.eq(#removed, 0, "nor removed")
+    _G.C_InstanceEncounter = savedEncounter
+
+    Fresh()
+    _G.C_UnitAuras.AddAuraSound = savedAdd
+    _G.C_UnitAuras.RemoveAuraSound = savedRemove
+    _G.Enum.UnitAuraSoundTrigger = savedTrigger
+    KARTTEST.instance = savedInstance
+    KARTTEST.inCombat = false
+end
+
+-- Point 9: /kart cotank names a secret color object without indexing it.
+do
+    local CT = KART.CT
+    local secretColor = setmetatable({}, { __index = function() error("secret indexed") end })
+    KARTTEST.secretValues[secretColor] = true
+    local saved = {
+        UnitHealthPercent = _G.UnitHealthPercent, C_CurveUtil = _G.C_CurveUtil,
+        CreateColor = _G.CreateColor, issecrettable = _G.issecrettable,
+    }
+    local savedType = _G.Enum.LuaCurveType
+    _G.C_CurveUtil = {
+        CreateColorCurve = function()
+            return { SetType = function() end, AddPoint = function() end }
+        end,
+    }
+    _G.CreateColor = function() return {} end
+    _G.Enum.LuaCurveType = { Linear = 0 }
+    local answer = secretColor
+    _G.UnitHealthPercent = function() return answer end
+    local function CurveLine()
+        local lines = CT.ProbeSecrets()
+        for i = 1, #lines do
+            if lines[i]:find("^curve") then return lines[i] end
+        end
+    end
+    T.eq(CurveLine(), "curve secret color", "a secret color object is a secret color")
+    KARTTEST.secretValues[secretColor] = nil
+    local contents = setmetatable({}, { __index = function() error("secret contents indexed") end })
+    answer = contents
+    _G.issecrettable = function(t) return t == contents end
+    T.eq(CurveLine(), "curve secret color", "a color with secret contents is a secret color")
+    for name, value in pairs(saved) do _G[name] = value end
+    _G.Enum.LuaCurveType = savedType
+end
+
+-- Point 10: the wiring the mutants showed untested.
+do
+    local CT = KART.CT
+    local snap = CT.BlankSnapshot({ unit = "raid2", health = 5 })
+    T.eq(snap.unit, nil, "a blank snapshot drops the unit")
+    local syncs = 0
+    local orig = CT.SyncTauntSounds
+    CT.SyncTauntSounds = function() syncs = syncs + 1 end
+    KARTTEST.inCombat = false
+    CT.OnRegenEnabled()
+    T.eq(syncs, 1, "leaving combat syncs the taunt sound")
+    syncs = 0
+    CT.OnInstance()
+    T.eq(syncs, 1, "a zone change syncs the taunt sound")
+    CT.SyncTauntSounds = orig
+    local removed = {}
+    local savedRemove = _G.C_UnitAuras.RemoveAuraSound
+    _G.C_UnitAuras.RemoveAuraSound = function(id) removed[#removed + 1] = id end
+    CT.tauntSoundIds, CT.tauntSoundKey = { 7 }, "on"
+    CT.Disable()
+    T.eq(removed[1], 7, "disabling the module removes the taunt sound")
+    T.eq(CT.tauntSoundIds, nil, "and forgets the id")
+    _G.C_UnitAuras.RemoveAuraSound = savedRemove
+    CT.tauntSoundIds, CT.tauntSoundKey, CT.pendingTauntSounds = nil, nil, nil
+end
+
+-- N6 Fix 2: the retail engine icon uses the alert filters (ShouldShowAlert):
+-- no arena or battleground, and the Co-Tank tab's group and instance switches.
+do
+    local CT = KART.CT
+    local savedInstance = KARTTEST.instance
+    local wasEditing = KART.editModeActive
+    local function EngineIcon(setup)
+        AlertReady({ enabled = true })
+        KART.editModeActive = false
+        setup()
+        local f = CT.EnsureAlertLine()
+        local strip = CreateFrame("Frame")
+        strip._alertUnit = "target"
+        f.auras = { strip }
+        CT.RefreshAlertLine()
+        local shown = f:IsShown()
+        f.auras = nil
+        return shown
+    end
+    T.eq(EngineIcon(function() end), true, "the engine icon shows in a raid group")
+    T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "arena" } end), false,
+        "the engine icon stays hidden in an arena")
+    T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "pvp" } end), false,
+        "and in a battleground")
+    T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "party" } end), false,
+        "and outside a raid while only-in-instance is on")
+    T.eq(EngineIcon(function()
+        KARTTEST.instance = { instanceType = "party" }
+        env.KART_Settings.ct.onlyInInstance = false
+    end), true, "the instance switch off lets it show in a dungeon")
+    T.eq(EngineIcon(function() KARTTEST.solo[KARTTEST.activeUnit] = true end), false,
+        "and solo while only-in-group is on")
+    KARTTEST.solo[KARTTEST.activeUnit] = nil
+    T.eq(EngineIcon(function()
+        KARTTEST.instance = { instanceType = "arena" }
+        KART.editModeActive = true
+    end), true, "edit mode still shows the sample in an arena")
+    KART.editModeActive = wasEditing
+
+    -- The sound follows the same switches, so a roster change syncs it.
+    local syncs = 0
+    local orig = CT.SyncTauntSounds
+    CT.SyncTauntSounds = function() syncs = syncs + 1 end
+    CT.OnRoster()
+    T.eq(syncs, 1, "a roster change syncs the taunt sound")
+    CT.SyncTauntSounds = orig
+    KARTTEST.instance = savedInstance
 end

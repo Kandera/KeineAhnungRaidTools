@@ -10,11 +10,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **The break window closes when a pull starts.** It plays a sound when the time runs out, and a reload brings it back with the time that is left.
 - **The pull button shows the countdown.** A click cancels it, and the button says so when the countdown does not change.
+- **Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.
+- **The Taunt Swap line can read itself aloud.** That stays off until you choose Speech. It reads at most one line every 3 seconds.
+- **A raid pull moves the note list to that boss for the whole raid, even over a clicked boss.** Normal, Heroic and Mythic only. A skipped boss stays skipped.
+- **Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.
+- **The taunt alert follows the Co-Tank group and instance filters.** It stays off in arenas, battlegrounds, and outside a raid group unless you turn those filters off.
+- **The loot council reads a winner when the loot history updates.** A timer keeps checking as well.
+- **An error in the RC companion reaches the error window.** The same error is reported once, and RC's own award call is left alone.
+- **A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.
 - **A stuck trade is written down.** /kart probe trade off stops that reading.
+- **Council window scrollbars can be dragged.**
+- **Escape and the close button hide the council panel.** They do not leave the minimized bar. The minimize button still does.
+- **Council text grows back when the font does.** A narrowed line is measured again and does not stay an ellipsis. The vote title stays whole when there is room; the test tag shortens first.
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 
 ### Added
+- **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.
+- **The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.
 - **The council panel opens loot history.** A History button in the footer stays after the session ends.
 - **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
 - **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.
@@ -25,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **Co-Tank health text stays up in combat.** The bar color follows the health there too.
+- **Thin dividers stay one solid pixel.**
+- **A window drag ends when the mouse button comes up.**
+- **A BoE recipe stays tradable.** The trade window no longer locks it for a missing trade-time line. A chat-link click follows the key you bound.
+- **A warbound item stays locked.** The trade row locks when its window ends, and the panel icon follows the chat-link key.
 - **The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.
 - **A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.
 - **A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman in the panel, the vote tip, and the trade window.

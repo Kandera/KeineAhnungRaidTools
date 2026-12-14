@@ -185,9 +185,13 @@ rlBar:RegisterForDrag("LeftButton")
 if rlBar.SetToplevel then rlBar:SetToplevel(true) end
 
 rlBar:SetScript("OnDragStart", function(self)
-    if not KART_Settings.lockRaidleadBar or KART.IsEditModeActive() then self:StartMoving() end
+    if not KART_Settings.lockRaidleadBar or KART.IsEditModeActive() then
+        self:StartMoving()
+        if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
+    end
 end) -- KART_Settings ist eine SavedVariable und daher global zugänglich
 rlBar:SetScript("OnDragStop", function(self)
+    if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
     self:StopMovingOrSizing()
     local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
     KART_Settings.rlBarPoint = point

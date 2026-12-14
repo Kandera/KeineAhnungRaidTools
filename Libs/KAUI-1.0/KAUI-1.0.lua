@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 17
+local MAJOR, MINOR = "KAUI-1.0", 19
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -27,7 +27,7 @@ local REGISTRIES = {
     "labels", "editBoxes", "buttonTexts", "closeButtonTexts",
     "sliderThumbs", "checkVisuals", "accentLines", "accentTextures",
     "tabButtons", "toggleCheckboxes", "localeRefreshers", "localeBindings",
-    "strataFrames", "strataDialogFrames", "pixelBackdrops", "popupYielders",
+    "strataFrames", "strataDialogFrames", "pixelBackdrops", "pixelLines", "popupYielders",
 }
 
 function KAUI:NewNamespace(name)
@@ -328,6 +328,20 @@ function nsProto:SetPixelBackdrop(frame, backdrop)
     ApplyPixelBackdrop(frame, backdrop)
 end
 
+-- PixelUtil.SetHeight is PixelUtil.lua.annotated.lua:42. minPixels 1 keeps a
+-- hairline at least one physical pixel. SetSnapToPixelGrid and
+-- SetTexelSnappingBias are TextureBase.lua:151 and :171. Both stay off so the
+-- line is drawn on every side when one UI unit is not one pixel. PixelUtil
+-- reads the scale once, so RefreshPixelBorders runs this again.
+local function ApplyPixelLine(line)
+    if not line or not line.SetHeight then return end
+    if PixelUtil and PixelUtil.SetHeight then
+        PixelUtil.SetHeight(line, 1, 1)
+    else
+        line:SetHeight(1)
+    end
+end
+
 -- Re-derives every registered border. Call after anything that changes a frame's effective scale:
 -- the window size sliders, and WoW's own UI_SCALE_CHANGED/DISPLAY_SIZE_CHANGED.
 function nsProto:RefreshPixelBorders()
@@ -342,6 +356,24 @@ function nsProto:RefreshPixelBorders()
         if r then frame:SetBackdropColor(r, g, b, a) end
         if er then frame:SetBackdropBorderColor(er, eg, eb, ea) end
     end
+    local lines = self.pixelLines
+    if not lines then return end
+    for i = 1, #lines do
+        ApplyPixelLine(lines[i])
+    end
+end
+
+function nsProto:PinPixelLine(line)
+    if not line then return nil end
+    if line.SetSnapToPixelGrid then line:SetSnapToPixelGrid(false) end
+    if line.SetTexelSnappingBias then line:SetTexelSnappingBias(0) end
+    if not line._kartPixelLine then
+        line._kartPixelLine = true
+        self.pixelLines = self.pixelLines or {}
+        self.pixelLines[#self.pixelLines + 1] = line
+    end
+    ApplyPixelLine(line)
+    return line
 end
 
 -- Returns true if a saved window position (a TOPLEFT offset relative to UIParent's BOTTOMLEFT --
@@ -423,7 +455,7 @@ end
 -- ApplyStyle via the namespace's accent-line registry.
 function nsProto:CreateHeaderLine(frame, y)
     local line = frame:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(1)
+    self:PinPixelLine(line)
     line:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, y)
     line:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -12, y)
     self:RegisterAccentLine(line)
@@ -687,10 +719,19 @@ end
 
 -- Grow a modern button so its label is not clipped by the rounded mask.
 function nsProto:FitButtonToLabel(btn, pad)
-    if not btn or not btn.text or not btn.text.GetStringWidth then return end
+    local text = btn and btn.text
+    if not text then return end
+    -- GetUnboundedStringWidth is FontString.lua:134. GetStringWidth
+    -- (FontString.lua:115) stops at the current box, so a font change
+    -- would leave the button at the old width.
+    local measured
+    if text.GetUnboundedStringWidth then measured = text:GetUnboundedStringWidth() end
+    if type(measured) ~= "number" then
+        measured = text.GetStringWidth and text:GetStringWidth() or 0
+    end
     pad = pad or 24
     local extra = btn.swatch and 20 or 0
-    local need = (btn.text:GetStringWidth() or 0) + pad + extra
+    local need = (measured or 0) + pad + extra
     local w, h = btn:GetSize()
     if need > (w or 0) then
         btn:SetSize(need, h)
@@ -923,6 +964,64 @@ function nsProto:StripScrollbarTextures(scrollFrame)
     return thumb
 end
 
+-- IsMouseButtonDown is InputDocumentation.lua:66. A missing function counts as
+-- still held, so a client without it keeps the old OnDragStop path. Forever
+-- loads this file; the call itself is old.
+function nsProto:DragButtonHeld(button)
+    if type(IsMouseButtonDown) ~= "function" then return true end
+    return IsMouseButtonDown(button or "LeftButton") and true or false
+end
+
+-- While OnUpdate is the watch, a button that came up without OnDragStop runs
+-- that stop once. EndDragWatch clears the watch so a real OnDragStop does not
+-- run twice. An OnUpdate the drag set before the watch (the notes rows paint
+-- the drop row) runs under it and ends with it. A hide ends the watch without
+-- a stop, like the scroll grip, so a later show does not run a stale one. It
+-- does stop the move (Frame:StopMovingOrSizing, Frame.lua:544), so the frame
+-- does not follow the cursor after the show. The position is not saved.
+-- mover is the frame that called StartMoving when the watched frame is a
+-- handle; it defaults to the watched frame.
+function nsProto:EndDragWatch(frame)
+    if not frame or not frame._kartDragWatch then return end
+    frame._kartDragWatch = nil
+    frame._kartDragPrev = nil
+    frame._kartDragMover = nil
+    if frame.SetScript then frame:SetScript("OnUpdate", nil) end
+end
+
+function nsProto:WatchDrag(frame, button, mover)
+    if not frame or not frame.SetScript or not frame.GetScript then return end
+    if not frame._kartDragHooked and frame.HookScript then
+        frame._kartDragHooked = true
+        local ui = self
+        frame:HookScript("OnDragStop", function(selfFrame)
+            ui:EndDragWatch(selfFrame)
+        end)
+        frame:HookScript("OnHide", function(selfFrame)
+            if not selfFrame._kartDragWatch then return end
+            local moving = selfFrame._kartDragMover or selfFrame
+            ui:EndDragWatch(selfFrame)
+            if moving.StopMovingOrSizing then moving:StopMovingOrSizing() end
+        end)
+    end
+    if not frame._kartDragWatch then
+        frame._kartDragPrev = frame:GetScript("OnUpdate")
+    end
+    frame._kartDragWatch = true
+    frame._kartDragMover = mover
+    local ui = self
+    frame:SetScript("OnUpdate", function(selfFrame, elapsed)
+        if not ui:DragButtonHeld(button) then
+            ui:EndDragWatch(selfFrame)
+            local stop = selfFrame.GetScript and selfFrame:GetScript("OnDragStop")
+            if stop then stop(selfFrame) end
+            return
+        end
+        local prev = selfFrame._kartDragPrev
+        if prev then prev(selfFrame, elapsed) end
+    end)
+end
+
 -- Scroll frame whose thumb stays in the parent's right-hand track and takes the accent color.
 -- The council windows each had their own copy of this setup. Leaving out the track inset and
 -- RegisterAccentTexture is what left a white scrollbar floating outside the frame in the client.
@@ -950,9 +1049,19 @@ function nsProto:CreateScrollArea(parent, name, opts)
     thumb._lcKind = "thumb"
     if thumb.SetColorTexture then thumb:SetColorTexture(1, 1, 1, alpha) end
     self:RegisterAccentTexture(thumb, alpha)
+    -- A texture cannot take a drag. The grip is the hit target and follows the thumb.
+    local grip = CreateFrame("Button", nil, track)
+    grip:SetSize(thumbW, thumbH)
+    grip:SetPoint("TOP", track, "TOP", 0, -4)
+    grip:EnableMouse(true)
+    if grip.RegisterForDrag then grip:RegisterForDrag("LeftButton") end
+    -- Same kind as the texture, so the council walker keeps the grip with the thumb.
+    grip._lcKind = "thumb"
+    grip:Hide()
     scroll.child = child
     scroll.track = track
     scroll.thumb = thumb
+    scroll.thumbGrip = grip
     -- GetVerticalScroll is ScrollFrame.lua:46. SetVerticalScroll is ScrollFrame.lua:62.
     -- The range is the content height minus the view. GetVerticalScrollRange
     -- stays stale until the next frame after SetHeight, so it is not read here.
@@ -986,7 +1095,74 @@ function nsProto:CreateScrollArea(parent, name, opts)
         if range > 0 and travel > 0 then y = -4 - (cur / range) * travel end
         thumb:ClearAllPoints()
         thumb:SetPoint("TOP", track, "TOP", 0, y)
+        grip:SetHeight(drawn)
+        grip:ClearAllPoints()
+        grip:SetPoint("TOP", track, "TOP", 0, y)
     end
+    local grab = 0
+    local function CursorY()
+        if type(GetCursorPosition) ~= "function" then return nil end
+        local _, cy = GetCursorPosition()
+        if type(cy) ~= "number" then return nil end
+        local scale = track.GetEffectiveScale and track:GetEffectiveScale() or 1
+        if type(scale) ~= "number" or scale <= 0 then scale = 1 end
+        return cy / scale
+    end
+    local function ReleaseDrag()
+        grip:SetScript("OnUpdate", nil)
+    end
+    -- Thumb top follows the pointer. Fraction of the travel is the scroll fraction.
+    local function ApplyCursor()
+        if scroll.IsVisible and not scroll:IsVisible() then
+            ReleaseDrag()
+            return
+        end
+        local range = RangeOf(scroll)
+        local top = track.GetTop and track:GetTop()
+        if type(top) ~= "number" or range <= 0 then return end
+        local cursor = CursorY()
+        if type(cursor) ~= "number" then return end
+        local drawn = thumb.GetHeight and thumb:GetHeight() or thumbH
+        local view = scroll.GetHeight and scroll:GetHeight() or 0
+        local room = view - 8
+        if room < 8 then room = 8 end
+        if drawn > room then drawn = room end
+        local travel = room - drawn
+        if travel < 1 then return end
+        local thumbTop = cursor + grab
+        local frac = ((top - 4) - thumbTop) / travel
+        if frac < 0 then frac = 0 end
+        if frac > 1 then frac = 1 end
+        if scroll.SetVerticalScroll then scroll:SetVerticalScroll(frac * range) end
+        scroll:UpdateScrollVisibility(child:GetHeight())
+    end
+    grip:SetScript("OnMouseDown", function()
+        local cursor = CursorY()
+        local thumbTop = thumb.GetTop and thumb:GetTop()
+        if type(cursor) == "number" and type(thumbTop) == "number" then
+            grab = thumbTop - cursor
+        else
+            grab = 0
+        end
+    end)
+    grip:SetScript("OnDragStart", function(gripBtn)
+        gripBtn:SetScript("OnUpdate", function()
+            -- OnDragStop is the normal end. This is the brake when it never arrives.
+            if not self:DragButtonHeld("LeftButton") then
+                local stop = gripBtn:GetScript("OnDragStop")
+                if stop then stop(gripBtn) end
+                return
+            end
+            ApplyCursor()
+        end)
+    end)
+    grip:SetScript("OnDragStop", function(gripBtn)
+        ReleaseDrag()
+        ApplyCursor()
+    end)
+    -- A parent hide runs OnHide on shown children (UIHANDLER OnHide). The grip
+    -- hears the window close, so the ancestors do not each need a hook.
+    grip:HookScript("OnHide", ReleaseDrag)
     function scroll.UpdateScrollVisibility(scrollFrame, contentHeight)
         local h = tonumber(contentHeight) or 0
         child:SetHeight(math.max(h, 1))
@@ -997,6 +1173,7 @@ function nsProto:CreateScrollArea(parent, name, opts)
         local show = h > view + 0.5 and view > 1
         track:SetShown(show)
         thumb:SetShown(show)
+        grip:SetShown(show)
         if not show then return end
         PlaceThumb(scrollFrame, cur, range)
     end
@@ -1216,8 +1393,14 @@ function nsProto.ShowInputDialog(ns, opts)
         -- there is nothing to stop the drag. KAUI.IsSavedPosOnScreen already refuses to RESTORE an
         -- off-screen position, so this is the other half: not getting there in the first place.
         f:SetClampedToScreen(true)
-        f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-        f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+        f:SetScript("OnDragStart", function(self)
+            self:StartMoving()
+            ns:WatchDrag(self)
+        end)
+        f:SetScript("OnDragStop", function(self)
+            ns:EndDragWatch(self)
+            self:StopMovingOrSizing()
+        end)
         table.insert(UISpecialFrames, f:GetName())
 
         f.title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

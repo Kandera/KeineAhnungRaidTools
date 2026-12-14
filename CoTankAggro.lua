@@ -191,9 +191,11 @@ function CT.EnsureAggroFrame()
         local edit = KART.IsEditModeActive and KART.IsEditModeActive()
         if edit and not InCombatLockdown() then
             self:StartMoving()
+            if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
         end
     end)
     frame:SetScript("OnDragStop", function(self)
+        if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
         self:StopMovingOrSizing()
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint(LastAnchorIndex(self))
         if not point then return end
