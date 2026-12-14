@@ -560,7 +560,11 @@ local ok, err = xpcall(function()
         if KARTTEST.secretValues[unit] then secretHits.position = secretHits.position + 1 end
         return realPosition(unit)
     end
-    noRoll("a secret holder token is not passed for", function() end)
+    -- The token is a plain stub string, so == nil cannot throw here. The line hook
+    -- holds HolderToken to asking IsSecret before it compares.
+    local compareOk, compareAt = KARTTEST.NoBareSecretCompare({ ["@LootCouncilLoot.lua"] = true },
+        function() noRoll("a secret holder token is not passed for", function() end) end)
+    T.truthy(compareOk, "HolderToken asks IsSecret before nil: " .. tostring(compareAt))
     T.eq(secretHits.connected, 0, "a secret token is not passed to UnitIsConnected")
     T.eq(secretHits.position, 0, "a secret token is not passed to UnitPosition")
     _G.UnitTokenFromGUID = realToken

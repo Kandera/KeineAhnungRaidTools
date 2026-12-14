@@ -1983,49 +1983,11 @@ do
     _G.C_StringUtil = savedString
 end
 
--- Equality on a secret throws in the client. Lua 5.1 never calls __eq against
--- nil, so a line hook stands in: it fails when a line compares a local that
--- holds a secret with nil and the same line has not asked IsSecret first.
+-- Equality on a secret throws in the client. See KARTTEST.NoBareSecretCompare.
 do
     local watched = { ["@CoTank.lua"] = true, ["@CoTankUI.lua"] = true, ["@CoTankTaunt.lua"] = true }
-    local sources = {}
-    local function SourceLines(source)
-        if sources[source] then return sources[source] end
-        local lines = {}
-        local handle = assert(io.open(source:sub(2), "r"))
-        for line in handle:lines() do lines[#lines + 1] = line end
-        handle:close()
-        sources[source] = lines
-        return lines
-    end
-    local function LocalValue(level, name)
-        local i = 1
-        local found, value = false, nil
-        while true do
-            local n, v = debug.getlocal(level, i)
-            if not n then break end
-            if n == name then found, value = true, v end
-            i = i + 1
-        end
-        return found, value
-    end
     local function NoBareSecretCompare(fn)
-        local bad
-        debug.sethook(function(_, lineNo)
-            local info = debug.getinfo(2, "S")
-            if bad or not info or not watched[info.source] then return end
-            local line = SourceLines(info.source)[lineNo] or ""
-            for at, name in line:gmatch("()([%a_][%w_]*)%s*[=~]=%s*nil") do
-                local found, value = LocalValue(3, name)
-                local asked = line:find("IsSecret(" .. name .. ")", 1, true)
-                if found and KARTTEST.secretValues[value] and not (asked and asked < at) then
-                    bad = info.source .. ":" .. lineNo
-                end
-            end
-        end, "l")
-        local ok, err = pcall(fn)
-        debug.sethook()
-        return ok and bad == nil, bad or err
+        return KARTTEST.NoBareSecretCompare(watched, fn)
     end
     local secret = newproxy(true)
     getmetatable(secret).__index = function() error("secret indexed") end

@@ -319,7 +319,7 @@ end
 local function HolderToken(holderGUID)
     if type(holderGUID) ~= "string" or holderGUID == "" then return nil end
     local token = UnitTokenFromGUID(holderGUID)
-    if token == nil or KAUtil.IsSecret(token) then return nil end
+    if KAUtil.IsSecret(token) or token == nil then return nil end
     return token
 end
 
