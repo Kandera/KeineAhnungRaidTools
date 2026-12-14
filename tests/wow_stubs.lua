@@ -1288,7 +1288,7 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
 
     if name == "KART_GearScanTooltip" then InstallScanTooltip(f) end
 
-    -- Cooldown:SetCooldown is Cooldown.lua:110. The catch-all would answer it
+    -- Cooldown:SetCooldown is Cooldown.lua:114. The catch-all would answer it
     -- with the frame and drop the start and duration, so only a cooldown records them.
     if widgetType == "Cooldown" or inheritsToken(inherits, "CooldownFrameTemplate") then
         function f:SetCooldown(start, duration, modRate)

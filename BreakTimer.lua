@@ -340,10 +340,8 @@ function BT.Restore()
     end
     -- Same end already on screen: do not roll a new picture or restart the clock.
     if BT.frame and BT.frame:IsShown() and BT.endsAt == ends then return end
-    local pictures = BT.wantPictures
-    BT.OnStart(left, pictures)
-    if settings then settings.breakEndsAt = ends end
-    BT.endsAt = ends
+    -- OnStart stores now + left, which is the same end. Both copies come from that one call.
+    BT.OnStart(left, BT.wantPictures)
 end
 
 function BT.SendBreak(seconds, showImages)
