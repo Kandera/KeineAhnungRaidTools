@@ -489,8 +489,8 @@ end
 
 function RC.PushCouncilToRC()
     -- LootCouncilLoot.lua binds at file load, before ADDON_LOADED creates KART_Settings.
-    -- A leader who reloads in a raid reaches here then. Pushing an empty field would
-    -- clear RC's council, so wait for the roster pass after the settings load.
+    -- A leader who reloads in a raid reaches here then, and ResolvedCouncilGUIDs would
+    -- index the missing settings and error. Wait for the pass after the settings load.
     if not KART_Settings then return end
     if not RC.IsActive() then return end
     if not UnitIsGroupLeader("player") or not RC.IsRCLoaded() then return end
