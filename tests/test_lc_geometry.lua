@@ -1948,6 +1948,18 @@ local ok, err = xpcall(function()
         if row then list[#list + 1] = { "delete", row.deleteBtn, true } end
         return list
     end
+    -- A loose line at a given content font, measured the way the stub
+    -- measures every caption.
+    local widthProbe
+    local function textWidth(content, text)
+        if not widthProbe then
+            widthProbe = merrit.env.UIParent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            widthProbe:Hide()
+        end
+        widthProbe:SetFont("Fonts\\FRIZQT__.TTF", content, "")
+        widthProbe:SetText(text)
+        return widthProbe:GetUnboundedStringWidth()
+    end
     local function checkCaptions(content, tag)
         local frame = merrit.KART.LH.historyWindow
         local dialog = merrit.KART.LH.exportDialog
@@ -1970,10 +1982,19 @@ local ok, err = xpcall(function()
         local arrow = tonumber((frame.btnPlayer.text:GetText() or ""):match(":(%d+)|t"))
         T.eq(arrow ~= nil and arrow >= content, true, tag .. " sizes the menu arrow to the font")
         local row = frame.rows and frame.rows[1]
+        local lineH = merrit.KART.LCWindows.Metrics().lineH
         if row and row:IsShown() then
             T.eq(row.deleteBtn:GetWidth() + SLOP >= row.deleteBtn.text:GetStringHeight(), true,
                 tag .. " sizes delete to the font")
+            -- The x glyph takes the line plus two pixels of air.
+            T.eq(row.deleteBtn:GetWidth() + SLOP >= lineH + 2, true,
+                tag .. " gives delete two pixels past the content line")
         end
+        -- The scale box holds "150" at the content font plus its insets,
+        -- never less than 44.
+        local valueNeed = math.max(44, textWidth(content, "150") + 12)
+        T.eq(frame.scaleSlider.valueText:GetWidth() + SLOP >= valueNeed, true,
+            tag .. " sizes the scale box to 150 at the content font")
         local ind = frame.pageIndicator
         T.eq(ind:IsShown(), true, tag .. " shows the page label")
         T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
@@ -2017,6 +2038,28 @@ local ok, err = xpcall(function()
         checkText(items, tag .. " export")
         checkButtons(items, tag .. " export")
     end
+    -- The dialog laid out on "all" hides mark. A switch to "new" shows it
+    -- again without a new layout, so the width already has to count it.
+    do
+        local lh = merrit.KART.LH
+        local dialog = lh.exportDialog
+        local mark, close = dialog.btnMark, dialog.btnClose
+        local tag = "export laid out on all, then new"
+        RaidSim.As(merrit, function()
+            lh.SetExportMode("all")
+            lh.Layout()
+        end)
+        T.eq(mark:IsShown(), false, tag .. " hides mark on all")
+        RaidSim.As(merrit, function() lh.SetExportMode("new") end)
+        local closeNeed = math.max(48, close.text:GetUnboundedStringWidth() + 16)
+        local markNeed = math.max(48, mark.text:GetUnboundedStringWidth() + 16)
+        T.eq(closeNeed + 8 + markNeed + 24 > 540, true, tag .. " needs more than the export width")
+        T.eq(mark:IsShown(), true, tag .. " shows mark")
+        T.eq(mark.text:GetWidth() + SLOP >= mark.text:GetUnboundedStringWidth(), true,
+            tag .. " shows the whole mark caption")
+        T.eq(mark:GetLeft() >= dialog:GetLeft() + 12 - SLOP, true, tag .. " keeps mark inside the dialog")
+        RaidSim.As(merrit, function() lh.Layout() end)
+    end
     -- A narrow screen leaves only room for "1/2". The open and the style
     -- pass end on Layout with no Refresh after it, so that Layout has to fit
     -- the label itself, and a wide screen afterwards has to show it whole.
@@ -2033,6 +2076,15 @@ local ok, err = xpcall(function()
             tag .. " does not cut the short page label")
         T.eq(frame.nextPageBtn:GetRight() <= frame.btnExport:GetLeft() + SLOP, true,
             tag .. " keeps the pager clear of export")
+        -- The scale caption gives only what the short label still misses:
+        -- the cluster then fills the gap between the scale box and export.
+        local cluster = frame.nextPageBtn:GetRight() - frame.prevPageBtn:GetLeft()
+        local slack = frame.btnExport:GetLeft() - frame.scaleSlider.valueText:GetRight() - cluster
+        T.eq(slack <= 2 * 8 + SLOP, true, tag .. " takes no more from the scale caption than it needs")
+        -- The first pass keeps its floors: 64 for the page label, 96 for export.
+        T.eq(frame._lcPageCap >= 64, true, tag .. " keeps the page label reserve at 64")
+        local base = frame._lcPageBase or {}
+        T.eq((base.export or 0) + SLOP >= 96, true, tag .. " keeps export at 96 in the first pass")
         layHistory(11, 20)
         local full = string.format(merrit.KART.L.LH_PAGE_INDICATOR, 1, 2)
         T.eq(ind:GetText(), full, "history content 20 wide screen shows the whole page label again")
@@ -2041,9 +2093,7 @@ local ok, err = xpcall(function()
     end
     -- Menu 20, content 12: the controls take the content line, not the
     -- menu-font button height LCWindows.Metrics derives.
-    layHistory(20, 12)
-    checkCaptions(12, "history menu 20 content 12")
-    do
+    local function checkContentHeights(tag)
         local frame = merrit.KART.LH.historyWindow
         local dialog = merrit.KART.LH.exportDialog
         local lineH = merrit.KART.LCWindows.Metrics().lineH
@@ -2055,17 +2105,127 @@ local ok, err = xpcall(function()
         }
         for n = 1, #list do
             T.eq(math.abs(list[n]:GetHeight() - want) <= SLOP, true,
-                "history menu 20 content 12 button " .. n .. " takes the content height")
+                tag .. " button " .. n .. " takes the content height")
         end
         T.eq(math.abs(frame.footer:GetHeight() - math.max(40, want + 16)) <= SLOP, true,
-            "history menu 20 content 12 footer takes the content height")
+            tag .. " footer takes the content height")
+        return lineH
     end
+    layHistory(20, 12)
+    checkCaptions(12, "history menu 20 content 12")
+    checkContentHeights("history menu 20 content 12")
+    -- Content 12 hides the constants behind the floors 24 and 40. Content
+    -- 20 is above both floors, content 10 is below them.
+    layHistory(11, 20)
+    T.eq(checkContentHeights("history menu 11 content 20") + 10 > 24, true,
+        "history content 20 is above the button floor")
+    layHistory(11, 10)
+    T.eq(checkContentHeights("history menu 11 content 10") + 10 < 24, true,
+        "history content 10 is below the button floor")
     layHistory(11, 12)
     checkCaptions(12, "history back to content 12")
     do
         local frame = merrit.KART.LH.historyWindow
         local full = string.format(merrit.KART.L.LH_PAGE_INDICATOR, 1, 2)
         T.eq(frame.pageIndicator:GetText(), full, "content 12 shows the whole page label again")
+    end
+    -- ExportWidth past mark: long tabs widen the dialog, a screen narrower
+    -- than 540 keeps 540, and a wide need stops at the screen.
+    do
+        local lh = merrit.KART.LH
+        local dialog = lh.exportDialog
+        local pack = merrit.KART.L
+        local tabNew, tabAll, markLabel = pack.LH_EXPORT_TAB_NEW, pack.LH_EXPORT_TAB_ALL, pack.LH_EXPORT_MARK
+        local prevScreen = _G.GetScreenWidth
+        local function need(btn)
+            return math.max(48, btn.text:GetUnboundedStringWidth() + 16)
+        end
+        pack.LH_EXPORT_TAB_NEW = "Neue nicht exportierte Awards (%d)"
+        pack.LH_EXPORT_TAB_ALL = "Alle gefilterten Awards dieser Liste (%d)"
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+        layHistory(11, 20)
+        local tabsNeed = need(dialog.btnNew) + 8 + need(dialog.btnAll) + 24
+        local footNeed = need(dialog.btnClose) + 8 + need(dialog.btnMark) + 24
+        T.eq(tabsNeed > footNeed and tabsNeed < _G.GetScreenWidth(), true,
+            "long export tabs need more than the footer and fit the screen")
+        T.eq(dialog:GetWidth() + SLOP >= tabsNeed, true, "long export tabs widen the dialog")
+        pack.LH_EXPORT_TAB_NEW, pack.LH_EXPORT_TAB_ALL = tabNew, tabAll
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+
+        _G.GetScreenWidth = function() return 480 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(need(dialog.btnClose) + 8 + need(dialog.btnMark) + 24 > 540, true,
+            "the export footer at content 20 needs more than 540")
+        T.eq(math.abs(dialog:GetWidth() - 540) <= SLOP, true, "a 480 screen keeps the export width")
+
+        pack.LH_EXPORT_MARK = "Alle diese Eintraege als exportiert markieren (%d)"
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+        _G.GetScreenWidth = function() return 700 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(need(dialog.btnClose) + 8 + need(dialog.btnMark) + 24 > 700, true,
+            "the long mark caption needs more than a 700 screen")
+        T.eq(dialog:GetWidth() <= 700 + SLOP, true, "a 700 screen caps the export width")
+        pack.LH_EXPORT_MARK = markLabel
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+    end
+    -- A footer wider than the columns and the filters widens the window. Its
+    -- need counts the scale track at its floor, the gaps, and the edges, so
+    -- the track sits at 72 and the two-digit page label keeps its room.
+    do
+        local lh = merrit.KART.LH
+        local frame = lh.historyWindow
+        local pack = merrit.KART.L
+        local exportLabel, clearLabel = pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR
+        local prevScreen = _G.GetScreenWidth
+        local rows = {}
+        for i = 1, 40 do
+            rows[i] = {
+                id = "foot-" .. i, epoch = 1, time = 1787097600 + i,
+                item = "Sword", winner = "Ann", reason = "Need", exported = true,
+            }
+        end
+        merrit.env.KART_LootHistory = rows
+        lh._lastFilterSig = nil
+        lh.currentPage = 1
+        pack.LH_BTN_EXPORT_JSON = "JSON exportieren fuer WoWUtils"
+        pack.LH_BTN_CLEAR = "Den ganzen Verlauf leeren"
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+        _G.GetScreenWidth = function() return 2000 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        local tag = "history footer wider than the columns"
+        checkCaptions(20, tag)
+        T.eq(math.abs(frame.scaleSlider:GetWidth() - 72) <= SLOP, true, tag .. " keeps the scale track at 72")
+        local reserve = math.max(96, textWidth(20, string.format(pack.LH_PAGE_INDICATOR, 88, 88)))
+        local room = frame.btnExport:GetLeft() - 8 - (frame.scaleSlider.valueText:GetRight() + 8)
+        T.eq(room + SLOP >= 28 + 6 + reserve + 6 + 28, true, tag .. " keeps room for a two-digit page label")
+        pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR = exportLabel, clearLabel
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+        merrit.env.KART_LootHistory = histRows
+        lh._lastFilterSig = nil
+        lh.currentPage = 1
+    end
+    -- A screen too narrow for the short label even after the track and the
+    -- footer buttons gave up: the scale caption gives all it has, down to a
+    -- pixel, also when it is a short one.
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local title = frame.scaleSlider.title
+        local caption = title:GetText()
+        local prevScreen = _G.GetScreenWidth
+        _G.GetScreenWidth = function() return 400 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(title:GetWidth() <= 1 + SLOP, true, "a 400 screen takes the whole scale caption")
+        title:SetText("S")
+        _G.GetScreenWidth = function() return 400 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(title:GetWidth() <= 1 + SLOP, true, "a 400 screen takes a one-letter scale caption too")
+        title:SetText(caption)
+        layHistory(11, 20)
     end
     layHistory(11, 13)
 
