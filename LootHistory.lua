@@ -1670,7 +1670,7 @@ local function FooterNaturals(f, m)
     local slider = f.scaleSlider
     local value = Measured(f, "150") + 12
     if value < 44 then value = 44 end
-    local ind = Measured(f, string.format(KART.L.LH_PAGE_INDICATOR, 88, 88))
+    local ind = AiredWidth(Measured(f, string.format(KART.L.LH_PAGE_INDICATOR, 88, 88)))
     if ind < IND_MIN then ind = IND_MIN end
     return {
         label = AiredWidth(LabelWidth(slider and slider.title)),
@@ -2278,8 +2278,9 @@ local function PlaceExport(f)
         windows.MoveHeaderLine(f, m.headerH)
         f.headerLine:Show()
     end
-    ButtonWidth(f.btnNew, 180, m)
-    ButtonWidth(f.btnAll, 180, m)
+    -- No cap: ExportWidth already widened the dialog to both tabs.
+    ButtonWidth(f.btnNew, nil, m)
+    ButtonWidth(f.btnAll, nil, m)
     local y = m.headerH + 8
     Anchor(f.btnNew, "TOPLEFT", f, "TOPLEFT", 12, -y)
     Anchor(f.btnAll, "LEFT", f.btnNew, "RIGHT", 8, 0)

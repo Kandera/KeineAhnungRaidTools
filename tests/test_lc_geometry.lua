@@ -2149,6 +2149,10 @@ local ok, err = xpcall(function()
         T.eq(tabsNeed > footNeed and tabsNeed < _G.GetScreenWidth(), true,
             "long export tabs need more than the footer and fit the screen")
         T.eq(dialog:GetWidth() + SLOP >= tabsNeed, true, "long export tabs widen the dialog")
+        for _, tab in ipairs({ dialog.btnNew, dialog.btnAll }) do
+            T.eq(tab:GetWidth() + SLOP >= need(tab), true, "a long export tab keeps its whole caption")
+        end
+        T.eq(dialog.btnAll:GetRight() <= dialog:GetRight() - 12 + SLOP, true, "long export tabs stay inside the dialog")
         pack.LH_EXPORT_TAB_NEW, pack.LH_EXPORT_TAB_ALL = tabNew, tabAll
         RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
 
@@ -2198,7 +2202,7 @@ local ok, err = xpcall(function()
         local tag = "history footer wider than the columns"
         checkCaptions(20, tag)
         T.eq(math.abs(frame.scaleSlider:GetWidth() - 72) <= SLOP, true, tag .. " keeps the scale track at 72")
-        local reserve = math.max(96, textWidth(20, string.format(pack.LH_PAGE_INDICATOR, 88, 88)))
+        local reserve = math.max(96, math.ceil(textWidth(20, string.format(pack.LH_PAGE_INDICATOR, 88, 88))) + 2)
         local room = frame.btnExport:GetLeft() - 8 - (frame.scaleSlider.valueText:GetRight() + 8)
         T.eq(room + SLOP >= 28 + 6 + reserve + 6 + 28, true, tag .. " keeps room for a two-digit page label")
         pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR = exportLabel, clearLabel
