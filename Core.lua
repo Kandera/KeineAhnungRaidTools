@@ -359,7 +359,7 @@ local function OnReadyCheckConfirm(event, arg1, arg2)
         -- Every confirmation, not just our own: this is the snapshot the Rdy column falls back
         -- on once Blizzard clears its own status. Recording the same answer twice under two
         -- tokens is harmless -- both resolve to the same name and the same value.
-        local n = UnitName(arg1)
+        local n = KAUtil.ReadableString(UnitName(arg1))
         if n and KART.ReadyCheckStatus then
             KART.ReadyCheckStatus[n] = isReady and "ready" or "notready"
         end
