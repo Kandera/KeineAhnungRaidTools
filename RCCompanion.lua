@@ -494,8 +494,15 @@ function RC.PushCouncilToRC()
     if not KART_Settings then return end
     if not RC.IsActive() then return end
     if not UnitIsGroupLeader("player") or not RC.IsRCLoaded() then return end
+    local guids = RC.ResolvedCouncilGUIDs()
+    -- Names in the field, none of them in the group yet: the roster right after a
+    -- reload, or a name still being typed. RC keeps its council and the next roster
+    -- pass writes. An empty field still clears it.
+    if #guids == 0 and #RC.SplitCouncilField(KART_Settings.rcCouncilMembers or "") > 0 then
+        return
+    end
     local addon = RC.GetAddon()
-    addon.db.profile.council = RC.ResolvedCouncilGUIDs()
+    addon.db.profile.council = guids
     local ml = _G.RCLootCouncilML
     if not ml then return end
     CallMLMethod(ml, "UpdateGroupCouncil")
@@ -517,6 +524,11 @@ function RC.ForcePushCouncil()
     end
     local tokens = RC.SplitCouncilField(KART_Settings.rcCouncilMembers or "")
     local guids = RC.ResolvedCouncilGUIDs()
+    if #guids == 0 and #tokens > 0 then
+        print(L.RC_SYNC_NONE_IN_GROUP
+            or "|cffff0000KART:|r No council name is in the group. RC's council stays as it was.")
+        return false
+    end
     RC.PushCouncilToRC()
     print(string.format(L.RC_SYNC_COUNCIL_DONE or "|cff00ff00KART:|r Council synced: %d of %d names.",
         #guids, #tokens))

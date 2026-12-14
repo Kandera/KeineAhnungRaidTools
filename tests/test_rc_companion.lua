@@ -70,6 +70,51 @@ do
     T.eq(KARTTEST.rcCouncilSent, 0, "and sends no council")
 end
 
+-- Names in the field but none in the group yet (the roster right after a reload).
+-- RC keeps its council until a pass resolves someone. An empty field still clears it.
+do
+    local field = KART_Settings.rcCouncilMembers
+    KART_Settings.rcCouncilMembers = "Bobby"
+    KARTTEST.SetRaid({
+        { name = "Lead", guid = "Player-1-AAAA", nickname = "Lead", leader = true },
+    })
+    KARTTEST.activeUnit = "raid1"
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    RC.PushCouncilToRC()
+    T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" },
+        "a push that resolves none of the field's names leaves RC's council alone")
+    T.eq(KARTTEST.rcCouncilSent, 0, "and sends no council")
+    local printed = {}
+    local realPrint = _G.print
+    _G.print = function(msg) printed[#printed + 1] = msg end
+    local forced = RC.ForcePushCouncil()
+    _G.print = realPrint
+    T.eq(forced, false, "the sync button reports that no name is in the group")
+    T.truthy(printed[1] and printed[1]:find("No council name is in the group", 1, true),
+        "and says so: " .. tostring(printed[1]))
+    T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" }, "and leaves RC's council alone")
+    T.eq(KARTTEST.rcCouncilSent, 0, "and sends no council")
+
+    KARTTEST.SetRaid({
+        { name = "Lead", guid = "Player-1-AAAA", nickname = "Lead", leader = true },
+        { name = "Bob",  guid = "Player-1-BBBB", nickname = "Bobby" },
+    })
+    KARTTEST.activeUnit = "raid1"
+    RC.PushCouncilToRC()
+    T.deep_eq(RCLootCouncil.db.profile.council, { "Player-1-BBBB" },
+        "the next pass that resolves a name writes RC's council")
+    T.eq(KARTTEST.rcCouncilSent, 1, "and sends it")
+
+    KART_Settings.rcCouncilMembers = ""
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    RC.PushCouncilToRC()
+    T.deep_eq(RCLootCouncil.db.profile.council, {}, "an empty field clears RC's council")
+    T.eq(KARTTEST.rcCouncilSent, 1, "and sends the empty council")
+    KART_Settings.rcCouncilMembers = field
+end
+
 -- Non-lead must not write.
 RCLootCouncil.db.profile.council = { "keep-me" }
 KARTTEST.rcCouncilSent = 0
