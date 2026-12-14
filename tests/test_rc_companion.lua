@@ -112,6 +112,14 @@ do
     RC.PushCouncilToRC()
     T.deep_eq(RCLootCouncil.db.profile.council, {}, "an empty field clears RC's council")
     T.eq(KARTTEST.rcCouncilSent, 1, "and sends the empty council")
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    _G.print = function() end
+    forced = RC.ForcePushCouncil()
+    _G.print = realPrint
+    T.eq(forced, true, "the sync button clears RC's council from an empty field")
+    T.deep_eq(RCLootCouncil.db.profile.council, {}, "and RC's council is empty")
+    T.eq(KARTTEST.rcCouncilSent, 1, "and it is sent")
     KART_Settings.rcCouncilMembers = field
 end
 
