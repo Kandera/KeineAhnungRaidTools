@@ -488,6 +488,10 @@ function RC.HandleAwardRequest(payload, ctx)
 end
 
 function RC.PushCouncilToRC()
+    -- LootCouncilLoot.lua binds at file load, before ADDON_LOADED creates KART_Settings.
+    -- A leader who reloads in a raid reaches here then. Pushing an empty field would
+    -- clear RC's council, so wait for the roster pass after the settings load.
+    if not KART_Settings then return end
     if not RC.IsActive() then return end
     if not UnitIsGroupLeader("player") or not RC.IsRCLoaded() then return end
     local addon = RC.GetAddon()
@@ -520,6 +524,9 @@ function RC.ForcePushCouncil()
 end
 
 function RC.OnRosterUpdate()
+    -- Before ADDON_LOADED (the council bind at file load) there are no settings.
+    -- IsActive would read that as "RC path on" and push and hook too early.
+    if not KART_Settings then return end
     -- The sheet send runs before enablement, so a raid that just formed
     -- refills the card from the saved sheet.
     if KART.LC and KART.LC.ConsiderAutoSend then KART.LC.ConsiderAutoSend() end

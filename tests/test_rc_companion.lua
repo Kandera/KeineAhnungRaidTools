@@ -49,6 +49,27 @@ T.deep_eq(RCLootCouncil.db.profile.council, { "Player-1-BBBB" },
     "only nicks whose current alt is in the raid are pushed")
 T.eq(KARTTEST.rcCouncilSent, 1, "lead sends RC council after a push")
 
+-- A leader who reloads in a raid binds at file load, before ADDON_LOADED creates
+-- KART_Settings (BugSack 2026-12-14: RCCompanion ResolvedCouncilGUIDs indexed nil).
+do
+    local settings = _G.KART_Settings
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    local wrap, wraps = RC.SyncAwardWrap, 0
+    RC.SyncAwardWrap = function(...) wraps = wraps + 1 return wrap(...) end
+    _G.KART_Settings = nil
+    local ok, err = pcall(function()
+        RC.PushCouncilToRC()
+        RC.OnRosterUpdate()
+    end)
+    _G.KART_Settings = settings
+    RC.SyncAwardWrap = wrap
+    T.eq(wraps, 0, "a roster pass before ADDON_LOADED hooks nothing in RC")
+    T.truthy(ok, "a leader's council push before ADDON_LOADED does not error: " .. tostring(err))
+    T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" }, "and leaves RC's council alone")
+    T.eq(KARTTEST.rcCouncilSent, 0, "and sends no council")
+end
+
 -- Non-lead must not write.
 RCLootCouncil.db.profile.council = { "keep-me" }
 KARTTEST.rcCouncilSent = 0
