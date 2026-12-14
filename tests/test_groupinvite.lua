@@ -91,6 +91,24 @@ do
     T.eq(#got, 0, "and invites nobody -- its text was never readable, so there is no keyword to match")
 end
 
+-- A readable keyword from a secret sender. CHAT_MSG_WHISPER's playerName is not NeverSecret.
+do
+    local sender = "Verdeckt-TarrenMill"
+    KARTTEST.secretValues[sender] = true
+    KARTTEST.ClearChat()
+    local ok, got = Invite("inv", sender)
+    T.truthy(ok, "a secret sender is handled without error")
+    T.eq(#got, 0, "and is not invited")
+    T.eq(#KARTTEST.chat, 0, "and gets no reply")
+    -- The stub string cannot throw on == "", so the line hook holds the order.
+    local hookOk, where = KARTTEST.NoBareSecretCompare({ ["@GroupLogic.lua"] = true }, function()
+        KART.MaybeInviteAutoReply(sender, "FULL", "CHAT_MSG_WHISPER")
+    end)
+    T.truthy(hookOk, "MaybeInviteAutoReply asks IsSecret before the empty check: " .. tostring(where))
+    T.eq(#KARTTEST.chat, 0, "and whispers nothing to a secret sender")
+    KARTTEST.secretValues[sender] = nil
+end
+
 -- KAUtil.IsSecret itself, including the clients that have no such API ---------------------------
 do
     local s = "whatever"
