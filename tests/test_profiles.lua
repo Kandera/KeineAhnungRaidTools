@@ -124,6 +124,23 @@ do
     T.eq(env.KART_Settings.lcSheet.distributor, "Player-1-A", "loading a profile keeps the live sheet")
 end
 
+-- A running break is not a preference either ----------------------------------------------------------
+do
+    Settings({ lcVoteSeconds = 30, breakEndsAt = 5000 })
+    KART.SaveProfile("onbreak")
+    T.is_nil(env.KART_Profiles.onbreak.breakEndsAt, "a profile does not store the break end")
+    T.eq(env.KART_Settings.breakEndsAt, 5000, "saving leaves the running break")
+
+    env.KART_Profiles.oldbreak = { lcVoteSeconds = 20, breakEndsAt = 9999 }
+    KART.LoadProfile("oldbreak")
+    T.eq(env.KART_Settings.lcVoteSeconds, 20, "a profile with a stale break end still loads")
+    T.eq(env.KART_Settings.breakEndsAt, 5000, "loading a profile keeps the running break")
+
+    env.KART_Settings.breakEndsAt = nil
+    KART.LoadProfile("oldbreak")
+    T.is_nil(env.KART_Settings.breakEndsAt, "a stale break end does not start a break")
+end
+
 -- The language branch --------------------------------------------------------------------------------
 do
     Settings({ language = "deDE" })
