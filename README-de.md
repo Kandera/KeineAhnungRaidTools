@@ -67,7 +67,7 @@ Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcou
 
 KART ergänzt drei Hooks auf dem RC-Weg:
 
-*   **Council per Nickname:** Im Loot-Reiter trägt der Raidlead Council als NSRT-Nicknames (oder Charakternamen) ein. KART schreibt nur die GUIDs von Mitgliedern, deren aktueller Alt im Raid steht, in RCs Council-Liste.
+*   **Council per Nickname:** Im Loot-Reiter trägt der Raidlead Council als NSRT-Nicknames (oder Charakternamen) ein. KART schreibt nur die GUIDs von Mitgliedern, deren aktueller Alt im Raid steht, in RCs Council-Liste. Solange keiner der eingetragenen Namen in der Gruppe ist, bleibt RCs Liste, wie sie war.
 *   **Award-Weiterleitung:** Council klickt Award in RC; KART flüstert dem Raidlead, dessen Client RCs `Award()` aufruft, während der Lead weiter handelt.
 *   **Trade-Erinnerung für Gewinner:** Wenn du ein Item gewinnst, listet ein kleines Fenster, was dir noch zusteht, damit du zum Lead laufen kannst. Eine Zeile fällt weg, sobald du das Item im Trade wirklich bekommst. Der Lead nutzt weiter RCs Trade-UI. Schalter im Loot-Reiter (standardmäßig an); `/kart owed` öffnet die Liste erneut.
 

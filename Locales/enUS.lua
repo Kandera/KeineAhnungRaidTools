@@ -232,6 +232,7 @@ KART.L_enUS = {
     RC_SYNC_COUNCIL_DONE = "|cff00ff00KART:|r Council synced: %d of %d names.",
     RC_SYNC_NOT_LEAD = "|cffff0000KART:|r Only the raid leader can sync the council to RCLootCouncil.",
     RC_SYNC_NOT_LOADED = "|cffff0000KART:|r RCLootCouncil is not loaded — cannot sync the council.",
+    RC_SYNC_NONE_IN_GROUP = "|cffff0000KART:|r No council name is in the group. RC's council stays as it was.",
     RC_SET_SHOW_NICKNAMES = "Show Northern Sky Raid Tools nicknames in RC voting frame",
     RC_DESC_SHOW_NICKNAMES = "Displays each candidate's NSRT nickname instead of their character name in the RC voting frame. Falls back to the character name for anyone without a nickname set, or if NSRT isn't installed.",
     RC_SET_OWED_REMINDER = "Show a trade reminder when I win an item",

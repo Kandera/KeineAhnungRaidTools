@@ -67,7 +67,7 @@ On the RC path, **install [RCLootCouncil](https://www.curseforge.com/wow/addons/
 
 KART adds three hooks on the RC path:
 
-*   **Council by nickname:** On the Loot tab, the raid leader lists council as NSRT nicknames (or character names). KART pushes only GUIDs of members whose current alt is in the raid into RC's council list.
+*   **Council by nickname:** On the Loot tab, the raid leader lists council as NSRT nicknames (or character names). KART pushes only GUIDs of members whose current alt is in the raid into RC's council list. While none of the listed names is in the group, RC's list stays as it was.
 *   **Award relay:** Council clicks Award in RC; KART whispers the raid leader, whose client calls RC's `Award()` so the lead can keep trading.
 *   **Winner trade reminder:** When you win an item, a small window lists what you are owed so you can walk to the lead. A row drops when you actually receive that item in trade. The lead still uses RC's Trade UI. Toggle on the Loot tab (on by default); `/kart owed` reopens it.
 

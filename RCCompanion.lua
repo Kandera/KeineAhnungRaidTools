@@ -488,10 +488,21 @@ function RC.HandleAwardRequest(payload, ctx)
 end
 
 function RC.PushCouncilToRC()
+    -- LootCouncilLoot.lua binds at file load, before ADDON_LOADED creates KART_Settings.
+    -- A leader who reloads in a raid reaches here then, and ResolvedCouncilGUIDs would
+    -- index the missing settings and error. Wait for the pass after the settings load.
+    if not KART_Settings then return end
     if not RC.IsActive() then return end
     if not UnitIsGroupLeader("player") or not RC.IsRCLoaded() then return end
+    local guids = RC.ResolvedCouncilGUIDs()
+    -- Names in the field, none of them in the group yet: the roster right after a
+    -- reload, or a name still being typed. RC keeps its council and the next roster
+    -- pass writes. An empty field still clears it.
+    if #guids == 0 and #RC.SplitCouncilField(KART_Settings.rcCouncilMembers or "") > 0 then
+        return
+    end
     local addon = RC.GetAddon()
-    addon.db.profile.council = RC.ResolvedCouncilGUIDs()
+    addon.db.profile.council = guids
     local ml = _G.RCLootCouncilML
     if not ml then return end
     CallMLMethod(ml, "UpdateGroupCouncil")
@@ -513,6 +524,11 @@ function RC.ForcePushCouncil()
     end
     local tokens = RC.SplitCouncilField(KART_Settings.rcCouncilMembers or "")
     local guids = RC.ResolvedCouncilGUIDs()
+    if #guids == 0 and #tokens > 0 then
+        print(L.RC_SYNC_NONE_IN_GROUP
+            or "|cffff0000KART:|r No council name is in the group. RC's council stays as it was.")
+        return false
+    end
     RC.PushCouncilToRC()
     print(string.format(L.RC_SYNC_COUNCIL_DONE or "|cff00ff00KART:|r Council synced: %d of %d names.",
         #guids, #tokens))
@@ -520,6 +536,12 @@ function RC.ForcePushCouncil()
 end
 
 function RC.OnRosterUpdate()
+    -- Before ADDON_LOADED (the council bind at file load) there are no settings.
+    -- IsActive would read that as "RC path on" and push and hook too early.
+    -- The pass this skips comes back from LC.SyncBound at ADDON_LOADED, which runs
+    -- its off branch a second time only because FlagOn is nil, not false, until
+    -- the settings exist. tests/test_nilload.lua pins that push.
+    if not KART_Settings then return end
     -- The sheet send runs before enablement, so a raid that just formed
     -- refills the card from the saved sheet.
     if KART.LC and KART.LC.ConsiderAutoSend then KART.LC.ConsiderAutoSend() end

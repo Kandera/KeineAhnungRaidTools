@@ -18,6 +18,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Flüstern aus dem Fenster warten ebenfalls, und es sagt, wie viele nach dem Kampf gesendet werden. Eine Spott-Ansage in der Sperre entfällt.
 - **Ein hängender Handel wird aufgeschrieben.** /kart probe trade off schaltet das ab.
 - **Scrollleisten der Council-Fenster lassen sich ziehen.**
+- **Das RC-Council wird nicht mehr geleert, solange noch keiner der Council-Namen in der Gruppe ist.** „An RC senden“ sagt das an.
 - **Escape und der Schließen-Knopf verstecken das Council-Fenster.** Sie lassen keine minimierte Leiste stehen. Der Minimieren-Knopf tut das weiter.
 - **Council-Text wächst mit der Schrift wieder.** Eine verengte Zeile wird neu gemessen und bleibt nicht bei „…“. Der Abstimm-Titel bleibt ganz, wenn Platz ist; die Test-Marke wird zuerst gekürzt.
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard (die Regler gibt es seit Juli nicht mehr).** Alte gespeicherte Werte gelten nicht mehr.

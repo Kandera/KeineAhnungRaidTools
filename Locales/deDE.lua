@@ -232,6 +232,7 @@ KART.L_deDE = {
     RC_SYNC_COUNCIL_DONE = "|cff00ff00KART:|r Council synchronisiert: %d von %d Namen.",
     RC_SYNC_NOT_LEAD = "|cffff0000KART:|r Nur der Schlachtzugsleiter kann das Council an RCLootCouncil senden.",
     RC_SYNC_NOT_LOADED = "|cffff0000KART:|r RCLootCouncil ist nicht geladen — Council kann nicht synchronisiert werden.",
+    RC_SYNC_NONE_IN_GROUP = "|cffff0000KART:|r Kein Council-Name ist in der Gruppe. Das RC-Council bleibt, wie es ist.",
     RC_SET_SHOW_NICKNAMES = "Northern Sky Raid Tools Nicknames im RC-Abstimmungsfenster anzeigen",
     RC_DESC_SHOW_NICKNAMES = "Zeigt im RC-Abstimmungsfenster den NSRT-Nickname statt des Charakternamens an. Fällt automatisch auf den Charakternamen zurück, wenn kein Nickname gesetzt ist oder NSRT nicht installiert ist.",
     RC_SET_OWED_REMINDER = "Trade-Erinnerung anzeigen, wenn ich ein Item gewinne",
