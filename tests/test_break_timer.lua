@@ -704,7 +704,56 @@ do
         T.is_nil(env.KART_Settings.breakEndsAt, "a stamp past an hour is cleared")
     end
 
+    -- Only this addon's own ADDON_LOADED restores. A later addon's load does not reopen
+    -- a break the stamp still names.
+    BT.OnCancel()
+    local later = GetServerTime() + 5
+    env.KART_Settings.breakEndsAt = later
+    Hear("ADDON_LOADED", "SomeOtherAddon")
+    T.eq(BT.frame:IsShown(), false, "another addon's ADDON_LOADED does not restore the break")
+    T.eq(env.KART_Settings.breakEndsAt, later, "and leaves the stamp for the own load")
+    Hear("ADDON_LOADED", "KeineAhnungRaidTools")
+    T.eq(BT.frame:IsShown(), true, "the own ADDON_LOADED restores it")
+
     env.PlaySound = nil
     env._sounds = nil
     BT.OnCancel()
+end
+
+-- Forever may not know the countdown event. RegisterEvent on an unknown name errors there,
+-- and the file must still load and still restore a break.
+do
+    local unknown = { START_PLAYER_COUNTDOWN = true, CANCEL_PLAYER_COUNTDOWN = true }
+    local made = {}
+    local fenv = setmetatable({}, { __index = env })
+    fenv.KART_Settings = { breakShowImages = false }
+    fenv.SlashCmdList = {}
+    fenv.CreateFrame = function(...)
+        local f = CreateFrame(...)
+        made[f] = true
+        local register = f.RegisterEvent
+        f.RegisterEvent = function(self, event)
+            if unknown[event] then error("Attempt to register unknown event \"" .. event .. "\"") end
+            return register(self, event)
+        end
+        return f
+    end
+    local fkart = setmetatable({ RegisterModule = false }, { __index = KART })
+    fenv.KART = fkart
+    local chunk = assert(loadstring(assert(io.open("BreakTimer.lua", "r"):read("*a")), "@BreakTimer.lua"))
+    setfenv(chunk, fenv)
+    local ok, err = pcall(chunk, "KeineAhnungRaidTools", fkart)
+    T.eq(ok, true, "BreakTimer.lua loads where the countdown event is unknown: " .. tostring(err))
+    local heard = {}
+    for i = #KARTTEST.eventFrames, 1, -1 do
+        local reg = KARTTEST.eventFrames[i]
+        if made[reg.frame] then
+            heard[reg.event] = true
+            table.remove(KARTTEST.eventFrames, i)
+        end
+    end
+    T.truthy(heard.ADDON_LOADED, "that load still listens for its own ADDON_LOADED")
+    T.truthy(heard.PLAYER_ENTERING_WORLD, "and for the zone change")
+    T.is_nil(heard.START_PLAYER_COUNTDOWN, "and skips the unknown countdown event")
+    if ok and fkart.BT and fkart.BT.frame then fkart.BT.frame:Hide() end
 end

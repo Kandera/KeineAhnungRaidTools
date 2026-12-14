@@ -541,3 +541,48 @@ do
     S.keybinds = nil
     S.pullTimerDuration = nil
 end
+
+-- Forever may not know the countdown events. RegisterEvent on an unknown name errors there, and
+-- the bar must still load. Another client loads its own copy so this one's frames stay as they are.
+do
+    local other = sim.byName.Merrit
+    local env = other.env
+    local unknown = { START_PLAYER_COUNTDOWN = true, CANCEL_PLAYER_COUNTDOWN = true }
+    local made = {}
+    local savedCreate = rawget(env, "CreateFrame")
+    -- Named frames land in _G. Keep this client's, so nothing after this test reaches Merrit's bar.
+    local savedNamed = {}
+    for k, v in pairs(_G) do
+        if type(k) == "string" and k:find("^KART_") then savedNamed[k] = v end
+    end
+    env.CreateFrame = function(...)
+        local f = (savedCreate or CreateFrame)(...)
+        made[f] = true
+        local register = f.RegisterEvent
+        f.RegisterEvent = function(self, event)
+            if unknown[event] then error("Attempt to register unknown event \"" .. event .. "\"") end
+            return register(self, event)
+        end
+        return f
+    end
+    local ok, err = RaidSim.As(other, function()
+        other.KART.CreateTabTitle = other.KART.CreateTabTitle or function() end
+        local chunk = assert(loadstring(assert(io.open("RaidleadBar.lua", "r"):read("*a")), "@RaidleadBar.lua"))
+        setfenv(chunk, env)
+        return pcall(chunk, "KeineAhnungRaidTools", other.KART)
+    end)
+    env.CreateFrame = savedCreate
+    T.eq(ok, true, "RaidleadBar.lua loads where the countdown events are unknown: " .. tostring(err))
+    T.truthy(other.KART.PullBtn, "and still builds the pull button")
+    local heard = {}
+    for i = #KARTTEST.eventFrames, 1, -1 do
+        local reg = KARTTEST.eventFrames[i]
+        if made[reg.frame] then
+            heard[reg.event] = true
+            table.remove(KARTTEST.eventFrames, i)
+        end
+    end
+    T.is_nil(heard.START_PLAYER_COUNTDOWN, "the unknown start event is skipped")
+    T.is_nil(heard.CANCEL_PLAYER_COUNTDOWN, "the unknown cancel event is skipped")
+    for k, v in pairs(savedNamed) do _G[k] = v end
+end
