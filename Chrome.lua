@@ -239,6 +239,7 @@ KART.InGameChangelog = {
             "**Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved, and the Loot tab says what is prepared.",
             "**The Loot tab opens loot history.** The button under the status line opens it on KART, on RC, and while the path is off.",
             "**The council panel opens loot history.** A History button in the footer stays after the session ends.",
+            "**A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**",
         },
     },
     {

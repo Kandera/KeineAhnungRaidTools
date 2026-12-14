@@ -2115,6 +2115,61 @@ KARTTEST.secretValues = {}
 function _G.issecretvalue(value)
     return KARTTEST.secretValues[value] == true
 end
+
+-- Equality on a secret throws in the client. Lua 5.1 never calls __eq against nil or
+-- across types, so a line hook stands in: it fails when a line in a watched source
+-- compares a local that holds a secret with nil or "" and the same line has not asked
+-- IsSecret first. watched is a set of chunk names ("@File.lua"). Returns ok, where.
+do
+    local sources = {}
+    local function SourceLines(source)
+        if sources[source] then return sources[source] end
+        local lines = {}
+        local handle = assert(io.open(source:sub(2), "r"))
+        for line in handle:lines() do lines[#lines + 1] = line end
+        handle:close()
+        sources[source] = lines
+        return lines
+    end
+    local function LocalValue(level, name)
+        local i = 1
+        local found, value = false, nil
+        while true do
+            local n, v = debug.getlocal(level, i)
+            if not n then break end
+            if n == name then found, value = true, v end
+            i = i + 1
+        end
+        return found, value
+    end
+    local COMPARES = {
+        "()([%a_][%w_]*)%s*[=~]=%s*nil",
+        '()([%a_][%w_]*)%s*[=~]=%s*""',
+    }
+    function KARTTEST.NoBareSecretCompare(watched, fn)
+        local bad
+        -- LuaJIT keeps one global hook. Put back whatever ran before (luacov under
+        -- KART_COVERAGE), or every later test file loses its line coverage.
+        local prevHook, prevMask, prevCount = debug.gethook()
+        debug.sethook(function(_, lineNo)
+            local info = debug.getinfo(2, "S")
+            if bad or not info or not watched[info.source] then return end
+            local line = SourceLines(info.source)[lineNo] or ""
+            for _, pattern in ipairs(COMPARES) do
+                for at, name in line:gmatch(pattern) do
+                    local found, value = LocalValue(3, name)
+                    local asked = line:find("IsSecret(" .. name .. ")", 1, true)
+                    if found and KARTTEST.secretValues[value] and not (asked and asked < at) then
+                        bad = info.source .. ":" .. lineNo
+                    end
+                end
+            end
+        end, "l")
+        local ok, err = pcall(fn)
+        if prevHook then debug.sethook(prevHook, prevMask, prevCount) else debug.sethook() end
+        return ok and bad == nil, bad or err
+    end
+end
 -- WoW exposes Lua's os.date under this name. The loot-history export formats every row's date and
 -- time through it, which is why that whole path had never run here before 2026-08-01.
 _G.date = os.date
