@@ -15,7 +15,7 @@ Alle automatischen Gruppen-Funktionen in einem Tab:
 ### 2. Raidlead-Leiste
 Eine kompakte, verschiebbare Leiste:
 *   **Schlachtzugs-Symbole** und **Welt-Marker.** Rechtsklick auf einen Marker in der Leiste löscht genau diesen Marker.
-*   **Ready-Check** und ein nativer **Pull-Timer** (kein BigWigs/DBM; Standard 10 Sekunden).
+*   **Ready-Check** und ein nativer **Pull-Timer** (kein BigWigs/DBM; Standard 10 Sekunden). Der Knopf zeigt einen laufenden Countdown, ein Klick bricht ihn ab.
 *   **Look:** Skalierung, Button-Größe, Deckkraft und Ebene (auch unter der Weltkarte). Optional automatisch im Kampf ausblenden. Optional Blizzards Raid-Manager ausblenden, solange die Leiste an ist; Northern Sky bleibt.
 *   **Tastenbelegung** im Raidlead-Tab (Ready-Check, Welt-Marker löschen, Pull-Timer, Buff-Checker). Einmal gesetzt, funktionieren die Bindings auch während einer Kampfsperre.
 
@@ -84,7 +84,7 @@ In dieser Gilde ist KART raidpflichtig. Auf dem Standardweg brauchen die anderen
 Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 *   **Buff-Checker:** Intelligenz, Ausdauer, Mal der Wildnis und ein Paladin-Segen in ihren Vanilla-Rängen; Essen, Fläschchen oder Elixier, Gesundheitsstein, Haltbarkeit. Jedes Waffenöl und jede Verzauberung zählt, ein Zauberstab braucht kein Zielfernrohr. Advanced zeigt Itemlevel, Öl, Verzauberungen und WowUtils.
 *   **Auto-Combat-Log:** Raids und Dungeons.
-*   **Pausentimer:** `/kartbreak <Minuten>`, mit oder ohne Bossmod. Die Pausenbilder sind ein Schalter in den Einstellungen.
+*   **Pausentimer:** `/kartbreak <Minuten>`, mit oder ohne Bossmod. Die Pausenbilder sind ein Schalter in den Einstellungen. Ein Pull-Countdown schließt das Fenster. Am Ende kommt ein Ton, und ein Reload behält die Restzeit.
 *   **CoTank:** Vanilla-Spotts und -Defensives. Die Main-Tank-Markierung im Raid zählt als Tank, wenn niemand eine Rolle setzt.
 *   Loot Council und Loot-Historie bleiben auf Retail.
 
