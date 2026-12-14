@@ -318,7 +318,10 @@ local function OnReadyCheck(_, arg1)
         local n = UnitName(unit)
         if n then KART.ReadyCheckStatus[n] = "waiting" end
     end
-    if arg1 then KART.ReadyCheckStatus[arg1:match("([^%-]+)") or arg1] = "ready" end
+    -- READY_CHECK is SecretInChatMessagingLockdown (PartyInfoDocumentation.lua.annotated.lua:711).
+    -- In a running key or boss the initiator is secret and stays "waiting"; the rest still runs.
+    local initiator = KAUtil.ReadableString(arg1)
+    if initiator then KART.ReadyCheckStatus[initiator:match("([^%-]+)") or initiator] = "ready" end
     -- Also gate on the module toggle: ShowBuffCheck itself refuses and prints
     -- BC_MODULE_DISABLED_MSG when the module is off, which would spam chat on every single ready
     -- check for anyone who enabled "show on ready check" without enabling the module.
