@@ -328,7 +328,7 @@ function BT.Restore()
     local settings = KART_Settings
     local ends = settings and settings.breakEndsAt
     if type(ends) ~= "number" then
-        if settings and ends ~= nil then settings.breakEndsAt = nil end
+        if settings then settings.breakEndsAt = nil end
         return
     end
     local now = (type(GetServerTime) == "function" and GetServerTime()) or 0

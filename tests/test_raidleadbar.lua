@@ -537,6 +537,14 @@ do
     if cd then T.eq(cd.duration, 5, "that swipe uses the remaining time") end
     Cancel()
 
+    -- A client without DoCountdown: the click does nothing and says nothing.
+    C_PartyInfo.DoCountdown = nil
+    local printed = {}
+    me.env.print = function(msg) printed[#printed + 1] = msg end
+    As(function() KARTTEST.Click(btn, "LeftButton") end)
+    T.eq(#printed, 0, "without DoCountdown a click prints no failure")
+    me.env.print = nil
+
     if saved then C_PartyInfo.DoCountdown = saved else C_PartyInfo.DoCountdown = nil end
     S.keybinds = nil
     S.pullTimerDuration = nil
