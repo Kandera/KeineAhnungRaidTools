@@ -526,6 +526,9 @@ end
 function RC.OnRosterUpdate()
     -- Before ADDON_LOADED (the council bind at file load) there are no settings.
     -- IsActive would read that as "RC path on" and push and hook too early.
+    -- The pass this skips comes back from LC.SyncBound at ADDON_LOADED, which runs
+    -- its off branch a second time only because FlagOn is nil, not false, until
+    -- the settings exist. tests/test_nilload.lua pins that push.
     if not KART_Settings then return end
     -- The sheet send runs before enablement, so a raid that just formed
     -- refills the card from the saved sheet.

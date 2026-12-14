@@ -2013,6 +2013,10 @@ function LC.SyncBound()
         -- The companion skipped its hooks while the council was on. One roster pass
         -- installs them. No roster event has to arrive first, and RC_AWARD stays
         -- registered only from RC.Enable.
+        -- FlagOn is nil without settings, so the file-load call flips hooksOn
+        -- false -> nil and the ADDON_LOADED call nil -> false. That second off pass
+        -- is the roster pass that pushes the council to RC after a reload, because
+        -- RC.OnRosterUpdate skipped the first one. A boolean FlagOn would drop it.
         local rc = KART.RC
         if rc and rc.OnRosterUpdate then rc.OnRosterUpdate() end
     end

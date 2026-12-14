@@ -123,6 +123,17 @@ local function Run(leader, rcLoaded)
     env.KART_Settings = { rcCouncilMembers = "Bobby" }
     ok, err = pcall(KARTTEST.FireEvent, "ADDON_LOADED", ADDON)
     T.eq(ok, true, label .. ": ADDON_LOADED runs: " .. tostring(err))
+    -- The second SyncBound at ADDON_LOADED runs the off branch, and its roster pass
+    -- is the push. It runs only because FlagOn went nil -> false.
+    if rcLoaded and leader then
+        T.deep_eq(RCLootCouncil.db.profile.council, { "Player-1-BBBB" },
+            label .. ": ADDON_LOADED pushes the council to RC")
+        T.eq(KARTTEST.rcCouncilSent, 1, label .. ": and sends it once")
+    elseif rcLoaded then
+        T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" },
+            label .. ": ADDON_LOADED leaves RC's council alone")
+        T.eq(KARTTEST.rcCouncilSent, 0, label .. ": and sends none")
+    end
 end
 
 Run(true, true)
