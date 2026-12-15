@@ -30,7 +30,7 @@ if [ -n "$symbols" ]; then
   echo "== Gate 1: leftover KART.<moved symbol> references =="
   # .lua and .luarocks are the check workflow's toolchain, sitting in the workspace
   # by the time this runs. They are not the addon.
-  if grep -rnE "KART\.($symbols)\b" --include='*.lua' --exclude-dir=.lua --exclude-dir=.luarocks . ; then
+  if grep -rnE "KART\.($symbols)\b" --include='*.lua' --exclude-dir=.lua --exclude-dir=.luarocks --exclude-dir=archive . ; then
     echo "FAIL: the references above must be rewritten to their library." >&2
     fail=1
   else
@@ -50,7 +50,7 @@ else
 fi
 
 echo "== Gate 3: KART.<x> alias declarations (informational, does not affect exit code) =="
-if ! grep -rnE '^[[:space:]]*local[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*KART(\.[A-Za-z_][A-Za-z0-9_]*)+[[:space:]]*(--.*)?$' --include='*.lua' --exclude-dir=.lua --exclude-dir=.luarocks . ; then
+if ! grep -rnE '^[[:space:]]*local[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*=[[:space:]]*KART(\.[A-Za-z_][A-Za-z0-9_]*)+[[:space:]]*(--.*)?$' --include='*.lua' --exclude-dir=.lua --exclude-dir=.luarocks --exclude-dir=archive . ; then
   echo "none found"
 fi
 

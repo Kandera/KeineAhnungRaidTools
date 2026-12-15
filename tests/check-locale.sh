@@ -46,10 +46,11 @@ if [ -n "$only_de" ]; then
 fi
 
 # Keys referenced from addon code. Locales/ defines them, Libs/ is vendored, tests/ builds
-# its own fixtures -- none of the three are call sites.
+# its own fixtures, and archive/ is the gitignored local store with old 3.x code -- none of
+# the four are call sites.
 grep -rhoE '\bL\.[A-Z][A-Z0-9_]+\b|\bL\["[A-Z][A-Z0-9_]+"\]' \
         --include='*.lua' --exclude-dir=Libs --exclude-dir=Locales --exclude-dir=tests \
-        --exclude-dir=.lua --exclude-dir=.luarocks . \
+        --exclude-dir=.lua --exclude-dir=.luarocks --exclude-dir=archive . \
     | sed -E 's/^L\.//; s/^L\["//; s/"\]$//' \
     | sort -u > /tmp/kart_used.txt
 
