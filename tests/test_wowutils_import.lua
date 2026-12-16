@@ -169,6 +169,20 @@ do
     T.truthy(WU.IndexForEncounter(3492, "Heroic"), "and is added")
 end
 
+-- A Notes row invite marks that boss for the tonight strip.
+do
+    FreshImportState()
+    WU.ReplaceImportedText(Block(3470, "Mythic", "Nekzali", "A-Realm")
+        .. Block(3492, "Mythic", "Ulatek", "B-Realm"))
+    WU.activeBossIdx = nil
+    local savedInvite, got = KART.InviteNameList, nil
+    KART.InviteNameList = function(players) got = players end
+    WU.InviteRoster({ encounterID = 3492, difficulty = "Mythic", name = "Ulatek", players = { "B-Realm" } })
+    KART.InviteNameList = savedInvite
+    T.eq(got and got[1], "B-Realm", "a row invite sends the row's roster")
+    T.eq(WU.activeBossIdx, WU.IndexForEncounter(3492, "Mythic"), "the strip follows the invited row")
+end
+
 -- One NSRT note body as a roster.
 do
     local body = "EncounterID:3492;Difficulty:Mythic;Name:Ulatek\n"
@@ -177,6 +191,15 @@ do
     T.eq(r and #r.players, 2, "comma list, empty slot dropped")
     T.eq(r and r.name, "Ulatek", "roster carries the note's name")
     T.is_nil(WU.RosterFromText(body, 3492, "Heroic"), "wrong difficulty is no roster")
+    local tail = WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\n"
+        .. "invitelist:A-Realm,B-Realm,C-Realm\ntime:0;text:x;\n", 3492, "Mythic")
+    T.eq(tail and tail.players[3], "C-Realm", "the list ends at its line, not at the next ';'")
+    local semi = WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\n"
+        .. "invitelist:A-Realm;B-Realm;C-Realm\n", 3492, "Mythic")
+    T.eq(semi and #semi.players, 3, "semicolons separate like NSRT's own reader")
+    local spaced = WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\n"
+        .. "invitelist:A-Realm B-Realm;\ntime:0;\n", 3492, "Mythic")
+    T.eq(spaced and #spaced.players, 2, "a space list with a trailing ';' stays two names")
     T.is_nil(WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\ntime:0;\n", 3492, "Mythic"),
         "a note without invitelist is no roster")
 end

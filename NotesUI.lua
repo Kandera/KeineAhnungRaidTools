@@ -145,11 +145,10 @@ local function visibleBossRows()
     if diffName then
         order = NT.AppendMissingNoteIds(order, diffName)
     end
-    local noteByEnc, bodyByEnc = {}, {}
+    local noteByEnc = {}
     if diffName then
         for _, n in ipairs(NT.ListSharedNotes(diffName)) do
             noteByEnc[n.encID] = n.name
-            bodyByEnc[n.encID] = n.body
             if not names[n.encID] then
                 local _, _, headerName = NT.ParseNoteHeader(n.body)
                 names[n.encID] = headerName or n.name
@@ -160,7 +159,8 @@ local function visibleBossRows()
     local rows = {}
     for _, id in ipairs(order) do
         if not hasNSRT or noteByEnc[id] then
-            local roster = NT.RosterFor(id, diffName, bodyByEnc[id])
+            -- The note Share would send (active, else first), so the row and the raid agree.
+            local roster = NT.RosterFor(id, diffName, NT.NoteBody(NT.NoteNameForEncounter(id, diffName)))
             rows[#rows + 1] = {
                 id = id,
                 name = NT.DisplayBossName(names[id] or tostring(id), diffName),

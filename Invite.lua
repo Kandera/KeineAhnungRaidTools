@@ -10,11 +10,12 @@ WU.bosses = {}  -- { encounterID, difficulty, name, players[] }
 --  Parser
 -- =====================================================================
 
--- invitelist: is comma-separated (positional, empty slots dropped) or whitespace-separated.
+-- invitelist: is comma- or semicolon-separated (positional, empty slots dropped), as
+-- NSRT reads it, or whitespace-separated. A trailing ";" is already gone.
 local function splitPlayers(playerStr)
     local players = {}
-    if playerStr:find(",", 1, true) then
-        for p in playerStr:gmatch("[^,]+") do
+    if playerStr:find("[,;]") then
+        for p in playerStr:gmatch("[^,;]+") do
             p = KAUtil.TrimString(p)
             if p ~= "" then players[#players + 1] = p end
         end
@@ -44,7 +45,12 @@ function WU.SplitBlocks(rawText)
         local firstLine = block:match("^[^\n\r]+") or block
         local diff = firstLine:match("Difficulty:([^;\n]+)")
         local name = firstLine:match("Name:([^;\n]+)")
-        local playerStr = block:match("invitelist:([^;]+)")
+        -- To the end of the line: NSRT appends note lines after the invitelist.
+        local playerStr = block:match("invitelist:([^\r\n]*)")
+        if playerStr then
+            playerStr = playerStr:gsub(";%s*$", "")
+            if playerStr:match("^%s*$") then playerStr = nil end
+        end
         out[#out + 1] = {
             encounterID = tonumber(firstLine:match("EncounterID:(%d+)")),
             difficulty  = diff and KAUtil.TrimString(diff) or nil,

@@ -265,6 +265,9 @@ function WU.InviteRoster(boss)
         return
     end
     if not boss then return end
+    -- The tonight strip counts the boss last invited. Keep that when a Notes row invites.
+    local idx = WU.IndexForEncounter(boss.encounterID, boss.difficulty)
+    if idx then WU.activeBossIdx = idx end
     KART.InviteNameList(boss.players, boss.name)
 end
 
