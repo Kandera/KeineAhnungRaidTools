@@ -114,6 +114,20 @@ function NT.WuPlayersFor(encID, diffName)
     return (entry and #(entry.players or {})) or 0, idx
 end
 
+-- The boss's NSRT note carries its own invitelist; that wins. A KART paste without
+-- NSRT (or a note without invitelist) falls back to the WU library.
+function NT.RosterFor(encID, diffName, body)
+    local WU = KART.WU
+    if not WU then return nil end
+    if body and WU.RosterFromText then
+        local roster = WU.RosterFromText(body, encID, diffName)
+        if roster then return roster end
+    end
+    local count, idx = NT.WuPlayersFor(encID, diffName)
+    if idx and count > 0 then return WU.bosses[idx] end
+    return nil
+end
+
 local function visibleBossRows()
     local key = NT.CurrentMapKey()
     if KART_Settings then NT.EnsureShape(KART_Settings) end
@@ -131,10 +145,11 @@ local function visibleBossRows()
     if diffName then
         order = NT.AppendMissingNoteIds(order, diffName)
     end
-    local noteByEnc = {}
+    local noteByEnc, bodyByEnc = {}, {}
     if diffName then
         for _, n in ipairs(NT.ListSharedNotes(diffName)) do
             noteByEnc[n.encID] = n.name
+            bodyByEnc[n.encID] = n.body
             if not names[n.encID] then
                 local _, _, headerName = NT.ParseNoteHeader(n.body)
                 names[n.encID] = headerName or n.name
@@ -145,13 +160,13 @@ local function visibleBossRows()
     local rows = {}
     for _, id in ipairs(order) do
         if not hasNSRT or noteByEnc[id] then
-            local playerCount, wuIndex = NT.WuPlayersFor(id, diffName)
+            local roster = NT.RosterFor(id, diffName, bodyByEnc[id])
             rows[#rows + 1] = {
                 id = id,
                 name = NT.DisplayBossName(names[id] or tostring(id), diffName),
                 skipped = skipped[id] and true or false,
-                playerCount = playerCount,
-                wuIndex = wuIndex,
+                playerCount = roster and #roster.players or 0,
+                roster = roster,
             }
         end
     end
@@ -310,11 +325,11 @@ function NT.RefreshBossList() -- luacheck: ignore 561
         end
         row.encID = boss.id
         row.index = i
-        row.wuIndex = boss.wuIndex
+        row.roster = boss.roster
         row.nameText:SetText(label)
         row.skip:SetChecked(boss.skipped)
 
-        local canAct = boss.wuIndex
+        local canAct = boss.roster
             and KART.WU
             and not (KART_Settings and KART_Settings.wuModuleEnabled == false)
         if canAct then
@@ -325,10 +340,10 @@ function NT.RefreshBossList() -- luacheck: ignore 561
             row.btnRemove:Disable()
         end
         row.btnInvite:SetScript("OnClick", function()
-            if row.wuIndex and KART.WU then KART.WU.InviteBoss(row.wuIndex) end
+            if row.roster and KART.WU then KART.WU.InviteRoster(row.roster) end
         end)
         row.btnRemove:SetScript("OnClick", function()
-            if row.wuIndex and KART.WU then KART.WU.RemoveForBoss(row.wuIndex) end
+            if row.roster and KART.WU then KART.WU.RemoveRoster(row.roster) end
         end)
 
         row:Show()

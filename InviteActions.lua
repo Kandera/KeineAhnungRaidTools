@@ -258,6 +258,16 @@ function WU.GroupPresenceForBoss(idx)
     return present, #boss.players
 end
 
+-- boss: a WU.bosses entry or a roster from WU.RosterFromText (the Notes rows pass one).
+function WU.InviteRoster(boss)
+    if KART_Settings.wuModuleEnabled == false then
+        print("|cff00ff00KART:|r " .. KART.L.WU_MODULE_DISABLED_MSG)
+        return
+    end
+    if not boss then return end
+    KART.InviteNameList(boss.players, boss.name)
+end
+
 function WU.InviteBoss(idx)
     if KART_Settings.wuModuleEnabled == false then
         print("|cff00ff00KART:|r " .. KART.L.WU_MODULE_DISABLED_MSG)
@@ -266,7 +276,7 @@ function WU.InviteBoss(idx)
     local boss = WU.bosses[idx]
     if not boss then return end
     WU.activeBossIdx = idx
-    KART.InviteNameList(boss.players, boss.name)
+    WU.InviteRoster(boss)
 end
 
 -- Who WU.RemoveForBoss would uninvite, as full "Name-Realm" strings. Split out from the removing
@@ -312,11 +322,15 @@ end
 -- The count is in the question, because "remove everyone not on this roster" reads very differently
 -- when the answer is two people and when it is eighteen.
 function WU.RemoveForBoss(idx)
+    return WU.RemoveRoster(WU.bosses[idx])
+end
+
+-- boss: a WU.bosses entry or a roster from WU.RosterFromText.
+function WU.RemoveRoster(boss)
     if KART_Settings.wuModuleEnabled == false then
         print("|cff00ff00KART:|r " .. KART.L.WU_MODULE_DISABLED_MSG)
         return
     end
-    local boss = WU.bosses[idx]
     if not boss then return end
     -- Leader OR assistant may uninvite in-game, so gate the same way WU.InviteBoss does rather than
     -- being stricter (leader-only) for no reason.

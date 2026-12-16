@@ -596,9 +596,10 @@ function NT.ImportReminderText(str)
     if not ok then return "no_nsrt" end
     -- A new paste is a new library. Do not keep last night's drag order.
     NT.ResetOrder(true, true)
+    -- NSRT keeps the notes the paste does not mention. The invite library does too.
     local WU = KART.WU
-    if WU and type(WU.ReplaceImportedText) == "function" then
-        WU.ReplaceImportedText(str)
+    if WU and type(WU.MergeImportedText) == "function" then
+        WU.MergeImportedText(str)
     end
     if KART.RefreshStatusStrip then KART.RefreshStatusStrip() end
     if NT.RefreshStatus then NT.RefreshStatus() end

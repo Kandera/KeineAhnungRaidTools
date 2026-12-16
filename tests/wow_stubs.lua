@@ -1024,9 +1024,24 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- A button's enabled state is real for the same reason as alpha above: the export dialog's
     -- mark button disables itself when there is nothing to mark, and "is it disabled" has to be
     -- answerable, or a test asking the question measures the always-truthy catch-all instead.
+    -- A state change runs OnEnable / OnDisable, script then hooks, as the client does
+    -- (UIButtonTemplate.lua:104 overrides "OnDisable"). KAUI greys a disabled label there.
     local enabled = true
-    function f:Enable() enabled = true end
-    function f:Disable() enabled = false end
+    local function fireState(scriptType)
+        local h = f:GetScript(scriptType)
+        if h then h(f) end
+        for _, hook in ipairs(f:GetScriptHooks(scriptType) or {}) do hook(f) end
+    end
+    function f:Enable()
+        if enabled then return end
+        enabled = true
+        fireState("OnEnable")
+    end
+    function f:Disable()
+        if not enabled then return end
+        enabled = false
+        fireState("OnDisable")
+    end
     function f:IsEnabled() return enabled end
     -- Frame:LockHighlight is Frame.lua:338, UnlockHighlight is :547,
     -- IsHighlightLocked is :288. The catch-all would answer every one of

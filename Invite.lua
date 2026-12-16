@@ -10,6 +10,52 @@ WU.bosses = {}  -- { encounterID, difficulty, name, players[] }
 --  Parser
 -- =====================================================================
 
+-- invitelist: is comma-separated (positional, empty slots dropped) or whitespace-separated.
+local function splitPlayers(playerStr)
+    local players = {}
+    if playerStr:find(",", 1, true) then
+        for p in playerStr:gmatch("[^,]+") do
+            p = KAUtil.TrimString(p)
+            if p ~= "" then players[#players + 1] = p end
+        end
+    else
+        for p in playerStr:gmatch("%S+") do players[#players + 1] = p end
+    end
+    return players
+end
+
+-- One entry per EncounterID: block, in paste order. raw is the block text, so a
+-- merge can keep the blocks of bosses the new paste does not mention.
+function WU.SplitBlocks(rawText)
+    local out = {}
+    if type(rawText) ~= "string" then return out end
+    local starts = {}
+    local pos = 1
+    while true do
+        local s = rawText:find("EncounterID:", pos, true)
+        if not s then break end
+        starts[#starts + 1] = s
+        pos = s + 12
+    end
+    for i = 1, #starts do
+        local s = starts[i]
+        local e = starts[i + 1] and (starts[i + 1] - 1) or #rawText
+        local block = rawText:sub(s, e)
+        local firstLine = block:match("^[^\n\r]+") or block
+        local diff = firstLine:match("Difficulty:([^;\n]+)")
+        local name = firstLine:match("Name:([^;\n]+)")
+        local playerStr = block:match("invitelist:([^;]+)")
+        out[#out + 1] = {
+            encounterID = tonumber(firstLine:match("EncounterID:(%d+)")),
+            difficulty  = diff and KAUtil.TrimString(diff) or nil,
+            name        = name and KAUtil.TrimString(name) or nil,
+            playerStr   = playerStr and KAUtil.TrimString(playerStr) or nil,
+            raw         = block,
+        }
+    end
+    return out
+end
+
 -- Parses a notes / WoWUtils paste into WU.bosses. Each EncounterID: block is
 -- one boss; invitelist: may sit after timer lines. Header fields are matched
 -- by name (EncounterID / Difficulty / Name), not by order. Blocks with no
@@ -19,27 +65,9 @@ function WU.ParseImport(rawText)
     if not rawText or KAUtil.TrimString(rawText) == "" then return 0 end
 
     local parsedCount = 0
-    local starts = {}
-    local pos = 1
-    while true do
-        local s = rawText:find("EncounterID:", pos, true)
-        if not s then break end
-        starts[#starts + 1] = s
-        pos = s + 12
-    end
 
     local function addBoss(encounterID, difficulty, bossName, playerStr)
-        local players = {}
-        if playerStr:find(",", 1, true) then
-            for p in playerStr:gmatch("[^,]+") do
-                p = KAUtil.TrimString(p)
-                if p ~= "" then table.insert(players, p) end
-            end
-        else
-            for p in playerStr:gmatch("%S+") do
-                table.insert(players, p)
-            end
-        end
+        local players = splitPlayers(playerStr)
         if #players == 0 then return end
 
         parsedCount = parsedCount + 1
@@ -70,19 +98,9 @@ function WU.ParseImport(rawText)
         })
     end
 
-    for i = 1, #starts do
-        local s = starts[i]
-        local e = starts[i + 1] and (starts[i + 1] - 1) or #rawText
-        local block = rawText:sub(s, e)
-        local firstLine = block:match("^[^\n\r]+") or block
-        local enc = tonumber(firstLine:match("EncounterID:(%d+)"))
-        local diff = firstLine:match("Difficulty:([^;\n]+)")
-        local name = firstLine:match("Name:([^;\n]+)")
-        if diff then diff = KAUtil.TrimString(diff) end
-        if name then name = KAUtil.TrimString(name) end
-        local playerStr = block:match("invitelist:([^;]+)")
-        if enc and diff and name and playerStr then
-            addBoss(enc, diff, name, KAUtil.TrimString(playerStr))
+    for _, b in ipairs(WU.SplitBlocks(rawText)) do
+        if b.encounterID and b.difficulty and b.name and b.playerStr then
+            addBoss(b.encounterID, b.difficulty, b.name, b.playerStr)
         end
     end
 
@@ -106,6 +124,49 @@ function WU.ReplaceImportedText(text)
     if KART.RefreshStatusStrip then KART.RefreshStatusStrip() end
     if trimmed == "" then return 0, "empty" end
     return count, "ok"
+end
+
+-- Notes paste: NSRT adds the pasted notes and keeps the rest. Do the same here. A boss
+-- in the paste replaces that boss (encounter + difficulty, all its groups); every other
+-- saved block stays. A one-boss paste used to wipe the whole library, and the other
+-- bosses' Invite and Remove went dead while their NSRT notes were still there.
+function WU.MergeImportedText(text)
+    text = text or ""
+    if KAUtil.TrimString(text) == "" then return WU.ReplaceImportedText(text) end
+    local incoming = {}
+    for _, b in ipairs(WU.SplitBlocks(text)) do
+        if b.encounterID and b.difficulty then
+            incoming[b.encounterID .. ":" .. b.difficulty] = true
+        end
+    end
+    local parts = {}
+    local saved = (KART_Settings and KART_Settings.wuImportText) or ""
+    for _, b in ipairs(WU.SplitBlocks(saved)) do
+        local key = (b.encounterID and b.difficulty) and (b.encounterID .. ":" .. b.difficulty)
+        if not (key and incoming[key]) then
+            local raw = b.raw
+            if raw:sub(-1) ~= "\n" then raw = raw .. "\n" end
+            parts[#parts + 1] = raw
+        end
+    end
+    parts[#parts + 1] = text
+    return WU.ReplaceImportedText(table.concat(parts))
+end
+
+-- One NSRT note body as a roster: { encounterID, difficulty, name, players }.
+-- nil when the note has no invitelist for that boss.
+function WU.RosterFromText(body, encID, difficulty)
+    for _, b in ipairs(WU.SplitBlocks(body)) do
+        if b.encounterID == encID and b.difficulty == difficulty and b.playerStr then
+            local players = splitPlayers(b.playerStr)
+            if #players > 0 then
+                local name = b.name or tostring(encID)
+                return { encounterID = encID, difficulty = difficulty, name = name,
+                         baseName = name, players = players }
+            end
+        end
+    end
+    return nil
 end
 
 -- Makes the in-memory boss list match KART_Settings.wuImportText exactly. Called from

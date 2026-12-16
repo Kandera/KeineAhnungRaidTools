@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **Pasting one boss's note keeps the other bosses' Invite and Remove.** Each row takes its list from that boss's NSRT note. A button that cannot act is greyed out.
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
 - **Co-Tank health text stays up in combat.** The bar color follows the health there too.
 - **Thin dividers stay one solid pixel.**
