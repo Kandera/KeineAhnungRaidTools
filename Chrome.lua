@@ -196,6 +196,8 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**Council rules on the sheet.** The raid leader can announce awards in raid chat, show the council window to all raiders, let all raiders vote, and allow several votes per item. All off by default.",
+            "**Click your own vote again to take it back.** Without the window-for-all rule, /kart council keeps the council window to the council.",
             "**Council right-click: change a raider's answer, or award as Disenchant, Banking, or Nothing.** Those three do not count as recent wins.",
             "**Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.",
             "**Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.",

@@ -443,19 +443,62 @@ local function TakeAnswer(state, ev, council)
     return true
 end
 
-local function TakeBallot(state, ev, council)
+-- A raid is forty people. A longer set is not a ballot.
+local MAX_PICKS = 40
+
+-- picks is the voter's whole set for the drop: empty takes every vote back,
+-- and a later set replaces an earlier one that was lost. A plain array of
+-- raid GUIDs; a repeat counts once. nil means the set does not read.
+local function PickList(state, picks)
+    if type(picks) ~= "table" then return nil end
+    local n = #picks
+    if n > MAX_PICKS then return nil end
+    local count = 0
+    for _ in pairs(picks) do count = count + 1 end
+    if count ~= n then return nil end
+    local list, seen = {}, {}
+    for i = 1, n do
+        local guid = Guid(picks[i])
+        if not guid or not state.raid or not state.raid[guid] then return nil end
+        if not seen[guid] then
+            seen[guid] = true
+            list[#list + 1] = guid
+        end
+    end
+    return list
+end
+
+-- The candidate, or the pick list. Neither when the ballot does not read.
+local function BallotChoice(state, ev, rules)
+    if ev.picks == nil then
+        local candidate = Guid(ev.candidate)
+        if not candidate or not state.raid or not state.raid[candidate] then return nil end
+        return candidate, nil
+    end
+    if ev.candidate ~= nil then return nil end
+    local list = PickList(state, ev.picks)
+    if not list then return nil end
+    if #list > 1 and not (type(rules) == "table" and rules.multiVote == true) then return nil end
+    return nil, list
+end
+
+-- One candidate travels as candidate, the shape every ballot had before the
+-- rules. Zero or several travel as picks. Several need the multiVote rule.
+-- allVote lets anyone the open event listed vote; otherwise the council list.
+local function TakeBallot(state, ev, council, rules)
     local dropKey = Guid(ev.dropKey)
     local senderGUID = Guid(ev.senderGUID)
     local senderNo = SenderNo(ev)
     if not dropKey or not state.drops[dropKey] or not senderGUID or not senderNo then
         return false, "bad"
     end
-    local candidate = Guid(ev.candidate)
-    if not candidate then return false, "bad" end
-    if not state.raid or not state.raid[candidate] then return false, "bad" end
+    local candidate, list = BallotChoice(state, ev, rules)
+    if not candidate and not list then return false, "bad" end
     -- The row is the sender's own ballot. The candidate may be someone else.
     if ev.playerGUID ~= nil and ev.playerGUID ~= senderGUID then return false, "self" end
-    if not InCouncil(council, senderGUID) then return false, "foreign" end
+    local anyone = type(rules) == "table" and rules.allVote == true
+        and state.raid and state.raid[senderGUID] == true
+    if not anyone and not InCouncil(council, senderGUID) then return false, "foreign" end
     local byDrop = state.ballots[dropKey]
     local row = byDrop and byDrop[senderGUID]
     if row and row.senderNo >= senderNo then return false, "old" end
@@ -463,8 +506,36 @@ local function TakeBallot(state, ev, council)
         byDrop = {}
         state.ballots[dropKey] = byDrop
     end
-    byDrop[senderGUID] = { candidate = candidate, senderNo = senderNo }
+    if list then
+        byDrop[senderGUID] = { picks = list, senderNo = senderNo }
+    else
+        byDrop[senderGUID] = { candidate = candidate, senderNo = senderNo }
+    end
     return true
+end
+
+-- The candidates one ballot row names, as a fresh list.
+function LCSession.BallotPicks(row)
+    local out = {}
+    if type(row) ~= "table" then return out end
+    if type(row.picks) == "table" then
+        for i = 1, #row.picks do
+            if Guid(row.picks[i]) then out[#out + 1] = row.picks[i] end
+        end
+    elseif Guid(row.candidate) then
+        out[1] = row.candidate
+    end
+    return out
+end
+
+function LCSession.BallotHas(row, guid)
+    if type(row) ~= "table" or not Guid(guid) then return false end
+    if row.candidate == guid then return true end
+    if type(row.picks) ~= "table" then return false end
+    for i = 1, #row.picks do
+        if row.picks[i] == guid then return true end
+    end
+    return false
 end
 
 local function TakeGear(state, ev)
@@ -485,13 +556,14 @@ local function TakeGear(state, ev)
     return true
 end
 
-function LCSession.TakeLoose(state, ev, council)
+-- rules is the session's rule set (LC.RulesFromHash). nil is every rule off.
+function LCSession.TakeLoose(state, ev, council, rules)
     if type(state) ~= "table" or type(ev) ~= "table" or type(ev.kind) ~= "string" then
         return false, "bad"
     end
     if not state.sessionId then return false, "bad" end
     if ev.kind == "CL_ANSWER" then return TakeAnswer(state, ev, council) end
-    if ev.kind == "CL_BALLOT" then return TakeBallot(state, ev, council) end
+    if ev.kind == "CL_BALLOT" then return TakeBallot(state, ev, council, rules) end
     if ev.kind == "CL_GEAR" then return TakeGear(state, ev) end
     return false, "bad"
 end

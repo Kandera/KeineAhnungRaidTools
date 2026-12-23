@@ -159,6 +159,24 @@ local function InCouncil(state)
     return LC.InSessionCouncil(me, state) == true
 end
 
+-- The council, or with the allVote rule anyone the open event listed.
+-- Open sessions only. Without a rule this is InCouncil on an open session.
+local function CanVote(state)
+    local me = UnitGUID("player")
+    if not (LC and LC.MayVote and me) then return false end
+    return LC.MayVote(state, me) == true
+end
+
+local function BallotHas(row, guid)
+    return LCSession and LCSession.BallotHas and LCSession.BallotHas(row, guid) or false
+end
+
+local function MyBallot(state, dropKey)
+    local me = UnitGUID("player")
+    local by = state and state.ballots and state.ballots[dropKey]
+    return by and me and by[me] or nil
+end
+
 local function Person(guid)
     local name = LC and LC.PersonName and LC.PersonName(guid) or ""
     if name == "" then name = type(guid) == "string" and guid or "" end
@@ -272,7 +290,7 @@ local function VoteNames(state, dropKey, guid)
     local by = state and state.ballots and state.ballots[dropKey]
     if type(by) ~= "table" then return names end
     for voter, row in pairs(by) do
-        if type(row) == "table" and row.candidate == guid then
+        if BallotHas(row, guid) then
             names[#names + 1] = { text = Person(voter), guid = voter }
         end
     end
@@ -584,17 +602,38 @@ local function NextBallot(state, dropKey, me)
     return n + 1
 end
 
+-- A click on a candidate who already has my vote takes it back; otherwise it
+-- votes. One candidate travels as candidate, the ballot as before the rules.
+-- The multiVote rule adds to the set, and any set of 0 or several is picks.
+local function BallotFor(state, dropKey, guid)
+    local row = MyBallot(state, dropKey)
+    local had = LCSession.BallotPicks(row)
+    if BallotHas(row, guid) then
+        local left = {}
+        for i = 1, #had do
+            if had[i] ~= guid then left[#left + 1] = had[i] end
+        end
+        return nil, left
+    end
+    local rules = LC.RulesFromHash and LC.RulesFromHash(state.sheetHash) or {}
+    if not rules.multiVote then return guid, nil end
+    had[#had + 1] = guid
+    return nil, had
+end
+
 local function SendBallot()
     if not On() or not pick or not LC or not LC.SendFree then return false end
     if LC.OnClick then LC.OnClick() end
     local state = State()
     local me = UnitGUID("player")
-    if not state or state.closed or not me or not InCouncil(state) then return false end
+    if not state or state.closed or not me or not CanVote(state) then return false end
     if type(pick.dropKey) ~= "string" or type(pick.winnerGUID) ~= "string" then return false end
+    local candidate, picks = BallotFor(state, pick.dropKey, pick.winnerGUID)
     return LC.SendFree({
         kind = "CL_BALLOT",
         dropKey = pick.dropKey,
-        candidate = pick.winnerGUID,
+        candidate = candidate,
+        picks = picks,
         playerGUID = me,
         senderGUID = me,
         senderNo = NextBallot(state, pick.dropKey, me),
@@ -1126,16 +1165,12 @@ local function PaintFacts(btn, state, dropKey, guid)
 end
 
 local function PaintMine(btn, state, dropKey, guid)
-    local open = state and not state.closed
-    if not (InCouncil(state) and open) then
+    if not CanVote(state) then
         btn.mine:Hide()
         return
     end
     btn.mine:Show()
-    local me = UnitGUID("player")
-    local by = state.ballots and state.ballots[dropKey]
-    local row = by and me and by[me]
-    local on = type(row) == "table" and row.candidate == guid
+    local on = BallotHas(MyBallot(state, dropKey), guid)
     btn.mine.text:SetText(on and CheckMark() or "+")
     if btn.mine.PaintChip then btn.mine:PaintChip(on) end
 end
@@ -1230,10 +1265,25 @@ local function AddAwardAs(root, dropKey, guid, awarded)
     end
 end
 
+-- Vote, or take the vote back when this candidate already has it.
+local function AddVote(root, state, dropKey, guid)
+    local key = BallotHas(MyBallot(state, dropKey), guid) and "LC_MENU_UNVOTE" or "LC_MENU_VOTE"
+    root:CreateButton(Text(key), function()
+        Panel.Select(dropKey, guid)
+        SendBallot()
+        Panel.Refresh()
+    end)
+end
+
+-- A voter the allVote rule let in gets the vote and nothing else. Change
+-- answer stays the council's, and the award entries the council's and the
+-- writer's. Without a rule CanVote is InCouncil here: the menu is as before.
 local function OpenRowMenu(row)
     local state = State()
     if not state or state.closed then return end
-    if not (AmWriter(state) or InCouncil(state)) then return end
+    local asks = AmWriter(state) or InCouncil(state)
+    local votes = CanVote(state)
+    if not (asks or votes) then return end
     if not MenuUtil or not MenuUtil.CreateContextMenu then return end
     local dropKey, guid = row.dropKey, row.guid
     if type(dropKey) ~= "string" or type(guid) ~= "string" then return end
@@ -1242,16 +1292,11 @@ local function OpenRowMenu(row)
         local mine = answers and answers[guid]
         local word = AnswerWord(state, mine and mine.index)
         local awarded = AwardOf(state, dropKey) and true or false
-        if InCouncil(state) then
-            root:CreateButton(Text("LC_MENU_VOTE"), function()
-                Panel.Select(dropKey, guid)
-                SendBallot()
-                Panel.Refresh()
-            end)
-            -- TakeAnswer accepts another sender only from the session list,
-            -- so a writer outside the council does not get this entry.
-            AddChangeAnswer(root, state, dropKey, guid)
-        end
+        if votes then AddVote(root, state, dropKey, guid) end
+        -- TakeAnswer accepts another sender only from the session list,
+        -- so a writer outside the council does not get this entry.
+        if InCouncil(state) then AddChangeAnswer(root, state, dropKey, guid) end
+        if not asks then return end
         -- Award uses the candidate's answer as the reason. Award as picks a
         -- fixed one (Disenchant, Banking, Nothing) instead.
         if not awarded then
@@ -1678,6 +1723,8 @@ local function PaintProgress(state, keys)
 end
 
 local function ApplyHint(state, open, writer, council)
+    -- A voter the allVote rule let in is not view-only.
+    council = council or CanVote(state)
     hintKind = nil
     if not state then
         hintKind = "empty"
@@ -1709,13 +1756,14 @@ local function ApplyButtons(state)
     local writer = AmWriter(state)
     local council = InCouncil(state)
     local ask = open and (writer or council)
-    Use(ballotBtn, open and council)
+    Use(ballotBtn, CanVote(state))
     Use(awardBtn, ask)
     Use(correctBtn, ask)
     Use(takeBtn, ask)
     Use(endBtn, writer)
     Use(historyBtn, true)
-    ballotBtn.label:SetText(Text("LC_BTN_BALLOT"))
+    local unvote = pick and BallotHas(MyBallot(state, pick.dropKey), pick.winnerGUID)
+    ballotBtn.label:SetText(Text(unvote and "LC_BTN_UNVOTE" or "LC_BTN_BALLOT"))
     awardBtn.label:SetText(Text("LC_BTN_AWARD"))
     correctBtn.label:SetText(Text("LC_BTN_CORRECT"))
     takeBtn.label:SetText(Text("LC_BTN_TAKEBACK"))
@@ -2406,6 +2454,18 @@ end
 -- OnOpen, OnEnd, and RefreshShown are the dispatcher in LootCouncilWindows.
 KART.LCWindows = KART.LCWindows or {}
 
+-- With a session, the slash shows the panel to whom the session shows it, and
+-- to the raid lead, who holds the items. With the allView rule off a raider
+-- outside the council gets the vote and trade windows only (Max, 2026-12-24).
+-- No session is the empty panel, as before.
+local function SlashSeesPanel()
+    local state = State()
+    if type(state) ~= "table" or not state.sessionId then return true end
+    local me = UnitGUID("player")
+    if LC and LC.MayViewPanel and LC.MayViewPanel(state, me) then return true end
+    return LC and LC.MayEditSheet and LC.MayEditSheet() == true or false
+end
+
 -- The slash opens all three while the council is on. While it is off, one hint
 -- and no window. print is Core/Lua/basic.lua:189. Session open does not use
 -- this: the trade window stays put, and the panel opens for the council and
@@ -2416,7 +2476,7 @@ function KART.LCWindows.Open()
         return
     end
     if KART.LCVote and KART.LCVote.Show then KART.LCVote.Show() end
-    if KART.LCPanel and KART.LCPanel.Show then KART.LCPanel.Show() end
+    if KART.LCPanel and KART.LCPanel.Show and SlashSeesPanel() then KART.LCPanel.Show() end
     if KART.LCTrade and KART.LCTrade.Show then KART.LCTrade.Show() end
 end
 

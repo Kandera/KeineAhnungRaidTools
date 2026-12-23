@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.
 - **The council panel opens loot history.** A History button in the footer stays after the session ends.
 - **Council members can change a raider's answer.** Right-click a candidate: Change answer keeps the raider's note, and the answer shows who set it.
+- **Council rules on the sheet.** The raid leader can announce awards in raid chat, show the council window to all raiders, let all raiders vote, and allow several votes per item. All off by default.
+- **Click your own vote again to take it back.** Without the window-for-all rule, /kart council keeps the council window to the council.
 - **Award as Disenchant, Banking, or Nothing.** The same right-click menu gives or corrects a drop with that reason instead of the answer. The export marks these as award reasons, and the latest-wins tooltip skips them, as RC does.
 - **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
 - **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.
