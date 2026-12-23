@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **A loot roll whose item the game will not show no longer throws an error.** The loot council leaves that roll to you.
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
 - **Co-Tank health text stays up in combat.** The bar color follows the health there too.
 - **Thin dividers stay one solid pixel.**

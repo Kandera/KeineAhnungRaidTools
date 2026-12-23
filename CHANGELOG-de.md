@@ -37,6 +37,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Ein Würfelwurf, dessen Item das Spiel nicht zeigt, wirft keinen Fehler mehr.** Das Loot-Council lässt diesen Wurf dir.
 - **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf bricht den Buff-Check nicht mehr ab.**
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.
 - **Dünne Trennlinien bleiben ein ganzer Pixel.**

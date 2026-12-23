@@ -371,7 +371,7 @@ end
 -- and writes nothing. false leaves the window alone.
 function LCLoot.Decide(rollID)
     if not CouncilOn() then return end
-    local link = GetLootRollItemLink(rollID)
+    local link = Rel.RollLink(rollID)
     local could = Rel.CouncilLink(link)
     if could == nil then
         local itemID = ItemID(link)
@@ -428,7 +428,7 @@ local function OnConfirm(rollID, rollType)
     if mine.roll ~= LOOT_ROLL_TYPE_NEED and mine.roll ~= LOOT_ROLL_TYPE_GREED
         and mine.roll ~= ROLL_TRANSMOG then return end
     if rollType ~= mine.roll then return end
-    if type(mine.link) ~= "string" or GetLootRollItemLink(rollID) ~= mine.link then return end
+    if type(mine.link) ~= "string" or Rel.RollLink(rollID) ~= mine.link then return end
     rolledByMe[rollID] = nil
     -- ConfirmLootRoll is Wiki.lua:3567. pcall is Core/Lua/basic.lua:179.
     pcall(ConfirmLootRoll, rollID, rollType)

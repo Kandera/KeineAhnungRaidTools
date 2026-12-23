@@ -411,6 +411,18 @@ local ok, err = xpcall(function()
     T.eq(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderMount), false, "a mount is not council loot")
     T.eq(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderBoe), false, "a boe is not council loot")
     T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderNil), "a missing link is unknown")
+    local secretLink = "|cff0070dd|Hitem:249301::::::::80:250::11:1:2:::::|h[Plate]|h|r"
+    KARTTEST.secretValues[secretLink] = true
+    local holderSecret = arm(rollId(), secretLink, true, true)
+    local holderThrows = arm(rollId(), plate.link, true, true)
+    T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderSecret), "a secret link is unknown")
+    T.eq(merrit.KART.LCRelevance.RowFate(secretLink), "unread", "a secret link is not read")
+    local realLink = _G.GetLootRollItemLink
+    _G.GetLootRollItemLink = function(id)
+        if id == holderThrows then error("roll link refused") end
+        return realLink(id)
+    end
+    T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderThrows), "a link that throws is unknown")
 
     local savedClasses = ITEM_CLASSES_ALLOWED
     _G.ITEM_CLASSES_ALLOWED = "Classes: %1$s"
@@ -469,6 +481,12 @@ local ok, err = xpcall(function()
     quiet(held, "the holder leaves a boe on the window")
     roll(bramor, holderNil)
     quiet(held, "the holder does not roll an unknown item")
+    roll(bramor, holderSecret)
+    quiet(held, "the holder leaves a secret link on the window")
+    roll(bramor, holderThrows)
+    quiet(held, "the holder leaves a link that throws on the window")
+    _G.GetLootRollItemLink = realLink
+    KARTTEST.secretValues[secretLink] = nil
 
     roll(merrit, merritPlate)
     expect(merritPlate, LOOT_ROLL_TYPE_PASS, merrit.unit, "the distributor passes")
