@@ -65,8 +65,10 @@ local function AmWriter()
     return LC.Writer and LC.Writer() == UnitGUID("player")
 end
 
+-- A secret link reads as no item, so no string call runs on it.
 local function ItemID(link)
-    if type(link) ~= "string" then return nil end
+    link = KAUtil.ReadableString(link)
+    if not link then return nil end
     return tonumber(link:match("item:(%d+)"))
 end
 
