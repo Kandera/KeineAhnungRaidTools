@@ -505,6 +505,34 @@ local function StoreAt(store, id)
     return nil
 end
 
+-- Award as: a council member picks one of these instead of the winner's answer.
+-- The key travels on CL_ASK. The writer writes the English word, like the
+-- built-in answer buttons, so history and export show the same text everywhere.
+local FIXED_REASONS = { disenchant = "Disenchant", banking = "Banking", nothing = "Nothing" }
+local FIXED_ORDER = { "disenchant", "banking", "nothing" }
+
+-- Anything outside the set is nil, and the award keeps the answer reason.
+local function FixedReason(why)
+    if type(why) ~= "string" then return nil end
+    return FIXED_REASONS[why]
+end
+
+-- RC's award reason number: its responseID is sort - 400, and its default
+-- reasons are Disenchant 1, Banking 2, Free 3. nil for an answer text.
+local function FixedNumber(reason)
+    if type(reason) ~= "string" then return nil end
+    for i = 1, #FIXED_ORDER do
+        if FIXED_REASONS[FIXED_ORDER[i]] == reason then return i end
+    end
+    return nil
+end
+
+function LC.AwardReasons()
+    local out = {}
+    for i = 1, #FIXED_ORDER do out[i] = FIXED_ORDER[i] end
+    return out
+end
+
 local function NoteAward(ev)
     local LH = KART.LH
     if not LH or not LH.Put or not Guid(ev.dropKey) then return end
@@ -518,6 +546,8 @@ local function NoteAward(ev)
         winner = LC.PersonName(ev.winnerGUID),
         player = LC.ExportName(ev.winnerGUID),
         reason = ev.reason or "",
+        isAwardReason = FixedNumber(ev.reason) and true or nil,
+        responseID = FixedNumber(ev.reason),
         exported = false,
     })
 end
@@ -541,6 +571,8 @@ local function NoteCorrected(ev)
         row.winner = winner
         row.player = player
         row.reason = reason
+        row.isAwardReason = FixedNumber(reason) and true or nil
+        row.responseID = FixedNumber(reason)
         row.exported = false
         return
     end
@@ -556,6 +588,8 @@ local function NoteCorrected(ev)
         winner = winner,
         player = player,
         reason = reason,
+        isAwardReason = FixedNumber(reason) and true or nil,
+        responseID = FixedNumber(reason),
         exported = false,
     })
 end
@@ -837,24 +871,6 @@ local function AnswerReason(state, dropKey, winner)
     local label = type(list) == "table" and list[row.index - 1] or nil
     if type(label) ~= "string" or label == "" then return nil end
     return label
-end
-
--- Award as: a council member picks one of these instead of the winner's answer.
--- The key travels on CL_ASK. The writer writes the English word, like the
--- built-in answer buttons, so history and export show the same text everywhere.
-local FIXED_REASONS = { disenchant = "Disenchant", banking = "Banking", nothing = "Nothing" }
-local FIXED_ORDER = { "disenchant", "banking", "nothing" }
-
--- Anything outside the set is nil, and the award keeps the answer reason.
-local function FixedReason(why)
-    if type(why) ~= "string" then return nil end
-    return FIXED_REASONS[why]
-end
-
-function LC.AwardReasons()
-    local out = {}
-    for i = 1, #FIXED_ORDER do out[i] = FIXED_ORDER[i] end
-    return out
 end
 
 local function GivenFor(state, dropKey, winner, awardedBy, why)

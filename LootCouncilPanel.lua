@@ -1181,25 +1181,32 @@ local function PaintRow(btn, state, dropKey, guid)
     }
 end
 
+-- Every entry below takes dropKey and guid frozen when the menu opened. The
+-- row is a pooled button: an answer or ballot that arrives while the menu is
+-- open repaints and re-sorts the rows, and row.guid then names someone else.
+
 -- Change answer: the sheet's buttons in their order, then Pass when the vote
 -- window offers it. The current answer is the selected radio.
 -- SharedMenuDescriptionProxy:CreateRadio is SharedMenuDescriptionProxy.lua:52.
-local function AddChangeAnswer(root, state, row)
+local function AddChangeAnswer(root, state, dropKey, guid)
     local sub = root:CreateButton(Text("LC_MENU_CHANGE_ANSWER"))
     local function current()
         local now = State()
-        local by = now and now.answers and now.answers[row.dropKey]
-        local mine = by and by[row.guid]
+        local by = now and now.answers and now.answers[dropKey]
+        local mine = by and by[guid]
         return type(mine) == "table" and mine.index or nil
     end
     local function isSelected(index) return current() == index end
     local function setSelected(index)
-        ChangeAnswer(row.dropKey, row.guid, index)
+        ChangeAnswer(dropKey, guid, index)
         Panel.Refresh()
     end
     local labels = AnswerLabels(state)
     for i = 1, #labels do
-        sub:CreateRadio(AnswerWord(state, i + 1), isSelected, setSelected, i + 1)
+        local word = labels[i]
+        if type(word) == "string" and word ~= "" then
+            sub:CreateRadio(word, isSelected, setSelected, i + 1)
+        end
     end
     local vote = KART.LCVote
     local pass = vote and vote.PassIndex and vote.PassIndex()
@@ -1209,14 +1216,14 @@ local function AddChangeAnswer(root, state, row)
 end
 
 -- Award as: give the open drop, or correct the awarded one, with a fixed reason.
-local function AddAwardAs(root, row, awarded)
+local function AddAwardAs(root, dropKey, guid, awarded)
     local list = LC and LC.AwardReasons and LC.AwardReasons() or {}
     if #list == 0 then return end
     local sub = root:CreateButton(Text(awarded and "LC_MENU_CORRECT_AS" or "LC_MENU_AWARD_AS"))
     for i = 1, #list do
         local why = list[i]
         sub:CreateButton(Text("LC_REASON_" .. string.upper(why)), function()
-            Panel.Select(row.dropKey, row.guid)
+            Panel.Select(dropKey, guid)
             AwardAs(why, awarded)
             Panel.Refresh()
         end)
@@ -1228,20 +1235,22 @@ local function OpenRowMenu(row)
     if not state or state.closed then return end
     if not (AmWriter(state) or InCouncil(state)) then return end
     if not MenuUtil or not MenuUtil.CreateContextMenu then return end
+    local dropKey, guid = row.dropKey, row.guid
+    if type(dropKey) ~= "string" or type(guid) ~= "string" then return end
     MenuUtil.CreateContextMenu(row, function(_, root)
-        local answers = state.answers and state.answers[row.dropKey]
-        local mine = answers and answers[row.guid]
+        local answers = state.answers and state.answers[dropKey]
+        local mine = answers and answers[guid]
         local word = AnswerWord(state, mine and mine.index)
-        local awarded = AwardOf(state, row.dropKey) and true or false
+        local awarded = AwardOf(state, dropKey) and true or false
         if InCouncil(state) then
             root:CreateButton(Text("LC_MENU_VOTE"), function()
-                Panel.Select(row.dropKey, row.guid)
+                Panel.Select(dropKey, guid)
                 SendBallot()
                 Panel.Refresh()
             end)
             -- TakeAnswer accepts another sender only from the session list,
             -- so a writer outside the council does not get this entry.
-            AddChangeAnswer(root, state, row)
+            AddChangeAnswer(root, state, dropKey, guid)
         end
         -- Award uses the candidate's answer as the reason. Award as picks a
         -- fixed one (Disenchant, Banking, Nothing) instead.
@@ -1251,20 +1260,20 @@ local function OpenRowMenu(row)
                 awardLabel = string.format(Text("LC_MENU_AWARD"), word)
             end
             root:CreateButton(awardLabel, function()
-                Panel.Select(row.dropKey, row.guid)
+                Panel.Select(dropKey, guid)
                 AskSelected()
             end)
-            AddAwardAs(root, row, false)
+            AddAwardAs(root, dropKey, guid, false)
             return
         end
-        root:CreateButton(string.format(Text("LC_MENU_CORRECT"), Person(row.guid)), function()
-            Panel.Select(row.dropKey, row.guid)
+        root:CreateButton(string.format(Text("LC_MENU_CORRECT"), Person(guid)), function()
+            Panel.Select(dropKey, guid)
             Correct()
             Panel.Refresh()
         end)
-        AddAwardAs(root, row, true)
+        AddAwardAs(root, dropKey, guid, true)
         root:CreateButton(Text("LC_MENU_TAKE"), function()
-            Panel.Select(row.dropKey, row.guid)
+            Panel.Select(dropKey, guid)
             TakeBack()
             Panel.Refresh()
         end)

@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.
 - **The council panel opens loot history.** A History button in the footer stays after the session ends.
 - **Council members can change a raider's answer.** Right-click a candidate: Change answer keeps the raider's note, and the answer shows who set it.
-- **Award as Disenchant, Banking, or Nothing.** The same right-click menu gives or corrects a drop with that reason instead of the answer.
+- **Award as Disenchant, Banking, or Nothing.** The same right-click menu gives or corrects a drop with that reason instead of the answer. The export marks these as award reasons, and the latest-wins tooltip skips them, as RC does.
 - **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
 - **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.
 - **Loot council trade window.** Items for one winner sit on one card, and a trade with that winner fills the Blizzard window on its own. With nothing to hand over, the window says it is waiting.

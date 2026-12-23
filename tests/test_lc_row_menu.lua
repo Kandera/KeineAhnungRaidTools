@@ -16,7 +16,7 @@ local ENC = 3311
 local AT = 7000
 local SESSION = "row-menu"
 local HASH = "1:" .. MERRIT .. ":::" .. ALRIC
-local ITEMS = { 250101, 250102, 250103, 250104, 250105 }
+local ITEMS = { 250101, 250102, 250103, 250104, 250105, 250106, 250107 }
 
 local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilSession.lua",
@@ -36,6 +36,7 @@ local function key(n)
     return bramor.KART.LCSession.DropKey(ITEMS[n], 1, ENC, AT)
 end
 local keyA, keyB, keyC, keyD, keyE = key(1), key(2), key(3), key(4), key(5)
+local keyF, keyG = key(6), key(7)
 
 local function refill()
     for _, client in ipairs(sim.clients) do
@@ -448,6 +449,150 @@ local ok, err = xpcall(function()
     T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given + 1, "the award is written directly")
     T.eq(awardOn(merrit, keyE).winnerGUID, ALRIC, "Alric wins drop E")
     T.eq(awardOn(merrit, keyE).reason, "Banking", "as Banking")
+
+    -- ===== Stale pooled row ----------------------------------------------------------
+    -- The menu row is a pooled button. An answer that arrives while the menu is
+    -- open re-sorts the panel and puts someone else into that button. Every
+    -- entry must still act on the person the menu was opened for.
+    local numbers = {}
+    local others = { corvin = sim.byName.Corvin, bramor = bramor, merrit = merrit }
+    local cycle = { "corvin", "bramor", "merrit" }
+    local turn = 0
+    local function moveAway(row)
+        for _ = 1, 12 do
+            turn = turn + 1
+            local name = cycle[(turn - 1) % #cycle + 1]
+            numbers[name] = (numbers[name] or 0) + 1
+            -- BIS sorts above Sinja and Pass below her, so each flip crosses her.
+            answer(others[name], keyF, (numbers[name] % 2 == 0) and 1 or 2, numbers[name])
+            KARTTEST.AdvanceTime(0.5)
+            if row.guid ~= SINJA then return true end
+        end
+        return false
+    end
+    local function staleMenu(label)
+        menuOn(alric, keyF, SINJA)
+        local row
+        RaidSim.As(alric, function() row = alric.KART.LCPanel.CandidateRow(SINJA) end)
+        T.eq(moveAway(row), true, label .. ": an incoming answer moves someone else into the row")
+        return row.guid
+    end
+    T.eq(answer(sinja, keyF, 2, 1, "mine"), true, "Sinja answers BIS on drop F")
+
+    local occupant = staleMenu("change answer")
+    T.eq(click(alric, "Transmog"), true, "the stale change answer clicks")
+    T.eq(answerOn(merrit, keyF, SINJA).index, 6, "Sinja's answer changes")
+    T.eq(answerOn(merrit, keyF, SINJA).senderGUID, ALRIC, "Alric set Sinja's answer")
+    local moved = answerOn(merrit, keyF, occupant)
+    T.eq(moved and moved.senderGUID, occupant, "the person now in that row keeps his own answer")
+
+    staleMenu("award as")
+    T.eq(click(alric, "Banking"), true, "the stale award as clicks")
+    T.eq(awardOn(merrit, keyF) and awardOn(merrit, keyF).winnerGUID, SINJA, "award as gives Sinja the drop")
+
+    staleMenu("take back")
+    T.eq(click(alric, "Take the award back"), true, "the stale take back clicks")
+    T.is_nil(awardOn(merrit, keyF), "the take-back lands")
+    RaidSim.As(alric, function()
+        T.eq(alric.KART.LCPanel.SelectedWinner(), SINJA, "the take-back selects Sinja")
+    end)
+
+    staleMenu("award")
+    T.eq(click(alric, "Award (Transmog)"), true, "the stale award clicks")
+    T.eq(awardOn(merrit, keyF) and awardOn(merrit, keyF).winnerGUID, SINJA, "the plain award goes to Sinja")
+
+    refill()
+    RaidSim.As(alric, function() alric.KART.LC.AskAward(keyF, CORVIN, "correct") end)
+    T.eq(awardOn(merrit, keyF).winnerGUID, CORVIN, "Corvin holds drop F for the next check")
+    staleMenu("correct")
+    T.eq(click(alric, "Correct to Sinja"), true, "the stale correct clicks")
+    T.eq(awardOn(merrit, keyF).winnerGUID, SINJA, "the correction goes to Sinja")
+
+    refill()
+    RaidSim.As(alric, function() alric.KART.LC.AskAward(keyF, CORVIN, "correct") end)
+    staleMenu("correct as")
+    T.eq(click(alric, "Nothing"), true, "the stale correct as clicks")
+    T.eq(awardOn(merrit, keyF).winnerGUID, SINJA, "correct as goes to Sinja")
+    T.eq(awardOn(merrit, keyF).reason, "Nothing", "with Nothing")
+
+    staleMenu("vote")
+    T.eq(click(alric, "Cast a vote"), true, "the stale vote entry clicks")
+    T.eq(merrit.KART.LC.State().ballots[keyF][ALRIC].candidate, SINJA, "the vote goes to Sinja")
+
+
+    -- ===== Own answer, and the raider's vote button after a change -----------------
+    menuOn(alric, keyG, ALRIC)
+    T.eq(click(alric, "Upgrade"), true, "Alric changes his own answer")
+    T.eq(answerOn(merrit, keyG, ALRIC).index, 3, "his answer is Upgrade")
+    RaidSim.As(alric, function()
+        alric.KART.LCPanel.Refresh()
+        local row = alric.KART.LCPanel.CandidateRow(ALRIC)
+        T.eq(row.cols.answer:GetText(), "Upgrade", "his own change has no star")
+        T.is_nil(row.tipLines.answer, "and no set-by tip")
+    end)
+
+    T.eq(answer(sinja, keyG, 2, 1), true, "Sinja answers BIS on drop G")
+    menuOn(alric, keyG, SINJA)
+    T.eq(click(alric, "Offspec"), true, "the council member changes it to Offspec")
+    T.eq(answerOn(sinja, keyG, SINJA).senderGUID, ALRIC, "Sinja's client sees Alric's change")
+    sent = #RaidSim.Sent(sim, "CL_ANSWER")
+    refill()
+    RaidSim.As(sinja, function()
+        local vote = sinja.KART.LCVote
+        vote.Show()
+        vote.Refresh()
+        local at
+        for i, card in ipairs(vote.Cards(sinja.KART.LC.State())) do
+            for _, k in ipairs(card.keys) do
+                if k == keyG then at = i end
+            end
+        end
+        T.truthy(at, "Sinja's vote window has a card for drop G")
+        local chip = at and vote.AnswerButton(at, 5)
+        T.truthy(chip, "the card has the Other chip")
+        if chip then chip:Click() end
+        vote.Hide()
+    end)
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), sent + 1, "the vote button sends one answer")
+    T.eq(answerOn(merrit, keyG, SINJA).index, 5, "her vote button answer wins")
+    T.eq(answerOn(merrit, keyG, SINJA).senderGUID, SINJA, "the row is hers again")
+    T.eq(answerOn(merrit, keyG, SINJA).senderNos[SINJA], 2, "her vote button took her own next number")
+
+    -- ===== History: award reasons are not wins --------------------------------------
+    local banked = historyRow(merrit, keyD)
+    T.eq(banked and banked.isAwardReason, true, "a Banking row is an award reason")
+    T.eq(banked and banked.responseID, 2, "Banking is RC's award reason 2")
+    T.truthy(exported(merrit, keyD):find('"isAwardReason":"true"', 1, true),
+        "the export marks Banking as an award reason")
+    T.truthy(exported(merrit, keyD):find('"responseID":"2"', 1, true),
+        "the export numbers Banking like RC")
+    T.eq(historyRow(merrit, keyC).responseID, 3, "Nothing is award reason 3, like RC's Free")
+    T.eq(historyRow(merrit, keyF).responseID, 3, "a correction to Nothing renumbers the row")
+    T.eq(historyRow(merrit, keyF).isAwardReason, true, "and marks it as an award reason")
+    T.eq(historyRow(merrit, keyB).reason, "BIS", "drop B was corrected back to an answer")
+    T.is_nil(historyRow(merrit, keyB).isAwardReason, "an answer reason is not an award reason")
+    T.is_nil(historyRow(merrit, keyB).responseID, "and has no award number")
+    T.truthy(exported(merrit, keyB):find('"isAwardReason":"false"', 1, true),
+        "the export leaves an answer unmarked")
+    -- ===== Custom sheet buttons ------------------------------------------------------
+    for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
+    RaidSim.ClearLog(sim)
+    refill()
+    local customHash = "1:" .. MERRIT .. ":Need,Greed,Minor::" .. ALRIC
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "row-menu-custom",
+            encounter = ENC, killedAt = AT + 1, drops = { { itemID = ITEMS[1], copy = 1 } },
+            raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+            writer = MERRIT, sheetHash = customHash,
+        }), true, "a session with custom buttons opens")
+    end)
+    local customKey = bramor.KART.LCSession.DropKey(ITEMS[1], 1, ENC, AT + 1)
+    menuOn(alric, customKey, SINJA)
+    T.eq(labelsOf(KARTTEST.MenuEntry("Change answer")), "Need|Greed|Minor|Pass",
+        "change answer lists the custom buttons in order, then Pass")
+    T.eq(click(alric, "Greed"), true, "the council member picks Greed")
+    T.eq(answerOn(merrit, customKey, SINJA).index, 3, "Greed is answer 3")
 
     T.eq(os.clock() - started < 5, true, "the row menu block stays under five seconds")
 end, debug.traceback)

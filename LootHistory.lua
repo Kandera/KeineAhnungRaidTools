@@ -302,7 +302,9 @@ function LH.RecentFor(name, limit)
     limit = limit or 5
     local pool = {}
     for _, e in ipairs(KART_LootHistory) do
-        if LH.SameWinner(e.winner, name) and not IsBonusEntry(e)
+        -- An award reason (Disenchant, Banking, ...) is not a win. RC's own
+        -- latest-awards list skips it the same way (core.lua GetLootDBStatistics).
+        if LH.SameWinner(e.winner, name) and not IsBonusEntry(e) and not e.isAwardReason
             and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
             pool[#pool + 1] = e
         end
