@@ -215,7 +215,7 @@ KART.InGameChangelog = {
             "**Council text grows back when the font does.** A narrowed line is measured again and does not stay an ellipsis. The vote title stays whole when there is room; the test tag shortens first.",
             "**The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.",
             "**A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.",
-            "**An item you still have to trade stays on the trade window after the next boss and after a reload.** It leaves when handed, taken back, or four hours after its kill.",
+            "**An item you still have to trade stays on the trade window after the next boss and after a reload.** It leaves when handed, taken back, or four hours after its kill. Right-click it to leave it untraded.",
             "**A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman.",
             "**A council test leaves your own history open.** Stopping the test still closes the test preview.",
             "**The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.",

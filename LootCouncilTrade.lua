@@ -358,12 +358,14 @@ function Carry.Read(state)
         end
     end
     local done = type(state.tradeHanded) == "table" and state.tradeHanded or {}
+    local skipped = type(state.tradeSkipped) == "table" and state.tradeSkipped or {}
     local rows = LCTrade.Rows(state, UnitGUID("player")).trade
     if LCSession.TradeOpen(state.killedAt, now) then
         for i = 1, #rows do
             local row = rows[i]
             local drop = state.drops and state.drops[row.dropKey]
-            if done[row.dropKey] ~= true and type(drop) == "table" and type(drop.itemID) == "number" then
+            if done[row.dropKey] ~= true and skipped[row.dropKey] ~= true
+                and type(drop) == "table" and type(drop.itemID) == "number" then
                 kept[#kept + 1] = {
                     dropKey = row.dropKey,
                     sessionId = id,
@@ -407,6 +409,26 @@ function LCTrade.CarryExport()
     return out
 end
 
+-- "Don't trade" on a carried row (Max, 2026-12-24). The award and the log
+-- stay as they are: this only leaves the holder's own list. Its session, while
+-- still in memory, keeps the key so a late event does not read it back in.
+function Carry.Skip(key)
+    local entry = Carry.Entry(key)
+    if not entry then return false end
+    local kept = {}
+    for i = 1, #carry do
+        if carry[i] ~= entry then kept[#kept + 1] = carry[i] end
+    end
+    carry = kept
+    local lc = KART.LC
+    local own = lc and lc.State and lc.State(entry.sessionId)
+    if RealSession(own) then
+        if type(own.tradeSkipped) ~= "table" then own.tradeSkipped = {} end
+        own.tradeSkipped[key] = true
+    end
+    return true
+end
+
 function LCTrade.CarryInstall(list)
     carry = {}
     if type(list) ~= "table" then return end
@@ -441,6 +463,7 @@ function Carry.Rows(state)
                     holderGUID = entry.holderGUID,
                     deadline = entry.deadline,
                     drop = { itemID = entry.itemID, link = entry.link },
+                    carried = true,
                 }
             end
         end
@@ -1239,6 +1262,11 @@ local function NewRow()
     row.name._lcKind = "text"
     row.clock._lcKind = "text"
     row.held._lcKind = "text"
+    local function menu(_, button)
+        if button == "RightButton" then Carry.Menu(row) end
+    end
+    row:SetScript("OnMouseUp", menu)
+    row.status:SetScript("OnMouseUp", menu)
     rowPool[#rowPool + 1] = row
     return row
 end
@@ -1324,6 +1352,15 @@ local function FillTradeRow(widget, row, info, m, state)
     widget.status.badgeH = m.badgeH
     widget.status:SetBadge(TradeText(StatusKey(st)), sr, sg, sb, 0.25)
     widget.status.tooltipText = TipFor(st)
+    -- Only a carried row has the menu. A current row is still the council's
+    -- to take back or correct.
+    widget.carriedKey = row.carried and row.dropKey or nil
+    if widget.EnableMouse then widget:EnableMouse(row.carried == true) end
+    if row.carried then
+        local hint = TradeText("LC_TRADE_SKIP_TIP")
+        local tip = widget.status.tooltipText
+        widget.status.tooltipText = tip and (tip .. "\n" .. hint) or hint
+    end
     widget.status:Show()
     -- An unbound item has no trade window, so the hold deadline stays off it.
     local deadline = row.deadline
@@ -1343,6 +1380,8 @@ end
 
 local function FillNoteRow(widget, row, kind, state, m)
     local text = ItemOf(state, row)
+    widget.carriedKey = nil
+    if widget.EnableMouse then widget:EnableMouse(false) end
     widget.clock:Hide()
     widget.status:Hide()
     widget.icon:SetSize(20, 20)
@@ -1602,6 +1641,15 @@ function LCTrade.RowTexts()
                 status = status,
             }
         end
+    end
+    return out
+end
+
+-- The painted row frames, for the right-click tests.
+function LCTrade.RowFrames()
+    local out = {}
+    for i = 1, #rowPool do
+        if rowPool[i]:IsShown() then out[#out + 1] = rowPool[i] end
     end
     return out
 end
@@ -1935,6 +1983,20 @@ end
 
 local function ShownRefresh()
     if LCTrade.IsShown() then LCTrade.Refresh() end
+end
+
+-- The row is pooled. A repaint before the click can hand it another drop, so
+-- the key is read once, when the menu opens.
+-- MenuUtil.CreateContextMenu as in LootCouncilPanel.lua OpenRowMenu.
+function Carry.Menu(widget)
+    local key = widget and widget.carriedKey
+    if type(key) ~= "string" or not MenuUtil or not MenuUtil.CreateContextMenu then return end
+    MenuUtil.CreateContextMenu(widget, function(_, root)
+        root:CreateButton(TradeText("LC_TRADE_SKIP"), function()
+            Carry.Skip(key)
+            ShownRefresh()
+        end)
+    end)
 end
 
 local function EnsureChrome(ui)

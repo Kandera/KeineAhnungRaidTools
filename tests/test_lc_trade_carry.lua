@@ -358,6 +358,72 @@ local ok, err = xpcall(function()
     T.is_nil(savedCarry()[keyD], "the handed D row is not saved")
     T.is_nil(status(keyD), "the handed D row stays gone after a reload")
 
+    -- "Don't trade" (Max, 2026-12-24): right-click a carried row to leave it
+    -- off this holder's list. A current row has no menu.
+    hideAll()
+    local keyF = open("carry-F", GetServerTime(), { SINJA })[1]
+    KARTTEST.AdvanceTime(600)
+    local keyG = open("carry-G", GetServerTime(), { CORVIN })[1]
+    local skipLabel = bramor.KART.L.LC_TRADE_SKIP
+    T.eq(type(skipLabel) == "string" and skipLabel ~= "LC_TRADE_SKIP", true, "the menu label is localised")
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        trade.Show()
+        local carriedRow, currentRow
+        for _, w in ipairs(trade.RowFrames()) do
+            if w.carriedKey == keyF then carriedRow = w elseif w.carriedKey == nil then currentRow = w end
+        end
+        T.truthy(carriedRow, "the carried F row is painted with its key")
+        T.truthy(currentRow, "the current G row is painted without a carried key")
+        T.eq(type(carriedRow.status.tooltipText) == "string"
+            and carriedRow.status.tooltipText:find(bramor.KART.L.LC_TRADE_SKIP_TIP, 1, true) ~= nil, true,
+            "the carried row's tooltip names the right-click")
+        KARTTEST.lastMenu = nil
+        currentRow:GetScript("OnMouseUp")(currentRow, "RightButton")
+        T.is_nil(KARTTEST.lastMenu, "a current row opens no menu")
+        carriedRow:GetScript("OnMouseUp")(carriedRow, "RightButton")
+        T.truthy(KARTTEST.lastMenu, "a carried row opens the menu")
+        -- A repaint hands the pooled frame another drop while the menu is open.
+        carriedRow.carriedKey = keyG
+        T.eq(KARTTEST.ClickMenu(skipLabel), true, "the menu has Don't trade")
+    end)
+    local rowsF = tradeRows()
+    T.is_nil(rowsF[keyF], "Don't trade removes the row the menu opened on")
+    T.truthy(rowsF[keyG], "the row painted after the click is untouched")
+    T.eq(tradeWith("raid5"), 0, "TRADE_SHOW does not insert a removed row")
+    tradeFrame.shown = false
+    RaidSim.As(bramor, function() KARTTEST.FireEvent("TRADE_CLOSED") end)
+    send({ kind = "CL_ENDED" }, "carry-F")
+    T.is_nil(tradeRows()[keyF], "a late event of F does not bring the removed row back")
+    hideAll()
+    send({ kind = "CL_ENDED" })
+    KARTTEST.AdvanceTime(600)
+    local keyH = open("carry-H", GetServerTime(), { false })[1]
+    T.is_nil(tradeRows()[keyF], "the removed row stays gone after a third session")
+    T.truthy(tradeRows()[keyG], "G carries into H")
+    -- A note row repainted into a frame that held a carried row has no menu.
+    RaidSim.As(bramor, function() bramor.KART.LCTrade.Show() end)
+    send({ kind = "CL_GIVEN", dropKey = keyH, winnerGUID = SINJA, holderGUID = BRAMOR, awardedBy = MERRIT })
+    send({ kind = "CL_HELD", dropKey = keyH, playerGUID = MERRIT, deadline = GetServerTime() + 4000 })
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        trade.Refresh()
+        -- E is still carried from the D/E scenario, so G is the second frame.
+        local frames = trade.RowFrames()
+        local second = frames[2]
+        T.eq(second and second.carriedKey, keyG, "the carried G row is the second frame")
+        second:GetScript("OnMouseUp")(second, "RightButton")
+        T.eq(KARTTEST.ClickMenu(skipLabel), true, "Don't trade on G")
+        trade.Refresh()
+        frames = trade.RowFrames()
+        T.eq(#frames, 2, "E and the note row are left")
+        T.eq(frames[2] == second, true, "the note row reuses G's frame")
+        T.is_nil(second.carriedKey, "the note row in that frame has no carried key")
+    end)
+    reload()
+    T.is_nil(savedCarry()[keyF], "the removed row is not saved")
+    T.is_nil(tradeRows()[keyF], "the removed row stays gone after a reload")
+
     -- Guard: a carried row with no live session still trades. A test stop
     -- with nothing parked leaves this state.
     hideAll()

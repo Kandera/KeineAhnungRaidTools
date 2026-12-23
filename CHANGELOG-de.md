@@ -37,7 +37,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
-- **Ein Item, das du noch handeln musst, bleibt nach dem nächsten Boss und nach einem Reload im Council-Handelsfenster.** Es geht, wenn es übergeben oder zurückgenommen ist, oder vier Stunden nach seinem Kill.
+- **Ein Item, das du noch handeln musst, bleibt nach dem nächsten Boss und nach einem Reload im Council-Handelsfenster.** Es geht, wenn es übergeben oder zurückgenommen ist, oder vier Stunden nach seinem Kill. Rechtsklick: nicht handeln.
 - **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf bricht den Buff-Check nicht mehr ab.**
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.
 - **Dünne Trennlinien bleiben ein ganzer Pixel.**
