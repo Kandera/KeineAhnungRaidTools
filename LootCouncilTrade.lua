@@ -324,6 +324,7 @@ end
 -- to trade. Each entry ends when handed, when its own session takes the
 -- award back, or four hours after its own kill. Local only, nothing is sent.
 local carry = {}
+local Carry = {}
 
 local function RealSession(state)
     if type(state) ~= "table" or state.test == true then return false end
@@ -336,7 +337,7 @@ local function RealSession(state)
     return true
 end
 
-local function CarriedEntry(key)
+function Carry.Entry(key)
     for i = 1, #carry do
         if carry[i].dropKey == key then return carry[i] end
     end
@@ -345,7 +346,7 @@ end
 
 -- Handed and expired entries leave. The rest of state's entries are read
 -- again from its log, so a correction there moves or drops them.
-local function CarryRead(state)
+function Carry.Read(state)
     local id = state.sessionId
     local now = GetServerTime()
     local kept = {}
@@ -383,13 +384,13 @@ end
 -- session, and a test is not carried either.
 function LCTrade.CarryOn(before, after)
     if not RealSession(before) or not RealSession(after) then return end
-    CarryRead(before)
+    Carry.Read(before)
 end
 
 -- ApplyOrdered: an event landed on a session that is no longer current.
 function LCTrade.CarryAgain(state)
     if not RealSession(state) or TestSession() then return end
-    CarryRead(state)
+    Carry.Read(state)
 end
 
 -- Persist reads this. Load hands the saved list back; nil empties the store.
@@ -422,7 +423,7 @@ end
 -- Expiry is checked on every read. A test session shows only its own rows:
 -- its bag reads are the test copies. The drop key carries the kill, so a key
 -- the current session lists is that session's copy, not a carried one.
-local function CarriedRows(state)
+function Carry.Rows(state)
     local out = {}
     if #carry == 0 or TestSession(state) then return out end
     local now = GetServerTime()
@@ -452,7 +453,7 @@ end
 -- the counts, and the trade events use: carried rows first, then the session.
 local function MyRows(state)
     local rows = LCTrade.Rows(state, UnitGUID("player"))
-    local extra = CarriedRows(state)
+    local extra = Carry.Rows(state)
     if #extra == 0 then return rows end
     local seen = {}
     for i = 1, #rows.trade do seen[rows.trade[i].dropKey] = true end
@@ -592,7 +593,7 @@ end
 
 local function Handed(key)
     if handed[key] then return true end
-    local entry = CarriedEntry(key)
+    local entry = Carry.Entry(key)
     return entry ~= nil and entry.handed == true
 end
 
@@ -600,7 +601,7 @@ end
 -- that is still in memory. The current session's set is not its set.
 local function RememberHanded(key)
     if type(key) ~= "string" or key == "" then return end
-    local entry = CarriedEntry(key)
+    local entry = Carry.Entry(key)
     local state = State()
     if entry and not (type(state) == "table" and state.sessionId == entry.sessionId) then
         entry.handed = true
@@ -2112,10 +2113,22 @@ function LCTrade.Consider()
     if HasHanded() and not closeTimer then ArmClose() end
 end
 
+-- The session the event landed on. A late event of an earlier session reads
+-- that session, not the current one.
+local function EventState(ev)
+    local lc = KART.LC
+    local id = type(ev) == "table" and ev.sessionId or nil
+    if type(id) == "string" and id ~= "" and lc and lc.State then
+        local own = lc.State(id)
+        if type(own) == "table" then return own end
+    end
+    return State()
+end
+
 -- A correction names the new winner and leaves the holder on the award.
 local function NamedHolder(ev)
     if type(ev.holderGUID) == "string" then return ev.holderGUID end
-    local state = State()
+    local state = EventState(ev)
     local award = state and LCSession.Award(state, ev.dropKey)
     return award and award.holderGUID
 end
@@ -2123,15 +2136,18 @@ end
 local function Concerns(ev)
     local me = PlayerKey(UnitGUID("player"))
     if not me or type(ev) ~= "table" then return false end
+    -- Only the holder's trade rows carry. A late event opens nobody as winner.
+    local late = EventState(ev) ~= State()
     -- A reason-only correction names no winner, so it opens nobody.
     if ev.kind == "CL_GIVEN" or (ev.kind == "CL_CORRECTED" and PlayerKey(ev.winnerGUID)) then
-        return ev.winnerGUID == me or NamedHolder(ev) == me
+        if NamedHolder(ev) == me then return true end
+        return not late and ev.winnerGUID == me
     end
     if ev.kind == "CL_HELD" then
         if ev.playerGUID == me then return true end
         -- The give can arrive first. The holder then has nothing to show
         -- until the hold names someone else, and that hold has to open too.
-        local state = State()
+        local state = EventState(ev)
         local award = state and LCSession.Award(state, ev.dropKey)
         return type(award) == "table" and award.holderGUID == me
     end
@@ -2142,6 +2158,7 @@ local function AwardOpens(ev)
     local me = PlayerKey(UnitGUID("player"))
     -- The owed row does not count. The new winner still opens, the same way
     -- a give opens the person it names, as long as that person is not the holder.
+    -- Concerns already keeps a late event of an earlier session off this branch.
     if (ev.kind == "CL_GIVEN" or ev.kind == "CL_CORRECTED")
         and ev.winnerGUID == me and ev.winnerGUID ~= NamedHolder(ev) then
         return true

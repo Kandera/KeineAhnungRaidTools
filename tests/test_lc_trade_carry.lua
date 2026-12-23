@@ -108,7 +108,7 @@ local function give(key, winner)
     send({ kind = "CL_HELD", dropKey = key, playerGUID = BRAMOR, deadline = GetServerTime() + 4000 })
 end
 
--- winners[i] gets copy i. Returns the drop keys in copy order.
+-- winners[i] gets copy i; false leaves that copy unawarded. Returns the drop keys in copy order.
 local function open(id, at, winners)
     local list = {}
     for i = 1, #winners do list[i] = { itemID = ITEM, copy = i, link = LINK } end
@@ -120,7 +120,7 @@ local function open(id, at, winners)
     local keys = {}
     for i = 1, #winners do
         keys[i] = bramor.KART.LCSession.DropKey(ITEM, i, ENC, at)
-        give(keys[i], winners[i])
+        if winners[i] then give(keys[i], winners[i]) end
     end
     return keys
 end
@@ -160,6 +160,30 @@ local function reload()
     drain()
 end
 
+local function tradeShown(client)
+    local on = false
+    RaidSim.As(client, function() on = client.KART.LCTrade.IsShown() and true or false end)
+    return on
+end
+
+local function tradeWith(unit)
+    KARTTEST.tradePartnerUnit = unit
+    tradeFrame.shown = true
+    local before = #picks
+    RaidSim.As(bramor, function() KARTTEST.FireEvent("TRADE_SHOW") end)
+    KARTTEST.AdvanceTime(0.2)
+    return #picks - before
+end
+
+local function completeTrade()
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
+    end)
+    filled = {}
+    tradeFrame.shown = false
+    RaidSim.As(bramor, function() KARTTEST.FireEvent("TRADE_CLOSED") end)
+end
+
 local function hideAll()
     for _, client in ipairs(sim.clients) do
         RaidSim.As(client, function() client.KART.LCTrade.Hide() end)
@@ -179,17 +203,19 @@ local ok, err = xpcall(function()
     KARTTEST.bags = { [0] = { LINK, LINK, LINK } }
     KARTTEST.bagTradeTime = { [LINK] = 3600 }
 
-    -- Session A: copy 1 to Sinja, copies 2 and 3 to Corvin. All held by Bramor.
+    -- Session A: copy 1 to Sinja, copies 2 and 3 to Corvin, all held by Bramor.
+    -- Copy 4 is not awarded yet.
     local atA = GetServerTime()
-    local keysA = open("carry-A", atA, { SINJA, CORVIN, CORVIN })
-    local keyA, keyA2, keyA3 = keysA[1], keysA[2], keysA[3]
+    local keysA = open("carry-A", atA, { SINJA, CORVIN, CORVIN, false })
+    local keyA, keyA2, keyA3, keyA4 = keysA[1], keysA[2], keysA[3], keysA[4]
     T.truthy(tradeRows()[keyA], "award A is on the holder's trade list")
     RaidSim.As(sinja, function()
         T.eq(#sinja.KART.LCTrade.Shown().owed, 1, "the winner sees the owed row in its own session")
     end)
     KARTTEST.AdvanceTime(600)
     local atB = GetServerTime()
-    local keyB = open("carry-B", atB, { ALRIC })[1]
+    local keysB = open("carry-B", atB, { ALRIC, false })
+    local keyB, keyB2 = keysB[1], keysB[2]
     local rows = tradeRows()
     T.truthy(rows[keyB], "award B is on the trade list")
     T.truthy(rows[keyA], "untraded award A stays after session B opened")
@@ -202,8 +228,28 @@ local ok, err = xpcall(function()
     end)
 
     -- A is still open. A correction there after B opened moves the carried row, a take-back drops it.
+    -- A late event of A opens the holder for its carried rows. The winner's
+    -- owed row is not carried, so it opens nobody as winner.
+    local alric, corvin = sim.byName.Alric, sim.byName.Corvin
+    hideAll()
     send({ kind = "CL_CORRECTED", dropKey = keyA2, winnerGUID = ALRIC }, "carry-A")
     T.eq(tradeRows()[keyA2] and tradeRows()[keyA2].winnerGUID, ALRIC, "a correction in A moves the carried row")
+    T.eq(tradeShown(bramor), true, "a late correction in A opens the holder")
+    T.eq(tradeShown(alric), false, "a late correction in A does not open the new winner")
+    hideAll()
+    send({ kind = "CL_GIVEN", dropKey = keyA4, winnerGUID = CORVIN, holderGUID = BRAMOR, awardedBy = MERRIT },
+        "carry-A")
+    T.eq(tradeShown(bramor), true, "a late give in A opens the holder, who still has carried rows")
+    T.eq(tradeShown(corvin), false, "a late give in A does not open its winner")
+
+    -- Entscheidung: an open carried row counts like an open row of the session.
+    -- A give in B opens the holder before the hold, the same as inside one session.
+    hideAll()
+    send({ kind = "CL_GIVEN", dropKey = keyB2, winnerGUID = CORVIN, holderGUID = BRAMOR, awardedBy = MERRIT })
+    T.eq(tradeShown(bramor), true, "a give before the hold opens the holder while a carried row is open")
+    T.eq(tradeShown(corvin), true, "that give opens its winner in the current session")
+    hideAll()
+
     send({ kind = "CL_CORRECTED", dropKey = keyA2, winnerGUID = BRAMOR }, "carry-A")
     T.is_nil(tradeRows()[keyA2], "giving the copy to the holder in A drops the carried row")
     T.truthy(tradeRows()[keyA3], "award A3 is carried")
@@ -294,6 +340,39 @@ local ok, err = xpcall(function()
         T.eq(#current, 1, "a carried row of the current session is not listed twice")
         trade.CarryInstall(nil)
     end)
+
+    -- Handed while its own session is still in memory: a late event of that
+    -- session reads it again and must not bring the row back.
+    hideAll()
+    local keyD = open("carry-D", GetServerTime(), { SINJA })[1]
+    KARTTEST.AdvanceTime(600)
+    open("carry-E", GetServerTime(), { ALRIC })
+    T.truthy(tradeRows()[keyD], "award D is carried into E")
+    T.eq(tradeWith("raid5"), 1, "trading Sinja inserts the carried D copy")
+    completeTrade()
+    T.eq(status(keyD), "handed", "the carried D row is handed")
+    send({ kind = "CL_ENDED" }, "carry-D")
+    -- The re-read drops handed entries, so the row leaves instead of coming back ready.
+    T.is_nil(status(keyD), "a late event of D does not bring the handed row back")
+    reload()
+    T.is_nil(savedCarry()[keyD], "the handed D row is not saved")
+    T.is_nil(status(keyD), "the handed D row stays gone after a reload")
+
+    -- Guard: a carried row with no live session still trades. A test stop
+    -- with nothing parked leaves this state.
+    hideAll()
+    RaidSim.As(bramor, function()
+        bramor.KART.LC.Reset()
+        bramor.KART.LCTrade.CarryInstall({ {
+            dropKey = "carry-orphan", sessionId = "carry-gone", killedAt = GetServerTime(),
+            itemID = ITEM, link = LINK, winnerGUID = SINJA, holderGUID = BRAMOR,
+        } })
+        T.is_nil(bramor.KART.LC.State(), "no session is live")
+    end)
+    T.eq(tradeWith("raid5"), 1, "TRADE_SHOW with no live session inserts the carried copy")
+    completeTrade()
+    T.eq(status("carry-orphan"), "handed", "the trade marks it handed")
+    RaidSim.As(bramor, function() bramor.KART.LC.Reset() end)
 end, debug.traceback)
 
 local spent = os.clock() - started
