@@ -719,6 +719,13 @@ KART.L_enUS = {
     LC_MENU_TAKE = "Take the award back",
     LC_MENU_COUNCIL = "Council",
     LC_MENU_RAID = "Rest of the raid",
+    LC_MENU_CHANGE_ANSWER = "Change answer",
+    LC_MENU_AWARD_AS = "Award as",
+    LC_MENU_CORRECT_AS = "Correct as",
+    LC_REASON_DISENCHANT = "Disenchant",
+    LC_REASON_BANKING = "Banking",
+    LC_REASON_NOTHING = "Nothing",
+    LC_PANEL_ANSWER_BY = "Answer set by %s",
     -- LC6d Trade
     LC_TRADE_OPEN = "%d open",
     LC_TRADE_DONE = "Done",

@@ -719,6 +719,13 @@ KART.L_deDE = {
     LC_MENU_TAKE = "Vergabe zurücknehmen",
     LC_MENU_COUNCIL = "Council",
     LC_MENU_RAID = "Übriger Raid",
+    LC_MENU_CHANGE_ANSWER = "Antwort ändern",
+    LC_MENU_AWARD_AS = "Vergeben als",
+    LC_MENU_CORRECT_AS = "Korrigieren als",
+    LC_REASON_DISENCHANT = "Entzaubern",
+    LC_REASON_BANKING = "Banking",
+    LC_REASON_NOTHING = "Nichts",
+    LC_PANEL_ANSWER_BY = "Antwort gesetzt von %s",
     -- LC6d Trade
     LC_TRADE_OPEN = "%d offen",
     LC_TRADE_DONE = "Erledigt",

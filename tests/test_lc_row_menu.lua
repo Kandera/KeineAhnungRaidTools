@@ -1,0 +1,455 @@
+-- The candidate row menu: Change answer (a council member sets a raider's answer)
+-- and Award as (Disenchant, Banking, Nothing). Merrit writes and is not in the
+-- council. Alric is the council. Sinja, Corvin and Bramor are raiders; Bramor
+-- also holds the items.
+
+local F = dofile("tests/raid_fixture.lua")
+local RaidSim = F.RaidSim
+
+local BRAMOR = "Player-1096-0A1B2C3D"
+local MERRIT = "Player-1096-0A1B2C3E"
+local CORVIN = "Player-1096-0A1B2C3F"
+local ALRIC = "Player-1096-0A1B2C40"
+local SINJA = "Player-1096-0A1B2C41"
+
+local ENC = 3311
+local AT = 7000
+local SESSION = "row-menu"
+local HASH = "1:" .. MERRIT .. ":::" .. ALRIC
+local ITEMS = { 250101, 250102, 250103, 250104, 250105 }
+
+local sim, bramor, merrit, alric = F.NewRaid({
+    "LootCouncilSession.lua",
+    "LootHistory.lua",
+    "LootCouncilComms.lua",
+    "LootCouncilRelevance.lua",
+    "LootCouncilWindows.lua",
+    "LootCouncilTrade.lua",
+    "LootCouncilLoot.lua",
+    "LootCouncilVote.lua",
+    "LootCouncilPanel.lua",
+    "LootHistoryRC.lua",
+})
+local sinja = sim.byName.Sinja
+
+local function key(n)
+    return bramor.KART.LCSession.DropKey(ITEMS[n], 1, ENC, AT)
+end
+local keyA, keyB, keyC, keyD, keyE = key(1), key(2), key(3), key(4), key(5)
+
+local function refill()
+    for _, client in ipairs(sim.clients) do
+        local ctl = client.CTL
+        if ctl then
+            ctl.HardThrottlingBeginTime = -math.huge
+            ctl.avail = ctl.BURST
+            ctl.bQueueing = false
+        end
+    end
+end
+
+local function flag(on)
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_Settings.kartCouncilActive = on and true or false
+        RaidSim.As(client, function() client.KART.LC.SyncBound() end)
+    end
+end
+
+local function answerOn(client, dropKey, guid)
+    local state = client.KART.LC.State()
+    local by = state and state.answers and state.answers[dropKey]
+    return by and by[guid]
+end
+
+local function awardOn(client, dropKey)
+    return client.KART.LCSession.Award(client.KART.LC.State(), dropKey)
+end
+
+-- Right-click the candidate row. Returns the menu, or nil when none opened.
+local function menuOn(client, dropKey, guid)
+    KARTTEST.lastMenu = nil
+    RaidSim.As(client, function()
+        local panel = client.KART.LCPanel
+        panel.Show()
+        panel.Select(dropKey)
+        panel.Refresh()
+        local row = panel.CandidateRow(guid)
+        T.truthy(row, "the panel lists the candidate")
+        if row then row:GetScript("OnClick")(row, "RightButton") end
+    end)
+    return KARTTEST.lastMenu
+end
+
+local function click(client, label)
+    refill()
+    local hit
+    RaidSim.As(client, function() hit = KARTTEST.ClickMenu(label) end)
+    return hit
+end
+
+local function labelsOf(node)
+    local out = {}
+    for _, entry in ipairs((node or {}).entries or {}) do
+        if entry.kind == "button" then out[#out + 1] = entry.text end
+    end
+    return table.concat(out, "|")
+end
+
+local function answer(client, dropKey, index, no, note)
+    refill()
+    local ok
+    RaidSim.As(client, function()
+        ok = client.KART.LC.SendFree({
+            kind = "CL_ANSWER", dropKey = dropKey, index = index, senderNo = no, note = note,
+        })
+    end)
+    return ok
+end
+
+local function deliver(to, kind, body, from, fromName, channel)
+    local msg = from.KART.LC.Encode(kind, body, from.guid, to.guid)
+    RaidSim.As(to, function()
+        local frame = to.AceComm.frame
+        frame:GetScript("OnEvent")(frame, "CHAT_MSG_ADDON", "KARTCL", msg, channel, fromName)
+    end)
+end
+
+local function historyRow(client, dropKey)
+    local store = client.env.KART_LootHistory or {}
+    for i = 1, #store do
+        if store[i].id == dropKey then return store[i] end
+    end
+    return nil
+end
+
+local function exported(client, dropKey)
+    local row = historyRow(client, dropKey)
+    if not row then return "" end
+    local json
+    RaidSim.As(client, function() json = client.KART.LH.BuildRCLootCouncilJSON({ row }) end)
+    return json or ""
+end
+
+local savedLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+local savedTipSet = GameTooltip.SetText
+
+local function restore()
+    if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = savedLockdown end
+    GameTooltip.SetText = savedTipSet
+    for _, client in ipairs(sim.clients) do
+        if client.KART.LCLoot and client.KART.LCLoot.Reset then client.KART.LCLoot.Reset() end
+        client.env.KART_Settings.kartCouncilActive = false
+        RaidSim.As(client, function() client.KART.LC.SyncBound() end)
+    end
+end
+
+local ok, err = xpcall(function()
+    local started = os.clock()
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_Settings.rcCouncilMembers = "Alric"
+        client.env.KART_Settings.lcAutoPass = false
+        client.KART.LC.Reset()
+    end
+    RaidSim.ClearLog(sim)
+    flag(true)
+    for _, client in ipairs(sim.clients) do
+        client.KART.LC.SetSheet({ distributor = MERRIT })
+    end
+    refill()
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishSheet({ council = true, distributor = MERRIT }), true,
+            "row menu: the leader publishes the council")
+    end)
+    local drops = {}
+    for i = 1, #ITEMS do drops[i] = { itemID = ITEMS[i], copy = 1 } end
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.Broadcast({
+            kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = SESSION,
+            encounter = ENC, killedAt = AT, drops = drops,
+            raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+            writer = MERRIT, sheetHash = HASH,
+        }), true, "row menu: the writer opens the session")
+    end)
+    T.eq(alric.KART.LC.State().sessionId, SESSION, "row menu: the council member has the session")
+
+    -- Sinja answers three times. Her own number is 3 before anyone else writes.
+    T.eq(answer(sinja, keyA, 2, 1, "need it"), true, "Sinja answers")
+    T.eq(answer(sinja, keyA, 4, 2, "need it"), true, "Sinja answers again")
+    T.eq(answer(sinja, keyA, 3, 3, "need it"), true, "Sinja settles on Upgrade")
+    T.eq(answerOn(merrit, keyA, SINJA).index, 3, "the writer sees Upgrade")
+
+    -- ===== Menu per role -------------------------------------------------------------
+    local menu = menuOn(alric, keyA, SINJA)
+    T.eq(labelsOf(menu), "Cast a vote|Change answer|Award (Upgrade)|Award as",
+        "a council member gets vote, change answer, award, and award as")
+    local change = KARTTEST.MenuEntry("Change answer")
+    T.eq(labelsOf(change), "BIS|Upgrade|Offspec|Other|Transmog|Pass",
+        "change answer lists the sheet buttons in order, then Pass")
+    local marked = {}
+    for _, entry in ipairs(change.entries) do
+        if entry.IsSelected() then marked[#marked + 1] = entry.text end
+    end
+    T.eq(table.concat(marked, "|"), "Upgrade", "change answer marks the current answer")
+    T.eq(labelsOf(KARTTEST.MenuEntry("Award as")), "Disenchant|Banking|Nothing",
+        "award as offers the three fixed reasons")
+
+    local L = merrit.KART.L
+    menu = menuOn(merrit, keyA, SINJA)
+    T.eq(labelsOf(menu), string.format(L.LC_MENU_AWARD, L.LC_BTN_UPGRADE) .. "|" .. L.LC_MENU_AWARD_AS,
+        "the writer outside the council gets award and award as, not change answer")
+    T.is_nil(KARTTEST.MenuEntry(L.LC_MENU_CHANGE_ANSWER), "the writer has no change answer")
+
+    T.is_nil(menuOn(sinja, keyA, CORVIN), "a raider outside the council gets no menu")
+    T.is_nil(menuOn(bramor, keyA, SINJA), "the holder outside the council gets no menu")
+
+    -- ===== Change answer -------------------------------------------------------------
+    local sent = #RaidSim.Sent(sim, "CL_ANSWER")
+    menuOn(alric, keyA, SINJA)
+    T.eq(click(alric, "Offspec"), true, "the council member picks Offspec")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), sent + 1, "one answer goes out")
+    for _, client in ipairs({ merrit, sinja, bramor, alric }) do
+        local row = answerOn(client, keyA, SINJA)
+        T.eq(row and row.index, 4, "every client has Offspec for Sinja")
+        T.eq(row and row.note, "need it", "Sinja's note stays")
+        T.eq(row and row.senderGUID, ALRIC, "the row names Alric as the sender")
+    end
+    T.eq(answerOn(merrit, keyA, SINJA).senderNos[SINJA], 3, "Sinja's own number is kept")
+    RaidSim.As(alric, function()
+        alric.KART.LCPanel.Refresh()
+        local row = alric.KART.LCPanel.CandidateRow(SINJA)
+        T.eq(row.cols.answer:GetText(), "Offspec*", "the answer carries the set-by star")
+        T.eq(row.tipLines.answer and row.tipLines.answer[1], "Answer set by Alric",
+            "the answer tip names the setter")
+        local hit
+        for _, kid in ipairs({ row:GetChildren() }) do
+            if kid.tipKey == "answer" then hit = kid end
+        end
+        T.truthy(hit, "the answer column has a tooltip area")
+        if hit then
+            hit:GetScript("OnEnter")(hit)
+            T.eq(GameTooltip:GetText(), "Answer set by Alric", "hovering the answer shows the setter")
+            hit:GetScript("OnLeave")()
+        end
+        T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).tipLines.answer, nil,
+            "a row nobody else set has no set-by tip")
+    end)
+    RaidSim.As(merrit, function()
+        merrit.KART.LCPanel.Refresh()
+        T.eq(merrit.KART.LCPanel.CandidateRow(SINJA).tipLines.answer[1],
+            string.format(L.LC_PANEL_ANSWER_BY, "Alric"), "the German tip names the setter too")
+    end)
+
+    menuOn(alric, keyA, SINJA)
+    T.eq(click(alric, "Pass"), true, "the council member can set Pass")
+    T.eq(answerOn(merrit, keyA, SINJA).index, 1, "Pass arrives")
+    T.eq(answerOn(merrit, keyA, SINJA).note, "need it", "the note survives a second change")
+    T.eq(answerOn(merrit, keyA, SINJA).senderNos[ALRIC], 2, "Alric's own number counts up")
+
+    -- Sinja answers again with her own next number, and the last arrival wins.
+    T.eq(answer(sinja, keyA, 3, 4, "need it"), true, "Sinja answers after the change")
+    T.eq(answerOn(merrit, keyA, SINJA).index, 3, "her new answer wins")
+    RaidSim.As(alric, function()
+        alric.KART.LCPanel.Refresh()
+        local row = alric.KART.LCPanel.CandidateRow(SINJA)
+        T.eq(row.cols.answer:GetText(), "Upgrade", "her own answer has no star")
+        T.is_nil(row.tipLines.answer, "and no set-by tip")
+    end)
+
+    -- Corvin never answered drop B. The change starts his row with no note.
+    menuOn(alric, keyB, CORVIN)
+    T.eq(click(alric, "BIS"), true, "the council member answers for Corvin")
+    T.eq(answerOn(merrit, keyB, CORVIN).index, 2, "Corvin has BIS")
+    T.is_nil(answerOn(merrit, keyB, CORVIN).note, "a fresh row has no note")
+
+    -- ===== Non-council sender --------------------------------------------------------
+    RaidSim.As(sinja, function()
+        local okSend, why = sinja.KART.LC.SendFree({
+            kind = "CL_ANSWER", dropKey = keyB, playerGUID = CORVIN, senderNo = 1, index = 5,
+        })
+        T.eq(okSend, false, "a raider cannot set someone else's answer")
+        T.eq(why, "foreign", "the reducer names the foreign sender")
+    end)
+    deliver(merrit, "CL_ANSWER", {
+        kind = "CL_ANSWER", dropKey = keyB, playerGUID = CORVIN, senderGUID = SINJA,
+        senderNo = 9, index = 5,
+    }, sinja, "Sinja-TarrenMill", "RAID")
+    T.eq(answerOn(merrit, keyB, CORVIN).index, 2, "a forged answer from a raider is dropped")
+    deliver(merrit, "CL_ANSWER", {
+        kind = "CL_ANSWER", dropKey = keyB, playerGUID = CORVIN, senderGUID = ALRIC,
+        senderNo = 9, index = 2,
+    }, alric, "Alric-TarrenMill", "RAID")
+    T.eq(answerOn(merrit, keyB, CORVIN).senderNos[ALRIC], 9,
+        "the same shape from the council member lands")
+    RaidSim.As(merrit, function()
+        local okSend, why = merrit.KART.LC.SendFree({
+            kind = "CL_ANSWER", dropKey = keyB, playerGUID = CORVIN, senderNo = 1, index = 5,
+        })
+        T.eq(okSend, false, "the writer outside the council cannot set an answer")
+        T.eq(why, "foreign", "the writer is a foreign sender for answers")
+    end)
+
+    -- A restriction would keep the change on this panel alone.
+    sent = #RaidSim.Sent(sim, "CL_ANSWER")
+    menuOn(alric, keyB, CORVIN)
+    C_ChatInfo.InChatMessagingLockdown = function() return true end
+    click(alric, "Other")
+    C_ChatInfo.InChatMessagingLockdown = savedLockdown
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), sent, "a restricted change sends nothing")
+    T.eq(answerOn(alric, keyB, CORVIN).index, 2, "a restricted change leaves the row")
+
+    -- ===== Award as ------------------------------------------------------------------
+    -- The writer clicks directly: Sinja, who answered Upgrade, as Banking.
+    local given = #RaidSim.Sent(sim, "CL_GIVEN")
+    menuOn(merrit, keyA, SINJA)
+    T.eq(click(merrit, L.LC_REASON_BANKING), true, "the writer awards as Banking")
+    T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given + 1, "the writer writes the award")
+    T.eq(#RaidSim.Sent(sim, "CL_ASK"), 0, "the writer does not whisper himself")
+    for _, client in ipairs({ merrit, alric, bramor, sinja }) do
+        local award = awardOn(client, keyA)
+        T.eq(award and award.winnerGUID, SINJA, "Sinja wins drop A")
+        T.eq(award and award.reason, "Banking", "the reason is Banking")
+    end
+    T.eq(awardOn(merrit, keyA).answer, 3, "the award keeps Sinja's answer index")
+    T.eq(historyRow(merrit, keyA) and historyRow(merrit, keyA).reason, "Banking",
+        "history stores Banking")
+    T.truthy(exported(merrit, keyA):find('"response":"Banking"', 1, true),
+        "the export shows Banking")
+
+    -- A council member asks: Corvin, whose answer Alric set to BIS, as Disenchant.
+    menuOn(alric, keyB, CORVIN)
+    T.eq(click(alric, "Disenchant"), true, "the council member awards as Disenchant")
+    local asks = RaidSim.Sent(sim, "CL_ASK")
+    local env = alric.KART.LC.Decode(asks[#asks].msg)
+    T.eq(env.body.why, "disenchant", "the ask carries the reason key")
+    T.is_nil(env.body.action, "a give still omits the action")
+    T.eq(awardOn(merrit, keyB).reason, "Disenchant", "the writer writes Disenchant")
+    T.eq(awardOn(alric, keyB).reason, "Disenchant", "the asker sees Disenchant")
+    T.eq(historyRow(bramor, keyB) and historyRow(bramor, keyB).reason, "Disenchant",
+        "history stores Disenchant")
+
+    -- Sinja passed on drop C. Pass has no answer text; Nothing still stands.
+    T.eq(answer(sinja, keyC, 1, 1), true, "Sinja passes on drop C")
+    menuOn(alric, keyC, SINJA)
+    T.eq(click(alric, "Nothing"), true, "the council member awards a pass as Nothing")
+    T.eq(awardOn(merrit, keyC) and awardOn(merrit, keyC).winnerGUID, SINJA, "a passer can win")
+    T.eq(awardOn(merrit, keyC).reason, "Nothing", "the reason is Nothing")
+    T.truthy(exported(merrit, keyC):find('"response":"Nothing"', 1, true),
+        "the export shows Nothing")
+
+    -- Bramor never answered drop D. He takes it to the bank himself.
+    T.is_nil(answerOn(merrit, keyD, BRAMOR), "Bramor has no answer on drop D")
+    menuOn(alric, keyD, BRAMOR)
+    T.eq(click(alric, "Banking"), true, "a person without an answer can be awarded as Banking")
+    T.eq(awardOn(merrit, keyD) and awardOn(merrit, keyD).winnerGUID, BRAMOR, "Bramor wins drop D")
+    T.eq(awardOn(merrit, keyD).reason, "Banking", "the reason is Banking")
+
+    -- ===== Correct as ----------------------------------------------------------------
+    menu = menuOn(alric, keyA, SINJA)
+    T.eq(labelsOf(menu), "Cast a vote|Change answer|Correct to Sinja|Correct as|Take the award back",
+        "an awarded drop offers correct as")
+    T.eq(labelsOf(KARTTEST.MenuEntry("Correct as")), "Disenchant|Banking|Nothing",
+        "correct as offers the three fixed reasons")
+    T.eq(click(alric, "Disenchant"), true, "the council member corrects the reason only")
+    asks = RaidSim.Sent(sim, "CL_ASK")
+    env = alric.KART.LC.Decode(asks[#asks].msg)
+    T.eq(env.body.action, "correct", "the ask is a correction")
+    T.eq(env.body.why, "disenchant", "the correction carries the key")
+    T.eq(awardOn(merrit, keyA).winnerGUID, SINJA, "the winner stays Sinja")
+    T.eq(awardOn(merrit, keyA).reason, "Disenchant", "the reason becomes Disenchant")
+    T.eq(historyRow(merrit, keyA).reason, "Disenchant", "history follows the correction")
+    T.truthy(exported(merrit, keyA):find('"response":"Disenchant"', 1, true),
+        "the export follows the correction")
+
+    menuOn(merrit, keyB, SINJA)
+    T.eq(click(merrit, L.LC_REASON_NOTHING), true, "the writer corrects to Sinja as Nothing")
+    T.eq(awardOn(alric, keyB).winnerGUID, SINJA, "drop B moves to Sinja")
+    T.eq(awardOn(alric, keyB).reason, "Nothing", "with Nothing")
+    T.eq(historyRow(alric, keyB).winner, "Sinja", "history names Sinja")
+    T.eq(historyRow(alric, keyB).reason, "Nothing", "history stores Nothing")
+
+    menuOn(alric, keyB, CORVIN)
+    T.eq(click(alric, "Correct to Corvin"), true, "a plain correction back to Corvin")
+    T.eq(awardOn(merrit, keyB).reason, "BIS", "a plain correction uses the answer again")
+
+    -- ===== Invalid why ---------------------------------------------------------------
+    T.eq(answer(sinja, keyE, 2, 1), true, "Sinja answers BIS on drop E")
+    deliver(merrit, "CL_ASK", {
+        kind = "CL_ASK", dropKey = keyE, winnerGUID = SINJA, sessionId = SESSION, why = "junk",
+    }, alric, "Alric-TarrenMill", "WHISPER")
+    T.eq(awardOn(merrit, keyE) and awardOn(merrit, keyE).reason, "BIS",
+        "an unknown key falls back to the answer")
+    deliver(merrit, "CL_ASK", {
+        kind = "CL_ASK", action = "correct", dropKey = keyE, winnerGUID = SINJA,
+        sessionId = SESSION, why = 42,
+    }, alric, "Alric-TarrenMill", "WHISPER")
+    T.eq(awardOn(merrit, keyE).reason, "BIS", "a number is not a reason key")
+    deliver(merrit, "CL_ASK", {
+        kind = "CL_ASK", action = "correct", dropKey = keyE, winnerGUID = SINJA,
+        sessionId = SESSION, why = "Banking",
+    }, alric, "Alric-TarrenMill", "WHISPER")
+    T.eq(awardOn(merrit, keyE).reason, "BIS", "the English word is not a key")
+    deliver(merrit, "CL_ASK", {
+        kind = "CL_ASK", action = "correct", dropKey = keyE, winnerGUID = SINJA,
+        sessionId = SESSION, why = "banking",
+    }, alric, "Alric-TarrenMill", "WHISPER")
+    T.eq(awardOn(merrit, keyE).reason, "Banking", "the key itself is taken")
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.AskAward(keyE, SINJA, "correct", "junk"), true,
+            "the writer may correct with an unknown key")
+    end)
+    T.eq(awardOn(merrit, keyE).reason, "BIS", "the writer's unknown key keeps the answer")
+    local before = #RaidSim.Sent(sim, "CL_ASK")
+    refill()
+    RaidSim.As(alric, function()
+        alric.KART.LC.AskAward(keyE, SINJA, "correct", "junk")
+    end)
+    asks = RaidSim.Sent(sim, "CL_ASK")
+    T.eq(#asks, before + 1, "the council member's ask still goes out")
+    T.is_nil(alric.KART.LC.Decode(asks[#asks].msg).body.why, "an unknown key stays off the wire")
+    refill()
+    RaidSim.As(alric, function()
+        alric.KART.LC.AskAward(keyE, nil, "takeback", "banking")
+    end)
+    asks = RaidSim.Sent(sim, "CL_ASK")
+    T.is_nil(alric.KART.LC.Decode(asks[#asks].msg).body.why, "a take-back carries no key")
+    T.is_nil(awardOn(merrit, keyE), "the take-back lands")
+
+    -- A menu opened before someone else awarded still says Award as. Its click
+    -- is refused like the plain Award, and does not become a correction.
+    menuOn(alric, keyE, SINJA)
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.AskAward(keyE, CORVIN), true, "the writer awards drop E to Corvin")
+    end)
+    before = #RaidSim.Sent(sim, "CL_ASK")
+    click(alric, "Banking")
+    T.eq(#RaidSim.Sent(sim, "CL_ASK"), before, "the stale award as sends nothing")
+    T.eq(awardOn(merrit, keyE).winnerGUID, CORVIN, "Corvin keeps drop E")
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.AskAward(keyE, nil, "takeback"), true, "the writer takes drop E back")
+    end)
+
+    -- The usual case: the writer is also on the council and banks the item himself.
+    refill()
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LCPanel.Hand(ALRIC), true, "the writer hands the pen to the council member")
+    end)
+    T.eq(merrit.KART.LC.State().writer, ALRIC, "Alric writes now")
+    menu = menuOn(alric, keyE, ALRIC)
+    T.eq(labelsOf(menu), "Cast a vote|Change answer|Award|Award as",
+        "a writing council member gets all four entries on his own row")
+    before = #RaidSim.Sent(sim, "CL_ASK")
+    given = #RaidSim.Sent(sim, "CL_GIVEN")
+    T.eq(click(alric, "Banking"), true, "he awards himself as Banking")
+    T.eq(#RaidSim.Sent(sim, "CL_ASK"), before, "the writer asks nobody")
+    T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), given + 1, "the award is written directly")
+    T.eq(awardOn(merrit, keyE).winnerGUID, ALRIC, "Alric wins drop E")
+    T.eq(awardOn(merrit, keyE).reason, "Banking", "as Banking")
+
+    T.eq(os.clock() - started < 5, true, "the row menu block stays under five seconds")
+end, debug.traceback)
+restore()
+if not ok then error(err, 0) end

@@ -61,6 +61,8 @@ Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. C
 Auf dem KART-Weg nutzt das Council drei Fenster.
 Das Antwortfenster zeigt jeden Drop mit den Antwortknöpfen, und Escape lässt es offen.
 Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende.
+Mit Rechtsklick auf einen Kandidaten ändert ein Council-Mitglied dessen Antwort; die Notiz bleibt, und ein Stern mit Tooltip zeigt, wer sie gesetzt hat.
+Dasselbe Menü vergibt oder korrigiert einen Drop als Entzaubern, Banking oder Nichts, und Historie und Export zeigen statt der Antwort das englische Wort (Disenchant, Banking, Nothing).
 Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ohne offene Übergabe steht dort, dass es wartet. Ein Rezept, das nicht gebunden ist, bleibt handelbar, und ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast. Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt, eine Zeile sperrt, wenn die Handelsfrist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.

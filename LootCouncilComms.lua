@@ -839,7 +839,25 @@ local function AnswerReason(state, dropKey, winner)
     return label
 end
 
-local function GivenFor(state, dropKey, winner, awardedBy)
+-- Award as: a council member picks one of these instead of the winner's answer.
+-- The key travels on CL_ASK. The writer writes the English word, like the
+-- built-in answer buttons, so history and export show the same text everywhere.
+local FIXED_REASONS = { disenchant = "Disenchant", banking = "Banking", nothing = "Nothing" }
+local FIXED_ORDER = { "disenchant", "banking", "nothing" }
+
+-- Anything outside the set is nil, and the award keeps the answer reason.
+local function FixedReason(why)
+    if type(why) ~= "string" then return nil end
+    return FIXED_REASONS[why]
+end
+
+function LC.AwardReasons()
+    local out = {}
+    for i = 1, #FIXED_ORDER do out[i] = FIXED_ORDER[i] end
+    return out
+end
+
+local function GivenFor(state, dropKey, winner, awardedBy, why)
     -- A test has no raid leader. The player holds every test item.
     local holder
     if TestDriving() then
@@ -867,9 +885,12 @@ local function GivenFor(state, dropKey, winner, awardedBy)
     if type(row) == "table" and type(row.index) == "number" then
         ev.answer = row.index
         -- Pass is not one of the session texts. Answer 2 is the first of them.
-        local why = AnswerReason(state, dropKey, winner)
-        if why then ev.reason = why end
+        local said = AnswerReason(state, dropKey, winner)
+        if said then ev.reason = said end
     end
+    -- A fixed reason replaces the answer text. The answer index stays.
+    local fixed = FixedReason(why)
+    if fixed then ev.reason = fixed end
     return ev
 end
 
@@ -898,8 +919,8 @@ local function AskFits(state, kind, drop, winner)
     return false
 end
 
-local function WriteAsked(state, kind, drop, winner, awardedBy)
-    if kind == "give" then return GivenFor(state, drop, winner, awardedBy) end
+local function WriteAsked(state, kind, drop, winner, awardedBy, why)
+    if kind == "give" then return GivenFor(state, drop, winner, awardedBy, why) end
     local ev = {
         kind = kind == "correct" and "CL_CORRECTED" or "CL_TAKEN_BACK",
         logNo = (state.logNo or 0) + 1,
@@ -911,8 +932,9 @@ local function WriteAsked(state, kind, drop, winner, awardedBy)
         ev.winnerGUID = winner
         -- One signal. A missing answer omits the field. Award clears that
         -- and an explicit "". Sending both would say the clear twice.
-        local why = AnswerReason(state, drop, winner)
-        if why then ev.reason = why end
+        -- A fixed reason wins over the answer text.
+        local said = FixedReason(why) or AnswerReason(state, drop, winner)
+        if said then ev.reason = said end
     end
     return ev
 end
@@ -932,7 +954,9 @@ local function OnAsk(env, transport)
     if not kind or body.sessionId ~= state.sessionId then return end
     local dropKey = Guid(body.dropKey)
     if not AskFits(state, kind, dropKey, Guid(body.winnerGUID)) then return end
-    local ev = WriteAsked(state, kind, dropKey, Guid(body.winnerGUID), transport)
+    -- body.why is checked against the fixed set in WriteAsked. Anything else
+    -- is ignored, and the award carries the answer reason.
+    local ev = WriteAsked(state, kind, dropKey, Guid(body.winnerGUID), transport, body.why)
     if ev then LC.Broadcast(ev) end
 end
 
@@ -1837,7 +1861,10 @@ end
 -- A click asks the writer to give, correct, or take an award back. A missing
 -- action is a give, and that whisper leaves the field off. The writer writes
 -- the ordered event. Anyone else whispers CL_ASK. A restriction sends neither.
-function LC.AskAward(dropKey, winnerGUID, action)
+-- why is an optional fixed reason key (LC.AwardReasons) for a give or a
+-- correction. The plain Award click sends no why; the writer then writes the
+-- answer reason, and does the same for a key outside the fixed set.
+function LC.AskAward(dropKey, winnerGUID, action, why)
     if not CouncilOn() or KASC.CommsRestricted() then return false end
     local state = currentId and sessions[currentId]
     local me = UnitGUID("player")
@@ -1848,7 +1875,7 @@ function LC.AskAward(dropKey, winnerGUID, action)
     local winner = Guid(winnerGUID)
     if not AskFits(state, kind, drop, winner) then return false end
     if me == state.writer then
-        local ev = WriteAsked(state, kind, drop, winner, me)
+        local ev = WriteAsked(state, kind, drop, winner, me, why)
         if not ev then return false end
         return LC.Broadcast(ev)
     end
@@ -1862,6 +1889,7 @@ function LC.AskAward(dropKey, winnerGUID, action)
     }
     if winner then body.winnerGUID = winner end
     if kind ~= "give" then body.action = kind end
+    if kind ~= "takeback" and FixedReason(why) then body.why = why end
     return SendRaw("CL_ASK", body, me, writer, "WHISPER", name)
 end
 

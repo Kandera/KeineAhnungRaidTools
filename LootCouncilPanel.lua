@@ -217,9 +217,8 @@ end
 
 -- ===== Text columns =====
 
-local function AnswerWord(state, index)
-    if index == 1 then return Text("LC_BTN_PASS") end
-    if type(index) ~= "number" or index < 2 then return "" end
+-- The session's answer texts, as the vote window shows them.
+local function AnswerLabels(state)
     local list
     local vote = KART.LCVote
     if vote and vote.Labels then
@@ -227,7 +226,15 @@ local function AnswerWord(state, index)
     elseif LC and LC.ButtonsFromHash then
         list = LC.ButtonsFromHash(state and state.sheetHash)
     end
-    local word = type(list) == "table" and list[index - 1] or nil
+    if type(list) ~= "table" then return {} end
+    return list
+end
+
+local function AnswerWord(state, index)
+    if index == 1 then return Text("LC_BTN_PASS") end
+    if type(index) ~= "number" or index < 2 then return "" end
+    local list = AnswerLabels(state)
+    local word = list[index - 1]
     if type(word) ~= "string" then return "" end
     return word
 end
@@ -613,6 +620,63 @@ local function Correct()
     return LC.AskAward(drop, pick.winnerGUID, "correct") == true
 end
 
+-- Award as: gives an open drop, or corrects an awarded one, with a fixed reason.
+-- The writer checks the reason key again; an unknown one keeps the answer.
+-- awarded is what the menu showed. An award that lands while the menu is open
+-- makes this give fail like the plain Award, not turn into a correction.
+local function AwardAs(why, awarded)
+    local drop = AskedDrop()
+    if not drop or type(pick.winnerGUID) ~= "string" then return false end
+    local action = awarded and "correct" or nil
+    return LC.AskAward(drop, pick.winnerGUID, action, why) == true
+end
+
+-- The next number for my own GUID on this person's answer row. senderNo on
+-- the row is whoever arrived last; senderNos keeps each sender's own count.
+local function NextAnswerNo(row, me)
+    local n = 0
+    if type(row) == "table" then
+        local mine = type(row.senderNos) == "table" and row.senderNos[me]
+        if type(mine) == "number" then
+            n = mine
+        elseif row.senderGUID == me and type(row.senderNo) == "number" then
+            n = row.senderNo
+        end
+    end
+    if n < 0 then n = 0 end
+    return n + 1
+end
+
+-- A council member sets someone's answer. The note stays the raider's own.
+-- TakeAnswer takes a sender other than the player only from the session list.
+-- The raider can answer again later; the last arrival wins.
+local function ChangeAnswer(dropKey, guid, index)
+    if not On() or not LC or not LC.SendFree then return false end
+    if LC.OnClick then LC.OnClick() end
+    local state = State()
+    local me = UnitGUID("player")
+    if not state or state.closed or not me or not InCouncil(state) then return false end
+    -- SendFree keeps a restricted answer locally and sends nothing. For
+    -- someone else's row that would be a change only this panel sees.
+    local kasc = LibStub("KASC-1.0", true)
+    if kasc and kasc.CommsRestricted and kasc.CommsRestricted() then return false end
+    if type(dropKey) ~= "string" or not (state.drops and state.drops[dropKey]) then return false end
+    if type(guid) ~= "string" or type(index) ~= "number" then return false end
+    local by = state.answers and state.answers[dropKey]
+    local current = by and by[guid]
+    local note = type(current) == "table" and current.note or nil
+    if type(note) ~= "string" or note == "" then note = nil end
+    return LC.SendFree({
+        kind = "CL_ANSWER",
+        dropKey = dropKey,
+        playerGUID = guid,
+        senderGUID = me,
+        senderNo = NextAnswerNo(current, me),
+        index = index,
+        note = note,
+    }) == true
+end
+
 -- ===== Metrics =====
 -- LCWindows measures a set font as size + 2. Content 13 is lineH 15.
 -- The wide panel is the 20px step, when headerH reaches 40.
@@ -914,7 +978,8 @@ local function BindColumns(btn)
             fs:SetWidth(col.w - 8)
             fs:SetPoint("LEFT", btn, "LEFT", COL_X[col.key] + 4, 0)
             if ui and ui.RegisterLabel then ui:RegisterLabel(fs) end
-            if col.key == "name" or col.key == "tier" or col.key == "vote" then
+            if col.key == "name" or col.key == "tier" or col.key == "vote"
+                or col.key == "answer" then
                 BindTip(btn, fs, col.key)
             end
             cols[col.key] = fs
@@ -1094,6 +1159,10 @@ local function PaintRow(btn, state, dropKey, guid)
     local index = mine and mine.index
     local word = AnswerWord(state, index)
     if word == "" then word = Text("LC_PANEL_WAITING") end
+    -- A council member set this answer. The star points at the tooltip.
+    local setBy = type(mine) == "table" and type(mine.senderGUID) == "string"
+        and mine.senderGUID ~= guid and mine.senderGUID or nil
+    if setBy and word ~= "" then word = word .. "*" end
     cols.answer:SetText(word)
     local ar, ag, ab = AnswerColor(index)
     cols.answer:SetTextColor(ar, ag, ab)
@@ -1108,7 +1177,50 @@ local function PaintRow(btn, state, dropKey, guid)
         name = NameLines(state, dropKey, guid),
         tier = TierLines(state, guid),
         vote = (type(names) == "table" and #names > 0) and names or nil,
+        answer = setBy and { string.format(Text("LC_PANEL_ANSWER_BY"), Person(setBy)) } or nil,
     }
+end
+
+-- Change answer: the sheet's buttons in their order, then Pass when the vote
+-- window offers it. The current answer is the selected radio.
+-- SharedMenuDescriptionProxy:CreateRadio is SharedMenuDescriptionProxy.lua:52.
+local function AddChangeAnswer(root, state, row)
+    local sub = root:CreateButton(Text("LC_MENU_CHANGE_ANSWER"))
+    local function current()
+        local now = State()
+        local by = now and now.answers and now.answers[row.dropKey]
+        local mine = by and by[row.guid]
+        return type(mine) == "table" and mine.index or nil
+    end
+    local function isSelected(index) return current() == index end
+    local function setSelected(index)
+        ChangeAnswer(row.dropKey, row.guid, index)
+        Panel.Refresh()
+    end
+    local labels = AnswerLabels(state)
+    for i = 1, #labels do
+        sub:CreateRadio(AnswerWord(state, i + 1), isSelected, setSelected, i + 1)
+    end
+    local vote = KART.LCVote
+    local pass = vote and vote.PassIndex and vote.PassIndex()
+    if type(pass) == "number" then
+        sub:CreateRadio(Text("LC_BTN_PASS"), isSelected, setSelected, pass)
+    end
+end
+
+-- Award as: give the open drop, or correct the awarded one, with a fixed reason.
+local function AddAwardAs(root, row, awarded)
+    local list = LC and LC.AwardReasons and LC.AwardReasons() or {}
+    if #list == 0 then return end
+    local sub = root:CreateButton(Text(awarded and "LC_MENU_CORRECT_AS" or "LC_MENU_AWARD_AS"))
+    for i = 1, #list do
+        local why = list[i]
+        sub:CreateButton(Text("LC_REASON_" .. string.upper(why)), function()
+            Panel.Select(row.dropKey, row.guid)
+            AwardAs(why, awarded)
+            Panel.Refresh()
+        end)
+    end
 end
 
 local function OpenRowMenu(row)
@@ -1127,8 +1239,12 @@ local function OpenRowMenu(row)
                 SendBallot()
                 Panel.Refresh()
             end)
+            -- TakeAnswer accepts another sender only from the session list,
+            -- so a writer outside the council does not get this entry.
+            AddChangeAnswer(root, state, row)
         end
-        -- "Award as…" stays out. The stored reason is the candidate's answer.
+        -- Award uses the candidate's answer as the reason. Award as picks a
+        -- fixed one (Disenchant, Banking, Nothing) instead.
         if not awarded then
             local awardLabel = Text("LC_BTN_AWARD")
             if word ~= "" then
@@ -1138,6 +1254,7 @@ local function OpenRowMenu(row)
                 Panel.Select(row.dropKey, row.guid)
                 AskSelected()
             end)
+            AddAwardAs(root, row, false)
             return
         end
         root:CreateButton(string.format(Text("LC_MENU_CORRECT"), Person(row.guid)), function()
@@ -1145,6 +1262,7 @@ local function OpenRowMenu(row)
             Correct()
             Panel.Refresh()
         end)
+        AddAwardAs(root, row, true)
         root:CreateButton(Text("LC_MENU_TAKE"), function()
             Panel.Select(row.dropKey, row.guid)
             TakeBack()

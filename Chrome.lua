@@ -196,6 +196,7 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.",
+            "**Council right-click: change a raider's answer, or award as Disenchant, Banking, or Nothing.**",
             "**Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.",
             "**Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.",
             "**The Taunt Swap line can read itself aloud.** That stays off until you choose Speech. It reads at most one line every 3 seconds.",
