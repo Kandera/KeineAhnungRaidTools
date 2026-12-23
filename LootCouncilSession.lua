@@ -500,6 +500,8 @@ end
 -- KART_LCSession is account-wide. The character GUID is the key inside it.
 -- The global stays nil until the client fills it, so nothing here reads it at load.
 -- Schema 1 is the first shape. Load leaves an unknown shape where it is.
+-- carry is an additive field of schema 1: a reader without it ignores it, and
+-- Load keeps only entries that pass CarryEntry.
 
 local SCHEMA = 1
 -- Four hours is the trade window (Max, 2026-12-08). Three hours is the queue
@@ -508,6 +510,12 @@ local TRADE = 14400
 local QUEUE_TTL = 3 * 3600
 
 LCSession.diag = { abandoned = 0 }
+
+-- A held copy is tradable until four hours after its own kill.
+function LCSession.TradeOpen(killedAt, now)
+    if type(killedAt) ~= "number" or type(now) ~= "number" then return false end
+    return now < killedAt + TRADE
+end
 
 local function CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
@@ -577,7 +585,41 @@ local function FreshQueue(queue, now)
     return out
 end
 
-function LCSession.Write(state, queue)
+-- One untraded award from an earlier session. Only what the trade path reads.
+local function CarryEntry(entry, now)
+    if type(entry) ~= "table" then return nil end
+    if not Guid(entry.dropKey) or not Guid(entry.sessionId) then return nil end
+    if not Guid(entry.winnerGUID) or not Guid(entry.holderGUID) then return nil end
+    if type(entry.itemID) ~= "number" then return nil end
+    if not LCSession.TradeOpen(entry.killedAt, now) then return nil end
+    return {
+        dropKey = entry.dropKey,
+        sessionId = entry.sessionId,
+        killedAt = entry.killedAt,
+        itemID = entry.itemID,
+        link = Guid(entry.link),
+        winnerGUID = entry.winnerGUID,
+        holderGUID = entry.holderGUID,
+        deadline = type(entry.deadline) == "number" and entry.deadline or nil,
+    }
+end
+
+-- A handed entry is not stored, and neither is one of the stored session.
+local function FreshCarry(carry, now, skipId)
+    if type(carry) ~= "table" then return nil end
+    local out = {}
+    for i = 1, #carry do
+        local entry = carry[i]
+        if type(entry) == "table" and entry.handed ~= true and entry.sessionId ~= skipId then
+            local kept = CarryEntry(entry, now)
+            if kept then out[#out + 1] = kept end
+        end
+    end
+    if #out == 0 then return nil end
+    return out
+end
+
+function LCSession.Write(state, queue, carry)
     tooDeep = false
     if not CouncilOn() then return end
     -- A running test must not be stored. The parked session is not the test,
@@ -592,7 +634,9 @@ function LCSession.Write(state, queue)
     if isTest then state = nil end
     local guid = PlayerGUID()
     if not guid then return end
-    if not HasSession(state) and not HasQueue(queue) then
+    local skipId = HasSession(state) and state.sessionId or nil
+    local carryCopy = FreshCarry(carry, GetServerTime(), skipId)
+    if not HasSession(state) and not HasQueue(queue) and not carryCopy then
         if active or isTest then return end
         LCSession.Forget()
         return
@@ -608,6 +652,7 @@ function LCSession.Write(state, queue)
     saved.byGuid[guid] = {
         session = sessionCopy,
         queue = queueCopy,
+        carry = carryCopy,
     }
 end
 
@@ -629,9 +674,10 @@ function LCSession.Load()
     local now = GetServerTime()
     session = FreshSession(session, now)
     queue = FreshQueue(queue, now)
-    if not session and not queue then
+    local carry = FreshCarry(row.carry, now, session and session.sessionId)
+    if not session and not queue and not carry then
         LCSession.Forget()
         return nil
     end
-    return session, queue
+    return session, queue, carry
 end

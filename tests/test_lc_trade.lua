@@ -1309,6 +1309,9 @@ local ok, err = xpcall(function()
     resetTrade()
     hideTrades()
     openSession("trade-wire", 1)
+    -- The next copy above is never traded, so it carried into this session.
+    -- The scenarios below reuse one kill time and expect only their own rows.
+    asBramor(function() bramor.KART.LCTrade.CarryInstall(nil) end)
     T.eq(tradeShown(bramor), true, "an applied hold opens the holder")
     T.eq(tradeShown(sinja), true, "an applied award opens the winner")
     T.eq(tradeShown(merrit), false, "the distributor stays closed")

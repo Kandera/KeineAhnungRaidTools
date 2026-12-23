@@ -642,7 +642,9 @@ local function Persist()
     local waiting
     local loot = KART.LCLoot
     if loot and loot.Export then waiting = loot.Export() end
-    LCSession.Write(SessionToSave(), waiting)
+    local trade = KART.LCTrade
+    local carry = trade and trade.CarryExport and trade.CarryExport() or nil
+    LCSession.Write(SessionToSave(), waiting, carry)
 end
 
 local function NoteSession(ev, ok, reason)
@@ -697,6 +699,18 @@ local function PokeWindows(kind)
     end)
 end
 
+-- The holder's untraded awards of the earlier session stay on the trade
+-- list. A late event of that session reads it again.
+local function NoteCarry(created, before, state, id)
+    local trade = KART.LCTrade
+    if not trade then return end
+    if created and before and before ~= state and trade.CarryOn then
+        trade.CarryOn(before, state)
+    elseif not created and id ~= currentId and trade.CarryAgain then
+        trade.CarryAgain(state)
+    end
+end
+
 local function ApplyOrdered(ev, author)
     if type(ev) ~= "table" or type(ev.kind) ~= "string" then return false, "bad" end
     if ev.kind == "CL_OPENED" and not SheetAllows(ev) then return false, "sheet" end
@@ -704,6 +718,7 @@ local function ApplyOrdered(ev, author)
     if not id then return false, "bad" end
     local state = sessions[id]
     local created = false
+    local before = currentId and sessions[currentId]
     if ev.kind == "CL_OPENED" then
         if not state then
             state = LCSession.Blank()
@@ -717,6 +732,7 @@ local function ApplyOrdered(ev, author)
         sessions[id] = state
         currentId = id
     end
+    if ok and reason ~= "dup" then NoteCarry(created, before, state, id) end
     if ok and reason ~= "dup" then NoteLog(ev) end
     if reason == "gap" then Ask(state, ev.logNo) end
     if ok and reason ~= "dup" then
@@ -1742,6 +1758,7 @@ function LC.Writer()
 end
 
 function LC.Reset()
+    if KART.LCTrade and KART.LCTrade.CarryInstall then KART.LCTrade.CarryInstall(nil) end
     sessions = {}
     currentId = nil
     askedAt = {}
@@ -1930,7 +1947,9 @@ end
 function LC.Load()
     LC.AdoptSaved()
     if not FlagOn() then return end
-    local state, waiting = LCSession.Load()
+    local state, waiting, carry = LCSession.Load()
+    local trade = KART.LCTrade
+    if trade and trade.CarryInstall then trade.CarryInstall(carry) end
     if state == nil and waiting == nil then return end
     if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
         Adopt(state)
@@ -1973,6 +1992,7 @@ local comm = {}
 AceComm:Embed(comm)
 
 local function DropLive()
+    if KART.LCTrade and KART.LCTrade.CarryInstall then KART.LCTrade.CarryInstall(nil) end
     sessions = {}
     currentId = nil
     held = {}

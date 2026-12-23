@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **An item you still have to trade stays on the council trade window after the next boss and after a reload.** It leaves when handed, taken back, or four hours after its kill.
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
 - **Co-Tank health text stays up in combat.** The bar color follows the health there too.
 - **Thin dividers stay one solid pixel.**

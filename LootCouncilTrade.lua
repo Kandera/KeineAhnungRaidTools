@@ -269,8 +269,16 @@ local function Remaining(deadline)
     return math.floor(deadline - now)
 end
 
-local function ItemOf(state, dropKey)
-    local drop = state and state.drops and state.drops[dropKey]
+-- A carried row brings its own drop. Every other row reads the session.
+local function DropOf(state, row)
+    if type(row) ~= "table" then return nil end
+    if type(row.drop) == "table" then return row.drop end
+    local drops = type(state) == "table" and state.drops or nil
+    return type(drops) == "table" and drops[row.dropKey] or nil
+end
+
+local function ItemOf(state, row)
+    local drop = DropOf(state, row)
     local lc = KART.LC
     if lc and lc.ItemText then return lc.ItemText(drop) end
     return ""
@@ -281,12 +289,6 @@ local function NameOf(guid)
     local name = lc and lc.PersonName and lc.PersonName(guid) or ""
     if name == "" then name = type(guid) == "string" and guid or "" end
     return (name:gsub("|", "||"))
-end
-
-function LCTrade.Shown()
-    local LC = KART.LC
-    local state = LC and LC.State and LC.State() or nil
-    return LCTrade.Rows(state, UnitGUID("player"))
 end
 
 local function FlagOn()
@@ -314,6 +316,157 @@ end
 
 local function TradeOn(state)
     return FlagOn() or TestSession(state)
+end
+
+-- The holder's untraded awards of earlier sessions. A new session replaces
+-- the live log, and the copy is still in the holder's bags. Only trade rows
+-- move: the winner never hears of a handoff, and a notHeld row is not ours
+-- to trade. Each entry ends when handed, when its own session takes the
+-- award back, or four hours after its own kill. Local only, nothing is sent.
+local carry = {}
+
+local function RealSession(state)
+    if type(state) ~= "table" or state.test == true then return false end
+    local id = state.sessionId
+    if type(id) ~= "string" or id == "" then return false end
+    local test = KART.LCTest
+    if test and test.Active and test.Active() == true and test.TestId and test.TestId() == id then
+        return false
+    end
+    return true
+end
+
+local function CarriedEntry(key)
+    for i = 1, #carry do
+        if carry[i].dropKey == key then return carry[i] end
+    end
+    return nil
+end
+
+-- Handed and expired entries leave. The rest of state's entries are read
+-- again from its log, so a correction there moves or drops them.
+local function CarryRead(state)
+    local id = state.sessionId
+    local now = GetServerTime()
+    local kept = {}
+    for i = 1, #carry do
+        local entry = carry[i]
+        if entry.sessionId ~= id and entry.handed ~= true
+            and LCSession.TradeOpen(entry.killedAt, now) then
+            kept[#kept + 1] = entry
+        end
+    end
+    local done = type(state.tradeHanded) == "table" and state.tradeHanded or {}
+    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    if LCSession.TradeOpen(state.killedAt, now) then
+        for i = 1, #rows do
+            local row = rows[i]
+            local drop = state.drops and state.drops[row.dropKey]
+            if done[row.dropKey] ~= true and type(drop) == "table" and type(drop.itemID) == "number" then
+                kept[#kept + 1] = {
+                    dropKey = row.dropKey,
+                    sessionId = id,
+                    killedAt = state.killedAt,
+                    itemID = drop.itemID,
+                    link = type(drop.link) == "string" and drop.link or nil,
+                    winnerGUID = row.winnerGUID,
+                    holderGUID = row.holderGUID,
+                    deadline = row.deadline,
+                }
+            end
+        end
+    end
+    carry = kept
+end
+
+-- ApplyOrdered: a new session replaced before. A test is not the next
+-- session, and a test is not carried either.
+function LCTrade.CarryOn(before, after)
+    if not RealSession(before) or not RealSession(after) then return end
+    CarryRead(before)
+end
+
+-- ApplyOrdered: an event landed on a session that is no longer current.
+function LCTrade.CarryAgain(state)
+    if not RealSession(state) or TestSession() then return end
+    CarryRead(state)
+end
+
+-- Persist reads this. Load hands the saved list back; nil empties the store.
+function LCTrade.CarryExport()
+    local out = {}
+    for i = 1, #carry do
+        local entry = carry[i]
+        if entry.handed ~= true then
+            local copy = {}
+            for k, v in pairs(entry) do copy[k] = v end
+            out[#out + 1] = copy
+        end
+    end
+    return out
+end
+
+function LCTrade.CarryInstall(list)
+    carry = {}
+    if type(list) ~= "table" then return end
+    for i = 1, #list do
+        local entry = list[i]
+        if type(entry) == "table" and type(entry.dropKey) == "string" then
+            local copy = {}
+            for k, v in pairs(entry) do copy[k] = v end
+            carry[#carry + 1] = copy
+        end
+    end
+end
+
+-- Expiry is checked on every read. A test session shows only its own rows:
+-- its bag reads are the test copies. The drop key carries the kill, so a key
+-- the current session lists is that session's copy, not a carried one.
+local function CarriedRows(state)
+    local out = {}
+    if #carry == 0 or TestSession(state) then return out end
+    local now = GetServerTime()
+    local current = type(state) == "table" and state.sessionId or nil
+    local drops = type(state) == "table" and type(state.drops) == "table" and state.drops or {}
+    local kept = {}
+    for i = 1, #carry do
+        local entry = carry[i]
+        if LCSession.TradeOpen(entry.killedAt, now) and drops[entry.dropKey] == nil then
+            kept[#kept + 1] = entry
+            if entry.sessionId ~= current then
+                out[#out + 1] = {
+                    dropKey = entry.dropKey,
+                    winnerGUID = entry.winnerGUID,
+                    holderGUID = entry.holderGUID,
+                    deadline = entry.deadline,
+                    drop = { itemID = entry.itemID, link = entry.link },
+                }
+            end
+        end
+    end
+    carry = kept
+    return out
+end
+
+-- LCTrade.Rows stays a pure read of one session. This is the list the window,
+-- the counts, and the trade events use: carried rows first, then the session.
+local function MyRows(state)
+    local rows = LCTrade.Rows(state, UnitGUID("player"))
+    local extra = CarriedRows(state)
+    if #extra == 0 then return rows end
+    local seen = {}
+    for i = 1, #rows.trade do seen[rows.trade[i].dropKey] = true end
+    local trade = {}
+    for i = 1, #extra do
+        if not seen[extra[i].dropKey] then trade[#trade + 1] = extra[i] end
+    end
+    for i = 1, #rows.trade do trade[#trade + 1] = rows.trade[i] end
+    rows.trade = trade
+    return rows
+end
+
+function LCTrade.Shown()
+    return MyRows(State())
 end
 
 local function Format(key, ...)
@@ -437,10 +590,29 @@ local function AdoptHanded(state)
     return out
 end
 
+local function Handed(key)
+    if handed[key] then return true end
+    local entry = CarriedEntry(key)
+    return entry ~= nil and entry.handed == true
+end
+
+-- A carried row keeps the mark on its entry and on its own session, when
+-- that is still in memory. The current session's set is not its set.
 local function RememberHanded(key)
     if type(key) ~= "string" or key == "" then return end
-    handed[key] = true
+    local entry = CarriedEntry(key)
     local state = State()
+    if entry and not (type(state) == "table" and state.sessionId == entry.sessionId) then
+        entry.handed = true
+        local lc = KART.LC
+        local own = lc and lc.State and lc.State(entry.sessionId)
+        if RealSession(own) then
+            if type(own.tradeHanded) ~= "table" then own.tradeHanded = {} end
+            own.tradeHanded[key] = true
+        end
+        return
+    end
+    handed[key] = true
     if type(state) ~= "table" or state.test == true then return end
     if type(state.tradeHanded) ~= "table" then state.tradeHanded = {} end
     state.tradeHanded[key] = true
@@ -476,7 +648,11 @@ local function NoteSession(state)
 end
 
 local function HasHanded()
-    return next(handed) ~= nil
+    if next(handed) ~= nil then return true end
+    for i = 1, #carry do
+        if carry[i].handed == true then return true end
+    end
+    return false
 end
 
 local function Placed(key)
@@ -587,12 +763,12 @@ local function ClassifyTrade(state, rows)
     spots = {}
     for i = 1, #rows do
         local row = rows[i]
-        if handed[row.dropKey] then
+        if Handed(row.dropKey) then
             out[row.dropKey] = { kind = "handed" }
         elseif Placed(row.dropKey) then
             out[row.dropKey] = { kind = "trading" }
         else
-            local drop = state and state.drops and state.drops[row.dropKey]
+            local drop = DropOf(state, row)
             local bag, slot, kind, unbound, reading = nil, nil, "missing", false, nil
             if type(drop) == "table" then
                 bag, slot, kind, unbound, reading = Locate(drop.itemID, drop.link, used)
@@ -609,10 +785,10 @@ end
 
 function LCTrade.OpenCount()
     local state = State()
-    local rows = LCTrade.Rows(state, UnitGUID("player"))
+    local rows = MyRows(state)
     local n = #rows.notHeld
     for i = 1, #rows.trade do
-        if not handed[rows.trade[i].dropKey] then n = n + 1 end
+        if not Handed(rows.trade[i].dropKey) then n = n + 1 end
     end
     return n
 end
@@ -620,7 +796,7 @@ end
 function LCTrade.RowStatus(dropKey)
     if type(dropKey) ~= "string" then return nil end
     local state = State()
-    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local rows = MyRows(state).trade
     local classed = ClassifyTrade(state, rows)
     local info = classed[dropKey]
     if info then return info.kind end
@@ -1132,7 +1308,7 @@ local function CardHeight(group, m)
 end
 
 local function FillTradeRow(widget, row, info, m, state)
-    local text = ItemOf(state, row.dropKey)
+    local text = ItemOf(state, row)
     local st = info and info.kind or "ready"
     widget.held:Hide()
     widget.icon:SetSize(20, 20)
@@ -1165,7 +1341,7 @@ local function FillTradeRow(widget, row, info, m, state)
 end
 
 local function FillNoteRow(widget, row, kind, state, m)
-    local text = ItemOf(state, row.dropKey)
+    local text = ItemOf(state, row)
     widget.clock:Hide()
     widget.status:Hide()
     widget.icon:SetSize(20, 20)
@@ -1377,7 +1553,7 @@ end
 local function BuildModel()
     local state = State()
     NoteSession(state)
-    local rows = LCTrade.Rows(state, UnitGUID("player"))
+    local rows = MyRows(state)
     local classed = ClassifyTrade(state, rows.trade)
     local groups, winners, holders = {}, {}, {}
     for i = 1, #rows.trade do
@@ -2022,11 +2198,11 @@ local function PartnerGUID()
 end
 
 local function OpenFor(state, partner)
-    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local rows = MyRows(state).trade
     local n = 0
     for i = 1, #rows do
         local row = rows[i]
-        if row.winnerGUID == partner and not handed[row.dropKey] then n = n + 1 end
+        if row.winnerGUID == partner and not Handed(row.dropKey) then n = n + 1 end
     end
     return n
 end
@@ -2055,14 +2231,14 @@ local function ReadBagLink(bag, slot)
 end
 
 local function QueueFor(state, partner)
-    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local rows = MyRows(state).trade
     local classed = ClassifyTrade(state, rows)
     local queue = {}
     for i = 1, #rows do
         local row = rows[i]
         local info = classed[row.dropKey]
         if row.winnerGUID == partner and info and info.kind == "ready" then
-            local drop = state.drops and state.drops[row.dropKey]
+            local drop = DropOf(state, row)
             local link = ReadBagLink(info.bag, info.slot)
             if not link and type(drop) == "table" then link = drop.link end
             queue[#queue + 1] = {
@@ -2142,7 +2318,8 @@ local function OnTradeShow()
     if not FlagOn() then return end
     local state = State()
     NoteSession(state)
-    if not SessionLive(state) then return end
+    -- A carried row needs no live session, only that no test is running.
+    if not SessionLive(state) and (TestSession(state) or #carry == 0) then return end
     local partner = PartnerGUID()
     if partner then snapPartner = partner end
     if InCombat() then return end
@@ -2232,8 +2409,8 @@ local function OnCombat()
     ShownRefresh()
 end
 
-local function DropLink(state, dropKey)
-    local drop = state and state.drops and state.drops[dropKey]
+local function DropLink(state, row)
+    local drop = DropOf(state, row)
     if type(drop) ~= "table" then return nil end
     return drop.link
 end
@@ -2253,7 +2430,7 @@ local function ClaimRow(state, rows, link, claimed, partner, noted)
     for i = 1, #rows do
         local row = rows[i]
         local key = row.dropKey
-        if not handed[key] and not claimed[key] and SameLink(link, DropLink(state, key)) then
+        if not Handed(key) and not claimed[key] and SameLink(link, DropLink(state, row)) then
             matches[#matches + 1] = row
         end
     end
@@ -2292,7 +2469,7 @@ local function FinishTrade()
         source = slotSnap
     end
     local state = State()
-    local rows = LCTrade.Rows(state, UnitGUID("player")).trade
+    local rows = MyRows(state).trade
     local links = LinksFrom(source)
     local partner = acceptLocked and acceptPartner or snapPartner
     local claimed, noted = {}, {}
