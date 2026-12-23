@@ -202,6 +202,7 @@ KART.InGameChangelog = {
             "**A raid pull moves the note list to that boss for the whole raid, even over a clicked boss.** Normal, Heroic and Mythic only. A skipped boss stays skipped.",
             "**The taunt alert follows the Co-Tank group and instance filters.** It stays off in arenas, battlegrounds, and outside a raid group unless you turn those filters off.",
             "**The loot council reads a winner when the loot history updates.** A timer keeps checking as well.",
+            "**A loot roll whose item the game will not show no longer throws an error.** The loot council leaves that roll to you.",
             "**Thin dividers stay one solid pixel.**",
             "**A window drag ends when the mouse button comes up.**",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",

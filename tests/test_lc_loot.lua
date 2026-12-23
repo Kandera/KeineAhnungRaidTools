@@ -422,6 +422,7 @@ local ok, err = xpcall(function()
     local secretOk, secretWhere = KARTTEST.NoBareSecretCompare(rollWatch, function()
         T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderSecret), "a secret link is unknown")
         T.eq(merrit.KART.LCRelevance.RowFate(secretLink), "unread", "a secret link is not read")
+        T.is_nil(merrit.KART.LCRelevance.RollLink(holderSecret), "the roll link reads a secret as no link")
     end)
     T.eq(secretOk, true, "a secret roll link is never compared bare (" .. tostring(secretWhere) .. ")")
     local realLink = _G.GetLootRollItemLink
