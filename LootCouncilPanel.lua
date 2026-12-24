@@ -1266,7 +1266,7 @@ local function AddAwardAs(root, dropKey, guid, awarded)
 end
 
 -- Vote, or take the vote back when this candidate already has it.
-local function AddVote(root, state, dropKey, guid)
+local function AddBallotEntry(root, state, dropKey, guid)
     local key = BallotHas(MyBallot(state, dropKey), guid) and "LC_MENU_UNVOTE" or "LC_MENU_VOTE"
     root:CreateButton(Text(key), function()
         Panel.Select(dropKey, guid)
@@ -1292,7 +1292,7 @@ local function OpenRowMenu(row)
         local mine = answers and answers[guid]
         local word = AnswerWord(state, mine and mine.index)
         local awarded = AwardOf(state, dropKey) and true or false
-        if votes then AddVote(root, state, dropKey, guid) end
+        if votes then AddBallotEntry(root, state, dropKey, guid) end
         -- TakeAnswer accepts another sender only from the session list,
         -- so a writer outside the council does not get this entry.
         if InCouncil(state) then AddChangeAnswer(root, state, dropKey, guid) end
@@ -1774,12 +1774,21 @@ local function ApplyButtons(state)
     ApplyHint(state, open, writer, council)
 end
 
+-- A raider who only watches has no vote column. The writer outside the
+-- council keeps the header, as before the rules.
+local function WatchOnly(state)
+    if type(state) ~= "table" or not state.sessionId or state.closed then return false end
+    return not (AmWriter(state) or InCouncil(state) or CanVote(state))
+end
+
 local function PaintHeaders()
     local ar, ag, ab = Accent()
+    local watching = WatchOnly(State())
     for i = 1, #COLS do
         local col = COLS[i]
         local btn = headByKey[col.key]
         local label = Text(col.label)
+        if watching and col.key == "mine" then label = "" end
         local active = col.sort and col.key == sortKey
         if active then
             label = label .. " " .. SortMark(sortDir < 0)
@@ -2412,6 +2421,10 @@ function Panel.CloseButton() return closeBtn end
 
 function Panel.HandButton(guid)
     return handByGuid[guid]
+end
+
+function Panel.HeaderButton(key)
+    return headByKey[key]
 end
 
 function Panel.CandidateRow(guid)

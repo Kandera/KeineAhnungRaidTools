@@ -58,7 +58,7 @@ local function link(itemID, name)
 end
 
 -- A session per scenario. at is the kill time, which keeps every drop key apart.
-local function open(id, at, hash, raid, links)
+local function open(id, at, hash, raid, links, keepPanels)
     local drops = {}
     for i = 1, #ITEMS do
         drops[i] = { itemID = ITEMS[i], copy = 1, link = links and links[i] or link(ITEMS[i], "Drop " .. i) }
@@ -66,7 +66,7 @@ local function open(id, at, hash, raid, links)
     for _, client in ipairs(sim.clients) do
         RaidSim.As(client, function()
             client.KART.LC.Reset()
-            if client.KART.LCPanel.Hide then client.KART.LCPanel.Hide() end
+            if not keepPanels and client.KART.LCPanel.Hide then client.KART.LCPanel.Hide() end
         end)
     end
     refill()
@@ -378,6 +378,13 @@ local ok, err = xpcall(function()
         T.eq(panel.PenButton():IsShown(), false, "view: no pen menu")
         T.eq(panel.HistoryButton():IsShown(), true, "view: history stays")
         T.eq(panel.CandidateRow(ALRIC).mine:IsShown(), false, "view: no vote chip")
+        T.eq(panel.HeaderButton("mine").label:GetText(), "", "view: no vote column header")
+        T.eq(panel.HeaderButton("vote").label:GetText() ~= "", true, "view: the vote count stays")
+    end)
+    RaidSim.As(merrit, function()
+        merrit.KART.LCPanel.Refresh()
+        T.eq(merrit.KART.LCPanel.HeaderButton("mine").label:GetText() ~= "", true,
+            "view: the writer outside the council keeps the header")
     end)
     T.is_nil(menuOn(sinja, k1, ALRIC), "view: no row menu")
     T.eq(vote(sinja, { dropKey = k1, candidate = ALRIC, senderNo = 1 }), false,
@@ -389,6 +396,20 @@ local ok, err = xpcall(function()
         sinja.env.SlashCmdList.KART("council")
     end)
     T.eq(sinja.KART.LCPanel.IsShown(), true, "view: the slash opens the panel for a raider")
+
+    -- A panel left from the allView session does not show a council-only one.
+    T.eq(sinja.KART.LCPanel.IsShown(), true, "view: the raider's panel is still up")
+    open("rules-view-after", 7250, BASE, nil, nil, true)
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(sinja.KART.LCPanel.IsShown(), false, "view: the next council-only open hides it")
+    -- A panel opened before the kill does not show a council-only session.
+    for _, client in ipairs(sim.clients) do RaidSim.As(client, function() client.KART.LC.Reset() end) end
+    RaidSim.As(sinja, function() sinja.env.SlashCmdList.KART("council") end)
+    T.eq(sinja.KART.LCPanel.IsShown(), true, "view: with no session the slash shows the empty panel")
+    open("rules-view-before", 7260, BASE, nil, nil, true)
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(sinja.KART.LCPanel.IsShown(), false, "view: the council-only open hides it")
+    T.eq(alric.KART.LCPanel.IsShown(), true, "view: the council's panel stays")
 
     -- ===== allVote ---------------------------------------------------------------------
     keys = open("rules-vote", 7300, BASE .. ":6", { BRAMOR, MERRIT, ALRIC, SINJA })
@@ -623,7 +644,19 @@ local ok, err = xpcall(function()
         "say: the cut stops before a split character")
     keys = open("rules-say-2", 7760, BASE .. ":1")
     k2 = keys[2]
-    -- The test session and a party of none post nothing.
+    -- A party posts to PARTY. Alone there is no chat.
+    T.eq(ask(merrit, keys[3], SINJA), true, "say: a give before the party")
+    local savedRaid, savedGroup = merrit.env.IsInRaid, merrit.env.IsInGroup
+    merrit.env.IsInRaid = function() return false end
+    KARTTEST.ClearChat()
+    T.eq(ask(merrit, keys[3], CORVIN, "correct"), true, "say: a correction in a party")
+    T.eq(chatLines()[1] and chatLines()[1].channel, "PARTY", "say: a party gets PARTY")
+    merrit.env.IsInGroup = function() return false end
+    KARTTEST.ClearChat()
+    T.eq(ask(merrit, keys[3], nil, "takeback"), true, "say: a take-back alone")
+    T.eq(#chatLines(), 0, "say: alone there is no chat line")
+    merrit.env.IsInRaid, merrit.env.IsInGroup = savedRaid, savedGroup
+    -- The test session posts nothing.
     KARTTEST.ClearChat()
     stateOf(merrit).test = true
     T.eq(ask(merrit, k2, SINJA), true, "say: a test give")
@@ -729,6 +762,23 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(0.3)
     T.eq(#chatLines(), 0, "rc: no chat")
     T.eq(sinja.KART.LCPanel.IsShown(), false, "rc: no panel")
+
+    -- Leaving the raid drops a received sheet and its rules.
+    refill()
+    RaidSim.As(bramor, function()
+        T.eq(LC.PublishSheet({ council = false, distributor = MERRIT, rules = 6 }), true,
+            "leave: a sheet with rules on the RC path")
+    end)
+    T.eq(sinja.KART.LC.SheetRules().allVote, true, "leave: the raider has the rules")
+    local sinjaRaid = sinja.env.IsInRaid
+    RaidSim.As(sinja, function()
+        sinja.KART.LC.ConsiderAutoSend()
+        sinja.env.IsInRaid = function() return false end
+        sinja.KART.LC.ConsiderAutoSend()
+    end)
+    sinja.env.IsInRaid = sinjaRaid
+    T.is_nil(sinja.env.KART_Settings.lcSheet, "leave: the received sheet is gone")
+    T.eq(sinja.KART.LC.SheetRules().allVote, false, "leave: the rules go with it")
 
     local spent = os.clock() - started
     print(string.format("test_lc_sheet_rules: %.2f s", spent))

@@ -486,6 +486,9 @@ local ok, err = xpcall(function()
         T.eq(vote.warnFooter:IsShown(), false, "auto-pass on hides the warning")
     end)
 
+    -- The open hides a raider's panel without the allView rule (Max, 2026-12-24),
+    -- so the open settles before Corvin shows his by hand.
+    KARTTEST.AdvanceTime(0.3)
     RaidSim.As(corvin, function() corvin.KART.LCPanel.Show() end)
     KARTTEST.AdvanceTime(0.3)
     local corvinBody = corvin.KART.LCPanel.BodyText()
