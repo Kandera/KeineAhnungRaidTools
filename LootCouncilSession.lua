@@ -468,8 +468,21 @@ local function PickList(state, picks)
     return list
 end
 
+-- cleared is the take-back of every vote. It is its own flag because an empty
+-- picks table may not survive the CBOR round trip. With it, picks is absent
+-- or an empty table, and there is no candidate.
+local function ClearedBallot(ev)
+    if ev.candidate ~= nil then return nil end
+    if ev.picks ~= nil and (type(ev.picks) ~= "table" or next(ev.picks) ~= nil) then return nil end
+    return {}
+end
+
 -- The candidate, or the pick list. Neither when the ballot does not read.
 local function BallotChoice(state, ev, rules)
+    if ev.cleared ~= nil then
+        if ev.cleared ~= true then return nil end
+        return nil, ClearedBallot(ev)
+    end
     if ev.picks == nil then
         local candidate = Guid(ev.candidate)
         if not candidate or not state.raid or not state.raid[candidate] then return nil end

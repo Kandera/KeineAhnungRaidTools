@@ -1967,9 +1967,11 @@ local ANNOUNCE = { CL_GIVEN = true, CL_CORRECTED = true, CL_TAKEN_BACK = true }
 local CHAT_MAX = 255
 
 -- A stray pipe is an escape code in chat. Names and reasons lose theirs.
+-- A secret or a non-string is nil: the caller cannot read it.
 local function ChatSafe(text)
-    if type(text) ~= "string" then return "" end
-    return (text:gsub("|", ""))
+    local plain = KAUtil.ReadableString(text)
+    if not plain then return nil end
+    return (plain:gsub("|", ""))
 end
 
 -- Byte cap that does not split a UTF-8 character. string.byte is
@@ -1995,6 +1997,7 @@ local function AnnounceLine(lead, item, name, reason)
     local room = CHAT_MAX - #head - #arrow
     if room < 1 then return head end
     name = CutBytes(name, room)
+    if name == "" then return head end
     local line = head .. arrow .. name
     if reason == "" then return line end
     room = CHAT_MAX - #line - 3
@@ -2013,8 +2016,10 @@ local function AnnounceText(state, ev)
     if ev.kind == "CL_TAKEN_BACK" then return AnnounceLine("[KART] Taken back: ", item, "", "") end
     local award = LCSession.Award(state, dropKey)
     if type(award) ~= "table" or not Guid(award.winnerGUID) then return nil end
+    -- A name this client cannot read leaves no line, not a line without a winner.
     local name = ChatSafe(LC.PersonName(award.winnerGUID))
-    local reason = ChatSafe(award.reason)
+    if not name or name == "" then return nil end
+    local reason = ChatSafe(award.reason) or ""
     local lead = ev.kind == "CL_CORRECTED" and "[KART] Corrected: " or "[KART] "
     return AnnounceLine(lead, item, name, reason)
 end
@@ -2057,7 +2062,9 @@ function LC.Broadcast(ev)
     if why == "sheet" or why == "bad" or why == "sender" or why == "generation" or why == "gap" then
         return ok, why
     end
-    if ok and why ~= "dup" then Announce(ev) end
+    -- The chat line comes after the send or the hold, and a throw in it is
+    -- swallowed: an announce must never keep an applied event off the wire.
+    local fresh = ok and why ~= "dup"
     -- The local log is already applied. The send waits out the restriction, in order.
     if KASC.CommsRestricted() then
         Hold({
@@ -2067,6 +2074,7 @@ function LC.Broadcast(ev)
             seq = AllocSeq(),
         })
         NoteSession(ev, ok, why)
+        if fresh then pcall(Announce, ev) end
         return ok, why
     end
     -- A lockdown can end without either release hook. Older events leave first.
@@ -2075,6 +2083,7 @@ function LC.Broadcast(ev)
     FlushHeld()
     SendRaw(ev.kind, ev, UnitGUID("player"), nil, nil, nil)
     NoteSession(ev, ok, why)
+    if fresh then pcall(Announce, ev) end
     return ok, why
 end
 

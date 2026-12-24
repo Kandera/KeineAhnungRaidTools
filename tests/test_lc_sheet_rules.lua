@@ -328,12 +328,30 @@ local ok, err = xpcall(function()
     T.eq(picksOf(merrit, k1, ALRIC), "", "off: clicking my vote takes it back")
     body = lastBallotBody()
     T.is_nil(body.candidate, "off: the take-back has no candidate")
-    T.eq(type(body.picks) == "table" and #body.picks, 0, "off: the take-back is an empty set")
+    T.is_nil(body.picks, "off: the take-back carries no picks table")
+    T.eq(body.cleared, true, "off: the take-back is the cleared flag")
     RaidSim.As(alric, function()
         alric.KART.LCPanel.Refresh()
         T.eq(alric.KART.LCPanel.CandidateRow(CORVIN).cols.vote:GetText(), "0",
             "off: the taken-back vote no longer counts")
     end)
+    -- The cleared flag reaches the receiver with picks missing, as an empty
+    -- table might not survive CBOR.
+    T.eq(vote(alric, { dropKey = k1, candidate = SINJA, senderNo = 20 }), true, "off: a vote to clear")
+    local clearMsg = alric.KART.LC.Encode("CL_BALLOT", {
+        kind = "CL_BALLOT", dropKey = k1, cleared = true, senderNo = 21,
+    }, ALRIC)
+    RaidSim.As(merrit, function() merrit.KART.LC.AcceptWire(clearMsg, "RAID", "Alric") end)
+    T.eq(picksOf(merrit, k1, ALRIC), "", "off: cleared without picks takes the vote back")
+    T.eq(ballotOf(merrit, k1, ALRIC).senderNo, 21, "off: the cleared row keeps the number")
+    T.eq(vote(alric, { dropKey = k1, cleared = true, picks = {}, senderNo = 22 }), true,
+        "off: cleared with an empty table lands")
+    T.eq(vote(alric, { dropKey = k1, cleared = true, candidate = SINJA, senderNo = 23 }), false,
+        "off: cleared with a candidate is refused")
+    T.eq(vote(alric, { dropKey = k1, cleared = true, picks = { SINJA }, senderNo = 23 }), false,
+        "off: cleared with a pick is refused")
+    T.eq(vote(alric, { dropKey = k1, cleared = "yes", senderNo = 23 }), false,
+        "off: cleared that is not true is refused")
     -- Several candidates are refused without multiVote.
     T.eq(vote(alric, { dropKey = k2, picks = { SINJA, CORVIN }, senderNo = 1 }), false,
         "off: two picks are refused")
@@ -642,6 +660,53 @@ local ok, err = xpcall(function()
     T.eq(ask(merrit, utf[1], SINJA), true, "say: the umlaut reason is given")
     T.eq(chatLines()[1] and chatLines()[1].msg, "[KART] " .. WIDE .. " -> Sinja (Übergr)",
         "say: the cut stops before a split character")
+    -- A pipe in a button text is not a chat escape.
+    local piped = open("rules-pipe", 7755, "1:" .. MERRIT .. ":Bi|cS,Greed::" .. ALRIC .. ":1")
+    refill()
+    RaidSim.As(sinja, function()
+        sinja.KART.LC.SendFree({ kind = "CL_ANSWER", dropKey = piped[1], index = 2, senderNo = 1 })
+    end)
+    KARTTEST.ClearChat()
+    T.eq(ask(merrit, piped[1], SINJA), true, "say: the piped reason is given")
+    T.eq(chatLines()[1] and chatLines()[1].msg,
+        "[KART] " .. link(ITEMS[1], "Drop 1") .. " -> Sinja (BicS)", "say: the pipe is dropped")
+    -- A name cut to nothing leaves the arrow off: 7 + 244 + 4 leaves 0 for Ö.
+    local NAMED = sized(ITEMS[2], 243)
+    piped = open("rules-name", 7757, BASE .. ":1", nil, { nil, NAMED, sized(ITEMS[3], 260) })
+    local realName = merrit.KART.LC.PersonName
+    merrit.KART.LC.PersonName = function() return "Ömer" end
+    KARTTEST.ClearChat()
+    T.eq(ask(merrit, piped[2], SINJA), true, "say: a give with a wide name")
+    T.eq(chatLines()[1] and chatLines()[1].msg, "[KART] " .. NAMED, "say: an empty cut name drops the arrow")
+    merrit.KART.LC.PersonName = realName
+    -- A link longer than the chat line leaves no line, and the give still lands.
+    KARTTEST.ClearChat()
+    T.eq(ask(merrit, piped[3], SINJA), true, "say: a give with a link over 255 bytes")
+    T.eq(#chatLines(), 0, "say: a link that does not fit leaves no line")
+    -- A secret name leaves no line.
+    local secret = "Sinja-secret"
+    KARTTEST.secretValues[secret] = true
+    merrit.KART.LC.PersonName = function() return secret end
+    KARTTEST.ClearChat()
+    T.eq(ask(merrit, piped[1], SINJA), true, "say: a give with a secret name")
+    T.eq(#chatLines(), 0, "say: an unreadable name leaves no line")
+    KARTTEST.secretValues[secret] = nil
+    merrit.KART.LC.PersonName = realName
+    -- A throw in the announce never keeps the event off the wire.
+    local chatLib = merrit.KAUtil
+    local realSend = chatLib.SendChat
+    local threw = false
+    chatLib.SendChat = function()
+        threw = true
+        error("announce boom")
+    end
+    local givenBefore = #RaidSim.Sent(sim, "CL_GIVEN")
+    T.eq(ask(merrit, piped[4], SINJA), true, "say: a give whose announce throws")
+    T.eq(threw, true, "say: the announce did throw")
+    T.eq(#RaidSim.Sent(sim, "CL_GIVEN"), givenBefore + 1, "say: the give still goes out")
+    T.eq(alric.KART.LCSession.Award(stateOf(alric), piped[4]).winnerGUID, SINJA,
+        "say: the raid still has the give")
+    chatLib.SendChat = realSend
     keys = open("rules-say-2", 7760, BASE .. ":1")
     k2 = keys[2]
     -- A party posts to PARTY. Alone there is no chat.

@@ -629,11 +629,17 @@ local function SendBallot()
     if not state or state.closed or not me or not CanVote(state) then return false end
     if type(pick.dropKey) ~= "string" or type(pick.winnerGUID) ~= "string" then return false end
     local candidate, picks = BallotFor(state, pick.dropKey, pick.winnerGUID)
+    -- No vote left travels as cleared, not as an empty picks table.
+    local cleared
+    if picks and #picks == 0 then
+        picks, cleared = nil, true
+    end
     return LC.SendFree({
         kind = "CL_BALLOT",
         dropKey = pick.dropKey,
         candidate = candidate,
         picks = picks,
+        cleared = cleared,
         playerGUID = me,
         senderGUID = me,
         senderNo = NextBallot(state, pick.dropKey, me),
