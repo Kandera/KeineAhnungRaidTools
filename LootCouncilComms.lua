@@ -527,6 +527,11 @@ local function FixedNumber(reason)
     return nil
 end
 
+-- History rows built from the live log use the same number as the stored row.
+function LC.AwardReasonId(reason)
+    return FixedNumber(reason)
+end
+
 function LC.AwardReasons()
     local out = {}
     for i = 1, #FIXED_ORDER do out[i] = FIXED_ORDER[i] end

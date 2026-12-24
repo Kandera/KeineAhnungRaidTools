@@ -214,8 +214,17 @@ local function ShownPlayer(guid)
     return ShownName(guid)
 end
 
+-- Disenchant, Banking and Nothing are award reasons, numbered like RC's.
+-- The stored row (NoteAward, NoteCorrected) carries the same two fields.
+local function AwardReasonId(reason)
+    local lc = KART.LC
+    if lc and lc.AwardReasonId then return lc.AwardReasonId(reason) end
+    return nil
+end
+
 local function LiveRow(epoch, key, drop, award, state)
     local at, item = AwardFields(state, key)
+    local reasonId = AwardReasonId(award.reason)
     return {
         id = key,
         epoch = epoch,
@@ -224,6 +233,8 @@ local function LiveRow(epoch, key, drop, award, state)
         winner = ShownName(award.winnerGUID),
         player = ShownPlayer(award.winnerGUID),
         reason = award.reason or "",
+        isAwardReason = reasonId and true or nil,
+        responseID = reasonId,
     }
 end
 
