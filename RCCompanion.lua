@@ -571,6 +571,14 @@ end
 -- The path checkbox must not write kartCouncilActive. The helper stores the
 -- click on this table; PublishAsDistributor is the setter.
 local sheetDraft = { path = false, mark = true }
+-- The four council rules, in card order. Each one is a bit of the sheet's
+-- rules number (LC.RulesNumber). Off is the council as it ran before them.
+local RULE_ROWS = {
+    { key = "announce", name = "KART_LCRuleAnnounce", label = "LC_SET_ANNOUNCE", tip = "LC_DESC_ANNOUNCE" },
+    { key = "allView", name = "KART_LCRuleAllView", label = "LC_SET_ALLVIEW", tip = "LC_DESC_ALLVIEW" },
+    { key = "allVote", name = "KART_LCRuleAllVote", label = "LC_SET_ALLVOTE", tip = "LC_DESC_ALLVOTE" },
+    { key = "multiVote", name = "KART_LCRuleMultiVote", label = "LC_SET_MULTIVOTE", tip = "LC_DESC_MULTIVOTE" },
+}
 local SHEET_WIDTH = 460
 -- SetText fires OnTextChanged. The sheet echo repaints the boxes after a
 -- save, and that repaint is not a change the player made.
@@ -639,6 +647,19 @@ function RC.ReadButtonDraft()
     return texts, markOn and #texts or nil, true
 end
 
+-- The ticked boxes, not sheetDraft: a repaint sets the boxes without a click.
+function RC.ReadRulesDraft()
+    local LC = KART.LC
+    local boxes = RC.RuleBoxes
+    if not LC or not LC.RulesNumber or not boxes then return nil end
+    local set = {}
+    for i = 1, #RULE_ROWS do
+        local key = RULE_ROWS[i].key
+        set[key] = boxes[key] and boxes[key]:GetChecked() and true or false
+    end
+    return LC.RulesNumber(set)
+end
+
 -- The card never names a distributor. Solo stores the draft and sends nothing.
 -- IsInGroup is Wiki.lua:7267.
 function RC.PublishSheetDraft(councilOn)
@@ -651,6 +672,7 @@ function RC.PublishSheetDraft(councilOn)
         distributor = nil,
         buttons = buttons,
         transmog = transmog,
+        rules = RC.ReadRulesDraft(),
         own = true,
     }
     if not IsInGroup() then
@@ -668,6 +690,16 @@ local function FitSheetButton(btn)
     if KART.UI and KART.UI.FitButtonToLabel and btn then
         KART.UI:FitButtonToLabel(btn)
     end
+end
+
+local function PaintRuleLabels(L, paint)
+    if RC.RuleBoxes then
+        for i = 1, #RULE_ROWS do
+            local row = RULE_ROWS[i]
+            paint(RC.RuleBoxes[row.key], L[row.label], L[row.tip])
+        end
+    end
+    if RC.RulesLabel then RC.RulesLabel:SetText(L.LC_SET_RULES or "") end
 end
 
 function RC.RefreshSheetLabels()
@@ -689,6 +721,7 @@ function RC.RefreshSheetLabels()
     paint(RC.CbAutoPass, L.LC_SET_AUTOPASS, passTip)
     paint(RC.CbAutoSend, L.LC_SET_AUTOSEND, L.LC_DESC_AUTOSEND)
     paint(RC.CbTransmog, L.LC_SET_TRANSMOG, L.LC_DESC_TRANSMOG)
+    PaintRuleLabels(L, paint)
     local sendLabel, sendTip = L.LC_BTN_RESEND, L.LC_DESC_RESEND
     -- IsInGroup is Wiki.lua:7267. Alone the button stores. In a group it sends.
     if not IsInGroup() then
@@ -788,6 +821,9 @@ function RC.RefreshSheetEnablement()
         for i = 1, #RC.ButtonBoxes do SetUsable(RC.ButtonBoxes[i], may) end
     end
     SetUsable(RC.CbTransmog, may)
+    if RC.RuleBoxes then
+        for i = 1, #RULE_ROWS do SetUsable(RC.RuleBoxes[RULE_ROWS[i].key], may) end
+    end
     SetUsable(RC.BtnResend, may)
     SetUsable(RC.CouncilMembersEditBox, may)
     SetUsable(RC.CbAutoPass, true)
@@ -826,11 +862,26 @@ function RC.RefreshSheetReason()
     if KART.RefreshLootChip then KART.RefreshLootChip() end
 end
 
+-- The stored sheet's rules. A locked card shows the raid's; the lead's own
+-- card starts from what was last saved or sent.
+function RC.FillRuleBoxes()
+    local LC = KART.LC
+    if not LC or not LC.SheetRules or not RC.RuleBoxes then return end
+    local set = LC.SheetRules()
+    for i = 1, #RULE_ROWS do
+        local key = RULE_ROWS[i].key
+        local on = set[key] == true
+        sheetDraft[key] = on
+        RC.RuleBoxes[key]:SetChecked(on)
+    end
+end
+
 function RC.RefreshSheetControls()
     if not RC.CbPath then return end
     RC.CbPath:SetChecked(PathChecked())
     RC.RefreshSheetEnablement()
     RC.FillButtonBoxes()
+    RC.FillRuleBoxes()
     if RC.CbAutoPass and KART_Settings then
         RC.CbAutoPass:SetChecked(KART_Settings.lcAutoPass ~= false)
     end
@@ -893,6 +944,10 @@ function RC.LayoutSettingsCard()
         for i = 1, #RC.ButtonBoxes do place(RC.ButtonBoxes[i], 28) end
     end
     placeCheck(RC.CbTransmog)
+    placeLabel(RC.RulesLabel)
+    if RC.RuleBoxes then
+        for i = 1, #RULE_ROWS do placeCheck(RC.RuleBoxes[RULE_ROWS[i].key]) end
+    end
     if RC.BtnResend then place(RC.BtnResend, 28) end
     placeLabel(RC.SheetNotice)
     card:SetSize(500, y + 12)
@@ -1038,6 +1093,34 @@ function RC.InstallSheetControls()
             if RC.ClearSheetNotice then RC.ClearSheetNotice() end
         end,
     })
+    RC.RulesLabel = hintLine("LC_SET_RULES")
+    RC.RuleBoxes = {}
+    -- Voting for all needs the window for all: ticking the vote ticks the
+    -- window, and clearing the window clears the vote.
+    local function couple(key)
+        local boxes = RC.RuleBoxes
+        if key == "allVote" and boxes.allVote:GetChecked() and not boxes.allView:GetChecked() then
+            boxes.allView:SetChecked(true)
+            sheetDraft.allView = true
+        elseif key == "allView" and not boxes.allView:GetChecked() and boxes.allVote:GetChecked() then
+            boxes.allVote:SetChecked(false)
+            sheetDraft.allVote = false
+        end
+    end
+    for i = 1, #RULE_ROWS do
+        local row = RULE_ROWS[i]
+        sheetDraft[row.key] = false
+        RC.RuleBoxes[row.key] = KART.UI:CreateSettingsCheckbox(card, {
+            name = row.name,
+            label = L[row.label] or "",
+            tooltip = L[row.tip],
+            store = sheetDraft, key = row.key, y = 0,
+            onChanged = function()
+                couple(row.key)
+                if RC.ClearSheetNotice then RC.ClearSheetNotice() end
+            end,
+        })
+    end
     RC.SheetNotice = hintLine("LC_SHEET_SENT")
     RC.SheetNotice:SetText("")
     RC.BtnResend = KART.UI:CreateModernButton(card,

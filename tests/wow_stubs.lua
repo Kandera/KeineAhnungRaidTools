@@ -2598,10 +2598,14 @@ local function NewMenuNode()
         table.insert(self.entries, entry)
         return entry
     end
+    -- The entry keeps isSelected and data, so a test can ask which radio the game would mark.
     function node:CreateRadio(text, isSelected, setSelected, data)
-        return self:CreateButton(text, function()
+        local entry = self:CreateButton(text, function()
             if setSelected then setSelected(data) end
         end)
+        entry.radio, entry.data = true, data
+        function entry.IsSelected() return isSelected and isSelected(data) and true or false end
+        return entry
     end
     return node
 end
@@ -2643,6 +2647,10 @@ function KARTTEST.ClickMenu(label)
     if not entry or entry.disabled then return false end
     if entry.fn then entry.fn() end
     return true
+end
+-- The entry itself, submenus included, so a test can read a submenu or a radio mark.
+function KARTTEST.MenuEntry(label)
+    return FindMenuEntry(KARTTEST.lastMenu, label)
 end
 -- The labels of the most recent menu's top-level buttons, titles excluded.
 function KARTTEST.MenuLabels()

@@ -214,8 +214,17 @@ local function ShownPlayer(guid)
     return ShownName(guid)
 end
 
+-- Disenchant, Banking and Nothing are award reasons, numbered like RC's.
+-- The stored row (NoteAward, NoteCorrected) carries the same two fields.
+local function AwardReasonId(reason)
+    local lc = KART.LC
+    if lc and lc.AwardReasonId then return lc.AwardReasonId(reason) end
+    return nil
+end
+
 local function LiveRow(epoch, key, drop, award, state)
     local at, item = AwardFields(state, key)
+    local reasonId = AwardReasonId(award.reason)
     return {
         id = key,
         epoch = epoch,
@@ -224,6 +233,8 @@ local function LiveRow(epoch, key, drop, award, state)
         winner = ShownName(award.winnerGUID),
         player = ShownPlayer(award.winnerGUID),
         reason = award.reason or "",
+        isAwardReason = reasonId and true or nil,
+        responseID = reasonId,
     }
 end
 
@@ -302,7 +313,9 @@ function LH.RecentFor(name, limit)
     limit = limit or 5
     local pool = {}
     for _, e in ipairs(KART_LootHistory) do
-        if LH.SameWinner(e.winner, name) and not IsBonusEntry(e)
+        -- An award reason (Disenchant, Banking, ...) is not a win. RC's own
+        -- latest-awards list skips it the same way (core.lua GetLootDBStatistics).
+        if LH.SameWinner(e.winner, name) and not IsBonusEntry(e) and not e.isAwardReason
             and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
             pool[#pool + 1] = e
         end

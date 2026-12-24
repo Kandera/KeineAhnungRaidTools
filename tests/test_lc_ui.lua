@@ -486,6 +486,9 @@ local ok, err = xpcall(function()
         T.eq(vote.warnFooter:IsShown(), false, "auto-pass on hides the warning")
     end)
 
+    -- The open hides a raider's panel without the allView rule (Max, 2026-12-24),
+    -- so the open settles before Corvin shows his by hand.
+    KARTTEST.AdvanceTime(0.3)
     RaidSim.As(corvin, function() corvin.KART.LCPanel.Show() end)
     KARTTEST.AdvanceTime(0.3)
     local corvinBody = corvin.KART.LCPanel.BodyText()
@@ -1910,7 +1913,8 @@ local ok, err = xpcall(function()
     RaidSim.As(sinja, function()
         sinja.env.SlashCmdList.KART(" council ")
     end)
-    T.eq(sinja.KART.LCPanel.IsShown(), true, "the slash opens the panel")
+    -- Max, 2026-12-24: without the allView rule the slash keeps the panel council-only.
+    T.eq(sinja.KART.LCPanel.IsShown(), false, "the slash does not open the panel outside the council")
     T.eq(sinja.KART.LCTrade.IsShown(), true, "the slash opens the trade window")
     T.eq(alric.env.KART_Settings.rcCouncilMembers, "Alric", "the local council field is still set")
     RaidSim.As(alric, function()

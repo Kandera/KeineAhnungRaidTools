@@ -491,10 +491,13 @@ _G.KART_LootHistory = {
     { id = "bonus", epoch = 1, time = 1787097600 + 70, dateStr = "2026/09/03",
       item = "|Hitem:9|h[Bonus]|h", winner = "Ann-TarrenMill", reason = "Bonus Loot",
       responseID = "BONUSROLL" },
+    { id = "banked", epoch = 1, time = 1787097600 + 80, dateStr = "2026/09/04",
+      item = "|Hitem:7|h[Banked]|h", winner = "Ann-TarrenMill", reason = "Banking",
+      responseID = 2, isAwardReason = true },
 }
 _G.KART_LootHistoryEpoch = 1
 local recent = LH.RecentFor("Ann", 5)
-T.eq(#recent, 1, "recent awards skip the cutoff and bonus loot")
+T.eq(#recent, 1, "recent awards skip the cutoff, bonus loot, and award reasons like Banking")
 T.eq(recent[1].reason, "Offspec", "the kept award is the newer one")
 local winners = LH.WinnersOf("|cffa335ee|Hitem:9:::::::::|h[New]|h")
 T.eq(winners["Ann-TarrenMill"] and winners["Ann-TarrenMill"][1].response, "Offspec",

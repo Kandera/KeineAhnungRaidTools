@@ -28,6 +28,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.
 - **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.** Ein Schalter im Co-Tank-Tab wickelt die Beispielzeile ein.
 - **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
+- **Council-Mitglieder können die Antwort eines Raiders ändern.** Rechtsklick auf einen Kandidaten: Antwort ändern behält seine Notiz, und die Antwort zeigt, wer sie gesetzt hat.
+- **Council-Regeln auf dem Blatt.** Der Raidlead kann Vergaben im Raid-Chat ansagen, das Council-Fenster allen Raidern zeigen, alle abstimmen lassen und mehrere Stimmen pro Item erlauben. Alles standardmäßig aus.
+- **Ein erneuter Klick auf die eigene Stimme nimmt sie zurück.** Ohne die Regel „Fenster für alle“ öffnet /kart council das Council-Fenster nur für das Council.
+- **Vergeben als Entzaubern, Banking oder Nichts.** Dasselbe Rechtsklick-Menü vergibt oder korrigiert einen Drop mit diesem Grund statt der Antwort. Der Export markiert sie als Vergabegrund, und der Tooltip der letzten Gewinne lässt sie aus, wie bei RC.
 - **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.
 - **Council-Fenster.** Das Council-Fenster ist ein eigenes Fenster mit den Drops, den Kandidaten und dem Stift im Kopf. Eine Session mit offenen Drops fragt vor dem Ende.
 - **Handelsfenster im Loot-Council.** Die Items eines Gewinners stehen auf einer Karte, und ein Handel mit ihm legt sie von allein ins Fenster. Ohne offene Übergabe steht dort, dass es auf die Übergabe wartet.
