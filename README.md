@@ -61,7 +61,7 @@ Answer buttons, the transmog mark, and the council list travel with the sheet. C
 On the KART path the council uses three windows.
 The vote window lists each drop with the answer buttons, and Escape leaves it open.
 The council panel lists the drops and the candidates. Escape and the close button hide it. The minimize button is what leaves the bar. Council text grows back when the font does, and a vote title stays whole when the row has room. A History button in the footer opens the loot history and stays after the session ends.
-The trade window groups items by winner, fills the Blizzard trade on the KART path, and closes a few seconds after the last handoff. With nothing to hand over it says it is waiting. A recipe that is not bound stays tradable, and a chat-link click follows the key you bound. A warbound item stays locked, a row locks when its trade window ends, and the panel icon follows the chat-link key.
+The trade window groups items by winner, fills the Blizzard trade on the KART path, and closes a few seconds after the last handoff. An item you have not handed yet stays on it after the next boss and after a reload, until four hours after its kill; right-click it to leave it untraded. With nothing to hand over it says it is waiting. A recipe that is not bound stays tradable, and a chat-link click follows the key you bound. A warbound item stays locked, a row locks when its trade window ends, and the panel icon follows the chat-link key.
 
 On the RC path, **install [RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil)** for session, voting, trade UI and loot history. **WowUtils** (addon + Bridge) paints sim columns on RC's voting frame. The KART path does not need RCLootCouncil.
 

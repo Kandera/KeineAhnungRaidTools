@@ -739,4 +739,6 @@ KART.L_deDE = {
     LC_TRADE_EMPTY = "Keine offenen Übergaben.",
     LC_TRADE_WAITING = "Wartet auf Übergabe",
     LC_TRADE_AMBIGUOUS = "Übergabe von %s nicht zuordenbar.",
+    LC_TRADE_SKIP = "Nicht handeln",
+    LC_TRADE_SKIP_TIP = "Rechtsklick: nicht handeln",
 }
