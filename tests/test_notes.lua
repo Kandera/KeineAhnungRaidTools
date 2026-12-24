@@ -2450,7 +2450,7 @@ do
 
     env._wuReplaced = nil
     KART.WU = {
-        ReplaceImportedText = function(text)
+        MergeImportedText = function(text)
             env._wuReplaced = text
             return 1, "ok"
         end,
@@ -2459,7 +2459,7 @@ do
     env._stripHits = 0
     NT.ImportReminderText("EncounterID:3470;Name:Nekzali;Difficulty:Mythic\ninvitelist:A-Realm;\n")
     T.eq(type(env._wuReplaced) == "string" and env._wuReplaced:find("invitelist:", 1, true) ~= nil, true,
-        "notes import also replaces the invite library")
+        "notes import also merges into the invite library")
     T.eq(env._stripHits >= 1, true, "notes import refreshes the tonight strip")
     KART.WU = nil
     KART.RefreshStatusStrip = nil

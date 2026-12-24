@@ -371,6 +371,56 @@ do
     end)
 end
 
+-- Notes rows: the boss's NSRT note carries the invitelist. A one-boss paste
+-- (Ula'tek only, older notes kept) left the other rows' Invite dead and they
+-- looked live. NSRT wins over WU; a row with no list greys its buttons.
+do
+    local row1, row2, savedWU
+    As(function()
+        local NT = KART.NT
+        NT.EnsureShape(me.env.KART_Settings)
+        me.env.KART_Settings.wuModuleEnabled = true
+        NT._encountersForMap = function()
+            return { { id = 3470, name = "Nekzali" }, { id = 3471, name = "Second" } }
+        end
+        local key = NT.CurrentMapKey()
+        me.env.KART_Settings.ntOrderByInstance[key] = { order = { 3470, 3471 }, skipped = {} }
+        local _, diff = NT.RaidMapDiff()
+        local diffName = NT.DIFFICULTY_NAMES[diff]
+        me.env.NSRT = { Reminders = {
+            ["Nekzali - " .. diffName] = "EncounterID:3470;Difficulty:" .. diffName
+                .. ";Name:Nekzali\ninvitelist:A-Realm,B-Realm,C-Realm\ntime:0;text:x;\n",
+            ["Second - " .. diffName] = "EncounterID:3471;Difficulty:" .. diffName
+                .. ";Name:Second\ntime:0;text:x;\n",
+        } }
+        savedWU = KART.WU.bosses
+        KART.WU.bosses = {}
+        NT.RefreshBossList()
+        row1 = NT.bossListFrame.rows[1]
+        row2 = NT.bossListFrame.rows[2]
+    end)
+    T.eq(row1 and row1.roster and #row1.roster.players, 3, "the NSRT note's invitelist drives the row")
+    T.eq(row1 and row1.btnInvite:IsEnabled(), true, "a row with a list can invite")
+    T.eq(row2 and row2.roster, nil, "a note without invitelist has no roster")
+    T.eq(row2 and row2.btnInvite:IsEnabled(), false, "and its Invite is off")
+    local r = row2 and select(1, row2.btnInvite.text:GetTextColor())
+    T.eq(r ~= nil and r < 0.5, true, "a disabled modern button greys its label")
+    As(function()
+        me.env.NSRT.Reminders["Second - " .. KART.NT.DIFFICULTY_NAMES[select(2, KART.NT.RaidMapDiff())]] =
+            "EncounterID:3471;Difficulty:" .. KART.NT.DIFFICULTY_NAMES[select(2, KART.NT.RaidMapDiff())]
+            .. ";Name:Second\ninvitelist:D-Realm\n"
+        KART.NT.RefreshBossList()
+    end)
+    T.eq(row2 and row2.btnInvite:IsEnabled(), true, "the list arriving turns Invite back on")
+    local r2 = row2 and select(1, row2.btnInvite.text:GetTextColor())
+    T.eq(r2, 1, "and the label is white again")
+    As(function()
+        KART.WU.bosses = savedWU
+        me.env.NSRT = nil
+        KART.NT._encountersForMap = nil
+    end)
+end
+
 -- Notes rows: invite count plus Invite/Remove, driven by WU.bosses.
 do
     As(function()
@@ -395,7 +445,7 @@ do
     end)
     local row = KART.NT.bossListFrame and KART.NT.bossListFrame.rows and KART.NT.bossListFrame.rows[1]
     T.truthy(row, "Notes list paints a row")
-    T.eq(row and row.wuIndex, 1, "the row maps to the WU list")
+    T.eq(row and row.roster, KART.WU.bosses[1], "without NSRT the row uses the WU list")
     T.eq(row and row.nameText:GetText():find("%(2%)") ~= nil, true,
         "the row shows the invite count")
     T.truthy(row and row.btnInvite and row.btnRemove, "Invite and Remove sit on the row")
