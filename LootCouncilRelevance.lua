@@ -55,7 +55,7 @@ end
 -- unread: the link or the item data is not loaded yet.
 -- unbound: the item is loaded and its bind is not a number.
 function Rel.RowFate(link)
-    if type(link) ~= "string" or link == "" then return "unread" end
+    if KAUtil.IsSecret(link) or type(link) ~= "string" or link == "" then return "unread" end
     local itemID, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(link)
     if type(classID) ~= "number" then return "unread" end
     if Rel.IsCollectible(itemID, classID, subclassID) then return "out" end
@@ -75,8 +75,16 @@ function Rel.CouncilLink(link)
     return nil
 end
 
+-- The roll's link, or nil when it throws or is secret. nil leaves Blizzard's
+-- roll frame alone. GetLootRollItemLink is Wiki.lua:5473.
+function Rel.RollLink(rollID)
+    local ok, link = pcall(GetLootRollItemLink, rollID)
+    if not ok then return nil end
+    return KAUtil.ReadableString(link)
+end
+
 function Rel.CouncilCouldTakeRoll(rollID)
-    return Rel.CouncilLink(GetLootRollItemLink(rollID))
+    return Rel.CouncilLink(Rel.RollLink(rollID))
 end
 
 local function ClassToken()
