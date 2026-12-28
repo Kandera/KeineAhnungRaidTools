@@ -1219,6 +1219,8 @@ function LCLoot.BagsRefusal()
     if not CouncilOn() then return L.LC_COUNCIL_OFF end
     if not IsInRaid() or not AmWriter() then return L.LC_LOOT_LEAD end
     if OpenSession() then return L.LC_LOOT_SESSION end
+    -- Its session has the same items.
+    if reading and chained[KillKey(reading.encounterID, reading.killedAt)] then return L.LC_LOOT_COMING end
     if KASC.CommsRestricted() then return L.LC_LOOT_LOCKED end
     return nil
 end

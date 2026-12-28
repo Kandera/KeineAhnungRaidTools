@@ -917,6 +917,17 @@ local ok, err = xpcall(function()
         T.eq(#picks, 0, "a slot the player filled himself is not swapped")
         T.eq(#said, 1, "and the line names what is left out")
 
+        -- The game locks the bag slot of an item that lies in the trade.
+        open("trade-by-hand", 1)
+        fire("TRADE_SHOW")
+        filled[1] = LINK
+        local readInfo = _G.C_Container.GetContainerItemInfo
+        _G.C_Container.GetContainerItemInfo = function() return { isBound = true, isLocked = true } end
+        KARTTEST.AdvanceTime(10)
+        _G.C_Container.GetContainerItemInfo = readInfo
+        T.eq(#picks, 0, "an item the player put in himself is not picked up")
+        T.eq(#said, 0, "and not reported as missing")
+
         -- The game lets go of the first item late, so the second one finds a busy cursor.
         open("trade-lag-two", 2)
         KARTTEST.tradeSlotLag = true

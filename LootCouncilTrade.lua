@@ -2379,6 +2379,9 @@ local function StepInsert(tok, item, slot, try)
     if not BlizzardTradeOpen() or InCombat() then return end
     if PlaceOne(item, slot) then return end
     if try == INSERT_TRIES then
+        -- Locked in the bag with an empty cursor: the player put it into the trade himself.
+        local info = C_Container.GetContainerItemInfo(item.bag, item.slot)
+        if info and info.isLocked and not CursorHasItem() then return end
         NoteItem("LC_TRADE_NOT_PLACED", item.link)
         return
     end

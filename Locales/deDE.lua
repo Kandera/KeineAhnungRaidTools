@@ -657,6 +657,7 @@ KART.L_deDE = {
     LC_LOOT_NONE = "Kein handelbares Council-Item in deinen Taschen.",
     LC_LOOT_LEAD = "/kart loot ist für den Raidlead, in einer Raidgruppe.",
     LC_LOOT_SESSION = "Eine Council-Session ist noch offen. Beende sie zuerst.",
+    LC_LOOT_COMING = "Die Session für den letzten Kill öffnet sich gleich von selbst.",
     LC_LOOT_FAILED = "Die Session ist nicht aufgegangen (%s). Versuch /kart loot noch einmal.",
     LC_LOOT_LOCKED = "Der Chat ist durch den Kampf gesperrt. Versuch /kart loot danach noch einmal.",
     LC_COUNCIL_OFF = "Das Council ist aus.",

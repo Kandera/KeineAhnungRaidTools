@@ -911,8 +911,20 @@ local function BagLoot(ring, helm, mount)
     loot(bramor)
     T.deep_eq(listed(), { ringTwo, ring, helm },
         "what waits for its trade is left out, a copy of a handed item is not")
-    -- A kill comes in between.
+    -- The kill's own session is still on its way.
+    RaidSim.As(bramor, function() bramor.KART.LCBags.Window():Hide() end)
     KARTTEST.inGuildGroup = true
+    local soon = kill(3451, { helm })
+    loot(bramor)
+    T.is_nil(window(bramor), "right after a kill the command waits for its session")
+    T.eq(said("Bramor", "öffnet sich gleich von selbst"), 1, "and says so")
+    settle(3)
+    T.eq(current(bramor), soon, "which opens by itself")
+    endAnyway(bramor)
+    settle()
+    loot(bramor)
+    T.truthy(window(bramor), "after it the command works again")
+    -- A kill comes in between.
     local boss = kill(3450, { helm })
     settle(3)
     openIt()
