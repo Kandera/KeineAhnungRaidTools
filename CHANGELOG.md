@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
 
 ### Added
+- **Loot history uses the council frame.** It minimizes to a count, and the JSON export dialog matches that frame.
 - **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.
 - **The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.
 - **The council panel opens loot history.** A History button in the footer stays after the session ends.
@@ -76,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A secret boss name from RC is not stored.** A name the client will not let an addon read, or a boss field that is not text, is left out. RC's own table is not changed.
 - **An older saved distributor name is dropped when the sheet loads.** The settings card never sends one. The pen still moves from the panel.
 - **Co-Tank: "Hide Long Duration" is translated.** German clients showed its label and tooltip in English.
+- **Loot history follows a larger font.** Columns, buttons and the page count grow and stay whole, and Bonus Loot, Personal Loot in English or German, and an empty reason show as BonusLoot, PersoLoot, and No Reason.
 
 ## [4.7.0] - 2026-12-02
 ### Fixed

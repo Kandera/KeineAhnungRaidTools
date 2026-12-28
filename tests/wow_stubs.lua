@@ -591,6 +591,13 @@ local function ViewportSize()
     return w, h
 end
 
+-- GetScreenWidth is UIParent.lua. The history window caps its width against
+-- this, not against UIParent:GetWidth(), which is the same number here.
+function _G.GetScreenWidth()
+    local w = ViewportSize()
+    return w
+end
+
 local function SolveAxis(constraints, explicit)
     local a, b
     for i = 1, #constraints do
@@ -630,6 +637,20 @@ local function UnsizedFontAxis(frame, axis)
     return nil
 end
 
+-- The product of the frame's own scale and every parent's, without the UI
+-- scale. GetEffectiveScale is this times the UI scale.
+local function ChainScale(frame)
+    local total, guard = 1, 0
+    while frame and frame ~= _G.UIParent and guard < 40 do
+        local own = frame.GetScale and frame:GetScale() or 1
+        if type(own) == "number" and own > 0 then total = total * own end
+        frame = frame.GetParent and frame:GetParent() or nil
+        guard = guard + 1
+    end
+    return total
+end
+KARTTEST.ChainScale = ChainScale
+
 local function ResolveRect(frame, stack)
     if frame == _G.UIParent then
         local w, h = ViewportSize()
@@ -650,10 +671,22 @@ local function ResolveRect(frame, stack)
         if rel and relX and ownX and ANCHOR_Y[relPoint] and ANCHOR_Y[point] then
             local rr = ResolveRect(rel, stack)
             if rr then
-                horiz[#horiz + 1] = { frac = ownX, at = rr.l + relX * rr.w + (ox or 0) }
+                -- GetLeft is in the frame's own space (ScriptRegion:GetRect),
+                -- which is its effective scale. The relative point is in the
+                -- relative frame's space, so it is converted before the
+                -- offset, which is already in this frame's space. A child
+                -- inherits its parent's scale, so a child of a scaled window
+                -- shares the window's space and the ratio is 1.
+                local relScale = ChainScale(rel)
+                local ownScale = ChainScale(frame)
+                local into = relScale / ownScale
+                horiz[#horiz + 1] = {
+                    frac = ownX,
+                    at = (rr.l + relX * rr.w) * into + (ox or 0),
+                }
                 vert[#vert + 1] = {
                     frac = ANCHOR_Y[point],
-                    at = rr.b + ANCHOR_Y[relPoint] * rr.h + (oy or 0),
+                    at = (rr.b + ANCHOR_Y[relPoint] * rr.h) * into + (oy or 0),
                 }
             end
         end
@@ -1150,6 +1183,11 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     end
 
     local text = ""
+    -- EditBox:HighlightText is EditBox.lua:176. No arguments selects the whole
+    -- text. The catch-all returned the frame, so a test could not see the
+    -- selection. SetText clears it, the same way a new string drops the old one.
+    local highlightAll = false
+    local hlStart, hlEnd
     -- FontString:SetText is FontString.lua:222. The client errors "Font not set"
     -- when neither a template nor SetFont nor SetFontObject has given the line
     -- a font. Buttons, edit boxes, and the tooltip keep the plain setter.
@@ -1158,6 +1196,10 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             error("FontString:SetText(): Font not set")
         end
         text = tostring(v or "")
+        if widgetType == "EditBox" then
+            highlightAll = false
+            hlStart, hlEnd = nil, nil
+        end
         return f
     end
     function f:GetText() return text end
@@ -1186,6 +1228,11 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     function f:SetWordWrap(on) wordWrap = on and true or false end
     function f:CanWordWrap() return wordWrap ~= false end
     function f:GetWordWrap() return wordWrap end
+    -- FontString:SetNonSpaceWrap is FontString.lua:192. A long token with no
+    -- space stays on one line unless this is set, so a JSON line measures short.
+    local nonSpaceWrap = false
+    function f:SetNonSpaceWrap(on) nonSpaceWrap = on and true or false end
+    function f:GetNonSpaceWrap() return nonSpaceWrap end
     -- FontString:SetMaxLines is FontString.lua:190. GetMaxLines is
     -- FontString.lua:79. The catch-all would return the frame, so a
     -- one-line column could not be told from a wrapped one.
@@ -1210,18 +1257,20 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- plus the pixel width of each |Tpath:N|t. Without a font size both use 6px
     -- per character plus the same texture width. 0.55 was narrower than the
     -- client, so a title that ran into the next control still passed.
+    -- "||" is a drawn pipe and is read first, so an escaped "||T...||t" is
+    -- text, not a texture. \1 stands in for it while the codes are stripped.
     local function visibleChars(value)
-        local plain = value or ""
+        local plain = (value or ""):gsub("||", "\1")
         plain = plain:gsub("|H.-|h(.-)|h", "%1")
         plain = plain:gsub("|c%x%x%x%x%x%x%x%x", "")
         plain = plain:gsub("|r", "")
         plain = plain:gsub("|T.-|t", "")
-        plain = plain:gsub("||", "|")
         return #plain
     end
     local function textureWidth(value)
         local extra = 0
-        for size in (value or ""):gmatch("|T[^|]-:(%d+)") do
+        local codes = (value or ""):gsub("||", "\1")
+        for size in codes:gmatch("|T[^|]-:(%d+)") do
             extra = extra + (tonumber(size) or 0)
         end
         return extra
@@ -1270,33 +1319,42 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             f._fontObject = object
             return true
         end
-        function f:GetStringHeight()
-            if not f._font and not f._fontObject then
-                error("EditBox has no font")
+        -- EditBox:GetFont is Font.lua:78. EditBox.lua:71 forwards it.
+        -- The client has no EditBox:GetStringHeight (EditBox.lua has no such
+        -- method). The frame method would answer 12 and look like a measurement.
+        function f:GetFont()
+            return f._font, f._fontSize, ""
+        end
+        f.GetStringHeight = nil
+        function f:HighlightText(startPos, endPos)
+            if startPos == nil and endPos == nil then
+                highlightAll = true
+                hlStart, hlEnd = nil, nil
+                return
             end
-            return (f._fontSize or 12) + 2
+            highlightAll = false
+            local body = text or ""
+            hlStart = tonumber(startPos) or 0
+            hlEnd = tonumber(endPos) or #body
+        end
+        function f:GetHighlightText()
+            local body = text or ""
+            if highlightAll then return body end
+            if hlStart == nil then return "" end
+            local last = hlEnd or #body
+            if last < hlStart then return "" end
+            return body:sub(hlStart + 1, last)
         end
     end
 
     -- Scale and backdrop get real behavior for the pixel-border tests: SetPixelBackdrop reads the
     -- frame's effective scale to size its border, and RefreshPixelBorders has to hand the colors
     -- back over a SetBackdrop that drops them. Effective scale is the UI scale times the frame's
-    -- own and every parent's, as in the client: a line on a scaled window is drawn at the
-    -- window's scale.
+    -- own and every parent's, the way a child inherits its window's scale.
     local scale = 1
     function f:SetScale(value) scale = value; return f end
     function f:GetScale() return scale end
-    function f:GetEffectiveScale()
-        local s = KARTTEST.uiScale * scale
-        local p = f.GetParent and f:GetParent()
-        local depth = 0
-        while p and p.GetScale and depth < 64 do
-            s = s * (p:GetScale() or 1)
-            p = p.GetParent and p:GetParent()
-            depth = depth + 1
-        end
-        return s
-    end
+    function f:GetEffectiveScale() return KARTTEST.uiScale * KARTTEST.ChainScale(f) end
 
     local backdrop, bg, edge
     -- Only BackdropTemplate frames have these. Everyone else errors on

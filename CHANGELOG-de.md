@@ -27,6 +27,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
 
 ### Hinzugefügt
+- **Die Loot-Historie nutzt den Council-Rahmen.** Sie minimiert auf einen Zähler, und der JSON-Export sieht genauso aus.
 - **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.
 - **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.** Ein Schalter im Co-Tank-Tab wickelt die Beispielzeile ein.
 - **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
@@ -76,6 +77,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Ein geheimer Bossname aus RC wird nicht gespeichert.** Ein Name, den der Client einem Addon nicht zum Lesen gibt, oder ein Bossfeld, das kein Text ist, bleibt weg. RC's eigene Tabelle bleibt unverändert.
 - **Ein älterer gespeicherter Verteilername fällt beim Laden weg.** Die Karte sendet keinen. Der Stift wandert weiter nur aus dem Panel.
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
+- **Die Loot-Historie folgt einer größeren Schrift.** Spalten, Knöpfe und die Seitenzahl wachsen mit und bleiben ganz, und Bonus Loot, Personal Loot auf Englisch oder Deutsch und ein leerer Grund stehen als BonusLoot, PersoLoot und No Reason.
 
 ## [4.7.0] - 2026-12-02
 ### Behoben

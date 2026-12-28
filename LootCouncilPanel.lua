@@ -2505,6 +2505,7 @@ function KART.LCWindows.Layout()
     if KART.LCVote and KART.LCVote.Layout then KART.LCVote.Layout(token) end
     if KART.LCPanel and KART.LCPanel.Layout then KART.LCPanel.Layout(token) end
     if KART.LCTrade and KART.LCTrade.Layout then KART.LCTrade.Layout(token) end
+    if KART.LH and KART.LH.Layout then KART.LH.Layout() end
 end
 
 if KART.RegisterModule then
