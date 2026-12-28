@@ -47,6 +47,9 @@ local rolledByMe = {}
 local reading
 -- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
 local chained = {}
+-- Kills whose missing-drops line is already in chat. A kill that queues nothing
+-- is read again on every history event.
+local missingTold = {}
 -- Set only when CL_GEAR actually left this client. A restricted open still
 -- stores the snapshot locally and leaves this false, so the next click can send it.
 local gearWired = {}
@@ -284,9 +287,10 @@ local function NoteUnclear(ids)
     print("|cff00ff00KART:|r " .. string.format(label, table.concat(ids, ", ")))
 end
 
-local function NoteMissing(count)
+local function NoteMissing(killKey, count)
     local label = KART.L and KART.L.LC_UNREAD_DROPS
-    if type(label) ~= "string" or count == 0 then return end
+    if type(label) ~= "string" or count == 0 or missingTold[killKey] then return end
+    missingTold[killKey] = true
     print("|cff00ff00KART:|r " .. string.format(label, count))
 end
 
@@ -301,7 +305,7 @@ local function TryRead(encounterID, killedAt, attempt)
         -- nil means a row is not loaded yet, so the same kill is read again.
         if rows then
             NoteUnclear(unclear)
-            NoteMissing(missing)
+            NoteMissing(KillKey(encounterID, killedAt), missing)
             Stage(encounterID, killedAt, rows)
             return
         end
@@ -685,6 +689,7 @@ function LCLoot.Reset()
     rolledByMe = {}
     reading = nil
     chained = {}
+    missingTold = {}
     gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end

@@ -1237,6 +1237,16 @@ local ok, err = xpcall(function()
         KARTTEST.AdvanceTime(25)
         T.is_nil(queued(SECRET_ENC), "a kill with no readable drop is not queued")
         T.eq(#notices, saidNone + 1, "a kill with no readable drop is still reported")
+        -- A later history event reads the kill again. It does not repeat the line.
+        for _ = 1, 2 do
+            RaidSim.As(merrit, function() KARTTEST.FireEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", SECRET_ENC) end)
+            KARTTEST.AdvanceTime(26)
+        end
+        T.eq(#notices, saidNone + 1, "later history events do not repeat the line")
+        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListID = 1, itemHyperlink = plate.link } }
+        RaidSim.As(merrit, function() KARTTEST.FireEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", SECRET_ENC) end)
+        KARTTEST.AdvanceTime(1)
+        T.truthy(queued(SECRET_ENC), "a drop that becomes readable still queues the kill")
         KARTTEST.secretValues[hiddenLink] = nil
     end
 
