@@ -52,7 +52,7 @@ _G.GetTradePlayerItemInfo = function(slot) return filled[slot] and "Item" or nil
 _G.GetTradePlayerItemLink = function(slot) return filled[slot] end
 _G.CursorHasItem = function() return cursorLink ~= nil end
 _G.C_Container.PickupContainerItem = function(bag, slot)
-    cursorLink = (KARTTEST.bags[bag] or {})[slot]
+    cursorLink = _G.C_Container.GetContainerItemLink(bag, slot)
 end
 _G.ClickTradeButton = function(slot)
     filled[slot], cursorLink = cursorLink, nil
@@ -74,7 +74,7 @@ local function restore()
     _G.GetTradePlayerItemLink = saved.link
     _G.C_Container.PickupContainerItem = saved.pickup
     KARTTEST.bags, KARTTEST.bagTradeTime = saved.bags or {}, saved.times or {}
-    KARTTEST.tradePartnerUnit = saved.partner
+    KARTTEST.tradePartnerUnit, KARTTEST.bagsOf = saved.partner, nil
     KARTTEST.inGuildGroup = saved.guild
     KARTTEST.SetGroupIsRaid(true)
     if KARTTEST.instance then KARTTEST.instance.instanceType = saved.instance end
@@ -140,15 +140,17 @@ local function dropKey(client, itemID)
 end
 
 -- A raider answers, a council member votes and awards. All of it through the buttons.
-local function decide(raider, council, itemID)
-    local key = dropKey(council, itemID)
+-- item is an item id, or the drop key when an item dropped more than once.
+local function decide(raider, council, item)
+    local key = type(item) == "string" and item or dropKey(council, item)
     for i = 1, 4 do
-        local text
+        -- Two variants of one item share a card.
+        local mine = false
         RaidSim.As(raider, function()
             local card = raider.KART.LCVote.Cards(state(raider))[i]
-            text = card and card.keys[1]
+            for _, k in ipairs(card and card.keys or {}) do mine = mine or k == key end
         end)
-        if text == key then
+        if mine then
             T.eq(click(raider, function(K) return K.LCVote.AnswerButton(i, 2) end), true, "the answer button")
         end
     end
@@ -183,11 +185,17 @@ local function rowStatus(client, key)
     return out
 end
 
-local function trade(lead, partner)
+-- byHand is a link the lead puts in himself. Returns what lay in the trade.
+local function trade(lead, partner, byHand)
     KARTTEST.tradePartnerUnit = partner.unit
     tradeFrame.shown = true
     RaidSim.As(lead, function() KARTTEST.FireEvent("TRADE_SHOW") end)
     settle()
+    if byHand then
+        filled[#filled + 1] = byHand
+        RaidSim.As(lead, function() KARTTEST.FireEvent("TRADE_PLAYER_ITEM_CHANGED", #filled) end)
+    end
+    local given = filled
     RaidSim.As(lead, function()
         KARTTEST.FireEvent("TRADE_ACCEPT_UPDATE", 1, 1)
         KARTTEST.FireEvent("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
@@ -195,6 +203,15 @@ local function trade(lead, partner)
     end)
     filled, tradeFrame.shown = {}, false
     settle()
+    return given
+end
+
+-- What lies in one client's bags. The game tells only him.
+local function carries(client, ...)
+    KARTTEST.bagsOf = KARTTEST.bagsOf or {}
+    KARTTEST.bagsOf[client.guid] = { [0] = { ... } }
+    RaidSim.As(client, function() KARTTEST.FireEvent("BAG_UPDATE_DELAYED") end)
+    settle(2)
 end
 
 -- The council events of the last step in wire order, without the free ones.
@@ -275,6 +292,315 @@ local function fresh()
         T.eq(lead.KART.LC.PublishSheet({ council = true }), true, "the lead sends the sheet")
     end)
     settle(6)
+end
+
+-- ===== From the loot list to the right hands =============================================
+-- The link of the loot list and the link in the bags differ in uniqueID, linkLevel and
+-- specialization. bonus is the variant.
+local function variant(link, bonus, inBag)
+    link = link:gsub(":14:8:11946,", ":14:8:" .. bonus .. ",")
+    if inBag then link = link:gsub("::80:268:", ":" .. inBag .. ":81:270:") end
+    return link
+end
+
+local function HandOver(ring, helm)
+    local bramor, corvin, alric, sinja, merrit = by.Bramor, by.Corvin, by.Alric, by.Sinja, by.Merrit
+    local function held(client, key) return client.KART.LCSession.Held(state(client), key) end
+    local function holder(client, key) local h = held(client, key) return h and h.playerGUID end
+    local function award(client, key) return client.KART.LCSession.Award(state(client), key) end
+    local function keyOf(link)
+        for key, drop in pairs(state(bramor).drops) do if drop.link == link then return key end end
+    end
+    local function menu(key, person, label)
+        click(corvin, function(K) return K.LCPanel.DropButton(key) end)
+        RaidSim.As(corvin, function()
+            KARTTEST.Click(corvin.KART.LCPanel.CandidateRow(person.guid), "RightButton")
+            T.eq(KARTTEST.ClickMenu(label), true, "the menu entry " .. label)
+        end)
+        settle()
+    end
+    local function spot(key)
+        local bag, slot
+        RaidSim.As(bramor, function()
+            bramor.KART.LCTrade.RowStatus(key)
+            bag, slot = bramor.KART.LCTrade.Spot(key)
+        end)
+        return bag and bag * 100 + slot
+    end
+    local plain, heroic = variant(ring, 1), variant(ring, 2)
+    local plainBag, heroicBag, oldBag = variant(ring, 1, 5001), variant(ring, 2, 5002), variant(ring, 1, 4000)
+    KARTTEST.bagTradeTime = { [plainBag] = 3600, [heroicBag] = 3600, [oldBag] = "bound",
+        [variant(ring, 3, 5003)] = 3600, [helm] = 3600 }
+
+    -- ===== Two variants, an old bound copy, a wrong trade and a correction
+    fresh()
+    KARTTEST.bagsOf = {}
+    carries(bramor, oldBag)
+    kill(3401, { plain, heroic })
+    settle(3)
+    local a, b = keyOf(plain), keyOf(heroic)
+    won(3401, 1, BRAMOR)
+    won(3401, 2, BRAMOR)
+    settle(2)
+    T.is_nil(held(alric, a).deadline, "the old bound copy gives no trade time")
+    decide(sinja, corvin, a)
+    carries(bramor, heroicBag)
+    T.eq(rowStatus(bramor, a), "missing", "a missing copy does not take the variant of another drop")
+    T.is_nil(held(alric, a).deadline, "nor its trade time")
+    trade(bramor, sinja, heroicBag)
+    T.eq(rowStatus(bramor, a), "missing", "and that variant does not tick it off")
+    decide(alric, corvin, b)
+    carries(bramor)
+    trade(bramor, alric, helm)
+    carries(bramor, heroicBag)
+    T.eq(rowStatus(bramor, a), "missing", "one bag copy serves one row")
+    T.eq(rowStatus(bramor, b), "ready", "and the row it belongs to is ready, whatever else he was handed")
+    carries(bramor, oldBag, plainBag, heroicBag)
+    for _, client in ipairs(sim.clients) do
+        T.eq(held(client, a).deadline and held(client, a).deadline > GetServerTime() + 3500, true,
+            client.name .. " knows the trade time")
+    end
+    T.eq(rowStatus(bramor, a), "ready", "the tradable copy counts, not the old one")
+    T.eq(spot(a), 2, "it is the second slot")
+    T.eq(spot(b), 3, "and the other variant the third")
+    T.eq(trade(bramor, alric)[1], heroicBag, "his trade gets his variant")
+    carries(bramor, oldBag, plainBag)
+    T.eq(rowStatus(bramor, b), "handed", "a link with another uniqueID still ticks off the row")
+    T.eq(rowStatus(bramor, a), "ready", "and only his")
+
+    trade(bramor, corvin, plainBag)
+    carries(bramor)
+    settle(5)
+    T.eq(rowStatus(bramor, a), "missing", "a trade with someone else does not tick off the winner")
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LCTrade.OpenCount(), 1, "his row stays open")
+        T.eq(bramor.KART.LCTrade.IsShown(), true, "and so does the window")
+    end)
+    menu(a, corvin, "Correct to Corvin")
+    T.eq(rowStatus(bramor, a), "handed", "a correction to the one who has it is handed over")
+    menu(a, sinja, "Correct to Sinja")
+    T.eq(rowStatus(bramor, a), "missing", "a correction after the trade is open again")
+    menu(a, sinja, "Take the award back")
+    T.is_nil(rowStatus(bramor, a), "a withdrawn award has no row")
+    decide(sinja, corvin, a)
+    carries(bramor, plainBag)
+    T.eq(rowStatus(bramor, a), "ready", "the ring is back in the lead's bags")
+    reload(bramor)
+    settle(10)
+    T.eq(rowStatus(bramor, a), "ready", "a reload does not tick it off")
+    T.eq(rowStatus(bramor, b), "handed", "and keeps what was handed over")
+    T.eq(trade(bramor, sinja)[1], plainBag, "the new winner gets it")
+    carries(bramor)
+    T.eq(rowStatus(bramor, a), "handed", "now it is with the winner")
+    T.eq(inHistory(alric, a, "Sinja"), true, "the history names the last winner")
+    T.eq(inHistory(alric, b, "Alric"), true, "and the other one")
+    endClick(bramor)
+
+    -- Only a variant that no drop has: the loot link may differ in a way nobody measured.
+    fresh()
+    carries(bramor)
+    kill(3402, { plain })
+    settle(3)
+    carries(bramor, oldBag, variant(ring, 3, 5003))
+    local odd = decide(alric, corvin, RING)
+    T.is_nil(held(alric, odd), "alone it does not name a holder")
+    won(3402, 1, BRAMOR)
+    settle(2)
+    T.truthy(held(alric, odd).deadline, "it still tells its trade time")
+    T.eq(trade(bramor, sinja, variant(ring, 3, 5003))[1] ~= nil, true, "a stranger to that drop")
+    T.eq(rowStatus(bramor, odd), "ready", "does not tick it off")
+    T.eq(trade(bramor, alric)[1], variant(ring, 3, 5003), "it is handed over")
+    carries(bramor)
+    T.eq(rowStatus(bramor, odd), "handed", "and ticked off")
+    -- Its award moves to the next session. The one there is another kill's.
+    menu(odd, corvin, "Correct to Corvin")
+    kill(3403, { heroic })
+    settle(3)
+    endClick(bramor)
+    settle(3)
+    T.eq(rowStatus(bramor, odd), "missing", "the corrected award is carried as open")
+    -- A carried row and one of the session, for one person, and a wrong trade before.
+    local later = decide(corvin, corvin, RING)
+    trade(bramor, sinja, plainBag)
+    T.eq(rowStatus(bramor, odd), "missing", "a wrong trade does not tick off a carried row")
+    won(3403, 1, BRAMOR)
+    carries(bramor, plainBag)
+    trade(bramor, corvin)
+    T.eq(rowStatus(bramor, odd), "handed", "the carried row is handed over")
+    carries(bramor)
+    T.eq(rowStatus(bramor, later), "missing", "and the session's row is not ticked off with it")
+
+    -- ===== The pen, and then the lead, change before the roll ends
+    fresh()
+    carries(bramor)
+    kill(3404, { plain, heroic })
+    settle(3)
+    a, b = keyOf(plain), keyOf(heroic)
+    T.eq(handPen("Corvin"), true, "the pen goes to the officer")
+    local readers = {}
+    local getSorted = C_LootHistory.GetSortedDropsForEncounter
+    C_LootHistory.GetSortedDropsForEncounter = function(...)
+        readers[RaidSim.active.name] = true
+        return getSorted(...)
+    end
+    KARTTEST.encounterDrops[3404][1].winner = { playerGUID = BRAMOR }
+    everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3404)
+    settle()
+    C_LootHistory.GetSortedDropsForEncounter = getSorted
+    T.eq(holder(alric, a), BRAMOR, "the officer's client reads the roll")
+    T.eq(readers.Corvin, true, "he reads the list")
+    T.is_nil(readers.Alric, "and a raider does not")
+    RaidSim.Promote(sim, "Merrit")
+    everyone("PARTY_LEADER_CHANGED")
+    won(3404, 2, BRAMOR)
+    settle()
+    T.eq(holder(merrit, b), BRAMOR, "and the next one after a lead change")
+    carries(bramor, plainBag, heroicBag)
+    T.truthy(held(alric, a).deadline, "the old lead reports the trade time to the officer")
+    decide(alric, corvin, b)
+    T.eq(award(alric, b).holderGUID, BRAMOR, "the award names who has it, not the new lead")
+    T.eq(rowStatus(bramor, b), "ready", "so the old lead can trade it")
+    RaidSim.As(merrit, function()
+        T.eq(#merrit.KART.LCTrade.Shown().notHeld + #merrit.KART.LCTrade.Shown().trade, 0,
+            "and the new lead owes nothing")
+    end)
+    RaidSim.Promote(sim, "Bramor")
+
+    -- The old lead keeps the pen and reads on.
+    fresh()
+    carries(bramor)
+    kill(3405, { plain })
+    settle(3)
+    RaidSim.Promote(sim, "Merrit")
+    won(3405, 1, BRAMOR)
+    settle()
+    T.eq(holder(alric, dropKey(alric, RING)), BRAMOR, "a roll that ends after the lead change is read")
+    RaidSim.Promote(sim, "Bramor")
+
+    -- The roll ends unseen while the pen is handed on. The next writer reads once.
+    fresh()
+    kill(3406, { plain })
+    settle(3)
+    KARTTEST.encounterDrops[3406][1].winner = { playerGUID = BRAMOR }
+    handPen("Corvin")
+    T.eq(holder(alric, dropKey(alric, RING)), BRAMOR, "the new writer reads the list")
+
+    -- A waiting kill whose roll ended while someone else led.
+    fresh()
+    kill(3407, { helm })
+    settle(3)
+    kill(3408, { plain })
+    settle(3)
+    RaidSim.Promote(sim, "Merrit")
+    won(3408, 1, BRAMOR)
+    settle(25)
+    RaidSim.Promote(sim, "Bramor")
+    endAnyway(bramor)
+    settle(2)
+    T.eq(holder(alric, dropKey(alric, RING)), BRAMOR, "the open reads what the queue missed")
+
+    -- The same boss died again: its list says nothing about the open session.
+    fresh()
+    kill(3409, { plain })
+    settle(3)
+    settle(30)
+    kill(3409, { plain })
+    won(3409, 1, sinja.guid)
+    settle(30)
+    T.is_nil(holder(alric, dropKey(alric, RING)), "the later kill's winner is not this one's")
+
+    -- ===== Nobody reads the roll result. The bags know.
+    fresh()
+    carries(bramor)
+    kill(3410, { plain, heroic })
+    settle(3)
+    a, b = keyOf(plain), keyOf(heroic)
+    reload(bramor)
+    KARTTEST.encounterDrops[3410] = nil
+    settle(25)
+    T.is_nil(held(alric, a), "after a reload the list is gone")
+    carries(bramor, oldBag, variant(ring, 3, 5003))
+    T.is_nil(held(alric, a), "neither the old copy nor another variant is this drop")
+    carries(sinja, plainBag)
+    T.is_nil(held(alric, a), "a raider's bags are not asked")
+    RaidSim.ClearLog(sim)
+    carries(bramor, plainBag, heroicBag)
+    T.eq(holder(alric, a), BRAMOR, "the lead's bags name the holder")
+    T.eq(holder(alric, b), BRAMOR, "of both")
+    T.eq(#RaidSim.Sent(sim, "CL_HELD"), 2, "one message per drop")
+    T.eq(#RaidSim.Sent(sim, "CL_REPORT"), 0, "the writer does not report to himself")
+    carries(bramor, plainBag, heroicBag, oldBag)
+    T.eq(#RaidSim.Sent(sim, "CL_HELD"), 2, "and none again")
+
+    -- The copies are there before the session opens, and the chat is locked.
+    fresh()
+    carries(bramor)
+    kill(3411, { plain })
+    settle(3)
+    local locked = true
+    C_ChatInfo.InChatMessagingLockdown = function() return locked end
+    RaidSim.ClearLog(sim)
+    carries(bramor, plainBag)
+    settle(20)
+    T.is_nil(held(bramor, dropKey(bramor, RING)), "nothing is reported under the chat lock")
+    T.eq(#RaidSim.Sent(sim, "CL_"), 0, "or sent")
+    locked = false
+    everyone("ENCOUNTER_END", 9999, "Trash", 16, 20, 0)
+    settle(2)
+    T.eq(holder(alric, dropKey(alric, RING)), BRAMOR, "the end of the lock reports it")
+    endAnyway(bramor)
+    kill(3412, { heroic })
+    carries(bramor, plainBag, heroicBag)
+    settle(3)
+    T.eq(holder(alric, dropKey(alric, RING)), BRAMOR, "a copy from before the open is reported at the open")
+
+    -- The items came during a reload, so no bag event follows it.
+    fresh()
+    carries(bramor)
+    kill(3415, { plain })
+    settle(3)
+    handPen("Corvin")
+    KARTTEST.encounterDrops[3415] = nil
+    KARTTEST.bagsOf[bramor.guid] = { [0] = { plainBag } }
+    reload(bramor)
+    settle(15)
+    T.eq(holder(alric, dropKey(alric, RING)), BRAMOR, "the reload reads the bags once")
+
+    -- An officer has the pen. An unbound copy has no trade time to wait for.
+    fresh()
+    carries(bramor)
+    kill(3413, { plain, helm, heroic })
+    settle(3)
+    handPen("Corvin")
+    won(3413, 2, sinja.guid)
+    settle()
+    RaidSim.ClearLog(sim)
+    local free = variant(ring, 2, 5004)
+    KARTTEST.bagBound = { [0] = { [3] = false } }
+    carries(bramor, plainBag, helm, free)
+    carries(bramor, plainBag, helm, free)
+    T.eq(holder(alric, keyOf(plain)), BRAMOR, "a report reaches the officer")
+    T.eq(holder(alric, keyOf(heroic)), BRAMOR, "an unbound copy counts as tradable")
+    T.eq(holder(alric, keyOf(helm)), sinja.guid, "the winner of the roll stays the holder")
+    T.eq(#RaidSim.Sent(sim, "CL_REPORT"), 2, "one message for each of the lead's drops")
+    KARTTEST.bagBound = nil
+    carries(bramor, plainBag)
+    RaidSim.ClearLog(sim)
+    reload(bramor)
+    settle(15)
+    T.eq(#RaidSim.Sent(sim, "CL_REPORT"), 0, "what the log knows is not sent again after a reload")
+
+    -- Two equal drops and one copy: the roll list has to say which one it is.
+    fresh()
+    carries(bramor)
+    kill(3414, { plain, plain })
+    settle(3)
+    carries(bramor, plainBag)
+    local st = state(alric)
+    for key in pairs(st.drops) do T.is_nil(held(alric, key), "one copy of two equal drops is no answer") end
+    carries(bramor, plainBag, plainBag)
+    for key in pairs(st.drops) do T.eq(holder(alric, key), BRAMOR, "both copies are") end
+    KARTTEST.bagsOf = nil
 end
 
 local ok, err = xpcall(function()
@@ -798,6 +1124,10 @@ local ok, err = xpcall(function()
     RaidSim.As(bramor, function()
         bramor.KART.LCTest.Command("test")
         T.eq(bramor.KART.LCTest.Active(), true, "the solo test runs")
+        settle(2)
+        for key in pairs(state(bramor).drops) do
+            T.is_nil(bramor.KART.LCSession.Held(state(bramor), key).deadline, "its copies are not reported")
+        end
         bramor.KART.LCPanel.Show()
         KARTTEST.Click(bramor.KART.LCPanel.PenButton())
         T.eq(KARTTEST.ClickMenu("KartRaider01"), true, "the test's raiders stay in the pen menu")
@@ -886,6 +1216,8 @@ local ok, err = xpcall(function()
     won(3320, 1, BRAMOR)
     settle()
     T.truthy(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, RING)), "and it hears its winner")
+
+    HandOver(ring, helm)
 end, debug.traceback)
 restore()
 T.eq(ok, true, ok and "opening" or err)

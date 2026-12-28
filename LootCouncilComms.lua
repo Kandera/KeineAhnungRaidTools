@@ -923,7 +923,9 @@ local function GivenFor(state, dropKey, winner, awardedBy, why)
     if TestDriving() then
         holder = UnitGUID("player")
     else
-        holder = LeaderGUID()
+        -- After a lead change the copy is still with the one who rolled for it.
+        local known = LCSession.Held(state, dropKey)
+        holder = known and known.playerGUID or LeaderGUID()
     end
     if not holder then return nil end
     local ev = {
