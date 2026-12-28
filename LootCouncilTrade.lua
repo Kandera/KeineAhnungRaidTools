@@ -522,11 +522,6 @@ local function UnitOf(guid)
     return ident.FindUnitForKey(guid)
 end
 
-local function LinkID(link)
-    if type(link) ~= "string" then return nil end
-    return tonumber(link:match("item:(%d+)"))
-end
-
 local function ClearStagger()
     for i = 1, #stagger do
         local timer = stagger[i]
@@ -1107,7 +1102,7 @@ local function MakeIcon(parent, size)
     if ui and ui.CropSpellIcon then ui.CropSpellIcon(icon.tex) end
     function icon:SetItem(link)
         self.link = link
-        local id = LinkID(link)
+        local id = KAUtil.ItemID(link)
         if id and C_Item and C_Item.GetItemIconByID and self.tex.SetTexture then
             self.tex:SetTexture(C_Item.GetItemIconByID(id))
         end
@@ -2510,7 +2505,7 @@ end
 -- that is the exact copy of another drop.
 local function OtherVariant(state, row, link)
     local drop = DropOf(state, row)
-    if type(drop) ~= "table" or drop.itemID ~= LinkID(link) then return false end
+    if type(drop) ~= "table" or drop.itemID ~= KAUtil.ItemID(link) then return false end
     for _, known in pairs(KnownDrops(state)) do
         if KAUtil.SameItem(link, known.link) then return false end
     end

@@ -10,6 +10,7 @@ KART.LCVote = KART.LCVote or {}
 local Vote = KART.LCVote
 local LC = KART.LC
 local LCSession = KART.LCSession
+local KAUtil = LibStub("KAUtil-1.0")
 KART.LCWindows = KART.LCWindows or {}
 local LCWindows = KART.LCWindows
 
@@ -32,32 +33,9 @@ local function Text(key)
     return key
 end
 
-local function Plain(value)
-    if type(value) ~= "string" then return "" end
-    return (value:gsub("|", "||"))
-end
-
--- string.byte is Core/Lua/string.lua:26. string.sub is string.lua:169.
-local function Utf8Prefix(text, cap)
-    local n, i, last = 0, 1, 0
-    while i <= #text and n < cap do
-        local b = text:byte(i)
-        local w = 1
-        if b >= 240 then w = 4
-        elseif b >= 224 then w = 3
-        elseif b >= 192 then w = 2
-        end
-        if i + w - 1 > #text then break end
-        last = i + w - 1
-        i = last + 1
-        n = n + 1
-    end
-    return text:sub(1, last)
-end
-
 local function NoteCap(text)
     if type(text) ~= "string" or text == "" then return "" end
-    return Utf8Prefix(text, CARD_NOTE)
+    return (KAUtil.Utf8Prefix(text, CARD_NOTE))
 end
 
 local function State()
@@ -112,7 +90,7 @@ function Vote.Labels()
     end
     if type(list) ~= "table" then return out end
     for i = 1, #list do
-        out[i] = Plain(list[i])
+        out[i] = (list[i]:gsub("|", "||"))
     end
     return out
 end
@@ -313,17 +291,6 @@ local function SlotName(equipLoc)
     return ""
 end
 
--- C_Item.GetDetailedItemLevelInfo is ItemDocumentation.lua:126.
--- The 4th return of GetItemInfo is the base level (ItemDocumentation.lua:223).
-local function ItemLevel(link, base)
-    if type(link) == "string" and C_Item and C_Item.GetDetailedItemLevelInfo then
-        local detailed = C_Item.GetDetailedItemLevelInfo(link)
-        if type(detailed) == "number" then return detailed end
-    end
-    if type(base) == "number" then return base end
-    return nil
-end
-
 local function MetaLine(drop)
     if type(drop) ~= "table" or not C_Item or not C_Item.GetItemInfo then return "" end
     local link = drop.link
@@ -332,13 +299,13 @@ local function MetaLine(drop)
         link = "item:" .. drop.itemID
     end
     -- 7th itemSubType, 9th itemEquipLoc (ItemDocumentation.lua:227 and :229).
-    local _, _, _, ilvl, _, _, subType, _, equipLoc = C_Item.GetItemInfo(link)
+    local _, _, _, _, _, _, subType, _, equipLoc = C_Item.GetItemInfo(link)
     local parts = {}
     local slot = SlotName(equipLoc)
     if slot ~= "" then parts[#parts + 1] = slot end
     if type(subType) == "string" and subType ~= "" then parts[#parts + 1] = subType end
     local head = table.concat(parts, " · ")
-    local level = ItemLevel(link, ilvl)
+    local level = KAUtil.ItemLevel(link)
     if type(level) == "number" then
         if head ~= "" then return head .. " · ilvl " .. level end
         return "ilvl " .. level

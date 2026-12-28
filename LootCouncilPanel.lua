@@ -19,6 +19,7 @@ KART.LCPanel = KART.LCPanel or {}
 local Panel = KART.LCPanel
 local LC = KART.LC
 local LCSession = KART.LCSession
+local KAUtil = LibStub("KAUtil-1.0")
 
 local frame, title, closeBtn, minBtn, headerLine, body
 local progressBadge, penBtn, penBadge
@@ -257,29 +258,11 @@ local function AnswerWord(state, index)
     return word
 end
 
--- There is no utf8 library. string.byte is Core/Lua/string.lua:26.
--- string.sub is string.lua:169. A cut that would end on one `|` drops it,
--- so the escaped display never ends on a single pipe.
-local function Utf8Prefix(text, cap)
-    local n, i, last = 0, 1, 0
-    while i <= #text and n < cap do
-        local b = text:byte(i)
-        local w = 1
-        if b >= 240 then w = 4
-        elseif b >= 224 then w = 3
-        elseif b >= 192 then w = 2
-        end
-        if i + w - 1 > #text then break end
-        last = i + w - 1
-        i = last + 1
-        n = n + 1
-    end
-    return text:sub(1, last), i <= #text
-end
-
+-- A cut that would end on one `|` drops it, so the escaped display never ends on a
+-- single pipe.
 local function CutNote(text)
     if type(text) ~= "string" or text == "" then return "" end
-    local prefix, cut = Utf8Prefix(text, NOTE_CAP)
+    local prefix, cut = KAUtil.Utf8Prefix(text, NOTE_CAP)
     if not cut then return (prefix:gsub("|", "||")) end
     if prefix:sub(-1) == "|" then prefix = prefix:sub(1, -2) end
     return (prefix:gsub("|", "||")) .. "..."
@@ -339,19 +322,6 @@ local function GearLinks(state, dropKey, guid)
     return bits
 end
 
--- Bonus level first. GetItemInfo's fourth return is only the base level.
-local function ItemLevel(link)
-    if type(link) ~= "string" or link == "" or not C_Item then return nil end
-    if C_Item.GetDetailedItemLevelInfo then
-        local detailed = C_Item.GetDetailedItemLevelInfo(link)
-        if type(detailed) == "number" then return detailed end
-    end
-    if not C_Item.GetItemInfo then return nil end
-    local _, _, _, ilvl = C_Item.GetItemInfo(link)
-    if type(ilvl) ~= "number" then return nil end
-    return ilvl
-end
-
 local function TierNumber(state, guid)
     local load = state and state.loadouts and state.loadouts[guid]
     local tier = type(load) == "table" and load.tier or nil
@@ -383,7 +353,7 @@ local function SortValue(state, dropKey, guid)
         local links = GearLinks(state, dropKey, guid)
         local worst
         for i = 1, #links do
-            local ilvl = ItemLevel(links[i])
+            local ilvl = KAUtil.ItemLevel(links[i])
             if ilvl and (not worst or ilvl < worst) then worst = ilvl end
         end
         return worst or 99999
@@ -1053,7 +1023,7 @@ local function PaintGear(btn, links)
     btn.gearIlvl = {}
     local known = #links > 0
     for i = 1, #links do
-        local ilvl = ItemLevel(links[i])
+        local ilvl = KAUtil.ItemLevel(links[i])
         if not ilvl then
             known = false
             break
@@ -1137,7 +1107,7 @@ local function TierLines(state, guid)
         local link = type(tier) == "table" and tier[row.slot] or nil
         local shown = Text("LC_DASH")
         if type(link) == "string" and link ~= "" then
-            local ilvl = ItemLevel(link)
+            local ilvl = KAUtil.ItemLevel(link)
             shown = ilvl and (tostring(ilvl)) or link
         end
         lines[#lines + 1] = label .. ": " .. shown
@@ -1543,7 +1513,7 @@ local function MetaLine(state, dropKey)
     else
         bits[#bits + 1] = Text("LC_DASH")
     end
-    local ilvl = ItemLevel(ItemOf(state, dropKey))
+    local ilvl = KAUtil.ItemLevel(ItemOf(state, dropKey))
     bits[#bits + 1] = ilvl and ("ilvl " .. tostring(ilvl)) or Text("LC_DASH")
     if LCSession and LCSession.Held then
         local held = LCSession.Held(state, dropKey)

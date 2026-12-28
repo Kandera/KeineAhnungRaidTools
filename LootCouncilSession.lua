@@ -3,6 +3,7 @@ if KART.IS_FOREVER then return end
 
 KART.LCSession = KART.LCSession or {}
 local LCSession = KART.LCSession
+local KAUtil = LibStub("KAUtil-1.0")
 
 -- Letters, not bytes. The vote box stops here. A longer note on the wire
 -- is cut to the same count. EditBox:SetMaxLetters is EditBox.lua:297.
@@ -387,27 +388,11 @@ local function InCouncil(council, guid)
     return false
 end
 
--- One pass over lead bytes. There is no utf8 library.
--- string.byte is Core/Lua/string.lua:26. string.sub is string.lua:169.
 local function ClipNote(text)
     local cap = LCSession.NOTE_MAX
     if type(text) ~= "string" or text == "" then return text end
     if type(cap) ~= "number" or cap < 1 then return text end
-    local n, i, last = 0, 1, 0
-    while i <= #text and n < cap do
-        local b = text:byte(i)
-        local w = 1
-        if b >= 240 then w = 4
-        elseif b >= 224 then w = 3
-        elseif b >= 192 then w = 2
-        end
-        if i + w - 1 > #text then break end
-        last = i + w - 1
-        i = last + 1
-        n = n + 1
-    end
-    if i > #text then return text end
-    return text:sub(1, last)
+    return (KAUtil.Utf8Prefix(text, cap))
 end
 
 local function TakeAnswer(state, ev, council)

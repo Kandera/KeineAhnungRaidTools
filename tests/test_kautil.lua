@@ -244,3 +244,16 @@ do
     T.eq(#reported, 2, "a different fault is handed over too")
     geterrorhandler = prevHandler
 end
+
+do
+    local whole, whole_cut = KAUtil.Utf8Prefix("äöü", 3)
+    T.eq(whole, "äöü", "Utf8Prefix keeps a text that fits")
+    T.eq(whole_cut, false, "a text that fits is not cut")
+    local part, part_cut = KAUtil.Utf8Prefix("äöü", 2)
+    T.eq(part, "äö", "Utf8Prefix counts letters, not bytes")
+    T.eq(part_cut, true, "a shortened text says so")
+    T.eq(KAUtil.ItemID("|cnIQ4:|Hitem:19019::::|h[Blade]|h|r"), 19019, "ItemID reads a link")
+    T.eq(KAUtil.ItemID("item:19019"), 19019, "ItemID reads an item string")
+    T.is_nil(KAUtil.ItemID("Blade"), "plain text has no item id")
+    T.is_nil(KAUtil.ItemLevel(""), "no link has no item level")
+end

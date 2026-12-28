@@ -87,13 +87,6 @@ local function AmWriter()
     return LC.Writer and LC.Writer() == UnitGUID("player")
 end
 
--- A secret link reads as no item, so no string call runs on it.
-local function ItemID(link)
-    link = KAUtil.ReadableString(link)
-    if not link then return nil end
-    return tonumber(link:match("item:(%d+)"))
-end
-
 -- A secret id must not reach the loot-history readers. Their arguments are
 -- AllowedWhenUntainted (LootHistoryDocumentation.lua.annotated.lua:46 and :61).
 local function PlainNumber(value)
@@ -128,7 +121,7 @@ end
 -- nobody says that an id is never used again for a later kill.
 local function RowID(row)
     local id = ListID(row)
-    local item = row and ItemID(row.itemHyperlink)
+    local item = row and KAUtil.ItemID(row.itemHyperlink)
     local start = row and PlainNumber(row.startTime)
     if not id or not item or not start or start == 0 then return nil end
     return id .. ":" .. item .. ":" .. start
@@ -171,7 +164,7 @@ local function Classify(raw, promote)
             rows[#rows + 1] = row
         elseif fate == "unbound" or fate == "unread" then
             if not promote then return nil end
-            local id = ItemID(row and row.itemHyperlink)
+            local id = KAUtil.ItemID(row and row.itemHyperlink)
             if id then
                 rows[#rows + 1] = row
                 unclear[#unclear + 1] = tostring(id)
@@ -204,7 +197,7 @@ local function Numbered(rows, encounterID, killedAt)
         if id then uses[id] = (uses[id] or 0) + 1 end
     end
     for i = 1, #rows do
-        local itemID = ItemID(rows[i].itemHyperlink)
+        local itemID = KAUtil.ItemID(rows[i].itemHyperlink)
         if itemID then
             seen[itemID] = (seen[itemID] or 0) + 1
             local key = LCSession.DropKey(itemID, seen[itemID], encounterID, killedAt)
@@ -373,11 +366,6 @@ local function Stage(encounterID, killedAt, rows)
     LCLoot.Start()
 end
 
--- A name is chat text. Its "|" must not start a code.
-local function Plain(name)
-    return (tostring(name):gsub("|", "||"))
-end
-
 -- The chat line of a refused start. key keeps a repeat of the same reason quiet.
 local function TellOnce(key, labelKey, ...)
     local label = KART.L and KART.L[labelKey]
@@ -524,7 +512,7 @@ function LCLoot.Decide(rollID)
     local link = Rel.RollLink(rollID)
     local could = Rel.CouncilLink(link)
     if could == nil then
-        local itemID = ItemID(link)
+        local itemID = KAUtil.ItemID(link)
         if itemID then ArmLoad(rollID, link) end
         return
     end
@@ -815,7 +803,7 @@ end
 local function MayStart()
     local open = OpenSession()
     if open then
-        TellOnce("session", "LC_WAIT_SESSION", Plain(LC.PersonName(open.writer)))
+        TellOnce("session", "LC_WAIT_SESSION", (LC.PersonName(open.writer):gsub("|", "||")))
         return false
     end
     if not IsInRaid() then
@@ -832,7 +820,7 @@ local function MayStart()
     -- No readable leader is a roster that is still loading. Its event tries again.
     if not LC.Writer() then return false end
     if not AmWriter() then
-        TellOnce("lead", "LC_WAIT_LEAD", Plain(LC.LeaderName()))
+        TellOnce("lead", "LC_WAIT_LEAD", (LC.LeaderName():gsub("|", "||")))
         return false
     end
     return true
@@ -1170,13 +1158,6 @@ function LCLoot.EnsureGear()
     return ok
 end
 
--- Enum.BagIndex Backpack = 0 through Bag_4 = 4 (Enum.lua:633-637). The harness
--- has no BagIndex table, so the numbers are used directly.
-local function LinkItemID(link)
-    if type(link) ~= "string" then return nil end
-    return tonumber(link:match("item:(%d+)"))
-end
-
 -- A test session keeps its copies on LCTest. Every other session reads the bags.
 local function TestRows()
     local state = LC.State()
@@ -1275,11 +1256,12 @@ function LCLoot.FindBag(itemID, want, used, drops, pass)
         end
         return nil
     end
+    -- Enum.BagIndex Backpack = 0 through Bag_4 = 4 (Enum.lua:633-637).
     for bag = 0, 4 do
         for slot = 1, BagCount(bag) or 0 do
             local id = bag * 1000 + slot
             local link = not (used and used[id]) and BagLink(bag, slot)
-            if link and LinkItemID(link) == itemID then
+            if link and KAUtil.ItemID(link) == itemID then
                 local fits
                 if pass == "other" then
                     fits = not OtherDrop(link, drops or {})
