@@ -824,7 +824,8 @@ end
 
 local function OnVoteClose()
     if OwesAnswer() then
-        LCWindows.SetMinimized(frame, true)
+        frame._lcBar = true
+        Vote.Refresh()
         return
     end
     if frame then frame:Hide() end
@@ -1089,6 +1090,7 @@ end
 
 function Vote.Show()
     Build()
+    frame._lcBar = nil
     LCWindows.PlaceDefault(frame)
     Vote.Refresh()
     frame:Show()
