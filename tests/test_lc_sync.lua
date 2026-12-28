@@ -1098,6 +1098,23 @@ do
         T.is_nil(historyId(client, KEY), client.name .. " still hides the cleared one")
     end
 
+    -- The clear can arrive after an award that was made later: its send was
+    -- refused and repeated. The later award stays, the earlier one goes.
+    local late2 = cut + 100
+    corvin.env.KART_LootHistory = {
+        { id = KEY, epoch = cut, time = late2 - 1, item = ITEM_TEXT, winner = "Corvin", reason = REASON },
+        { id = KEY2, epoch = cut, time = late2 + 1, item = ITEM_TEXT, winner = "Corvin", reason = REASON },
+    }
+    refill()
+    RaidSim.As(bramor, function()
+        bramor.KASC:Send("LH_EPOCH:" .. late2, nil, nil, { guaranteed = true })
+    end)
+    drain()
+    local kept = corvin.env.KART_LootHistory
+    T.eq(#kept, 1, "a late clear removes only what is older than itself")
+    T.eq(kept[1] and kept[1].id, KEY2, "the award made after the clear stays")
+    T.eq(kept[1] and kept[1].epoch, late2, "and it moves to the new epoch, so it is still shown and synced")
+
     -- The clear popup says what each path does.
     RaidSim.As(bramor, function()
         local LH, L = bramor.KART.LH, bramor.KART.L

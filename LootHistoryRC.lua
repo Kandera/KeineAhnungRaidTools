@@ -362,16 +362,31 @@ function LH.AcceptRepl(payload, ctx)
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
 end
 
+-- Drops what the clear covers. A clear can arrive after an award that was made
+-- later, so a row younger than the clear moves to the new epoch. An epoch that
+-- is still an old count has no time to compare, and everything below it goes.
+local FIRST_TIME_EPOCH = 1000000000
+local function DropBelow(epoch)
+    KART_LootHistoryEpoch = epoch
+    for i = #KART_LootHistory, 1, -1 do
+        local row = KART_LootHistory[i]
+        if (row.epoch or 1) < epoch then
+            if epoch >= FIRST_TIME_EPOCH and (row.time or 0) > epoch then
+                row.epoch = epoch
+            else
+                table.remove(KART_LootHistory, i)
+            end
+        end
+    end
+end
+
 -- Runs on both paths. Only the leader's word counts.
 function LH.AcceptEpoch(payload, ctx)
     local epoch = tonumber(payload)
     if not epoch or not SenderIsLeader(ctx) then return end
     local _, mine = LH.EnsureStore()
     if epoch <= mine then return end
-    KART_LootHistoryEpoch = epoch
-    for i = #KART_LootHistory, 1, -1 do
-        if (KART_LootHistory[i].epoch or 1) < epoch then table.remove(KART_LootHistory, i) end
-    end
+    DropBelow(epoch)
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
 end
 
@@ -396,10 +411,7 @@ function LH.Clear()
     if not KART.UnitLeads("player") then return false end
     local _, epoch = LH.EnsureStore()
     local nextEpoch = math.max(epoch + 1, GetServerTime())
-    KART_LootHistoryEpoch = nextEpoch
-    for i = #KART_LootHistory, 1, -1 do
-        if (KART_LootHistory[i].epoch or 1) < nextEpoch then table.remove(KART_LootHistory, i) end
-    end
+    DropBelow(nextEpoch)
     KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
     return true

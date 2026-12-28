@@ -582,6 +582,8 @@ local function NoteCorrected(ev)
         return
     end
     local LH = KART.LH
+    -- The award was cleared, so its correction stays out too. Taking it back and
+    -- awarding again is a new award and is logged.
     if not LH or not LH.Put or LH.AwardCleared(state, id) then return end
     local drop = state.drops and state.drops[id]
     local item = type(drop) == "table" and type(drop.link) == "string" and drop.link or ""
