@@ -167,6 +167,57 @@ KARTTEST.tradeTargetItems = {}
 RCLootCouncil.TradeUI:OnEvent_UI_INFO_MESSAGE("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE)
 T.eq(#RC.OwedItems(), 0, "a trade whose slot links are gone at TRADE_COMPLETE still clears from the earlier snapshot")
 
+-- RC numbers every session from 1 again. The loot table is replaced per boss and emptied at
+-- the end of the session, and a re-award after that names only the number.
+do
+    local HELM = "|cffa335ee|Hitem:19364::::::::80:::::::::|h[Ashkandi]|h|r"
+    local function award(session, winner)
+        RCLootCouncil.TradeUI:OnAwardReceived(session, winner, "Lead-TarrenMill")
+    end
+    local function owed()
+        local out = {}
+        for _, row in ipairs(RC.OwedItems()) do out[#out + 1] = row.link or "?" end
+        return table.concat(out, ",")
+    end
+    ResetOwed()
+    KARTTEST.rcLootTable = { { link = LINK } }
+    award(1, "Bob-TarrenMill")
+    KARTTEST.rcLootTable = {}
+    KARTTEST.rcLootTable = { { link = LINK2 }, { link = HELM } }
+    award(1, "Ann-TarrenMill")
+    T.eq(owed(), LINK, "the next boss's session 1 leaves the item of the last boss owed")
+    award(1, "Bob-TarrenMill")
+    T.eq(owed(), LINK .. "," .. LINK2, "a win at the same number is a second reminder")
+    award(1, "Bob-TarrenMill")
+    T.eq(owed(), LINK .. "," .. LINK2, "the same award again adds nothing")
+    KARTTEST.rcLootTable = {}
+    award(1, "Bob-TarrenMill")
+    T.eq(owed(), LINK .. "," .. LINK2, "an award after the session ended still knows its item")
+    award(1, "Ann-TarrenMill")
+    T.eq(owed(), LINK, "a re-award after the session ended removes that boss's item only")
+
+    -- Boss 2's item went to Ann from the start. Its late re-award is not about boss 1.
+    award(1, "Lead-TarrenMill")
+    T.eq(owed(), LINK, "a late re-award between others leaves the older item owed")
+
+    -- After a reload only the saved rows know the item. The newest one with the number is meant.
+    ResetOwed()
+    KARTTEST.rcLootTable = {}
+    local items = RC.OwedItems()
+    items[1] = { session = 7, link = LINK, trader = "Lead-TarrenMill" }
+    items[2] = { session = 7, link = LINK2, trader = "Lead-TarrenMill" }
+    RCLootCouncil.TradeUI:OnAwardReceived(7, "Bob-TarrenMill", "Ann-TarrenMill")
+    T.eq(owed(), LINK .. "," .. LINK2, "after a reload a re-award keeps the item")
+    T.eq(RC.OwedItems()[2].trader, "Ann-TarrenMill", "and takes the new trader")
+    award(7, "Ann-TarrenMill")
+    T.eq(owed(), LINK, "after a reload a re-award to someone else removes the newest one")
+
+    -- 4.7.0 saved a row without its item when the session had already ended.
+    RC.OwedItems()[1].link = nil
+    award(7, "Ann-TarrenMill")
+    T.eq(#RC.OwedItems(), 0, "a saved row without an item still goes by its number")
+end
+
 -- Each owed hook reports its own fault once and returns to RC.
 do
     local reported = {}
