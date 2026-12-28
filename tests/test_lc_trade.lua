@@ -18,6 +18,7 @@ T.eq(type(_G.issecretvalue), "function", "the loot file put issecretvalue back")
 
 local sim, bramor, merrit = F.NewRaid({
     "LootCouncilSession.lua",
+    "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilComms.lua",
     "LootCouncilLoot.lua",
@@ -634,6 +635,7 @@ local ok, err = xpcall(function()
 
     resetTrade()
     openSession("trade-scan", 1)
+    KARTTEST.AdvanceTime(0.5) -- the refresh of the open itself
     fillBags(1)
     KARTTEST.tradePartnerUnit = "raid5"
     tradeFrame.shown = true
@@ -716,6 +718,7 @@ local ok, err = xpcall(function()
     -- AdvanceTime moves GetServerTime. The tick must not walk the bags.
     resetTrade()
     openSession("trade-expire", 1)
+    KARTTEST.AdvanceTime(0.5) -- the refresh of the open itself
     fillBags(1, 3)
     KARTTEST.tradePartnerUnit = "raid5"
     tradeFrame.shown = true
@@ -810,8 +813,7 @@ local ok, err = xpcall(function()
     _G.C_Item.IsBoundToAccountUntilEquip = warWas
     _G.ItemLocation = locWas
 
-    -- The trade file's own icon is the fallback used when the shared windows
-    -- are not loaded. A rebound chat-link key has to insert without shift.
+    -- A rebound chat-link key has to insert without shift.
     resetTrade()
     openSession("trade-chatlink", 1)
     fillBags(1)
@@ -838,7 +840,7 @@ local ok, err = xpcall(function()
             if not node or not node.GetNumChildren then return nil end
             for i = 1, node:GetNumChildren() do
                 local child = select(i, node:GetChildren())
-                if child.GetScript and child:GetScript("OnMouseUp") and type(child.link) == "string" then
+                if child.GetScript and child:GetScript("OnClick") and type(child.link) == "string" then
                     return child
                 end
                 local found = walk(child)
@@ -848,8 +850,8 @@ local ok, err = xpcall(function()
         end
         icon = walk(bramor.KART.LCTrade.CardFrame(1))
     end)
-    T.truthy(icon, "the trade fallback icon accepts a click")
-    icon:GetScript("OnMouseUp")(icon)
+    T.truthy(icon, "the trade icon accepts a click")
+    icon:GetScript("OnClick")(icon)
     T.eq(handled[1], LINK, "a rebound chat-link click inserts from the trade icon")
     T.eq(#inserted, 0, "a rebound chat-link click does not use the shift alias")
     _G.IsModifiedClick = savedClick.mod

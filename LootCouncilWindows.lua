@@ -5,6 +5,8 @@ local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
 local KAUI = LibStub("KAUI-1.0")
+local KAUtil = LibStub("KAUtil-1.0")
+local KASC = LibStub("KASC-1.0")
 
 KART.LCWindows = KART.LCWindows or {}
 local LCWindows = KART.LCWindows
@@ -622,15 +624,25 @@ local function LinkQuality(link)
     return nil
 end
 
+-- The quality color of an item link, or the caller's own color without one.
 -- C_Item.GetItemQualityColor is ItemDocumentation.lua:339.
-local function QualityColor(quality)
-    if type(quality) == "number" and C_Item and C_Item.GetItemQualityColor then
-        local r, g, b = C_Item.GetItemQualityColor(quality)
-        if type(r) == "number" and type(g) == "number" and type(b) == "number" then
-            return r, g, b
-        end
+function LCWindows.QualityColor(link, r, g, b)
+    local quality = LinkQuality(link)
+    if quality and C_Item.GetItemQualityColor then
+        local qr, qg, qb = C_Item.GetItemQualityColor(quality)
+        if type(qr) == "number" then return qr, qg, qb end
     end
-    return 0.18, 0.18, 0.22
+    return r, g, b
+end
+
+-- The class color of a raider, or the caller's own color. A test raider has no unit.
+function LCWindows.ClassColor(guid, r, g, b)
+    local unit = KASC.Identity.FindUnitForKey(guid)
+    local token = unit and select(2, UnitClass(unit))
+    if not token and KART.LCTest then token = KART.LCTest.ClassFile(guid) end
+    local cr, cg, cb = KAUtil.ClassColor(token)
+    if cr then return cr, cg, cb end
+    return r, g, b
 end
 
 -- C_Item.GetItemInfoInstant's 5th return is the icon file id (ItemDocumentation.lua:248).
@@ -677,7 +689,7 @@ function LCWindows.CreateItemIcon(parent, size)
     function btn:SetItem(link, iconFile)
         self.link = link
         tex:SetTexture(IconFileOf(link, iconFile))
-        local r, g, b = QualityColor(LinkQuality(link))
+        local r, g, b = LCWindows.QualityColor(link, 0.18, 0.18, 0.22)
         if self.SetBackdropBorderColor then self:SetBackdropBorderColor(r, g, b, 1) end
     end
     -- FontString:SetFont is FontString.lua:161. The mark stays at 10px so a

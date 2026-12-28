@@ -2489,7 +2489,6 @@ end
 -- The sim does not load Core.lua, so the slash table has no handler yet.
 -- In the game Core owns it and the branch below is not installed.
 if SlashCmdList and not SlashCmdList.KART then
-    local KAUtil = LibStub("KAUtil-1.0")
     SlashCmdList.KART = function(msg)
         local text = msg or ""
         if KAUtil and KAUtil.TrimString then text = KAUtil.TrimString(text) end

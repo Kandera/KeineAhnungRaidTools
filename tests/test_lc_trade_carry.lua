@@ -14,7 +14,7 @@ local LINK = "|cff0070dd|Hitem:249301::::::::80:250::11:1:1:::::|h[Plate]|h|r"
 local TRADE = 14400
 
 local sim, bramor, merrit = F.NewRaid({
-    "LootCouncilSession.lua", "LootCouncilTrade.lua", "LootCouncilComms.lua", "LootCouncilLoot.lua",
+    "LootCouncilSession.lua", "LootCouncilWindows.lua", "LootCouncilTrade.lua", "LootCouncilComms.lua", "LootCouncilLoot.lua",
 })
 local sinja = sim.byName.Sinja
 
