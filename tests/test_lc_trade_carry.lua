@@ -359,6 +359,27 @@ local ok, err = xpcall(function()
     T.is_nil(savedCarry()[keyD], "the handed D row is not saved")
     T.is_nil(status(keyD), "the handed D row stays gone after a reload")
 
+    -- A carried copy given to the wrong person stays owed, also when its session is read again.
+    hideAll()
+    local keyW = open("wrong-A", GetServerTime(), { SINJA })[1]
+    KARTTEST.AdvanceTime(600)
+    open("wrong-B", GetServerTime(), { false })
+    T.eq(tradeWith("raid3"), 0, "Corvin is owed nothing")
+    RaidSim.As(bramor, function()
+        _G.C_Container.PickupContainerItem(0, 1)
+        _G.ClickTradeButton(1)
+    end)
+    completeTrade()
+    T.eq(status(keyW), "ready", "a wrong trade leaves the carried row open")
+    send({ kind = "CL_ENDED" }, "wrong-A")
+    T.eq(status(keyW), "ready", "and so does a late event of its session")
+    tradeWith("raid5")
+    completeTrade()
+    T.eq(status(keyW), "handed", "the right trade closes it")
+    KARTTEST.AdvanceTime(600)
+    open("wrong-C", GetServerTime(), { false })
+    T.is_nil(status(keyW), "and the next session does not list it")
+
     -- "Don't trade" (Max, 2026-12-24): right-click a carried row to leave it
     -- off this holder's list. A current row has no menu.
     hideAll()

@@ -578,7 +578,7 @@ local function AdoptHanded(state)
     local out = {}
     if type(saved) ~= "table" then return out end
     for key, guid in pairs(saved) do
-        if type(guid) == "string" and type(key) == "string" and key ~= "" then out[key] = guid end
+        if type(key) == "string" and key ~= "" then out[key] = guid end
     end
     return out
 end
