@@ -53,9 +53,9 @@ Die Loot-Einstellungen sitzen im Reiter **Loot**, direkt unter Notizen und über
 Der Chip am Reiter zeigt **KART**, solange KARTs Loot-Council für diesen Raid an ist, **RC**, solange der Begleiter der Weg ist und RCLootCouncil geladen ist, und sonst **OFF**.
 Ein Knopf **Loot-Historie** unter der Statuszeile öffnet die Historie bei KART, bei RC und wenn der Weg aus ist.
 
-Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead führt das Protokoll und kann den Stift im Panel weitergeben.
+Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead hat anfangs den Lead: Er führt die Vergabeliste und kann den Lead im Panel weitergeben.
 
-Antwortknöpfe, die Transmog-Marke, die Council-Liste und vier Council-Regeln reisen mit dem Blatt. Die Regeln, alle standardmäßig aus: Vergaben im Raid-Chat ansagen (der Schreiber postet, auf Englisch), das Council-Fenster allen Raidern zeigen, alle Raider abstimmen lassen (vergeben bleibt beim Council) und mehrere Stimmen pro Item erlauben. Eine laufende Session behält die Regeln, mit denen sie begann. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
+Antwortknöpfe, die Transmog-Marke, die Council-Liste und vier Council-Regeln reisen mit dem Blatt. Die Regeln, alle standardmäßig aus: Vergaben im Raid-Chat ansagen (der Lead postet, auf Englisch), das Council-Fenster allen Raidern zeigen, alle Raider abstimmen lassen (vergeben bleibt beim Council) und mehrere Stimmen pro Item erlauben. Eine laufende Session behält die Regeln, mit denen sie begann. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
 
 #### Council-Fenster
 Auf dem KART-Weg nutzt das Council drei Fenster.
@@ -106,7 +106,7 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 | `/kart owed` | Liste der dir noch zustehenden Items erneut öffnen. |
 | `/kart ench [raid]` | **Wartungswerkzeug.** Enchant-IDs für Tabellenpflege ausgeben. |
 | `/kart council test` | Öffnet allein eine Loot-Council-Session. `stop` beendet sie. Eine echte Session bleibt unberührt. |
-| `/kart council status` | Eine Zeile: Schalter, Test, Session, Vergaben, Schreiber, Blatt. |
+| `/kart council status` | Eine Zeile: Schalter, Test, Session, Vergaben, Lead, Blatt. |
 | `/kart probe` | Misst diesen Client und speichert die Messung. |
 | `/kart help` (`/kart h`) | Diese Befehlsliste. |
 | `/kartbreak <Minuten>` | Nur WoW Forever. Startet einen Pausentimer für den Raid; `0` beendet ihn. |

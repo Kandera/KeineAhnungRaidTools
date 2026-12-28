@@ -53,9 +53,9 @@ Loot settings sit on the **Loot** tab, directly under Notes and above Settings.
 The tab's chip reads **KART** while KART's loot council is on for this raid, **RC** while the companion is the path and RCLootCouncil is loaded, and **OFF** otherwise.
 A **Loot history** button under the status line opens the history on KART, on RC, and while the path is off.
 
-The default path is the RCLootCouncil companion. The raid leader can prepare the sheet while solo. Nothing is sent, and the raid-wide switch stays as it was. In a raid the saved sheet goes out when that leader sends it, or automatically when they lead the raid and someone new arrives. That automatic send is a personal checkbox, on by default, and it does not run in a 5-player group. There is no distributor name box. All council members can award from the panel. The raid leader keeps the record and can hand the pen on from the panel.
+The default path is the RCLootCouncil companion. The raid leader can prepare the sheet while solo. Nothing is sent, and the raid-wide switch stays as it was. In a raid the saved sheet goes out when that leader sends it, or automatically when they lead the raid and someone new arrives. That automatic send is a personal checkbox, on by default, and it does not run in a 5-player group. There is no distributor name box. All council members can award from the panel. The raid leader starts as the lead: they keep the award list and can pass the lead on in the panel.
 
-Answer buttons, the transmog mark, the council list, and four council rules travel with the sheet. The rules, all off by default: announce awards in raid chat (the writer posts, in English), show the council window to all raiders, let all raiders vote (awarding stays with the council), and allow several votes per item. A running session keeps the rules it started with. Council members have to be in the group when the sheet is sent, so their characters can be resolved. Passing council loot is personal and on by default: everyone except the raid leader passes those items, and the raid leader rolls and collects them. A raider who missed a send keeps the previous path until the next one. The raid leader's client sends again when someone new joins.
+Answer buttons, the transmog mark, the council list, and four council rules travel with the sheet. The rules, all off by default: announce awards in raid chat (the lead posts, in English), show the council window to all raiders, let all raiders vote (awarding stays with the council), and allow several votes per item. A running session keeps the rules it started with. Council members have to be in the group when the sheet is sent, so their characters can be resolved. Passing council loot is personal and on by default: everyone except the raid leader passes those items, and the raid leader rolls and collects them. A raider who missed a send keeps the previous path until the next one. The raid leader's client sends again when someone new joins.
 
 #### Council windows
 On the KART path the council uses three windows.
@@ -106,7 +106,7 @@ The same folder loads there as **KART Forever**. What differs:
 | `/kart owed` | Reopens the list of items you are still owed. |
 | `/kart ench [raid]` | **Maintenance tool, not for regular play.** Prints enchant IDs for tier-table maintenance. |
 | `/kart council test` | Opens a solo loot-council session. `stop` ends it. It does not touch a real session. |
-| `/kart council status` | One line: switch, test, session, awards, writer, sheet. |
+| `/kart council status` | One line: switch, test, session, awards, lead, sheet. |
 | `/kart probe` | Measures this client and saves the reading. |
 | `/kart help` (`/kart h`) | Prints this command list. |
 | `/kartbreak <minutes>` | WoW Forever only. Starts a break timer for the raid; `0` ends it. |

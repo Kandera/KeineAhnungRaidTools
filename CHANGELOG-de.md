@@ -9,7 +9,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 ## [5.0.0] - Unveröffentlicht
 ### Hinzugefügt
 - **KART-Loot-Council als Alternative zu RCLootCouncil.** Der Loot-Reiter zeigt KART, RC oder OFF. Der Raidlead bereitet das Blatt allein vor und sendet es im Raid.
-- **Council-Fenster.** Drops, Kandidaten und der Stift in einem Fenster. Rechtsklick auf einen Kandidaten ändert die Antwort oder vergibt als Entzaubern, Banking oder Nichts.
+- **Council-Fenster.** Drops, Kandidaten und der Lead in einem Fenster. Rechtsklick auf einen Kandidaten ändert die Antwort oder vergibt als Entzaubern, Banking oder Nichts.
 - **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Ein Raider, der nicht automatisch passt, sieht einen Hinweis.
 - **Handelsfenster im Council.** Ein Handel mit dem Gewinner füllt das Blizzard-Fenster. Ein noch nicht übergebenes Item bleibt vier Stunden drin, auch nach einem Reload.
 - **Council-Regeln auf dem Blatt.** Vergaben im Raidchat ansagen, das Fenster allen zeigen, alle abstimmen lassen, mehrere Stimmen pro Item. Alles aus, bis du es einschaltest.
