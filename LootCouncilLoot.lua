@@ -115,7 +115,7 @@ local function RowID(row)
     local id = row and PlainNumber(row.lootListID)
     local item = row and ItemID(row.itemHyperlink)
     local start = row and PlainNumber(row.startTime)
-    if not id or not item or not start then return nil end
+    if not id or not item or not start or start == 0 then return nil end
     return id .. ":" .. item .. ":" .. start
 end
 
@@ -384,7 +384,8 @@ local function TryRead(kill, attempt)
     local encounterID, killedAt = kill.encounterID, kill.killedAt
     chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
-    kill.guild = kill.guild or IsInGuildGroup()
+    -- All three questions again: a yes outside is about the next group.
+    kill.guild = kill.guild or not NotCollected()
     local last = attempt + 1 >= READS
     local raw = OwnRows(encounterID)
     local settled = #raw == kill.count or last
@@ -396,6 +397,9 @@ local function TryRead(kill, attempt)
         if rows then
             NoteUnclear(unclear)
             NoteMissing(KillKey(encounterID, killedAt), missing)
+            -- Before Stage, which can open the session. A list without council
+            -- drops is not staged, so a later event may still read it again.
+            kill.staged = #rows > 0
             Stage(encounterID, killedAt, rows)
             return
         end
@@ -571,7 +575,7 @@ end
 local function ReadUnstaged(encounterID, killedAt)
     if chained[KillKey(encounterID, killedAt)] then return end
     -- Any other kill is staged, was opened before, or is not the council's.
-    if reading and reading.killedAt == killedAt then TryRead(reading, 0) end
+    if reading and reading.killedAt == killedAt and not reading.staged then TryRead(reading, 0) end
 end
 
 local function OnHistoryDrop(encounterID, lootListID)

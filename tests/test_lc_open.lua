@@ -519,10 +519,11 @@ local ok, err = xpcall(function()
             if drop.lootListID == 3 then return true end
         end
     end)(), "and that is the old one")
-    -- A row that cannot be told apart counts as new: no id, no start, a secret start.
+    -- A row that cannot be told apart counts as new: no id, no start, a start of 0, a secret start.
     local SECRET_START = 777001
     KARTTEST.secretValues[SECRET_START] = true
-    for i, blank in ipairs({ { startTime = 5 }, { lootListID = 1 }, { lootListID = 1, startTime = SECRET_START } }) do
+    for i, blank in ipairs({ { startTime = 5 }, { lootListID = 1 }, { lootListID = 1, startTime = 0 },
+        { lootListID = 1, startTime = SECRET_START } }) do
         fresh()
         local enc = 3352 + i
         blank.itemHyperlink = helm
@@ -587,6 +588,17 @@ local ok, err = xpcall(function()
         onEveryClient(lagged, "the guild answer comes " .. gap .. " s after the kill")
         T.eq(said("Bramor", "Keine Council-Session"), 0, "and nothing is reported skipped")
     end
+    -- A yes from the next group is not an answer for that kill.
+    fresh()
+    KARTTEST.inGuildGroup = false
+    kill(3360, { helm })
+    settle(5)
+    KARTTEST.inGuildGroup = true
+    KARTTEST.instance.instanceType = "none"
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(30)
+    onEveryClient(nil, "a foreign kill after leaving for the guild raid")
+    T.eq(waiting(bramor), 0, "and it does not wait")
     -- And a yes at the kill is enough, whatever the next answer is.
     fresh()
     local list = { { lootListID = 1, itemHyperlink = helm } }
@@ -599,6 +611,23 @@ local ok, err = xpcall(function()
     kill(3351, {})
     settle(30)
     T.eq(said("Bramor", "Keine Council-Session"), 0, "and is not reported skipped, nor one without a list")
+
+    -- Two quick kills, the first one's list comes last. A late event of the second
+    -- must not queue it again once its session is over.
+    fresh()
+    local listLast = kill(3361, {})
+    settle(1)
+    local quick = kill(3362, { ring })
+    settle(3)
+    T.eq(current(bramor), quick, "the kill with a list opens first")
+    endAnyway(bramor)
+    KARTTEST.encounterDrops[3361] = list
+    settle(8)
+    T.eq(current(bramor), listLast, "then the slow one")
+    everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3362)
+    won(3362, 1, BRAMOR)
+    settle(8)
+    T.eq(waiting(bramor), 0, "a kill that had its session is not queued again")
 
     -- The same boss outside the guild while the raid's session is still open: the
     -- game's list belongs to the later kill, by event and by timer.
