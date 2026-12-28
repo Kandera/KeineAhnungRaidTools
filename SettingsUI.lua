@@ -257,13 +257,15 @@ kbCard:HookScript("OnHide", function()
     if kbActiveBtn then StopCapture(kbActiveBtn) end
 end)
 
-local kbRowLabels = {}
+local kbRowLabels, kbRows = {}, {}
 for i, action in ipairs(KART.KeybindActions) do
     local yOff = -20 - (i - 1) * 30
 
     local label = kbCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetPoint("TOPLEFT", kbCard, "TOPLEFT", 20, yOff)
     label:SetText(kbLabels[action.key])
+    label:SetWidth(230)
+    label:SetJustifyH("LEFT")
     KART.UI:RegisterLabel(label)
     kbRowLabels[action.key] = label
 
@@ -293,7 +295,11 @@ for i, action in ipairs(KART.KeybindActions) do
         end
     end)
     KART.KeybindButtons[action.key] = btn
+    kbRows[label] = -yOff - 6 -- the button starts 6px higher; both belong to one row
 end
+KART.UI:FlowCard(rlCard)
+KART.UI:FlowCard(kbCard, { rows = kbRows })
+KART.TabStacks[2] = { 12, rlCard, 18, kbTitle, 10, kbCard, 24 }
 
 -- 6. BuffChecker Panel Inhalt
 KART.CreateTabTitle(3, "LABEL_BUFFCHECK_SETTINGS")
@@ -327,6 +333,8 @@ KART.CbGrayOffline = KART.UI:CreateSettingsCheckbox(bcCard, {
     store = KART.SettingsStore, key = "grayOffline", y = -80,
     tooltipKey = "DESC_GRAY_OFFLINE",
 })
+KART.CbGrayOffline.text:SetWidth(190)
+KART.CbGrayOffline.text:SetJustifyH("LEFT")
 
 KART.BtnBuffPreview = KART.UI:LocaleButton(bcCard, "BTN_BUFF_PREVIEW")
 KART.BtnBuffPreview:SetPoint("TOPLEFT", bcCard, "TOPLEFT", 20, -115)
@@ -354,6 +362,8 @@ KART.SldCombatDelay = KART.UI:CreateSettingsSlider(bcCard, {
 })
 KART.SldCombatDelay:ClearAllPoints()
 KART.SldCombatDelay:SetPoint("TOPLEFT", bcCard, "TOPLEFT", 260, -106)
+KART.UI:FlowCard(bcCard)
+KART.TabStacks[3] = { 12, bcCard, 18 }
 
 -- 7. Automation panel: promote/invite settings grouped into a card.
 KART.CreateTabTitle(1, "TAB_PROMOTE")
@@ -376,6 +386,8 @@ autoCard:SetSize(500, 250)
 
 local promLabel = autoCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 promLabel:SetPoint("TOPLEFT", autoCard, "TOPLEFT", 20, -15)
+promLabel:SetWidth(460)
+promLabel:SetJustifyH("LEFT")
 KART.UI:RegisterLabel(promLabel, "LABEL_PROMOTE_NAMES")
 
 KART.PromoteEditBox = KART.UI:CreateStyledEditBox(autoCard, "KART_PromoteEditBox")
@@ -388,6 +400,8 @@ end) -- KART_Settings ist eine SavedVariable
 
 local invLabel = autoCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 invLabel:SetPoint("TOPLEFT", KART.PromoteEditBox, "BOTTOMLEFT", 0, -14)
+invLabel:SetWidth(460)
+invLabel:SetJustifyH("LEFT")
 KART.UI:RegisterLabel(invLabel, "LABEL_INVITE_KEYWORDS")
 
 KART.InviteEditBox = KART.UI:CreateStyledEditBox(autoCard, "KART_InviteEditBox")
@@ -446,6 +460,11 @@ KART.CbAutoRaid:ClearAllPoints()
 KART.CbAutoRaid:SetPoint("TOPLEFT", KART.InviteChannelChips[1], "BOTTOMLEFT", 0, -14)
 KART.CbAutoRaid.text:SetWidth(430)
 KART.CbAutoRaid.text:SetJustifyH("LEFT")
+KART.UI:FlowCard(autoEnableCard)
+KART.UI:FlowCard(autoCard, { chains = { [promLabel] = {
+    8, KART.PromoteEditBox, 14, invLabel, 8, KART.InviteEditBox,
+    14, chanLabel, 8, KART.InviteChannelChips[1], 14, KART.CbAutoRaid,
+} } })
 
 local guildCard = KART.UI:CreateCard(KART.PromotePanel)
 guildCard:SetPoint("TOPLEFT", autoCard, "BOTTOMLEFT", 0, -12)
@@ -505,7 +524,9 @@ function KART.RefreshGuildRankChips()
             KART.GuildInviteHint:SetText(KART.L.GI_HINT_NOT_GUILD)
             KART.GuildInviteHint:Show()
         end
-        host:SetHeight(8)
+        local big = (KART.UI.lastContentSize or 12) > 12
+        host:SetHeight(big and math.max(8, KART.GuildInviteHint:GetStringHeight()) or 8)
+        KART.UI:ReflowCard(KART.GuildInviteCard)
         if KART.BtnGuildInvite then KART.BtnGuildInvite:Disable() end
         return
     end
@@ -531,6 +552,7 @@ function KART.RefreshGuildRankChips()
         chip:Show()
         chip:Refresh()
     end
+    KART.UI:ReflowCard(KART.GuildInviteCard)
 end
 
 KART.BtnGuildInvite = KART.UI:LocaleButton(guildCard, "BTN_GUILD_INVITE", "DESC_GUILD_INVITE")
@@ -540,6 +562,9 @@ KART.BtnGuildInvite:SetScript("OnClick", function()
     if KART.InviteGuildRanks then KART.InviteGuildRanks() end
 end)
 KART.UI:FitButtonToLabel(KART.BtnGuildInvite)
+KART.UI:FlowCard(guildCard, { chains = {
+    [giLabel] = { 8, KART.GuildRankChipHost, 12, KART.BtnGuildInvite },
+} })
 KART.RefreshGuildRankChips()
 
 -- Auto Combat Log card: content filters for AutoLog.lua. Widget callbacks re-evaluate
@@ -631,6 +656,14 @@ if KART.IS_FOREVER then
     KART.CbAlDungeons:SetPoint("TOPLEFT", alCard, "TOPLEFT", 260, -50)
     alCard:SetSize(500, 80)
 end
+for _, cb in ipairs({ KART.CbAlRaidLFR, KART.CbAlRaidNormal, KART.CbAlRaidHeroic, KART.CbAlRaidMythic }) do
+    cb.text:SetWidth(190)
+    cb.text:SetJustifyH("LEFT")
+end
+KART.UI:FlowCard(alCard)
+KART.TabStacks[1] = {
+    12, autoEnableCard, 12, autoCard, 12, guildCard, 18, alTitle, 10, alCard, 24,
+}
 
 -- 8. Settings Panel Inhalt
 KART.CreateTabTitle(4, "LABEL_GENERAL_SETTINGS")
@@ -649,6 +682,8 @@ KART.CbMinimap = KART.UI:CreateSettingsCheckbox(ifCard, {
     end,
     tooltipKey = "DESC_MINIMAP",
 })
+KART.CbMinimap.text:SetWidth(172)
+KART.CbMinimap.text:SetJustifyH("LEFT")
 KART.SldUiScale = KART.UI:CreateSettingsSlider(ifCard, {
     name = "KART_UiScaleSlider", labelKey = "SET_UI_SCALE",
     min = 50, max = 150, store = KART.SettingsStore, key = "uiScale", y = -60,
@@ -748,6 +783,14 @@ KART.BtnLang:SetScript("OnClick", function(self)
         end
     end)
 end)
+
+-- Two halves of one row: they end level, and the next card hangs off the left one.
+KART.UI:FlowCard(ifCard)
+KART.UI:FlowCard(txtCard, { after = function()
+    local h = math.max(ifCard:GetHeight(), txtCard:GetHeight())
+    ifCard:SetHeight(h)
+    txtCard:SetHeight(h)
+end })
 
 -- Card: accent, reset, and profiles on two filled rows. A full-width empty colour
 -- card plus a tall profiles card wasted the middle of this tab.
@@ -881,6 +924,7 @@ KART.AddonVersionNote:SetWidth(460)
 KART.AddonVersionNote:SetJustifyH("LEFT")
 KART.AddonVersionNote:SetWordWrap(true)
 KART.UI:RegisterLabel(KART.AddonVersionNote, "NOTE_ADDON_VERSIONS")
+KART.UI:FlowCard(addonVerCard, { chains = { [KART.BtnAddonNag] = { 8, KART.AddonVersionNote } } })
 
 -- Re-applies widgets in this file from KART_Settings after load and profile switch.
 -- Core.lua fans out here; a missing settingsMap line leaves the checkbox showing off.
@@ -992,6 +1036,8 @@ if KART.RegisterModule then
                 local r, g, b = KART_Settings.accentR/100, KART_Settings.accentG/100, KART_Settings.accentB/100
                 KART.ColorPreview:SetColorTexture(r, g, b, 1)
             end
+            -- The guild hint wraps in the new font, and the button hangs below it.
+            if KART.RefreshGuildRankChips then KART.RefreshGuildRankChips() end
             if KART.InviteChannelChips then
                 for _, chip in ipairs(KART.InviteChannelChips) do chip:Refresh() end
             end

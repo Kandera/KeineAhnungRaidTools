@@ -427,6 +427,9 @@ if KART.SettingsPanel and KART.UI and KART.UI.CreateCard then
         y = -20,
         tooltipKey = "DESC_BREAK_IMAGES",
     })
+    KART.CbBreakShowImages.text:SetWidth(430)
+    KART.CbBreakShowImages.text:SetJustifyH("LEFT")
+    KART.UI:FlowCard(card)
 end
 
 function BT.SyncWidgets()

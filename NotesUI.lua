@@ -195,8 +195,7 @@ function NT.RefreshBossList() -- luacheck: ignore 561
             panel.emptyLabel:Show()
         end
         panel:SetHeight(24)
-        if NT.bossListCard then NT.bossListCard:SetHeight(48) end
-        if KART.UpdateScrollRange then KART.UpdateScrollRange() end
+        NT.SizeBossCard()
         NT._refreshingList = false
         return
     end
@@ -351,11 +350,25 @@ function NT.RefreshBossList() -- luacheck: ignore 561
     end
 
     panel:SetHeight(math.max(totalH, 24))
-    if NT.bossListCard then
-        NT.bossListCard:SetHeight(math.max(totalH, 24) + 52)
-    end
-    if KART.UpdateScrollRange then KART.UpdateScrollRange() end
+    NT.SizeBossCard(totalH)
     NT._refreshingList = false
+end
+
+-- The card follows its rows, or the one line it shows without any. No argument: same rows,
+-- new font.
+function NT.SizeBossCard(rowsHeight)
+    local card, panel = NT.bossListCard, NT.bossListFrame
+    if not card or not panel then return end
+    local label = panel.emptyLabel
+    if #(NT._visibleIds or {}) == 0 and label then
+        card:SetHeight(38 + 2 + math.max(12, label.GetStringHeight and label:GetStringHeight() or 12) + 12)
+    elseif rowsHeight then
+        card:SetHeight(math.max(rowsHeight, 24) + 52)
+    end
+    -- A long name wraps at the default size and would leave its row at a larger one.
+    local wrap = (KART.UI and KART.UI.lastContentSize or 12) <= 12
+    for _, row in ipairs(panel.rows or {}) do row.nameText:SetWordWrap(wrap) end
+    if KART.UpdateScrollRange then KART.UpdateScrollRange() end
 end
 
 function NT.BuildPanel(parent)
@@ -505,6 +518,8 @@ function NT.BuildPanel(parent)
         end
         if NT.importStatusLabel and NT.importStatusLabel.SetText then
             NT.importStatusLabel:SetText(NT.escapeUI(msg))
+            KART.UI:ReflowCard(NT.importCard)
+            if KART.UpdateScrollRange then KART.UpdateScrollRange() end
         end
         NT.SetStatus(msg)
         if status ~= "ok" and msg ~= "" then NT.PlayerPrint(msg) end
@@ -531,7 +546,7 @@ function NT.BuildPanel(parent)
 
     NT.importStatusLabel = importCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     NT.importStatusLabel:SetPoint("TOPLEFT", 20, -168)
-    NT.importStatusLabel:SetPoint("RIGHT", importCard, "RIGHT", -20, 0)
+    NT.importStatusLabel:SetWidth(460)
     NT.importStatusLabel:SetJustifyH("LEFT")
     NT.importStatusLabel:SetTextColor(0.5, 0.5, 0.5)
     KART.UI:RegisterLabel(NT.importStatusLabel)
@@ -572,10 +587,21 @@ function NT.BuildPanel(parent)
 
     NT.statusLabel = shareCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     NT.statusLabel:SetPoint("TOPLEFT", 20, -50)
-    NT.statusLabel:SetPoint("RIGHT", shareCard, "RIGHT", -20, 0)
+    NT.statusLabel:SetWidth(460)
     NT.statusLabel:SetJustifyH("LEFT")
     NT.statusLabel:SetTextColor(0.5, 0.5, 0.5)
     KART.UI:RegisterLabel(NT.statusLabel)
+
+    KART.UI:FlowCard(enableCard)
+    KART.UI:FlowCard(opCard, { chains = { [opLabel] = { 8, NT.OperatorEditBox } } })
+    KART.UI:FlowCard(importCard)
+    KART.UI:FlowCard(shareCard)
+    NT.importCard, NT.shareCard = importCard, shareCard
+    if KART.TabStacks then
+        KART.TabStacks[7] = {
+            12, enableCard, 12, opCard, 12, importCard, 12, bossCard, 12, shareCard, 24,
+        }
+    end
 
     NT.RefreshBossList()
     NT.RefreshStatus()
@@ -649,5 +675,6 @@ end
 if KART.RegisterModule then
     KART.RegisterModule("notes", {
         SyncWidgets = NT.SyncWidgets,
+        OnStyleUpdate = function() NT.SizeBossCard() end,
     })
 end

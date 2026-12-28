@@ -65,7 +65,7 @@ if KART.CtPreviewSlot.SetClipsChildren then
 end
 KART.CtAuraEngineNote = ctPreviewCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 KART.CtAuraEngineNote:SetPoint("BOTTOMLEFT", ctPreviewCard, "BOTTOMLEFT", 16, 10)
-KART.CtAuraEngineNote:SetPoint("BOTTOMRIGHT", ctPreviewCard, "BOTTOMRIGHT", -16, 10)
+KART.CtAuraEngineNote:SetWidth(468)
 KART.CtAuraEngineNote:SetJustifyH("LEFT")
 KART.CtAuraEngineNote:SetText(KART.CT.AuraEngineNoteText())
 KART.UI:RegisterLabel(KART.CtAuraEngineNote)
@@ -80,6 +80,21 @@ KART.CbCtPreviewSecrets:ClearAllPoints()
 KART.CbCtPreviewSecrets:SetPoint("BOTTOMLEFT", ctPreviewCard, "BOTTOMLEFT", 12, 32)
 KART.CbCtPreviewSecrets.text:SetWidth(430)
 KART.CbCtPreviewSecrets.text:SetJustifyH("LEFT")
+-- The note and the switch stand on the bottom edge. The slot keeps its height: the card grows by
+-- what the two need beyond the default size.
+KART.UI:FlowCard(ctPreviewCard, { after = function(card, big)
+    local up, over = 0, 0
+    if big then
+        over = math.max(0, (KART.CbCtPreviewSecrets.text:GetStringHeight() - 16) / 2)
+        up = math.max(0, 10 + KART.CtAuraEngineNote:GetStringHeight() + 4 + over - 32)
+    end
+    KART.CbCtPreviewSecrets:ClearAllPoints()
+    KART.CbCtPreviewSecrets:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 32 + up)
+    KART.CtPreviewSlot:ClearAllPoints()
+    KART.CtPreviewSlot:SetPoint("TOPLEFT", card, "TOPLEFT", 16, -36)
+    KART.CtPreviewSlot:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -16, 90 + up + over)
+    card:SetHeight(286 + up + over)
+end })
 -- Forever has no secret values to preview.
 if KART.IS_FOREVER then KART.CbCtPreviewSecrets:Hide() end
 
@@ -314,8 +329,14 @@ ctFlyAuras:Hide()
 KART.CtFlyoutPanels = { ctFlyLook, ctFlyText, ctFlyAuras }
 
 local CT_FLYOUT_HEIGHTS = { 860, 490, 980 }
+local ctFlyoutStacks = {} -- filled once the cards exist
+local ctFlyoutTab = 1
 local function UpdateCtFlyoutScrollRange(tabIndex)
+    ctFlyoutTab = tabIndex
     local h = CT_FLYOUT_HEIGHTS[tabIndex] or 750
+    if ctFlyoutStacks[tabIndex] then
+        h = math.max(h, KART.UI:StackHeight(ctFlyoutStacks[tabIndex]))
+    end
     ctFlyChild:SetSize(516, math.max(h, ctFlyScroll:GetHeight()))
     local maxScroll = math.max(0, ctFlyChild:GetHeight() - ctFlyScroll:GetHeight())
     if ctFlyScroll:GetVerticalScroll() > maxScroll then
@@ -876,14 +897,16 @@ local function CtBuildAuraHeader(anchorFrame, anchorPoint, ax, ay, titleKey, sto
     BindOptionMenu(growthBtn, function() return L.SET_CT_AURA_GROWTH end, CT_GROWTH_OPTS,
         function(opt) return CT_GROWTH_L[opt]() end, storeFn, "growth", refreshGrowth, CtLayoutChanged)
 
+    show.text:SetWidth(190)
+    show.text:SetJustifyH("LEFT")
     return title, card, show, maxSlider, size, spacing, anchorBtn, growthBtn
 end
 
-local ctDebuffCard
-ctDebuffCard, KART.CbCtDebuffShow, KART.SldCtDebuffMax, KART.SldCtDebuffSize,
+local ctDebuffTitle, ctDebuffCard
+ctDebuffTitle, ctDebuffCard, KART.CbCtDebuffShow, KART.SldCtDebuffMax, KART.SldCtDebuffSize,
     KART.SldCtDebuffSpacing, KART.BtnCtDebuffAnchor, KART.BtnCtDebuffGrowth =
-    select(2, CtBuildAuraHeader(ctFlyAuras, "TOPLEFT", 12, -12, "LABEL_CT_DEBUFFS", CtDebuffs, "Debuff", 430, 100,
-        RefreshCtDebuffAnchorBtn, RefreshCtDebuffGrowthBtn))
+    CtBuildAuraHeader(ctFlyAuras, "TOPLEFT", 12, -12, "LABEL_CT_DEBUFFS", CtDebuffs, "Debuff", 430, 100,
+        RefreshCtDebuffAnchorBtn, RefreshCtDebuffGrowthBtn)
 KART.CtDebuffCard = ctDebuffCard
 
 KART.CbCtHideLongDuration = KART.UI:CreateSettingsCheckbox(ctDebuffCard, {
@@ -905,11 +928,11 @@ KART.CbCtHideFatigue.text:SetJustifyH("LEFT")
 -- Vanilla has no Bloodlust, so there is nothing to hide.
 if KART.IS_FOREVER then KART.CbCtHideFatigue:Hide() end
 
-local ctBuffCard
-ctBuffCard, KART.CbCtBuffShow, KART.SldCtBuffMax, KART.SldCtBuffSize,
+local ctBuffTitle, ctBuffCard
+ctBuffTitle, ctBuffCard, KART.CbCtBuffShow, KART.SldCtBuffMax, KART.SldCtBuffSize,
     KART.SldCtBuffSpacing, KART.BtnCtBuffAnchor, KART.BtnCtBuffGrowth =
-    select(2, CtBuildAuraHeader(ctDebuffCard, "BOTTOMLEFT", 0, -18, "LABEL_CT_BUFFS", CtBuffs, "Buff", 450, 40,
-        RefreshCtBuffAnchorBtn, RefreshCtBuffGrowthBtn))
+    CtBuildAuraHeader(ctDebuffCard, "BOTTOMLEFT", 0, -18, "LABEL_CT_BUFFS", CtBuffs, "Buff", 450, 40,
+        RefreshCtBuffAnchorBtn, RefreshCtBuffGrowthBtn)
 KART.CtBuffCard = ctBuffCard
 
 local function CtAddStripExtras(card, storeFn, prefix, y0)
@@ -1003,10 +1026,42 @@ KART.CbCtHideLongBuffs.text:SetJustifyH("LEFT")
 
 local ctAuraChromeNote = ctBuffCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 ctAuraChromeNote:SetPoint("BOTTOMLEFT", ctBuffCard, "BOTTOMLEFT", 20, 12)
-ctAuraChromeNote:SetPoint("BOTTOMRIGHT", ctBuffCard, "BOTTOMRIGHT", -20, 12)
+ctAuraChromeNote:SetWidth(460)
 ctAuraChromeNote:SetJustifyH("LEFT")
 ctAuraChromeNote:SetWordWrap(true)
 KART.UI:RegisterLabel(ctAuraChromeNote, "SET_CT_AURA_DUMMY_CHROME")
+
+for _, cb in ipairs({ KART.CbCtGradient, KART.CbCtTargetBorder }) do
+    cb.text:SetWidth(430)
+    cb.text:SetJustifyH("LEFT")
+end
+KART.CbCtRangeFadeOn.text:SetWidth(190)
+KART.CbCtRangeFadeOn.text:SetJustifyH("LEFT")
+for _, w in ipairs({ KART.CtNameTextWidgets, KART.CtHealthTextWidgets }) do
+    w.show.text:SetWidth(190)
+    w.show.text:SetJustifyH("LEFT")
+    w.classCb.text:SetWidth(192)
+    w.classCb.text:SetJustifyH("LEFT")
+end
+for _, w in ipairs({ KART.CtDebuffExtra, KART.CtBuffExtra }) do
+    w.swipe.text:SetWidth(192)
+    w.swipe.text:SetJustifyH("LEFT")
+    for _, cb in ipairs({ w.countdown, w.stacks }) do
+        cb.text:SetWidth(190)
+        cb.text:SetJustifyH("LEFT")
+    end
+end
+KART.UI:FlowCard(ctLookCard)
+KART.UI:FlowCard(ctFadeCard, { chains = { [ctPreviewAsLabel] = { 8, ctPreviewStateHost } } })
+KART.UI:FlowCard(ctTextCard)
+KART.UI:FlowCard(ctDebuffCard)
+KART.UI:FlowCard(ctBuffCard, { after = function(card, big)
+    -- The note stands on the bottom edge, outside the rows.
+    if big then card:SetHeight(card:GetHeight() + math.max(0, ctAuraChromeNote:GetStringHeight() - 12)) end
+end })
+ctFlyoutStacks[1] = { 12, ctLookCard, 20, ctFadeCard, 8 }
+ctFlyoutStacks[2] = { 12, ctTextCard, 8 }
+ctFlyoutStacks[3] = { 12, ctDebuffTitle, 10, ctDebuffCard, 18, ctBuffTitle, 10, ctBuffCard, 8 }
 
 local function CtTaunt()
     local ct = CtStore()
@@ -1107,6 +1162,8 @@ KART.CbCtTauntBtnLock = KART.UI:CreateSettingsCheckbox(ctAskCard, {
     store = CtTaunt, key = "locked", y = -54,
     tooltipKey = "DESC_CT_TAUNT_BTN_LOCK",
 })
+KART.CbCtTauntBtnLock.text:SetWidth(430)
+KART.CbCtTauntBtnLock.text:SetJustifyH("LEFT")
 KART.CbCtTauntBtnGroup = KART.UI:CreateSettingsCheckbox(ctAskCard, {
     name = "KART_CtTauntBtnGroup", labelKey = "SET_CT_TAUNT_BTN_GROUP",
     store = CtTaunt, key = "buttonOnlyInGroup", y = -76,
@@ -1361,6 +1418,19 @@ KART.SldCtAggroSize = KART.UI:CreateSettingsSlider(ctAggroCard, {
     onChanged = CtAggroChanged,
 })
 
+KART.UI:FlowCard(ctModCard)
+KART.UI:FlowCard(ctRowCard)
+KART.UI:FlowCard(ctTauntCard)
+KART.UI:FlowCard(ctAskCard, { chains = {
+    [ctAskMsgLabel] = { 6, KART.EbCtTauntAsk, 6, ctAskPlace },
+} })
+KART.UI:FlowCard(ctSwapCard)
+KART.UI:FlowCard(ctAggroCard)
+KART.TabStacks[6] = {
+    12, ctPreviewCard, 20, ctModCard, 20, ctRowCard, 18, ctTauntTitle, 10, ctTauntCard,
+    18, ctAskTitle, 10, ctAskCard, 18, ctSwapTitle, 10, ctSwapCard, 18, ctAggroTitle, 10, ctAggroCard, 24,
+}
+
 KART.UI:RegisterLocaleRefresher(function()
     L = KART.L
     if KART.CtAuraEngineNote then KART.CtAuraEngineNote:SetText(KART.CT.AuraEngineNoteText()) end
@@ -1418,6 +1488,7 @@ if KART.RegisterModule then
                     KART.CtFlyout:SetScale((KART_Settings.uiScale or 100) / 100)
                 end
             end
+            UpdateCtFlyoutScrollRange(ctFlyoutTab)
             -- Take-it width is measured in the live font; ApplyStyle restyles the label but does not
             -- re-fit the button.
             if KART.CT and KART.CT.RefreshAskButton then KART.CT.RefreshAskButton() end

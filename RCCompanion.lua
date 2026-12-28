@@ -908,10 +908,12 @@ function RC.LayoutSettingsCard()
     end
     local function placeCheck(cb)
         if not cb then return end
-        local h = 16
-        local th = cb.text and textH(cb.text) or 0
-        if th > h then h = th end
-        place(cb, h)
+        cb.text:SetWidth(SHEET_WIDTH - 42)
+        cb.text:SetJustifyH("LEFT")
+        -- The label is centered on the 16px pill, so a wrapped one also grows upward.
+        local over = math.max(0, (textH(cb.text) - 16) / 2)
+        y = y + over
+        place(cb, 16 + over)
     end
     local function placeLabel(fs)
         if not fs then return end

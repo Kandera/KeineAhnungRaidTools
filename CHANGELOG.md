@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The taunt alert follows the Co-Tank group and instance filters.** By default it stays off outside a raid instance, and always in arenas and battlegrounds.
 - **Title size and window background are the standard again.** Old saved values no longer apply.
 - **Alone, the main window shows a dash instead of 0 without flask/food.**
+- **Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.
 - **An error in the RC companion reaches the error window.** Each error once.
 
 ### Fixed
