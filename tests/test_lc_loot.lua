@@ -70,11 +70,10 @@ print = function(...)
 end
 
 local realBagTip = C_TooltipInfo and C_TooltipInfo.GetBagItem
+local realItemTip = C_TooltipInfo and C_TooltipInfo.GetItemByID
 local realToken = UnitTokenFromGUID
 local realConnected = UnitIsConnected
 local realPosition = UnitPosition
-local prevMale = LOCALIZED_CLASS_NAMES_MALE
-local prevFemale = LOCALIZED_CLASS_NAMES_FEMALE
 local prevClasses = ITEM_CLASSES_ALLOWED
 local realSecret = _G.issecretvalue
 local realLockdown = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
@@ -84,8 +83,7 @@ local function restore()
     _G.UnitTokenFromGUID = realToken
     _G.UnitIsConnected = realConnected
     _G.UnitPosition = realPosition
-    _G.LOCALIZED_CLASS_NAMES_MALE = prevMale
-    _G.LOCALIZED_CLASS_NAMES_FEMALE = prevFemale
+    if realItemTip then C_TooltipInfo.GetItemByID = realItemTip end
     _G.ITEM_CLASSES_ALLOWED = prevClasses
     if C_ChatInfo then C_ChatInfo.InChatMessagingLockdown = realLockdown end
     if sim then sim.failCallback = nil end
@@ -297,6 +295,63 @@ function sim.prior.open()
     T.eq(start(), true, "the earlier session is open")
 end
 
+-- What the tooltip says about this character.
+function sim.prior.tooltip()
+    local toolID = 249400
+    local function gear(name, classID, subclassID, equipLoc, more)
+        toolID = toolID + 1
+        local def = {
+            id = toolID, name = name, classID = classID, subclassID = subclassID,
+            bind = 1, equipLoc = equipLoc, quality = 4, ilvl = 200,
+        }
+        for field, value in pairs(more) do def[field] = value end
+        return KARTTEST.AddItem(def).link
+    end
+    local notMage, notKnight = { MAGE = true }, { DEATHKNIGHT = true }
+    local bow = gear("Bow", 2, 2, "INVTYPE_RANGED", { cannotEquip = notKnight })
+    T.eq(usable(bramor, bow), false, "a bow is not for the death knight")
+    T.eq(usable(alric, bow), true, "the same bow stays open for a class whose tooltip accepts it")
+    local shield = gear("Shield", 4, 6, "INVTYPE_SHIELD", { cannotEquip = notMage })
+    T.eq(usable(alric, shield), false, "a shield is not for the mage")
+    T.eq(usable(bramor, shield), true, "a shield the tooltip accepts stays open")
+    T.eq(usable(bramor, gear("Vest", 4, 2, "INVTYPE_CHEST", { cannotEquip = {} })), false,
+        "leather is a pass for plate although the tooltip accepts it")
+    T.eq(usable(bramor, gear("Charm", 4, 0, "INVTYPE_TRINKET", { cannotEquip = notKnight })), true,
+        "a trinket has no weapon or armor type to refuse")
+    T.eq(usable(bramor, gear("Cape", 4, 1, "INVTYPE_CLOAK", { cannotEquip = notKnight })), true,
+        "a cloak has no armor type to refuse")
+    T.eq(usable(bramor, gear("Plans", 9, 4, "", { cannotEquip = notKnight })), true,
+        "a recipe that shows the bow it makes stays open")
+    T.eq(usable(alric, gear("Pattern", 9, 1, "", { requires = { ["Requires Tailoring (75)"] = false } })), true,
+        "a missing profession is not a pass")
+    T.eq(usable(alric, gear("Ring", 4, 0, "INVTYPE_FINGER", { requires = { ["Requires Level 90"] = false } })), true,
+        "a missing level is not a pass")
+    local bare = gear("Staff", 2, 10, "INVTYPE_2HWEAPON", { classesAllowed = { "Priest" } })
+    T.eq(usable(alric, bare), false, "a staff for priests is not for the mage")
+    _G.ITEM_CLASSES_ALLOWED = "%s"
+    T.eq(usable(alric, bare), true, "a template without words names no class line")
+    _G.ITEM_CLASSES_ALLOWED = prevClasses
+
+    -- A value the client hides is not a verdict: a hidden false, line type, or class text.
+    for _, case in ipairs({
+        { bramor, bow, false }, { bramor, bow, Enum.TooltipDataLineType.EquipSlot },
+        { alric, bare, false }, { alric, bare, "Classes: Priest" },
+    }) do
+        T.eq(usable(case[1], case[2]), false, "a readable tooltip passes " .. tostring(case[3]))
+        KARTTEST.secretValues[case[3]] = true
+        T.eq(usable(case[1], case[2]), true, "a hidden value stays open " .. tostring(case[3]))
+        KARTTEST.secretValues[case[3]] = nil
+    end
+    local realTip = C_TooltipInfo.GetItemByID
+    C_TooltipInfo.GetItemByID = function()
+        return { lines = { { type = Enum.TooltipDataLineType.EquipSlot, leftText = "Ranged" } } }
+    end
+    T.eq(usable(bramor, bow), true, "a line without the field stays open")
+    C_TooltipInfo.GetItemByID = function() return nil end
+    T.eq(usable(bramor, bow), true, "no tooltip stays open")
+    C_TooltipInfo.GetItemByID = realTip
+end
+
 local nextRoll = 0
 local function rollId()
     nextRoll = nextRoll + 1
@@ -386,10 +441,6 @@ local ok, err = xpcall(function()
     -- A false from DoesItemContainSpec must not become a pass. The armor rule
     -- is what decides plate, and a ring stays open.
     KARTTEST.containSpec = function() return false end
-    _G.LOCALIZED_CLASS_NAMES_MALE = {
-        MAGE = "Mage", DRUID = "Druid", DEATHKNIGHT = "Death Knight", PRIEST = "Priest",
-    }
-    _G.LOCALIZED_CLASS_NAMES_FEMALE = { MAGE = "Magierin" }
 
     -- ===== Numbering ------------------------------------------------------------------
     KARTTEST.encounterDrops[ENC] = {
@@ -491,6 +542,7 @@ local ok, err = xpcall(function()
     T.eq(usable(alric, weaponItem.link), true, "a weapon stays open when the spec check is false")
     T.eq(usable(bramor, cloakItem.link), true, "a cloak stays open for plate")
     T.eq(usable(merrit, cloakItem.link), true, "a cloak stays open for leather")
+    sim.prior.tooltip()
 
     KARTTEST.lootRolls = {}
     RaidSim.ClearLog(sim)
