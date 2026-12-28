@@ -329,13 +329,25 @@ local function RaidGUIDs()
     return out
 end
 
+-- Blizzard's yes needs most of the raid to be from the guild and comes from the
+-- server. Half of the raid by KART's own count is a guild raid with guests.
+local function GuildGroup()
+    if IsInGuildGroup() then return true end
+    local all, ours = 0, 0
+    for unit in KAUtil.EachGroupUnit() do
+        all = all + 1
+        if UnitIsInMyGuild(unit) then ours = ours + 1 end
+    end
+    return ours * 2 >= all
+end
+
 -- Why the raid leader does not collect this group's council loot, or nil when
 -- he does. His own roll and everyone else's pass ask here. The kill asks the
 -- same three questions, but takes its time over the guild (TryRead).
 local function NotCollected()
     local L = KART.L or {}
     if not IsInRaid() then return L.LC_PASS_NOT_RAID or "raid" end
-    if not IsInGuildGroup() then return L.LC_PASS_NOT_GUILD or "guild" end
+    if not GuildGroup() then return L.LC_PASS_NOT_GUILD or "guild" end
     if not IsInInstance() then return L.LC_PASS_NOT_INSTANCE or "instance" end
     return nil
 end

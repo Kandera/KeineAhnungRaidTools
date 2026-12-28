@@ -245,6 +245,11 @@ end
 function _G.IsInGuildGroup()
     return KARTTEST.inGuildGroup == true
 end
+-- UnitDocumentation.lua:2087. guild on a member is the player's own guild.
+function _G.UnitIsInMyGuild(unit)
+    local m = resolve(unit)
+    return m ~= nil and m.guild == true
+end
 -- x, y, z, mapID. The fourth return is the instance test. A guid in
 -- KARTTEST.position overrides the default map.
 function _G.UnitPosition(unit)

@@ -691,6 +691,52 @@ local function ListKeys(ring)
         { BRAMOR, sinja.guid }, "two copies with one key are told apart by their order")
 end
 
+-- Blizzard says no to a raid with too many guests. Half of it from the guild is enough.
+local function HalfGuild(helm)
+    local bramor = by.Bramor
+    local function guildmates(n)
+        for i, client in ipairs(sim.clients) do client.member.guild = i <= n end
+    end
+    fresh()
+    KARTTEST.inGuildGroup = false
+    guildmates(3)
+    local own = kill(3440, { helm })
+    T.eq(rolls(helm), 5, "three of five from the guild: everyone rolls")
+    for _, roll in ipairs(KARTTEST.lootRolls) do
+        T.eq(roll.rollType, roll.by == bramor.unit and LOOT_ROLL_TYPE_NEED or LOOT_ROLL_TYPE_PASS,
+            "the lead needs and the others pass, " .. roll.by)
+    end
+    settle(3)
+    onEveryClient(own, "three of five from the guild")
+    -- One more guest makes it three of six.
+    local raid = KARTTEST.SnapshotRoster()
+    raid.roster.raid6 = { name = "Gast", guid = "Player-1096-0BEEF006", class = "MAGE" }
+    KARTTEST.RestoreRoster({ roster = raid.roster, isRaid = true, count = 6 })
+    T.eq(rolls(helm), 5, "exactly half is enough")
+    raid.roster.raid6 = nil
+    KARTTEST.RestoreRoster(raid)
+
+    fresh()
+    KARTTEST.inGuildGroup = false
+    guildmates(2)
+    kill(3441, { helm })
+    T.eq(rolls(helm), 0, "two of five: nobody rolls for the lead")
+    settle(30)
+    onEveryClient(nil, "two of five from the guild")
+    T.eq(said("Bramor", "Keine Council-Session"), 1, "and the lead hears why")
+
+    -- The yes stays with the kill when guests come before the list is there.
+    fresh()
+    KARTTEST.inGuildGroup = false
+    guildmates(3)
+    local kept = kill(3442, {})
+    guildmates(0)
+    KARTTEST.encounterDrops[3442] = { { lootListKey = 1, itemHyperlink = helm } }
+    settle(8)
+    T.eq(#bramor.KART.LCLoot.Queue() + (current(bramor) == kept and 1 or 0), 1, "a yes stays with its kill")
+    guildmates(0)
+end
+
 local ok, err = xpcall(function()
     local bramor, corvin, alric, sinja = by.Bramor, by.Corvin, by.Alric, by.Sinja
     local function item(id, name, class, sub, loc)
@@ -1307,6 +1353,7 @@ local ok, err = xpcall(function()
 
     HandOver(ring, helm)
     ListKeys(ring)
+    HalfGuild(helm)
 end, debug.traceback)
 restore()
 T.eq(ok, true, ok and "opening" or err)

@@ -114,7 +114,7 @@ read_globals = {
     "UnitHealth", "UnitHealthMax", "UnitHealthPercent", "UnitHealthMissing",
     "UnitGetTotalAbsorbs", "UnitGetTotalHealAbsorbs",
     "AbbreviateNumbers", "C_StringUtil", "C_CurveUtil", "CurveConstants",
-    "IsInRaid", "IsInGroup", "IsInGuild", "IsInGuildGroup", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
+    "IsInRaid", "IsInGroup", "IsInGuild", "IsInGuildGroup", "UnitIsInMyGuild", "IsInInstance", "GetNumGroupMembers", "GetNumSubgroupMembers",
     "Ambiguate", "GetGuildInfo", "PromoteToAssistant", "UninviteUnit",
     "ClearOverrideBindings", "SetOverrideBindingClick", "GetReadyCheckStatus", "ConfirmReadyCheck",
     "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetRaidDifficultyID", "GetDifficultyInfo",
