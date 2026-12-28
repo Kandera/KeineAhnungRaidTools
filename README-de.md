@@ -29,7 +29,7 @@ Fenster zur Raid-Vorbereitung:
 *   **Erweiterte Ansicht (Gear-Check):** Item-Level, fehlende Verzauberungen und Edelsteine, mit Tooltip für die Slots.
 *   **Flüchtige Taschen (Erweitert):** wie viele Kessel-Tränke und Fläschchen jeder KART-Spieler hat (`Pot / Fläsch`). **Taschen-Check** fragt die Raid danach und schreibt nichts in den Chat. Die Fläschchen-Spalte in der Ready-Check-Ansicht bleibt die Aura.
 *   **Waffenöl & KART Sync:** Versteckte Addon-Nachrichten lesen Öl auch, wenn der Spieler zu weit weg ist.
-*   **Haltbarkeit** von jedem Raider, der KART hat. Wer KART nicht hat, braucht weiter *LibDurability*. **Bericht** postet fehlende Buffs in Raid oder Gruppe; Umschalt-Klick auf Posten flüstert Fläschchen und Essen an alle, denen etwas fehlt.
+*   **Haltbarkeit** von jedem Raider, der KART hat. Wer KART nicht hat, braucht weiter *LibDurability*. **Bericht** postet fehlende Buffs in Raid oder Gruppe; Umschalt-Klick auf Posten flüstert Fläschchen und Essen an alle, denen etwas fehlt. Die Zahl neben dem Titel zählt, wem eins von beiden fehlt.
 *   Öffnet sich bei einer Bereitschaftsabfrage. Lässt sich deaktivieren, um CPU zu sparen; der Hintergrund-Sync (Öl/ilvl/Gear für andere) bleibt an.
 *   **Advanced** zeigt, ob RC, NSRT und WowUtils aktuell, veraltet oder fehlend sind. **Addon-Versionen prüfen** unter Settings schickt Raidern, die hinterherhinken, ein Fenster.
 *   Der freie Slot unter Buff Check öffnet Rollenabfrage, Umwandeln und Ping-Einschränkung.

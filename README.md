@@ -29,7 +29,7 @@ Raid-readiness window:
 *   **Extended View (Gear Check):** Item level, missing enchants and gems, with a tooltip for which slots.
 *   **Fleeting bags (Advanced):** how many cauldron potions and flasks each KART player has (`pots / flasks`). **Bag Check** asks the raid for those counts and does not post to chat. The Flask column on the ready-check view is still the aura.
 *   **Weapon Oil & KART Sync:** Hidden addon messages read oil even when the player is too far to inspect.
-*   **Durability** from each raider who has KART. A raider without KART still needs *LibDurability*. **Report** posts missing buffs to raid or party; Shift-click Report whispers flask and food to whoever is missing them.
+*   **Durability** from each raider who has KART. A raider without KART still needs *LibDurability*. **Report** posts missing buffs to raid or party; Shift-click Report whispers flask and food to whoever is missing them. The number beside the title counts who is without one of the two.
 *   Opens on a ready check. Can be disabled to save CPU; background sync (oil/ilvl/gear for others) stays on.
 *   **Advanced** shows whether RC, NSRT and WowUtils are current, outdated, or missing. **Check Addon Versions** on Settings sends a window to raiders who are behind.
 *   The empty slot under Buff Check opens Role Poll, Convert, and Restrict Pings.

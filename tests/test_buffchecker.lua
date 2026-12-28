@@ -1434,6 +1434,12 @@ do
     Render(lm)
     T.eq(lm.KART.BuffCheckFrame.okBanner:IsShown(), false,
         "a raid missing flasks does not show the all-ok banner")
+    local count = lm.KART.BuffCheckFrame.missingCount
+    T.eq(count:IsShown(), true, "it shows how many are missing something")
+    T.eq(tonumber((count:GetText():gsub("%D", ""))), #lm.KART.BuffRosterSnapshot.players,
+        "and counts a player without both once")
+    RaidSim.As(lm, function() lm.KART.UpdateBuffCheck(true) end)
+    T.eq(count:IsShown(), false, "the preview shows no count")
 end
 
 do
@@ -1455,6 +1461,7 @@ do
     local banner = lm.KART.BuffCheckFrame.okBanner:GetText() or ""
     T.truthy(banner:find("flask", 1, true) or banner:find("Fläsch", 1, true),
         "and names the consumables")
+    T.eq(lm.KART.BuffCheckFrame.missingCount:IsShown(), false, "nobody missing, so no count")
 end
 
 do

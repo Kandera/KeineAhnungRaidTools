@@ -69,6 +69,12 @@ function KART.CreateBuffCheckFrame()
     KART.UI:RegisterStrataFrame(f)
     KART.UI:AddShowFade(f)
     KART.UI:ApplyPopupChrome(f, { title = L.BC_TITLE })
+    -- How many raiders are without flask or food, beside the title.
+    f.missingCount = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.missingCount:SetPoint("LEFT", f.title, "RIGHT", 10, 0)
+    f.missingCount:SetTextColor(unpack(KART.WARNING))
+    KART.UI:RegisterLabel(f.missingCount)
+    f.missingCount:Hide()
 
     -- Header Labels
     local offsets = {35, 145, 185, 225, 265, 310, 355, 395, 445, 495, 545, 590, 635, 680}
@@ -623,6 +629,9 @@ end
 local function RefreshOkBanner(isPreview)
     local f = KART.BuffCheckFrame
     if not f or not f.okBanner then return end
+    local n = (isPreview or not IsInGroup()) and 0 or KART.CountListedFlaskFood()
+    f.missingCount:SetText(n > 0 and string.format(L.BC_MISSING_COUNT, n) or "")
+    f.missingCount:SetShown(n > 0)
     if isPreview or not IsInGroup() or not KART.ConsumablesComplete() then
         f.okBanner:Hide()
     else

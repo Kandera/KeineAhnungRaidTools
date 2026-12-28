@@ -162,6 +162,7 @@ KART.L_deDE = {
     BC_WHISPER_MISSING = "KART: dir fehlt %s",
     BC_REPORT_LATER = "Der Bericht wird nach dem Kampf gesendet.",
     BC_WHISPER_LATER = "%d Flüstern werden nach dem Kampf gesendet.",
+    BC_MISSING_COUNT = "%d ohne Fläschchen oder Essen",
     BC_ALL_CONSUMABLES_OK = "Alle haben Fläschchen und Essen.",
     STATUS_RAID = "im Raid",
     STATUS_FLASK_FOOD = "ohne Flask/Food",

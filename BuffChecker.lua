@@ -751,9 +751,14 @@ end
 function KART.CountMissingFlaskFood()
     if not IsInGroup() then return 0 end
     KART.ScanBuffRoster()
+    return KART.CountListedFlaskFood()
+end
+
+-- The same count from the last scan. The window has just scanned when it asks.
+function KART.CountListedFlaskFood()
     local seen, n = {}, 0
     for _, id in ipairs({ "flask", "food" }) do
-        for _, name in ipairs(KART.MissingBuffs[id] or {}) do
+        for _, name in ipairs(KART.MissingBuffs and KART.MissingBuffs[id] or {}) do
             if not seen[name] then
                 seen[name] = true
                 n = n + 1
