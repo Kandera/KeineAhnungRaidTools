@@ -169,6 +169,14 @@ local function endClick(client)
     return click(client, function(K) return K.LCPanel.EndButton() end)
 end
 
+-- The end with something still unawarded asks once more.
+local function endAnyway(client)
+    RaidSim.As(client, function()
+        KARTTEST.Click(client.KART.LCPanel.EndButton())
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
+    end)
+end
+
 local function rowStatus(client, key)
     local out
     RaidSim.As(client, function() out = client.KART.LCTrade.RowStatus(key) end)
@@ -329,10 +337,7 @@ local ok, err = xpcall(function()
     T.eq(rowStatus(bramor, keyTwo), "handed", "boss 2 is handed over")
     T.eq(endClick(bramor), true, "the lead ends session 2")
     onEveryClient(three, "boss 3")
-    RaidSim.As(bramor, function()
-        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
-        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
-    end)
+    endAnyway(bramor)
     settle()
     onEveryClient(nil, "after boss 3")
     for _, client in ipairs(sim.clients) do
@@ -355,10 +360,7 @@ local ok, err = xpcall(function()
     settle()
     locked = true
     RaidSim.ClearLog(sim)
-    RaidSim.As(bramor, function()
-        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
-        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
-    end)
+    endAnyway(bramor)
     settle()
     T.eq(current(alric), held, "the end waits out the next pull")
     locked = false
@@ -370,10 +372,7 @@ local ok, err = xpcall(function()
     -- An open and its own end in one burst leave the vote window closed.
     fresh()
     kill(3305, { helm })
-    RaidSim.As(bramor, function()
-        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
-        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
-    end)
+    endAnyway(bramor)
     settle()
     onEveryClient(nil, "opened and ended at once")
 
@@ -449,6 +448,44 @@ local ok, err = xpcall(function()
     settle(30)
     T.eq(waiting(bramor), 1, "a kill of the guild raid stays")
     T.eq(said("Bramor", "Keine Council-Session"), 0, "and is not reported skipped")
+
+    -- The same boss outside the guild while the raid's session is still open: the
+    -- game's list belongs to the later kill, by event and by timer.
+    fresh()
+    local ours = kill(3331, { helm })
+    settle(3)
+    local ourKey = dropKey(bramor, HELM)
+    KARTTEST.inGuildGroup = false
+    kill(3331, { helm })
+    settle(1)
+    won(3331, 1, alric.guid)
+    settle(25)
+    everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3331)
+    won(3331, 1, alric.guid)
+    settle(2)
+    T.eq(current(bramor), ours, "the raid's session is still open")
+    T.is_nil(bramor.KART.LCSession.Held(state(bramor), ourKey), "a skipped kill names no holder in it")
+    -- The boss again in the guild raid: its own winner counts again.
+    KARTTEST.inGuildGroup = true
+    local fresher = kill(3331, { ring })
+    settle(5)
+    endAnyway(bramor)
+    settle(3)
+    won(3331, 1, BRAMOR)
+    settle()
+    T.eq(current(bramor), fresher, "the next kill of that boss opens")
+    T.truthy(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, RING)), "and hears its winner")
+    -- Killed while someone else leads, then the lead comes back.
+    fresh()
+    kill(3331, { helm })
+    settle(3)
+    RaidSim.Promote(sim, "Merrit")
+    kill(3331, { helm })
+    RaidSim.Promote(sim, "Bramor")
+    won(3331, 1, alric.guid)
+    settle()
+    T.is_nil(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, HELM)),
+        "a kill under another lead names no holder either")
 
     -- ===== A kill that waits, and the group changes =====================================
     fresh()

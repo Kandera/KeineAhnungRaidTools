@@ -47,6 +47,9 @@ local warned = false
 local pending = {}
 local rolledByMe = {}
 local reading
+-- Encounters whose last kill is not, or not yet, the council's. The game keeps one list per
+-- encounter, so it no longer belongs to an earlier kill either.
+local foreign = {}
 -- Why a waiting kill did not open. Each reason is told once, until one opens.
 local waitTold = {}
 -- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
@@ -191,6 +194,7 @@ end
 -- The event carries an encounter id only. The kill clock is the one this
 -- client already stored for that encounter.
 local function KilledAtFor(encounterID)
+    if foreign[encounterID] then return nil end
     if reading and reading.encounterID == encounterID then
         return reading.killedAt
     end
@@ -248,7 +252,9 @@ local function FillWinners(kill, drops)
 end
 
 local function Rescan(encounterID, killedAt)
-    if not AmWriter() then return end
+    if not AmWriter() or foreign[encounterID] then return end
+    -- A later kill of the same boss is being read, so the list is that one's.
+    if reading and reading.encounterID == encounterID and reading.killedAt ~= killedAt then return end
     local kill = FindKill(encounterID, killedAt)
     if not kill then return end
     local raw = ReadDrops(encounterID)
@@ -333,7 +339,10 @@ local function TryRead(kill, attempt)
     local encounterID, killedAt = kill.encounterID, kill.killedAt
     chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
-    kill.guild = kill.guild or IsInGuildGroup()
+    if not kill.guild and IsInGuildGroup() then
+        kill.guild = true
+        foreign[encounterID] = nil
+    end
     local last = attempt + 1 >= READS
     local raw = kill.guild and ReadDrops(encounterID)
     if raw and #raw > 0 then
@@ -361,6 +370,7 @@ local function OnEncounterEnd(encounterID, _, _, _, success)
     -- A late history event of this kill must not land on an earlier kill of
     -- the same boss, which is what LFR after the raid would do.
     reading = nil
+    foreign[encounterID] = true
     if not AmWriter() or not IsInRaid() or not IsInInstance() then return end
     reading = { encounterID = encounterID, killedAt = GetServerTime() }
     TryRead(reading, 0)
@@ -790,6 +800,7 @@ function LCLoot.Reset()
     pending = {}
     rolledByMe = {}
     reading = nil
+    foreign = {}
     chained = {}
     missingTold = {}
     waitTold = {}
