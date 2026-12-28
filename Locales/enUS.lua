@@ -772,6 +772,7 @@ KART.L_enUS = {
     LC_TRADE_EMPTY = "No open handoffs.",
     LC_TRADE_WAITING = "Waiting for the handoff",
     LC_TRADE_AMBIGUOUS = "Could not match the handoff of %s.",
+    LC_TRADE_NOT_PLACED = "%s did not go into the trade window. Please put it in by hand.",
     LC_TRADE_SKIP = "Don't trade",
     LC_TRADE_SKIP_TIP = "Right-click: don't trade",
 }

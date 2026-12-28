@@ -162,13 +162,30 @@ local function BagTip(bag, slot)
     return C_TooltipInfo.GetBagItem(bag, slot) -- TooltipInfoDocumentation.lua:51
 end
 
+-- The seconds the game itself puts on its trade time line. Blizzard's documentation
+-- names the line type (12.1) but not the field, so without either the text is read.
+local function TypedSeconds(line)
+    local kinds = Enum.TooltipDataLineType
+    local wanted = kinds and kinds.TradeTimeRemaining
+    if not wanted or type(line) ~= "table" or KAUtil.IsSecret(line.type) or line.type ~= wanted then
+        return nil
+    end
+    local left = line.secondsLeft
+    if KAUtil.IsSecret(left) or type(left) ~= "number" then return nil end
+    return math.floor(left)
+end
+
 -- A number is the remaining seconds. false means the trade line was there and
 -- the clock did not parse. nil means the line is absent.
 function LCTrade.TradeReading(bag, slot)
-    local pattern = TradePattern()
-    if not pattern then return nil end
     local data = BagTip(bag, slot)
     if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    for i = 1, #data.lines do
+        local seconds = TypedSeconds(data.lines[i])
+        if seconds then return seconds end
+    end
+    local pattern = TradePattern()
+    if not pattern then return nil end
     local failed = false
     for i = 1, #data.lines do
         local line = data.lines[i]
@@ -191,6 +208,7 @@ end
 -- TRADE_* is registered only while kartCouncilActive is on. A missing clock
 -- stays empty. Nothing here writes 7200.
 local TRADE_SLOTS = 6
+local INSERT_TRIES, INSERT_PAUSE = 3, 0.5
 local SNAP_HOLD = 2
 local TRADE_EVENTS = {
     "TRADE_SHOW", "TRADE_CLOSED", "TRADE_REQUEST_CANCEL",
@@ -2307,8 +2325,16 @@ local function FreeSlots()
     return out
 end
 
+-- A chat line about one item. A plain find of "%s". "%%s" is two percent signs, so it never
+-- matches the slot and the line stays silent. A key with no slot must not reach format.
+local function NoteItem(key, link)
+    local line = TradeText(key)
+    if type(line) ~= "string" or not line:find("%s", 1, true) then return end
+    print("|cff00ff00KART:|r " .. string.format(line, tostring(link)))
+end
+
 local function PlaceOne(item, tradeSlot)
-    if InCombat() or type(item) ~= "table" then return false end
+    if type(item) ~= "table" or not SlotFree(tradeSlot) then return false end
     local pickup = C_Container and C_Container.PickupContainerItem
     local linkOf = C_Container and C_Container.GetContainerItemLink
     if type(pickup) ~= "function" or type(ClickTradeButton) ~= "function" then return false end
@@ -2328,15 +2354,24 @@ local function PlaceOne(item, tradeSlot)
     if activeTrade then activeTrade.pending[tradeSlot] = item end
     local okClick = pcall(ClickTradeButton, tradeSlot)
     cursorOwned = false
-    return okClick == true
+    -- A click that threw leaves what KART picked up on the cursor.
+    if not okClick and type(ClearCursor) == "function" then pcall(ClearCursor) end
+    return okClick
 end
 
-local function StepInsert(tok, item, slot)
+-- The cursor is busy while the player carries something, or while the game has not let
+-- go of the item before this one. Then the item waits a moment.
+local function StepInsert(tok, item, slot, try)
     if tok ~= tradeToken or not activeTrade then return end
     if not BlizzardTradeOpen() or InCombat() then return end
-    if type(CursorHasItem) == "function" and CursorHasItem() then return end
-    if not SlotFree(slot) then return end
-    PlaceOne(item, slot)
+    if PlaceOne(item, slot) then return end
+    if try == INSERT_TRIES then
+        NoteItem("LC_TRADE_NOT_PLACED", item.link)
+        return
+    end
+    stagger[#stagger + 1] = C_Timer.NewTimer(INSERT_PAUSE, function()
+        StepInsert(tok, item, slot, try + 1)
+    end)
 end
 
 local function BeginInsert(partner, queue, slots, n)
@@ -2347,7 +2382,7 @@ local function BeginInsert(partner, queue, slots, n)
     for i = 1, n do
         local item, slot, delay = queue[i], slots[i], 0.05 + 0.1 * (i - 1)
         stagger[i] = C_Timer.NewTimer(delay, function()
-            StepInsert(tok, item, slot)
+            StepInsert(tok, item, slot, 1)
         end)
     end
 end
@@ -2455,14 +2490,6 @@ local function DropLink(state, row)
     return drop.link
 end
 
--- A plain find of "%s". "%%s" is two percent signs, so it never matches the
--- slot and the line stays silent. A key with no slot must not reach format.
-local function NoteAmbiguous(link)
-    local line = TradeText("LC_TRADE_AMBIGUOUS")
-    if type(line) ~= "string" or not line:find("%s", 1, true) then return end
-    print("|cff00ff00KART:|r " .. string.format(line, link))
-end
-
 -- FindBag may have put another variant into the trade, by the same rule: never one
 -- that is the exact copy of another drop.
 local function OtherVariant(state, row, link)
@@ -2499,7 +2526,7 @@ local function ClaimRow(state, rows, link, claimed, partner, noted, other)
             if winner and guid ~= winner then
                 if not noted[link] then
                     noted[link] = true
-                    NoteAmbiguous(link)
+                    NoteItem("LC_TRADE_AMBIGUOUS", link)
                 end
                 return nil
             end

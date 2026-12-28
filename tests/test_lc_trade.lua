@@ -878,6 +878,106 @@ local ok, err = xpcall(function()
             "the slot event is what marks the item in trade")
     end)
 
+    -- ===== An item that does not get in at once ========================================
+    local function insertCase()
+        local said, wasPrint, wasClick = {}, bramor.env.print, _G.ClickTradeButton
+        bramor.env.print = function(text) said[#said + 1] = text end
+        local function open(name, n)
+            resetTrade()
+            refill()
+            openSession(name, n)
+            fillBags(n)
+            KARTTEST.tradePartnerUnit = "raid5"
+            tradeFrame.shown = true
+            said = {}
+        end
+        open("trade-busy", 1)
+        cursor, cleared = true, clears
+        fire("TRADE_SHOW")
+        KARTTEST.AdvanceTime(0.3)
+        T.eq(#picks, 0, "a cursor that carries something else is left alone")
+        cursor = false
+        KARTTEST.AdvanceTime(2)
+        T.eq(#clicks, 1, "the item goes in once the cursor is free")
+        T.eq(#said, 0, "and nothing is said")
+
+        open("trade-stuck", 1)
+        cursor = true
+        fire("TRADE_SHOW")
+        KARTTEST.AdvanceTime(10)
+        T.eq(#picks, 0, "a cursor that stays busy is never used")
+        T.eq(clears, cleared, "or cleared")
+        T.eq(#said, 1, "one line says so")
+        T.truthy(said[1] and said[1]:find("[Plate]", 1, true), "and names the item")
+
+        open("trade-taken", 1)
+        fire("TRADE_SHOW")
+        filled[1] = "|cff00ff00|Hitem:1::|h[Own]|h|r"
+        KARTTEST.AdvanceTime(10)
+        T.eq(#picks, 0, "a slot the player filled himself is not swapped")
+        T.eq(#said, 1, "and the line names what is left out")
+
+        -- The game lets go of the first item late, so the second one finds a busy cursor.
+        open("trade-lag-two", 2)
+        KARTTEST.tradeSlotLag = true
+        fire("TRADE_SHOW")
+        KARTTEST.AdvanceTime(0.3)
+        KARTTEST.tradeSlotLag, filled[1], cursor = nil, LINK, false
+        fire("TRADE_PLAYER_ITEM_CHANGED", 1)
+        KARTTEST.AdvanceTime(2)
+        T.deep_eq(clicks, { 1, 2 }, "both items are put in, each once")
+        T.eq(#said, 0, "without a line")
+
+        open("trade-closed", 1)
+        cursor = true
+        fire("TRADE_SHOW")
+        KARTTEST.AdvanceTime(0.3)
+        tradeFrame.shown = false
+        fire("TRADE_CLOSED")
+        KARTTEST.AdvanceTime(10)
+        T.eq(#said, 0, "a trade that closed meanwhile is not reported")
+
+        open("trade-throw", 1)
+        cleared = clears
+        _G.ClickTradeButton = function() error("no") end
+        fire("TRADE_SHOW")
+        KARTTEST.AdvanceTime(0.2)
+        T.eq(clears, cleared + 1, "an item KART picked up does not stay on the cursor")
+        _G.ClickTradeButton = wasClick
+        KARTTEST.AdvanceTime(2)
+        T.eq(#clicks, 1, "and the next try puts it in")
+        bramor.env.print = wasPrint
+    end
+    insertCase()
+
+    -- ===== The trade time from the typed tooltip line ===================================
+    local function typedLine()
+        local wasTip, wasEnum = C_TooltipInfo.GetBagItem, Enum.TooltipDataLineType
+        local line
+        C_TooltipInfo.GetBagItem = function() return { lines = { { leftText = "Plate" }, line } } end
+        local function reading(row)
+            line = row
+            local out
+            asBramor(function() out = bramor.KART.LCTrade.TradeReading(0, 1) end)
+            return out
+        end
+        local text = _G.BIND_TRADE_TIME_REMAINING:gsub("%%s", "2 " .. "hours")
+        local byText = reading({ leftText = text })
+        T.truthy(byText ~= nil, "the text alone is read")
+        T.eq(reading({ type = 36, secondsLeft = 90, leftText = text }), byText, "a client without the line type reads the text")
+        _G.Enum.TooltipDataLineType = { TradeTimeRemaining = 36 }
+        T.eq(reading({ type = 36, secondsLeft = 1234.7, leftText = "?" }), 1234, "the line's own seconds are used")
+        T.eq(reading({ type = 36, leftText = text }), byText, "without them the text is read")
+        T.is_nil(reading({ type = 35, secondsLeft = 90, leftText = "?" }), "another line's seconds are not the trade time")
+        KARTTEST.secretValues[90210] = true
+        T.eq(reading({ type = 36, secondsLeft = 90210, leftText = text }), byText, "a secret number is not read")
+        KARTTEST.secretValues[90210], KARTTEST.secretValues[36] = nil, true
+        T.is_nil(reading({ type = 36, secondsLeft = 5, leftText = "?" }), "a secret line type is not compared")
+        KARTTEST.secretValues[36] = nil
+        C_TooltipInfo.GetBagItem, _G.Enum.TooltipDataLineType = wasTip, wasEnum
+    end
+    typedLine()
+
     resetTrade()
     openSession("trade-seven", 7)
     fillBags(7)
