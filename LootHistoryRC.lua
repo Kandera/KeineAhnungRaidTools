@@ -47,6 +47,13 @@ function LH.ResetAwardState()
     for k in pairs(answeredAt) do answeredAt[k] = nil end
 end
 
+-- RC's own loot log leaves test awards out. RC ends a test right after its last award,
+-- so ask while the award is being made.
+local function RCTestMode()
+    local addon = _G.RCLootCouncil
+    return addon and addon.testMode and true or false
+end
+
 local function EntryOf(session)
     local ml = _G.RCLootCouncilML
     local loot = ml and ml.lootTable
@@ -171,7 +178,7 @@ function LH.Flush()
 end
 
 function LH.OnAwardSuccess(session, winner, status, link, responseText)
-    if not RCActive() then return end
+    if not RCActive() or RCTestMode() then return end
     stash = {
         session = session,
         entry = EntryOf(session),
@@ -280,7 +287,7 @@ local function TrackHistoryArgs(item, boss, reason, responseID, candData, owner)
 end
 
 function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, session, candData, owner)
-    if not RCActive() then return end
+    if not RCActive() or RCTestMode() then return end
     local item = link or ""
     if stash and session ~= nil and stash.session == session
         and stash.winner == (winner or "") and stash.item == item then

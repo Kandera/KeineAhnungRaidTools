@@ -147,4 +147,18 @@ BothHave(lead, other, "Ann Blade, Ann Helm, Bob Helm, Bob Helm, Dan Helm, Dan Ri
     "a re-award after the row was deleted is a new row")
 ml:EndSession()
 
+-- /rc test runs the same award path. RC logs nothing there, and the test ends right after the award.
+local before = Rows(lead)
+addon.testMode = true
+ml:StartSession({ BLADE })
+RaidSim.As(lead, function()
+    ml:Award(1, "Bob")
+    ml:EndSession()
+end)
+Settle(sim)
+BothHave(lead, other, before, "an award from RC's test mode is not stored")
+ml:StartSession({ BLADE })
+Award(sim, lead, ml, 1, "Bob")
+T.truthy(Rows(lead):find("Bob Blade", 1, true), "the next real award is stored")
+
 _G.RCLootCouncil, _G.RCLootCouncilML = savedCouncil, savedMl
