@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An error in the RC companion reaches the error window.** Each error once.
 
 ### Fixed
+- **A Northern Sky nickname that arrives late still counts.** Auto-promote picks it up, and so does the council list when KART sends the sheet automatically.
 - **Pasting one boss's note keeps the other bosses' Invite and Remove.** A button that cannot act is greyed out.
 - **RC's council is no longer emptied while none of its names is in the group yet.**
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**

@@ -509,6 +509,20 @@ function RC.PushCouncilToRC()
     CallMLMethod(ml, "SendCouncil")
 end
 
+-- A nickname arrived. RC hears about it only when it changes the council.
+function RC.PushCouncilIfChanged()
+    if not KART_Settings or not RC.IsActive() then return end
+    if not UnitIsGroupLeader("player") or not RC.IsRCLoaded() then return end
+    local addon = RC.GetAddon()
+    local held = addon.db and addon.db.profile and addon.db.profile.council
+    local guids = RC.ResolvedCouncilGUIDs()
+    local same = type(held) == "table" and #held == #guids
+    for i = 1, same and #guids or 0 do
+        if held[i] ~= guids[i] then same = false end
+    end
+    if not same then RC.PushCouncilToRC() end
+end
+
 function RC.ForcePushCouncil()
     local L = KART.L or {}
     if not RC.IsActive() then return false end

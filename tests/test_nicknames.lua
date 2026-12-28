@@ -1,0 +1,235 @@
+-- The council named by Northern Sky nickname, from the lead's field to a counted vote.
+-- The leader types nicknames. The GUIDs travel, so only the leader has to see them.
+-- A nickname can also arrive after the sheet went out: a new raider, or a new alt.
+
+local F = dofile("tests/raid_fixture.lua")
+local RaidSim = F.RaidSim
+
+local MERRIT = "Player-1096-0A1B2C3E"
+local CORVIN = "Player-1096-0A1B2C3F"
+local ALRIC = "Player-1096-0A1B2C40"
+local SINJA = "Player-1096-0A1B2C41"
+
+-- NSRT's own answers (NickNames.lua, NSAPI:GetName and UpdateNickNameDisplay): the character
+-- name when no nickname is known, and one callback per nickname. Its RegisterCallback wrapper
+-- always passes a fourth argument, so the handler gets that one first. The registry is the
+-- shipped CallbackHandler, the library NSRT uses.
+local nicks = {}
+local registry = {}
+local events = LibStub("CallbackHandler-1.0"):New(registry)
+local savedNSAPI = _G.NSAPI
+_G.NSAPI = {
+    GetName = function(_, unit)
+        local guid = UnitGUID(unit)
+        return guid and nicks[guid] or (UnitName(unit))
+    end,
+    RegisterCallback = function(target, event, callback, owner)
+        return registry.RegisterCallback(target, event, callback, owner)
+    end,
+}
+
+local sim, bramor, merrit, alric = F.NewRaid({
+    "LootCouncilSession.lua",
+    "LootCouncilComms.lua",
+    "LootCouncilRelevance.lua",
+    "LootCouncilLoot.lua",
+})
+local sinja, corvin = sim.byName.Sinja, sim.byName.Corvin
+-- Alric runs without Northern Sky.
+alric.env.NSAPI = false
+
+local function sheets() return #RaidSim.Sent(sim, "KA_SHEET") end
+local function council(client)
+    local saved = client.env.KART_Settings.lcSheet
+    return saved and saved.councilList or {}
+end
+local function wait(seconds)
+    for _, client in ipairs(sim.clients) do client.CTL.avail = client.CTL.BURST end
+    KARTTEST.AdvanceTime(seconds)
+end
+local function learn(guid, nick)
+    nicks[guid] = nick
+    RaidSim.As(bramor, function()
+        events:Fire("NSRT_NICKNAME_UPDATED", false, "raid1", "x", "y", nil, nick)
+    end)
+end
+
+local ok, err = xpcall(function()
+    -- ===== Known nicknames: the field, the sheet, the vote -------------------------------
+    nicks[ALRIC] = "Ricky"
+    nicks[SINJA] = "Éclair"
+    local lead = bramor.env.KART_Settings
+    lead.rcCouncilMembers = "ricky; éCLAIR"
+    lead.lcSheet = { council = true, own = true }
+    RaidSim.As(bramor, function() bramor.KART.RC.OnRosterUpdate() end)
+    T.eq(sheets(), 1, "the forming raid gets one sheet")
+    for _, client in ipairs({ merrit, corvin, alric, sinja }) do
+        T.deep_eq(council(client), { ALRIC, SINJA },
+            "the nicknames reach " .. client.name .. " as players")
+    end
+
+    local hash
+    RaidSim.As(bramor, function() hash = bramor.KART.LC.SheetHash() end)
+    local LCSession = bramor.KART.LCSession
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.Broadcast({
+            kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "nick",
+            encounter = 3313, killedAt = 7000,
+            drops = { { itemID = 251101, copy = 1, link = "|cffa335ee|Hitem:251101::::::::80:::::|h[Drop]|h|r" } },
+            raid = { UnitGUID("player"), MERRIT, CORVIN, ALRIC, SINJA },
+            writer = UnitGUID("player"), sheetHash = hash,
+        }), true, "the session opens")
+    end)
+    local drop = LCSession.DropKey(251101, 1, 3313, 7000)
+    wait(1)
+    local function vote(client)
+        local sent
+        RaidSim.As(client, function()
+            sent = client.KART.LC.SendFree({
+                kind = "CL_BALLOT", dropKey = drop, candidate = CORVIN, senderNo = 1,
+            })
+        end)
+        return sent
+    end
+    T.eq(vote(alric), true, "a member without Northern Sky votes")
+    T.eq(vote(sinja), true, "a member named by an accented nickname votes")
+    T.eq(vote(corvin), false, "a raider who is not on the list does not")
+    wait(1)
+    for _, client in ipairs({ bramor, merrit, alric }) do
+        local by = client.KART.LC.State().ballots[drop] or {}
+        T.truthy(by[ALRIC] and by[SINJA], client.name .. " counts both votes")
+        T.is_nil(by[CORVIN], client.name .. " counts nobody else")
+    end
+    for _, client in ipairs(sim.clients) do
+        RaidSim.As(client, function() client.KART.LC.Reset() end)
+    end
+
+    -- ===== A nickname that arrives after the sheet ----------------------------------------
+    lead.rcCouncilMembers = "Ricky;Eclair;Corvi"
+    nicks[SINJA] = nil
+    wait(10)
+    RaidSim.As(bramor, function()
+        bramor.KART.LC.PublishSheet({ council = true, own = true })
+        bramor.KART.WatchNicknames()
+        bramor.KART.WatchNicknames()
+    end)
+    T.deep_eq(council(merrit), { ALRIC }, "an unknown nickname is left off the sheet")
+    local registered = 0
+    for _ in pairs(events.events.NSRT_NICKNAME_UPDATED) do registered = registered + 1 end
+    T.eq(registered, 1, "a second registration does not add a second listener")
+
+    local before = sheets()
+    learn(MERRIT, "Nobody")
+    wait(10)
+    T.eq(sheets(), before, "a nickname outside the field sends nothing")
+
+    learn(SINJA, "Eclair")
+    learn(CORVIN, "Corvi")
+    wait(10)
+    T.eq(sheets(), before + 1, "two late nicknames cost one sheet")
+    T.deep_eq(council(merrit), { ALRIC, SINJA, CORVIN }, "and both players are on it")
+    wait(10)
+    T.eq(sheets(), before + 1, "and it is not sent again")
+
+    -- No callback at all: the next roster event finds the name too.
+    lead.rcCouncilMembers = "Ricky;Merry"
+    RaidSim.As(bramor, function() bramor.KART.LC.PublishSheet({ council = true, own = true }) end)
+    nicks[MERRIT] = "Merry"
+    before = sheets()
+    RaidSim.As(bramor, function() bramor.KART.RC.OnRosterUpdate() end)
+    wait(10)
+    T.eq(sheets(), before + 1, "a roster event picks up a late nickname")
+    T.deep_eq(council(corvin), { ALRIC, MERRIT }, "and the raid has the player")
+
+    -- Combat holds it. Leaving combat sends it.
+    lead.rcCouncilMembers = "Ricky;Merry;Late"
+    before = sheets()
+    KARTTEST.inCombat = true
+    learn(SINJA, "Late")
+    wait(10)
+    T.eq(sheets(), before, "combat holds the sheet")
+    KARTTEST.inCombat = false
+    RaidSim.As(bramor, function() bramor.KART.LC.FlushAutoSend() end)
+    T.eq(sheets(), before + 1, "leaving combat sends it")
+    T.deep_eq(council(corvin), { ALRIC, MERRIT, SINJA }, "with the late name")
+
+    -- The automatic send is the lead's own switch, and a raider never sends.
+    lead.lcAutoSendSheet = false
+    lead.rcCouncilMembers = "Ricky;Merry;Late;Corvi2"
+    learn(CORVIN, "Corvi2")
+    wait(10)
+    T.eq(sheets(), before + 1, "a lead who sends by hand is not overruled")
+    lead.lcAutoSendSheet = true
+    merrit.env.KART_Settings.rcCouncilMembers = "Corvi2"
+    RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
+    wait(10)
+    T.eq(sheets(), before + 1, "a raider's own field sends nothing")
+
+    -- A new lead forwards the sheet that arrived, once, and not the names in their own field.
+    RaidSim.Promote(sim, "Merrit")
+    RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
+    wait(10)
+    RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
+    wait(10)
+    T.eq(sheets(), before + 2, "a new lead forwards the sheet once")
+    T.deep_eq(council(corvin), { ALRIC, MERRIT, SINJA }, "with the list it came with")
+    RaidSim.Promote(sim, "Bramor")
+
+    -- ===== The RC path -----------------------------------------------------------------------
+    for _, client in ipairs(sim.clients) do client.env.KART_Settings.kartCouncilActive = false end
+    lead.lcSheet = { council = false, own = true }
+    local pushes = 0
+    local rc = bramor.KART.RC
+    local savedLoaded, savedAddon, savedMl = rc.IsRCLoaded, rc.GetAddon, _G.RCLootCouncilML
+    local addon = { db = { profile = { council = {} } } }
+    rc.IsRCLoaded = function() return true end
+    rc.GetAddon = function() return addon end
+    _G.RCLootCouncilML = {
+        UpdateGroupCouncil = function() end,
+        SendCouncil = function() pushes = pushes + 1 end,
+    }
+    lead.rcCouncilMembers = "Ricky;Newbie"
+    -- The first pass on this path sends the off sheet, and turning the path off is a roster pass.
+    RaidSim.As(bramor, function() rc.OnRosterUpdate() end)
+    wait(10)
+    pushes = 0
+    RaidSim.As(bramor, function() rc.PushCouncilToRC() end)
+    T.deep_eq(addon.db.profile.council, { ALRIC }, "RC has the known nickname")
+    learn(MERRIT, "Someone")
+    wait(10)
+    T.eq(pushes, 1, "an unrelated nickname does not push RC's council")
+    learn(CORVIN, "Newbie")
+    wait(10)
+    T.eq(pushes, 2, "a late nickname pushes RC's council once")
+    T.deep_eq(addon.db.profile.council, { ALRIC, CORVIN }, "with the late player")
+    rc.IsRCLoaded, rc.GetAddon, _G.RCLootCouncilML = savedLoaded, savedAddon, savedMl
+
+    -- ===== Auto-promote ---------------------------------------------------------------------
+    lead.promoteNames = "Helper"
+    KARTTEST.promoted = {}
+    RaidSim.As(bramor, function() bramor.KART.UpdateCache() end)
+    local passes, promote = 0, bramor.KART.HandleAutoPromote
+    bramor.KART.HandleAutoPromote = function() passes = passes + 1 return promote() end
+    learn(MERRIT, "Other")
+    learn(SINJA, "Helper")
+    wait(10)
+    bramor.KART.HandleAutoPromote = promote
+    T.eq(passes, 1, "a burst of nicknames is one pass")
+    T.eq(#KARTTEST.promoted, 1, "a late nickname on the promote list gets assistant")
+
+    -- An NSRT without the callback, and none at all.
+    bramor.env.NSAPI = { GetName = _G.NSAPI.GetName }
+    RaidSim.As(bramor, function() bramor.KART.WatchNicknames() end)
+    bramor.env.NSAPI = false
+    RaidSim.As(bramor, function() bramor.KART.WatchNicknames() end)
+end, debug.traceback)
+
+KARTTEST.inCombat = false
+_G.NSAPI = savedNSAPI
+for _, client in ipairs(sim.clients) do
+    client.KART.LCLoot.Reset()
+    client.env.KART_Settings.kartCouncilActive = false
+    client.env.KART_Settings.lcSheet = nil
+    RaidSim.As(client, function() client.KART.LC.SyncBound() end)
+end
+if not ok then error(err, 0) end

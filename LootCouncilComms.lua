@@ -1596,6 +1596,22 @@ local function RosterNow()
     return set
 end
 
+-- The lead's own field resolves to somebody the last sheet left out: a Northern Sky
+-- nickname that arrived after the send. A member who left the raid does not count,
+-- and a received sheet keeps the list it came with.
+local function CouncilGrew()
+    local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
+    if type(saved) ~= "table" or saved.own ~= true or saved.council ~= true then return false end
+    local sent = {}
+    for _, guid in ipairs(type(saved.councilList) == "table" and saved.councilList or {}) do
+        sent[guid] = true
+    end
+    for _, guid in ipairs(SnapshotCouncil() or {}) do
+        if not sent[guid] then return true end
+    end
+    return false
+end
+
 local function HasNewGuid(prev, now)
     for guid in pairs(now) do
         if not prev[guid] then return true end
@@ -1711,7 +1727,7 @@ local function ScheduleQuiet()
         if epoch ~= quietEpoch then return end
         if not IsInRaid() or not AutoReady() then return end
         local now = RosterNow()
-        if next(sentRoster) and not HasNewGuid(sentRoster, now) then return end
+        if next(sentRoster) and not HasNewGuid(sentRoster, now) and not CouncilGrew() then return end
         DispatchAuto()
     end)
 end
@@ -1736,7 +1752,8 @@ local function DropForeignSheet()
     ApplyCouncilFlag(false)
 end
 
--- Raid form and a new lead send at once. A new guid waits five quiet seconds.
+-- Raid form and a new lead send at once. A new guid, or a council name that only
+-- now resolves, waits five quiet seconds.
 -- Leaving the raid forgets the roster and a received sheet, so the next raid
 -- sends again from whatever this client actually saved.
 function LC.ConsiderAutoSend()
@@ -1763,7 +1780,7 @@ function LC.ConsiderAutoSend()
         DispatchAuto()
         return
     end
-    if HasNewGuid(sentRoster, now) then ScheduleQuiet() end
+    if HasNewGuid(sentRoster, now) or CouncilGrew() then ScheduleQuiet() end
 end
 
 function LC.FlushAutoSend()

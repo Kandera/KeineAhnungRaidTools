@@ -92,7 +92,7 @@ The same folder loads there as **KART Forever**. What differs:
 
 ## Requirements
 
-*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — shared notes (Notes tab) and nicknames for auto-promote and the RC council list. Character names still work when a nickname is absent.
+*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — shared notes (Notes tab) and nicknames for auto-promote and the council list on both loot paths. A nickname that arrives late is picked up on its own. Character names still work when a nickname is absent.
 *   **RCLootCouncil** — loot council on the default path. The KART path does not need it.
 *   **WowUtils addon** — RC voting-frame columns.
 *   **WowUtils Bridge** — WowUtils' data pipe (not the KART Companion tray app).

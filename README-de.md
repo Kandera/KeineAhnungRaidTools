@@ -92,7 +92,7 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 
 ## Voraussetzungen
 
-*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — Shared Notes (Notes-Tab) und Nicknames für Auto-Promote und die RC-Council-Liste. Charakternamen gelten, wenn kein Nickname da ist.
+*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — Shared Notes (Notes-Tab) und Nicknames für Auto-Promote und die Council-Liste auf beiden Loot-Wegen. Ein Nickname, der spät ankommt, wird von selbst übernommen. Charakternamen gelten, wenn kein Nickname da ist.
 *   **RCLootCouncil** — Loot Council auf dem Standardweg. Der KART-Weg braucht es nicht.
 *   **WowUtils-Addon** — Spalten im RC-Abstimmungsfenster.
 *   **WowUtils-Bridge** — WowUtils-Datenpipe (nicht die KART-Companion-Tray-App).

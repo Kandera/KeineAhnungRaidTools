@@ -37,6 +37,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Jeder Fehler einmal.
 
 ### Behoben
+- **Ein Northern-Sky-Nickname, der spät ankommt, zählt trotzdem.** Auto-Promote übernimmt ihn, und die Council-Liste auch, wenn KART das Blatt automatisch sendet.
 - **Die Notiz eines Bosses einzufügen lässt Einladen und Entfernen der anderen Bosse stehen.** Ein Knopf ohne Wirkung ist ausgegraut.
 - **Das RC-Council wird nicht mehr geleert, solange noch keiner der Namen in der Gruppe ist.**
 - **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf stört den Buff-Check nicht mehr.**

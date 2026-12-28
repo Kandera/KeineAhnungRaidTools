@@ -154,6 +154,8 @@ do
         "late-loaded BigWigs or DBM re-hooks the break timer")
     T.truthy(other and other:find("KART.RegisterNeighborAddons()", 1, true),
         "late-loaded neighbors re-register on the hello")
+    T.truthy(at("KART.WatchNicknames()") and other and other:find("KART.WatchNicknames()", 1, true),
+        "nicknames are watched whether Northern Sky loads before KART or after")
     local loaded = Handler("OnAddonLoaded")
     T.truthy(loaded and loaded:find("if arg1 == addonName then", 1, true)
         and loaded:find("else", 1, true)
