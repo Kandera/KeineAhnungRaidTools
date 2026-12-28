@@ -31,6 +31,16 @@ T.eq(KAUtil.GetItemString(COMMA_BONUS),
     "item:249326::::::::80:268::14:8:11946,10390,12043,10255,1540,10879,11996:::::",
     "GetItemString keeps a comma-separated bonus list whole")
 
+-- SameItem: uniqueID, linkLevel and specializationID are left out of the compare, nothing else.
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub("::80:268:", ":7001:81:270:"))), true,
+    "SameItem ignores uniqueID, level and specialization")
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub("11996", "11997"))), false, "SameItem keeps the bonus ids")
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub(":14:8:", ":15:8:"))), false, "SameItem keeps the context")
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub("249326", "249327"))), false, "SameItem keeps the item id")
+T.eq(KAUtil.SameItem(COMMA_BONUS, nil), false, "SameItem of nothing is false")
+T.eq(KAUtil.SameItem(nil, nil), false, "SameItem of two missing links is false")
+T.eq(KAUtil.SameItem("|cff00ff00A|r", "|cff00ff00B|r"), false, "SameItem of two non-links is false")
+
 -- EachItemLink -------------------------------------------------------------------------
 local function collectLinks(text)
     local out = {}

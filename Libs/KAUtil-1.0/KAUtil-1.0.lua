@@ -3,7 +3,7 @@
 -- set of fault texts CallReported has already handed to the error handler, the chat
 -- gate bound at load, the chat lines SendChat is holding until that gate opens, and
 -- the report click token BeginHeldReport last issued for each channel.
-local MAJOR, MINOR = "KAUtil-1.0", 10
+local MAJOR, MINOR = "KAUtil-1.0", 11
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -185,6 +185,26 @@ end
 -- drops the bonus list cannot tell that base version from the drop either.
 function KAUtil.GetItemString(link)
     return KAUtil.IsRealItemLink(link) and link:match("|H(item:[^|]+)|h") or nil
+end
+
+-- uniqueID, linkLevel and specializationID change between the link of the loot list and the link
+-- of the same item in the bags or in the trade window. Bonus ids (difficulty, variant) stay.
+local NEUTRALIZE = "^item:(%d*):(%d*):(%d*):(%d*):(%d*):(%d*):(%d*):%d*:%d*:%d*:"
+local NEUTRALIZE_TO = "item:%1:%2:%3:%4:%5:%6:%7::::"
+
+local function Neutralized(link)
+    local s = KAUtil.GetItemString(link)
+    if not s then return nil end
+    return (s:gsub(NEUTRALIZE, NEUTRALIZE_TO):gsub(":+$", ""))
+end
+
+-- Whether two links are the same drop in the same variant. Comparing the full string never
+-- matches a loot link with its bag copy. Comparing the itemID alone takes the wrong variant.
+function KAUtil.SameItem(a, b)
+    if type(a) ~= "string" or type(b) ~= "string" then return false end
+    if a == b then return true end
+    local sa, sb = Neutralized(a), Neutralized(b)
+    return sa ~= nil and sa == sb
 end
 
 -- Iterates every complete item hyperlink found in text, in the order they appear. Matches
