@@ -599,6 +599,7 @@ KART.L_enUS = {
     LC_PASS_NOT_INSTANCE = "you are not in the holder's instance",
     LC_PASS_HOLDER_UNKNOWN = "the item holder cannot be read",
     LC_UNCLEAR_DROPS = "Unclear drops were counted for this kill: %s",
+    LC_UNREAD_DROPS = "Drops the game did not show, missing from the council for this kill: %d",
 
     -- Council windows. The pass index stays 1 until the sheet names its buttons.
     LC_VOTE_TITLE = "Council vote",

@@ -73,7 +73,7 @@ KART ergänzt drei Hooks auf dem RC-Weg:
 *   **Award-Weiterleitung:** Council klickt Award in RC; KART flüstert dem Raidlead, dessen Client RCs `Award()` aufruft, während der Lead weiter handelt.
 *   **Trade-Erinnerung für Gewinner:** Wenn du ein Item gewinnst, listet ein kleines Fenster, was dir noch zusteht, damit du zum Lead laufen kannst. Eine Zeile fällt weg, sobald du das Item im Trade wirklich bekommst. Der Lead nutzt weiter RCs Trade-UI. Schalter im Loot-Reiter (standardmäßig an); `/kart owed` öffnet die Liste erneut.
 
-In dieser Gilde ist KART raidpflichtig. Auf dem Standardweg brauchen die anderen weiterhin RCLootCouncil und WowUtils (Addon + Bridge). Die alte Desktop-App **KART Companion** ist eingestellt; das ist nicht die WowUtils-Bridge.
+In dieser Gilde ist KART raidpflichtig. Auf dem Standardweg brauchen die anderen weiterhin RCLootCouncil und WowUtils (Addon + Bridge). Die Desktop-App **KART Companion** nutzt nur der Maintainer privat, um die Loot-Historie mit WowUtils auszutauschen. Raider brauchen sie nicht, und sie ist nicht die WowUtils-Bridge.
 
 ### 8. Anpassung (Settings)
 *   Farben, Transparenz, Schriftarten. Fenster und Textfelder schließen oder abwählen mit ESC.
@@ -95,7 +95,7 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 *   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — Shared Notes (Notes-Tab) und Nicknames für Auto-Promote und die RC-Council-Liste. Charakternamen gelten, wenn kein Nickname da ist.
 *   **RCLootCouncil** — Loot Council auf dem Standardweg. Der KART-Weg braucht es nicht.
 *   **WowUtils-Addon** — Spalten im RC-Abstimmungsfenster.
-*   **WowUtils-Bridge** — WowUtils-Datenpipe (nicht die eingestellte KART-Companion-Tray-App).
+*   **WowUtils-Bridge** — WowUtils-Datenpipe (nicht die KART-Companion-Tray-App).
 
 ## Slash-Befehle
 
