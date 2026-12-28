@@ -258,8 +258,12 @@ T.eq(#KART_LootHistory, 0, "rows from a lower epoch are deleted")
 T.eq(LH.Checksum(), 0, "deleted ids leave the checksum")
 
 KARTTEST.activeUnit = "raid1"
+local clearedFrom = GetServerTime()
 T.eq(LH.Clear(), true, "the leader can clear")
-T.eq(KART_LootHistoryEpoch, 3, "clear bumps the epoch by one")
+T.truthy(KART_LootHistoryEpoch >= clearedFrom, "clear stores the server time as the epoch")
+local firstClear = KART_LootHistoryEpoch
+LH.Clear()
+T.truthy(KART_LootHistoryEpoch > firstClear, "a second clear in the same second still counts up")
 
 -- Catch-up --------------------------------------------------------------------------------
 KARTTEST.SetRaid({

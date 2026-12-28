@@ -541,7 +541,7 @@ end
 local function NoteAward(ev)
     local LH = KART.LH
     if not LH or not LH.Put or not Guid(ev.dropKey) then return end
-    if type(ev.awardedAt) ~= "number" then return end
+    if type(ev.awardedAt) ~= "number" or LH.BeforeClear(ev.awardedAt) then return end
     local _, epoch = LH.EnsureStore()
     LH.Put({
         id = ev.dropKey,
@@ -582,7 +582,7 @@ local function NoteCorrected(ev)
         return
     end
     local LH = KART.LH
-    if not LH or not LH.Put then return end
+    if not LH or not LH.Put or LH.AwardCleared(state, id) then return end
     local drop = state.drops and state.drops[id]
     local item = type(drop) == "table" and type(drop.link) == "string" and drop.link or ""
     LH.Put({

@@ -1,7 +1,8 @@
 -- RC capture and the LH_* sync for the loot history.
 -- The store, the filter, the window, and the JSON export stay in LootHistory.lua.
 -- This file loads after that one. Off means off: while the KART council is the
--- loot path, these listeners return and do not write the log.
+-- loot path, these listeners return and do not write the log. The leader's
+-- clear is the exception: it empties the history on both paths.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 local LH = KART.LH
@@ -361,8 +362,8 @@ function LH.AcceptRepl(payload, ctx)
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
 end
 
+-- Runs on both paths. Only the leader's word counts.
 function LH.AcceptEpoch(payload, ctx)
-    if not RCActive() then return end
     local epoch = tonumber(payload)
     if not epoch or not SenderIsLeader(ctx) then return end
     local _, mine = LH.EnsureStore()
@@ -389,17 +390,17 @@ function LH.AcceptDelete(payload, ctx)
     LH.Forget(id)
 end
 
+-- The new epoch is the server time, not a count. Counts drift apart between
+-- clients, and one that is ahead would refuse the clear.
 function LH.Clear()
     if not KART.UnitLeads("player") then return false end
     local _, epoch = LH.EnsureStore()
-    local nextEpoch = epoch + 1
+    local nextEpoch = math.max(epoch + 1, GetServerTime())
     KART_LootHistoryEpoch = nextEpoch
     for i = #KART_LootHistory, 1, -1 do
         if (KART_LootHistory[i].epoch or 1) < nextEpoch then table.remove(KART_LootHistory, i) end
     end
-    if RCActive() then
-        KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
-    end
+    KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
     return true
 end
