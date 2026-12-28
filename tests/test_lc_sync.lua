@@ -1042,7 +1042,20 @@ do
         client.env.KART_LootHistoryEpoch = i == 4 and 9 or i
     end
     T.eq(broadcast(merrit, bothDrops()), true, "the clear session opens")
+    -- An open history window paints each change of the log. painted holds the
+    -- number of rows it could show at each paint.
+    local function openHistory(client)
+        local LH, painted = client.KART.LH, {}
+        local window, refresh, layout = LH.historyWindow, LH.Refresh, LH.Layout
+        LH.historyWindow = { IsShown = function() return true end }
+        LH.Refresh = function() painted[#painted + 1] = rowsOf(client) end
+        LH.Layout = function() end
+        return painted, function() LH.historyWindow, LH.Refresh, LH.Layout = window, refresh, layout end
+    end
+    local painted, closeHistory = openHistory(bramor)
     T.eq(broadcast(merrit, given(2, KEY)), true, "the first drop is awarded")
+    T.eq(painted[#painted], 1, "an open history shows the new award at once")
+    closeHistory()
     for _, client in ipairs(sim.clients) do
         T.eq(rowsOf(client), 1, client.name .. " has the award before the clear")
     end
@@ -1113,11 +1126,14 @@ do
     T.truthy(historyId(corvin, KEY2), "the later award is still there after the reload")
 
     -- Taken back and awarded again is a new award.
+    painted, closeHistory = openHistory(bramor)
     T.eq(broadcast(merrit, {
         kind = "CL_TAKEN_BACK", logNo = logNo + 1, generation = 1, sessionId = "clear", dropKey = KEY,
     }), true, "the cleared award is taken back")
     T.eq(broadcast(merrit, given(logNo + 2, KEY, { awardedAt = cut + 6 })), true, "and awarded again")
     T.truthy(historyId(bramor, KEY), "the new award of a cleared drop is logged")
+    T.eq(table.concat(painted, " "), "1 2", "an open history follows the take-back and the new award")
+    closeHistory()
 
     -- The clear can arrive after an award that was made later: its send was
     -- refused and repeated. The later award stays, the earlier one goes.
