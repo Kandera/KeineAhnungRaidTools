@@ -377,6 +377,21 @@ local ok, err = xpcall(function()
     settle()
     onEveryClient(nil, "opened and ended at once")
 
+    -- Two kills while the game still shows no list for either.
+    fresh()
+    local early = kill(3323, {})
+    settle()
+    local late = kill(3324, {})
+    onEveryClient(nil, "two kills without a list yet")
+    KARTTEST.encounterDrops[3323] = { { lootListID = 1, itemHyperlink = helm } }
+    KARTTEST.encounterDrops[3324] = { { lootListID = 1, itemHyperlink = ring } }
+    settle(3)
+    onEveryClient(early, "the first of two quick kills")
+    T.eq(waiting(bramor), 1, "the second one waits")
+    decide(alric, corvin, HELM)
+    endClick(bramor)
+    onEveryClient(late, "the second of two quick kills")
+
     -- ===== Kills that open nothing ======================================================
     fresh()
     kill(3306, { helm }, 0)

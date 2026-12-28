@@ -24,7 +24,8 @@ local AceComm = LibStub("AceComm-3.0")
 -- so a client that is off stores the sheet and registers no council traffic.
 -- The hidden frame restores the saved session on login and on a UI reload,
 -- and writes it on PLAYER_LOGOUT. That restore does not ask, does not send
--- LC_ACTIVE, and does not answer HELLO.
+-- LC_ACTIVE, and does not answer HELLO. A waiting kill may open its session
+-- three seconds later (LCLoot.Start).
 
 local PREFIX = "KARTCL"
 local BULK = "KARTCLB"

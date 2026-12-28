@@ -14,8 +14,8 @@ local KASC = LibStub("KASC-1.0")
 -- drops, queues the kill and opens its session. A kill that finds a session
 -- still open waits, and opens when that one ends.
 -- START_LOOT_ROLL never opens one and never writes a council answer.
--- The item holder rolls Need, then Transmog, then Greed, and only inside a
--- guild instance. Transmog replaces the Greed button. The holder never Passes.
+-- The item holder rolls Need, then Transmog, then Greed, and only in a
+-- guild raid instance. Transmog replaces the Greed button. The holder never Passes.
 -- Everyone else passes only when every safety check holds. One line names
 -- the reason, once per kill.
 -- No visible frame. The listener registers only while the switch is on.
@@ -24,7 +24,8 @@ local KASC = LibStub("KASC-1.0")
 -- LOOT_HISTORY_UPDATE_ENCOUNTER reads the kill's list the same way.
 -- An event only reads earlier. The timers below always run as the net.
 -- Waiting kills are saved with the session on logout. A reload arms one
--- three-second read when a winner is still missing, and only for the distributor.
+-- three-second read when a winner is still missing, and only for the distributor,
+-- and one three-second start when a kill is waiting.
 
 local TTL = 3 * 3600
 local READS = 8
