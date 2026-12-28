@@ -709,6 +709,8 @@ end
 
 -- One trailing refresh for a burst. An open in the burst still opens; an end
 -- still closes the vote window. A later answer does not cancel either.
+-- A waiting kill opens right behind the end of the session before it, so an end
+-- closes the window first, unless the session that is current now has ended.
 local pokeEpoch = 0
 local sawOpen, sawEnd = false, false
 
@@ -723,8 +725,11 @@ local function FireWindows()
         if windows.RefreshShown then windows.RefreshShown() end
         return
     end
+    local state = LC.State()
+    local over = not state or state.closed == true
+    if ended and open and not over and windows.OnEnd then windows.OnEnd() end
     if open and windows.OnOpen then windows.OnOpen() end
-    if ended and windows.OnEnd then windows.OnEnd() end
+    if ended and over and windows.OnEnd then windows.OnEnd() end
     if windows.RefreshShown then windows.RefreshShown() end
 end
 
