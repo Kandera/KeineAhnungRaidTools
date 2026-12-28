@@ -262,7 +262,7 @@ local function CouncilRows(filter)
     if session and session.Award and type(state) == "table" and type(state.drops) == "table" then
         for key, drop in pairs(state.drops) do
             local award = session.Award(state, key)
-            if award and not LH.AwardCleared(state, key) then
+            if award and not LH.AwardCleared(state, key) and not LH.IsDeleted(key) then
                 seen[key] = true
                 local row = LiveRow(epoch, key, drop, award, state)
                 if KeepWinner(row, want) then out[#out + 1] = row end

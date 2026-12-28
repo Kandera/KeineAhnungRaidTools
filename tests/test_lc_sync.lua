@@ -1169,3 +1169,58 @@ do
     end
     reset()
 end
+
+-- A row of the open session deleted with x: gone from the window and from the next export, also
+-- after a correction. Taken back and awarded again is a new award.
+do
+    reset()
+    sheet(MERRIT)
+    flag(true)
+    broadcast(merrit, opened("deleted", MERRIT, 1))
+    local function step(kind, logNo, fields)
+        local ev = { kind = kind, logNo = logNo, generation = 1, sessionId = "deleted", dropKey = KEY }
+        for k, v in pairs(fields or {}) do ev[k] = v end
+        T.eq(broadcast(merrit, ev), true, kind .. " " .. logNo .. " is sent")
+    end
+    local function waiting(client)
+        local n = 0
+        RaidSim.As(client, function() n = #client.KART.LH.UnexportedEntries() end)
+        return n
+    end
+    local give = { winnerGUID = CORVIN, reason = REASON, holderGUID = BRAMOR, item = ITEM_TEXT,
+        awardedAt = GetServerTime() }
+    step("CL_GIVEN", 2, give)
+    T.truthy(historyRow(bramor), "the award is shown")
+    RaidSim.As(bramor, function() bramor.KART.LH.DeleteEntry(KEY) end)
+    T.is_nil(historyRow(bramor), "a deleted row of the open session leaves the window")
+    T.truthy(historyRow(alric), "a raider who did not delete it keeps the row")
+    step("CL_CORRECTED", 3, { winnerGUID = ALRIC, reason = REASON })
+    T.is_nil(historyRow(bramor), "a correction does not bring the deleted row back")
+    T.eq(waiting(bramor), 0, "nor into the next export")
+    T.eq(historyRow(alric).winner, "Alric", "the raider who kept it has the correction")
+
+    -- A reload asks for the log again, and the first award comes with it.
+    local replay = merrit.KART.LCSession.After(merrit.KART.LC.State("deleted"), 0)
+    RaidSim.As(bramor, function()
+        bramor.KART.LC.Reset()
+        bramor.KART.LC.SetSheet({ distributor = MERRIT })
+    end)
+    for i = 1, #replay do
+        local old = {}
+        for k, v in pairs(replay[i]) do old[k] = v end
+        old.sessionId = "deleted"
+        inject(merrit, i == 1 and opened("deleted", MERRIT, 1) or old, MERRIT)
+    end
+    T.truthy(bramor.KART.LCSession.Award(bramor.KART.LC.State("deleted"), KEY), "the replay reaches the log")
+    T.eq(waiting(bramor), 0, "a replayed award does not bring the deleted row back")
+
+    step("CL_TAKEN_BACK", 4)
+    step("CL_GIVEN", 5, give)
+    T.truthy(historyRow(bramor), "taken back and awarded again is shown")
+    T.eq(waiting(bramor), 1, "and waits for the export")
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_LootHistory = {}
+        client.env.KART_LootHistoryDeleted = {}
+    end
+    reset()
+end
