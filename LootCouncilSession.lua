@@ -588,7 +588,8 @@ function LCSession.TradeOpen(killedAt, now)
     return now < killedAt + TRADE
 end
 
-local function CouncilOn()
+-- The raid plays with the KART council. A test session runs without it.
+function LCSession.CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
 end
 
@@ -692,7 +693,7 @@ end
 
 function LCSession.Write(state, queue, carry)
     tooDeep = false
-    if not CouncilOn() then return end
+    if not LCSession.CouncilOn() then return end
     -- A running test must not be stored. The parked session is not the test,
     -- so a logout can still keep that closed session and its trade lines.
     local test = KART.LCTest
@@ -729,7 +730,7 @@ end
 
 function LCSession.Load()
     tooDeep = false
-    if not CouncilOn() then return nil end
+    if not LCSession.CouncilOn() then return nil end
     local saved = Saved()
     if not saved then return nil end
     local guid = PlayerGUID()

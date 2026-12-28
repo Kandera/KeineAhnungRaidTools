@@ -38,10 +38,7 @@ local function NoteCap(text)
     return (KAUtil.Utf8Prefix(text, CARD_NOTE))
 end
 
-local function State()
-    if LC and LC.State then return LC.State() end
-    return nil
-end
+local State = LC.State
 
 function Vote.PassIndex()
     return LC.PassIndex()

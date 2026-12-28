@@ -139,10 +139,7 @@ local function On()
     return KART.LC and KART.LC.ViewOn and KART.LC.ViewOn() or false
 end
 
-local function State()
-    if LC and LC.State then return LC.State() end
-    return nil
-end
+local State = LC.State
 
 local function Settings()
     if type(KART_Settings) ~= "table" then KART_Settings = {} end

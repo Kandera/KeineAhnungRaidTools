@@ -142,8 +142,7 @@ end
 
 -- A test session keeps its copies on LCTest. Every other session reads the bags.
 local function TestRows()
-    local lc = KART.LC
-    local state = lc and lc.State and lc.State()
+    local state = KART.LC.State()
     if type(state) ~= "table" or state.test ~= true then return nil end
     local test = KART.LCTest
     local rows = test and test.Copies and test.Copies()
@@ -289,18 +288,15 @@ local function NameOf(guid)
     return (name:gsub("|", "||"))
 end
 
-local function FlagOn()
-    return KART_Settings and KART_Settings.kartCouncilActive == true
-end
+local FlagOn = LCSession.CouncilOn
 
 local function InCombat()
     return type(InCombatLockdown) == "function" and InCombatLockdown()
 end
 
+-- LootCouncilComms.lua loads after this file.
 local function State()
-    local lc = KART.LC
-    if lc and lc.State then return lc.State() end
-    return nil
+    return KART.LC.State()
 end
 
 -- A test session opens and fills this window the same way a live award does.

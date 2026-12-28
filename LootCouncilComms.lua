@@ -59,9 +59,7 @@ local nextSeq = 0
 
 LC.diag = { sent = 0, retried = 0, dropped = 0, gapRequested = 0 }
 
-local function FlagOn()
-    return KART_Settings and KART_Settings.kartCouncilActive == true
-end
+local FlagOn = LCSession.CouncilOn
 
 -- A test session drives the same send and receive path without writing the flag
 -- and without registering a prefix. SyncBound, login, and logout stay on FlagOn.

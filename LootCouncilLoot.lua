@@ -73,9 +73,7 @@ local reported = {}
 -- The report behind the last session, bag or chat event is still to come.
 local reportTimer = false
 
-local function CouncilOn()
-    return KART_Settings and KART_Settings.kartCouncilActive == true
-end
+local CouncilOn = LCSession.CouncilOn
 
 -- The test keeps the flag off. Gear still has to leave through SendGear.
 local function TestDriving()
