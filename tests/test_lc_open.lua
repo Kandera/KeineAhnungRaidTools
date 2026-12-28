@@ -216,6 +216,13 @@ local function rolls(link)
     return #KARTTEST.lootRolls
 end
 
+-- The rolls of a kill nobody collects arm no reread of an earlier kill's list.
+local function rollTimers()
+    local before = #KARTTEST.timers
+    RaidSim.As(by.Bramor, function() KARTTEST.FireEvent("START_LOOT_ROLL", 903, 60000, nil) end)
+    return #KARTTEST.timers - before
+end
+
 local function waiting(client) return #client.KART.LCLoot.Queue() end
 
 -- The lead hands the pen on through the menu of the panel.
@@ -472,12 +479,17 @@ local ok, err = xpcall(function()
 
     -- The boss again on another difficulty: the list is the earlier kill's at first.
     fresh()
+    local function started(at)
+        for _, row in ipairs(KARTTEST.encounterDrops[3342]) do row.startTime = at end
+    end
     kill(3342, { helm, mount })
     settle(3)
     endAnyway(bramor)
     settle()
+    started(5)
     everyone("ENCOUNTER_START", 3342, "Boss", 16, 20)
     local again_ = kill(3342, { helm, mount })
+    started(5)
     settle(6)
     T.is_nil(current(bramor), "the earlier kill's list opens nothing")
     KARTTEST.encounterDrops[3342] = { { lootListID = 3, itemHyperlink = helm }, { lootListID = 4, itemHyperlink = ring } }
@@ -507,14 +519,21 @@ local ok, err = xpcall(function()
             if drop.lootListID == 3 then return true end
         end
     end)(), "and that is the old one")
-    -- Rows without a readable id or item cannot be told apart: they count as new.
-    fresh()
-    KARTTEST.encounterDrops[3343] = { { itemHyperlink = helm } }
-    everyone("ENCOUNTER_START", 3343, "Boss", 16, 20)
-    local blind = kill(3343, { helm })
-    KARTTEST.encounterDrops[3343][1].lootListID = nil
-    settle(3)
-    T.eq(current(bramor), blind, "a list without ids still opens")
+    -- A row that cannot be told apart counts as new: no id, no start, a secret start.
+    local SECRET_START = 777001
+    KARTTEST.secretValues[SECRET_START] = true
+    for i, blank in ipairs({ { startTime = 5 }, { lootListID = 1 }, { lootListID = 1, startTime = SECRET_START } }) do
+        fresh()
+        local enc = 3352 + i
+        blank.itemHyperlink = helm
+        KARTTEST.encounterDrops[enc] = { blank }
+        everyone("ENCOUNTER_START", enc, "Boss", 16, 20)
+        local blind = kill(enc, {})
+        KARTTEST.encounterDrops[enc] = { blank }
+        settle(6)
+        T.eq(current(bramor), blind, "a list without a readable identity still opens, case " .. i)
+    end
+    KARTTEST.secretValues[SECRET_START] = nil
 
     -- ===== Kills that open nothing ======================================================
     fresh()
@@ -530,6 +549,7 @@ local ok, err = xpcall(function()
     KARTTEST.SetUnit("party1", bramor.member)
     T.eq(rolls(helm), 0, "in a five-man nobody rolls for the raid leader")
     KARTTEST.SetUnit("party1", nil)
+    T.eq(rollTimers(), 0, "a five-man kill's rolls arm no reread")
     settle()
     KARTTEST.SetGroupIsRaid(true)
     everyone("GROUP_ROSTER_UPDATE")
@@ -546,6 +566,7 @@ local ok, err = xpcall(function()
     T.eq(rolls(helm), 0, "outside the guild nobody rolls for the raid leader")
     everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3310)
     settle(30)
+    T.eq(rollTimers(), 0, "nor do the rolls of a skipped kill")
     KARTTEST.inGuildGroup = true
     everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3309)
     everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3310)
@@ -623,7 +644,11 @@ local ok, err = xpcall(function()
     settle(3)
     kill(3331, { helm })
     KARTTEST.encounterDrops[3331][1].winner = { playerGUID = alric.guid }
+    -- Another boss in between does not bring the old session back to this list.
+    kill(3356, { ring })
     settle(25)
+    won(3331, 1, alric.guid)
+    settle()
     T.is_nil(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, HELM)),
         "the second kill's winner is not the first one's")
     -- A guild raid outside an instance collects nothing.
@@ -751,9 +776,11 @@ local ok, err = xpcall(function()
         bramor.KART.LCTest.Command("stop")
         bramor.KART.LCTest.Command("test")
         bramor.KART.LCPanel.Show()
+        local beforeEnd = #lines
         KARTTEST.Click(bramor.KART.LCPanel.EndButton())
         KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
-        T.eq((state(bramor) or { closed = true }).closed, true, "the end button ends the test's session")
+        T.eq(state(bramor).closed, true, "the end button ends the test's session")
+        T.eq(#lines - beforeEnd, 0, "and says nothing about the kill")
         bramor.KART.LCTest.Command("stop")
     end)
     KARTTEST.solo[bramor.unit] = nil

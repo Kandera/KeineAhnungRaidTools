@@ -47,9 +47,9 @@ local warned = false
 local pending = {}
 local rolledByMe = {}
 local reading
--- Encounters whose last kill is not, or not yet, the council's. The game keeps one list per
--- encounter, so it no longer belongs to an earlier kill either.
-local foreign = {}
+-- The last kill of each encounter, also one the council does not collect (guild is
+-- then not set). The game keeps one list per encounter, and it is that kill's.
+local lastKill = {}
 -- The rows an encounter's list already had at its pull, by RowID.
 local atPull = {}
 -- Why a waiting kill did not open. Each reason is told once, until one opens.
@@ -108,13 +108,15 @@ local function ReadDrops(encounterID)
 end
 
 -- The same drop has the same id, item and roll start. The start is only compared
--- for equality: its unit is not documented (LootHistoryDocumentation.lua:193).
--- nil when the row cannot be told apart.
+-- for equality: its unit is not documented (LootHistoryDocumentation.lua:159).
+-- nil when one of them cannot be read. Such a row always counts as new, because
+-- nobody says that an id is never used again for a later kill.
 local function RowID(row)
     local id = row and PlainNumber(row.lootListID)
     local item = row and ItemID(row.itemHyperlink)
-    if not id or not item then return nil end
-    return id .. ":" .. item .. ":" .. tostring(PlainNumber(row.startTime))
+    local start = row and PlainNumber(row.startTime)
+    if not id or not item or not start then return nil end
+    return id .. ":" .. item .. ":" .. start
 end
 
 -- What the list shows at the pull belongs to an earlier kill of that boss.
@@ -230,10 +232,12 @@ end
 -- The event carries an encounter id only. The kill clock is the one this
 -- client already stored for that encounter.
 local function KilledAtFor(encounterID)
-    if foreign[encounterID] then return nil end
-    if reading and reading.encounterID == encounterID then
-        return reading.killedAt
+    local kill = lastKill[encounterID]
+    if kill then
+        local ours = kill.guild and (reading == kill or FindKill(encounterID, kill.killedAt))
+        return ours and kill.killedAt or nil
     end
+    -- Loaded from before a reload.
     if openKill and openKill.encounterID == encounterID then
         return openKill.killedAt
     end
@@ -288,9 +292,10 @@ local function FillWinners(kill, drops)
 end
 
 local function Rescan(encounterID, killedAt)
-    if not AmWriter() or foreign[encounterID] then return end
-    -- A later kill of the same boss is being read, so the list is that one's.
-    if reading and reading.encounterID == encounterID and reading.killedAt ~= killedAt then return end
+    if not AmWriter() then return end
+    -- The boss died again since, so the list is the later kill's.
+    local latest = lastKill[encounterID]
+    if latest and latest.killedAt ~= killedAt then return end
     local kill = FindKill(encounterID, killedAt)
     if not kill then return end
     local raw = ReadDrops(encounterID)
@@ -366,7 +371,8 @@ local function NoteMissing(killKey, count)
 end
 
 -- One line for every kill that opens no session, unlike the waits above.
-local function TellSkipped()
+local function SkipKill(kill)
+    if reading == kill then reading = nil end
     local L = KART.L
     if not L or type(L.LC_KILL_SKIPPED) ~= "string" then return end
     print("|cff00ff00KART:|r " .. string.format(L.LC_KILL_SKIPPED, L.LC_PASS_NOT_GUILD))
@@ -381,10 +387,7 @@ local function TryRead(kill, attempt)
     local encounterID, killedAt = kill.encounterID, kill.killedAt
     chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
-    if not kill.guild and IsInGuildGroup() then
-        kill.guild = true
-        foreign[encounterID] = nil
-    end
+    kill.guild = kill.guild or IsInGuildGroup()
     local last = attempt + 1 >= READS
     local raw = OwnRows(encounterID)
     local settled = #raw == kill.count or last
@@ -401,7 +404,7 @@ local function TryRead(kill, attempt)
         end
     end
     if last then
-        if not kill.guild then TellSkipped() end
+        if not kill.guild then SkipKill(kill) end
         return
     end
     chained[KillKey(encounterID, killedAt)] = true
@@ -414,9 +417,10 @@ local function OnEncounterEnd(encounterID, _, _, _, success)
     -- A late history event of this kill must not land on an earlier kill of
     -- the same boss, which is what LFR after the raid would do.
     reading = nil
-    foreign[encounterID] = true
+    local kill = { encounterID = encounterID, killedAt = GetServerTime() }
+    lastKill[encounterID] = kill
     if not AmWriter() or not IsInRaid() or not IsInInstance() then return end
-    reading = { encounterID = encounterID, killedAt = GetServerTime() }
+    reading = kill
     TryRead(reading, 0)
 end
 
@@ -852,7 +856,7 @@ function LCLoot.Reset()
     pending = {}
     rolledByMe = {}
     reading = nil
-    foreign = {}
+    lastKill = {}
     atPull = {}
     chained = {}
     missingTold = {}
