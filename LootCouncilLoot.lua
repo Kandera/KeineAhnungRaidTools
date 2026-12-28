@@ -366,8 +366,7 @@ local function NoteMissing(killKey, count)
 end
 
 -- One line for every kill that opens no session, unlike the waits above.
-local function SkipKill(kill)
-    if reading == kill then reading = nil end
+local function TellSkipped()
     local L = KART.L
     if not L or type(L.LC_KILL_SKIPPED) ~= "string" then return end
     print("|cff00ff00KART:|r " .. string.format(L.LC_KILL_SKIPPED, L.LC_PASS_NOT_GUILD))
@@ -402,7 +401,7 @@ local function TryRead(kill, attempt)
         end
     end
     if last then
-        if not kill.guild then SkipKill(kill) end
+        if not kill.guild then TellSkipped() end
         return
     end
     chained[KillKey(encounterID, killedAt)] = true
@@ -790,9 +789,7 @@ local function Locked()
     if not KASC.CommsRestricted() then return false end
     if lockTimer then return true end
     lockTimer = true
-    local token = epoch
     C_Timer.After(2, function()
-        if token ~= epoch then return end
         lockTimer = false
         LCLoot.Start()
     end)
@@ -860,7 +857,6 @@ function LCLoot.Reset()
     chained = {}
     missingTold = {}
     waitTold = {}
-    lockTimer = false
     gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end

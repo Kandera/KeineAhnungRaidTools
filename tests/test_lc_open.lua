@@ -353,14 +353,13 @@ local ok, err = xpcall(function()
     settle(3)
     T.is_nil(current(bramor), "nothing opens under the lock")
     T.eq(waiting(bramor), 1, "the kill waits")
-    everyone("GROUP_ROSTER_UPDATE")
-    everyone("PARTY_LEADER_CHANGED")
-    settle(1.5)
+    settle(25)
     local armed = #KARTTEST.timers
     everyone("GROUP_ROSTER_UPDATE")
-    settle(1.5)
-    T.eq(#KARTTEST.timers <= armed, true, "every way to the lock shares one retry")
-    settle(4)
+    settle(1.2)
+    everyone("PARTY_LEADER_CHANGED")
+    settle(1.2)
+    T.eq(#KARTTEST.timers, armed, "every way to the lock shares one retry")
     T.is_nil(current(bramor), "a long lock keeps it waiting")
     locked = false
     settle(3)
@@ -385,8 +384,9 @@ local ok, err = xpcall(function()
     local relocked = kill(3344, { helm })
     settle(3)
     reload(bramor)
-    settle(6)
+    settle(30)
     T.is_nil(current(alric), "still locked after the reload")
+    T.eq(#KARTTEST.timers, armed, "with one retry again")
     locked = false
     settle(10)
     onEveryClient(relocked, "the kill outlives a reload under the lock")
@@ -574,7 +574,10 @@ local ok, err = xpcall(function()
     KARTTEST.encounterDrops[3332] = list
     settle(30)
     T.eq(waiting(bramor), 1, "a kill of the guild raid stays")
-    T.eq(said("Bramor", "Keine Council-Session"), 0, "and is not reported skipped")
+    KARTTEST.inGuildGroup = true
+    kill(3351, {})
+    settle(30)
+    T.eq(said("Bramor", "Keine Council-Session"), 0, "and is not reported skipped, nor one without a list")
 
     -- The same boss outside the guild while the raid's session is still open: the
     -- game's list belongs to the later kill, by event and by timer.
@@ -610,9 +613,26 @@ local ok, err = xpcall(function()
     kill(3331, { helm })
     RaidSim.Promote(sim, "Bramor")
     won(3331, 1, alric.guid)
-    settle()
+    settle(25)
     T.is_nil(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, HELM)),
         "a kill under another lead names no holder either")
+
+    -- Killed twice by the guild raid: the first session's own rereads stop.
+    fresh()
+    kill(3331, { helm })
+    settle(3)
+    kill(3331, { helm })
+    KARTTEST.encounterDrops[3331][1].winner = { playerGUID = alric.guid }
+    settle(25)
+    T.is_nil(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, HELM)),
+        "the second kill's winner is not the first one's")
+    -- A guild raid outside an instance collects nothing.
+    fresh()
+    KARTTEST.instance.instanceType = "none"
+    kill(3350, { helm })
+    settle(30)
+    onEveryClient(nil, "a kill outside an instance")
+    T.eq(waiting(bramor), 0, "and it does not wait")
 
     -- ===== A kill that waits, and the group changes =====================================
     fresh()
