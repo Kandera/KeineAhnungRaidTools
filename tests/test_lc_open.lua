@@ -291,7 +291,7 @@ local ok, err = xpcall(function()
     local one = kill(3301, { helm, mount })
     KARTTEST.rolls[901] = { link = helm, canNeed = true, canGreed = true }
     everyone("START_LOOT_ROLL", 901, 0, nil)
-    settle()
+    settle(3)
     onEveryClient(one, "boss 1")
     for _, client in ipairs(sim.clients) do
         local kind
@@ -305,7 +305,7 @@ local ok, err = xpcall(function()
     T.eq(corvin.KART.LCSession.Held(state(corvin), keyOne).playerGUID, BRAMOR, "the raid knows who holds it")
 
     local two = kill(3302, { ring })
-    settle()
+    settle(3)
     T.eq(said("Bramor", "Der nächste Kill öffnet sich"), 1, "the lead hears that boss 2 waits")
     onEveryClient(one, "boss 2 dies during session 1")
     won(3302, 1, BRAMOR)
@@ -325,7 +325,7 @@ local ok, err = xpcall(function()
     T.eq(corvin.KART.LCSession.Held(state(corvin), keyTwo).playerGUID, BRAMOR, "and who holds the second")
 
     local three = kill(3321, { helm })
-    settle()
+    settle(3)
     T.eq(said("Bramor", "Der nächste Kill öffnet sich"), 2, "a new wait is told again")
 
     T.eq(rowStatus(bramor, keyOne), "ready", "boss 1 still waits for its trade")
@@ -350,14 +350,14 @@ local ok, err = xpcall(function()
     local locked = true
     C_ChatInfo.InChatMessagingLockdown = function() return locked end
     local held = kill(3303, { helm })
-    settle()
+    settle(3)
     T.eq(current(bramor), held, "the lead has the session under the lock")
     T.is_nil(current(alric), "the raid does not yet")
     locked = false
     settle(3)
     onEveryClient(held, "a lock that ends without an event")
     local after = kill(3304, { ring })
-    settle()
+    settle(3)
     locked = true
     RaidSim.ClearLog(sim)
     endAnyway(bramor)
@@ -372,6 +372,11 @@ local ok, err = xpcall(function()
     -- An open and its own end in one burst leave the vote window closed.
     fresh()
     kill(3305, { helm })
+    settle(2)
+    T.truthy(current(bramor), "it opened just now")
+    RaidSim.As(alric, function()
+        T.eq(alric.KART.LCVote.IsShown() and true or false, false, "and no window is up yet")
+    end)
     endAnyway(bramor)
     settle()
     onEveryClient(nil, "opened and ended at once")
@@ -384,17 +389,101 @@ local ok, err = xpcall(function()
     onEveryClient(nil, "two kills without a list yet")
     KARTTEST.encounterDrops[3323] = { { lootListID = 1, itemHyperlink = helm } }
     KARTTEST.encounterDrops[3324] = { { lootListID = 1, itemHyperlink = ring } }
-    settle(3)
+    settle(9)
     onEveryClient(early, "the first of two quick kills")
     T.eq(waiting(bramor), 1, "the second one waits")
     decide(alric, corvin, HELM)
     endClick(bramor)
     onEveryClient(late, "the second of two quick kills")
 
+    -- ===== A list that is still growing ================================================
+    local function rows(...)
+        local out = {}
+        for i = 1, select("#", ...) do
+            out[i] = { lootListID = i, itemHyperlink = (select(i, ...)) }
+        end
+        return out
+    end
+    local function drops() return #(state(bramor) and state(bramor).log[1].drops or {}) end
+
+    fresh()
+    local slow = kill(3340, { mount })
+    settle(1)
+    KARTTEST.encounterDrops[3340] = rows(mount, helm)
+    settle(3)
+    KARTTEST.encounterDrops[3340] = rows(mount, helm, ring)
+    everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3340)
+    settle(1)
+    onEveryClient(nil, "the list grew since the last read")
+    settle(8)
+    onEveryClient(slow, "the list stands still")
+    T.eq(drops(), 2, "with everything that dropped")
+    won(3340, 3, BRAMOR)
+    settle()
+    T.truthy(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, RING)), "a winner still arrives later")
+
+    -- A list that never stands still opens at the last read with what is there.
+    fresh()
+    local restless = kill(3341, {})
+    local grown = {}
+    for i = 1, 26 do
+        grown[i] = { lootListID = i, itemHyperlink = i % 6 == 0 and helm or mount }
+        KARTTEST.encounterDrops[3341] = grown
+        settle(1)
+    end
+    T.eq(current(bramor), restless, "the last read opens it")
+    T.eq(drops(), 4, "with the rows of that read")
+
+    -- The boss again on another difficulty: the list is the earlier kill's at first.
+    fresh()
+    kill(3342, { helm, mount })
+    settle(3)
+    endAnyway(bramor)
+    settle()
+    everyone("ENCOUNTER_START", 3342, "Boss", 16, 20)
+    local again_ = kill(3342, { helm, mount })
+    settle(6)
+    T.is_nil(current(bramor), "the earlier kill's list opens nothing")
+    KARTTEST.encounterDrops[3342] = { { lootListID = 3, itemHyperlink = helm }, { lootListID = 4, itemHyperlink = ring } }
+    settle(8)
+    onEveryClient(again_, "the new list")
+    T.eq(drops(), 2, "with the new drops")
+    endAnyway(bramor)
+    settle()
+    -- Old rows beside new ones, and an id that is used again.
+    KARTTEST.encounterDrops[3342] = {
+        { lootListID = 3, itemHyperlink = helm, startTime = 10 },
+        { lootListID = 4, itemHyperlink = ring, startTime = 10 },
+        { lootListID = 5, itemHyperlink = ring, startTime = 10 },
+    }
+    everyone("ENCOUNTER_START", 3342, "Boss", 16, 20)
+    kill(3342, {})
+    KARTTEST.encounterDrops[3342] = {
+        { lootListID = 3, itemHyperlink = helm, startTime = 10 },
+        { lootListID = 4, itemHyperlink = helm, startTime = 10 },
+        { lootListID = 5, itemHyperlink = ring, startTime = 99 },
+        { lootListID = 6, itemHyperlink = helm, startTime = 99 },
+    }
+    settle(8)
+    T.eq(drops(), 3, "only the row that is the same in every field stays out")
+    T.is_nil((function()
+        for _, drop in ipairs(state(bramor).log[1].drops) do
+            if drop.lootListID == 3 then return true end
+        end
+    end)(), "and that is the old one")
+    -- Rows without a readable id or item cannot be told apart: they count as new.
+    fresh()
+    KARTTEST.encounterDrops[3343] = { { itemHyperlink = helm } }
+    everyone("ENCOUNTER_START", 3343, "Boss", 16, 20)
+    local blind = kill(3343, { helm })
+    KARTTEST.encounterDrops[3343][1].lootListID = nil
+    settle(3)
+    T.eq(current(bramor), blind, "a list without ids still opens")
+
     -- ===== Kills that open nothing ======================================================
     fresh()
     kill(3306, { helm }, 0)
-    settle()
+    settle(3)
     onEveryClient(nil, "a wipe")
     kill(3307, { mount })
     settle(30)
@@ -490,9 +579,9 @@ local ok, err = xpcall(function()
     -- ===== A kill that waits, and the group changes =====================================
     fresh()
     kill(3311, { helm })
-    settle()
+    settle(3)
     local second = kill(3312, { ring })
-    settle()
+    settle(3)
     KARTTEST.inGuildGroup = false
     decide(alric, corvin, HELM)
     endClick(bramor)
@@ -515,13 +604,14 @@ local ok, err = xpcall(function()
     -- ===== The writer leaves ============================================================
     fresh()
     local orphan = kill(3313, { helm })
-    settle()
+    settle(3)
     won(3313, 1, BRAMOR)
     KARTTEST.bags = { [0] = { helm } }
     local owed = decide(alric, corvin, HELM)
     T.eq(handPen("Corvin"), true, "the pen goes to the officer")
     T.eq(state(alric).writer, corvin.guid, "the officer writes")
     local behind = kill(3314, { ring })
+    settle(3)
     everyone("GROUP_ROSTER_UPDATE")
     settle(2)
     onEveryClient(orphan, "an officer who is here keeps the pen")
@@ -554,9 +644,9 @@ local ok, err = xpcall(function()
     -- An officer's end opens the kill that waits on the lead's client.
     fresh()
     kill(3315, { helm })
-    settle()
+    settle(3)
     local next_ = kill(3316, { ring })
-    settle()
+    settle(3)
     decide(alric, corvin, HELM)
     handPen("Corvin")
     T.eq(endClick(corvin), true, "the officer ends the session")
@@ -565,9 +655,9 @@ local ok, err = xpcall(function()
     -- ===== The raid lead changes while a kill waits =====================================
     fresh()
     kill(3317, { helm })
-    settle()
+    settle(3)
     local kept = kill(3318, { ring })
-    settle()
+    settle(3)
     decide(alric, corvin, HELM)
     RaidSim.Promote(sim, "Merrit")
     T.eq(endClick(bramor), true, "the old lead ends his session")
@@ -603,6 +693,7 @@ local ok, err = xpcall(function()
     local broadcast = bramor.KART.LC.Broadcast
     bramor.KART.LC.Broadcast = function() return false, "sheet" end
     local again = kill(3322, { helm })
+    settle(3)
     bramor.KART.LC.Broadcast = broadcast
     T.eq(said("Bramor", "nicht aufgegangen (sheet)"), 1, "a failed open is told")
     lines = {}
@@ -619,9 +710,9 @@ local ok, err = xpcall(function()
     -- ===== A reload of the lead =========================================================
     fresh()
     local open = kill(3319, { helm })
-    settle()
+    settle(3)
     local stored = kill(3320, { ring })
-    settle()
+    settle(3)
     reload(bramor)
     settle(4)
     T.eq(current(bramor), open, "the open session is back and still in front")

@@ -50,6 +50,8 @@ local reading
 -- Encounters whose last kill is not, or not yet, the council's. The game keeps one list per
 -- encounter, so it no longer belongs to an earlier kill either.
 local foreign = {}
+-- The rows an encounter's list already had at its pull, by RowID.
+local atPull = {}
 -- Why a waiting kill did not open. Each reason is told once, until one opens.
 local waitTold = {}
 -- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
@@ -82,6 +84,13 @@ local function ItemID(link)
     return tonumber(link:match("item:(%d+)"))
 end
 
+-- A secret id must not reach the loot-history readers. Their arguments are
+-- AllowedWhenUntainted (LootHistoryDocumentation.lua.annotated.lua:46 and :61).
+local function PlainNumber(value)
+    if KAUtil.IsSecret(value) or type(value) ~= "number" then return nil end
+    return value
+end
+
 local function WinnerGUID(row)
     local winner = row and row.winner
     if type(winner) ~= "table" then return nil end
@@ -94,6 +103,38 @@ local function ReadDrops(encounterID)
     local ok, drops = pcall(C_LootHistory.GetSortedDropsForEncounter, encounterID)
     if not ok or type(drops) ~= "table" then return nil end
     return drops
+end
+
+-- The same drop has the same id, item and roll start. The start is only compared
+-- for equality: its unit is not documented (LootHistoryDocumentation.lua:193).
+-- nil when the row cannot be told apart.
+local function RowID(row)
+    local id = row and PlainNumber(row.lootListID)
+    local item = row and ItemID(row.itemHyperlink)
+    if not id or not item then return nil end
+    return id .. ":" .. item .. ":" .. tostring(PlainNumber(row.startTime))
+end
+
+-- What the list shows at the pull belongs to an earlier kill of that boss.
+local function OnEncounterStart(encounterID)
+    encounterID = PlainNumber(encounterID)
+    if not encounterID then return end
+    local raw, seen = ReadDrops(encounterID) or {}, {}
+    for i = 1, #raw do
+        local id = RowID(raw[i])
+        if id then seen[id] = true end
+    end
+    atPull[encounterID] = seen
+end
+
+-- The rows of the last kill. Empty while the game still shows the earlier one.
+local function OwnRows(encounterID)
+    local raw, seen, own = ReadDrops(encounterID) or {}, atPull[encounterID] or {}, {}
+    for i = 1, #raw do
+        local id = RowID(raw[i])
+        if not id or not seen[id] then own[#own + 1] = raw[i] end
+    end
+    return own
 end
 
 -- Rows this kill will number. promote is the last read: an unknown bind is
@@ -182,13 +223,6 @@ end
 
 local function KillKey(encounterID, killedAt)
     return tostring(encounterID) .. ":" .. tostring(killedAt)
-end
-
--- A secret id must not reach the loot-history readers. Their arguments are
--- AllowedWhenUntainted (LootHistoryDocumentation.lua.annotated.lua:46 and :61).
-local function PlainNumber(value)
-    if KAUtil.IsSecret(value) or type(value) ~= "number" then return nil end
-    return value
 end
 
 -- The event carries an encounter id only. The kill clock is the one this
@@ -335,6 +369,8 @@ end
 -- The guild answer can lag behind the kill: the server sends it
 -- (GUILD_PARTY_STATE_UPDATED, Event.lua:688). Every read asks again until it was
 -- yes once, and only the last read drops the kill.
+-- The drops are fixed once the kill is staged, so a list has to show the same
+-- number of rows twice in a row first. The last read takes what is there.
 local function TryRead(kill, attempt)
     local encounterID, killedAt = kill.encounterID, kill.killedAt
     chained[KillKey(encounterID, killedAt)] = nil
@@ -344,8 +380,10 @@ local function TryRead(kill, attempt)
         foreign[encounterID] = nil
     end
     local last = attempt + 1 >= READS
-    local raw = kill.guild and ReadDrops(encounterID)
-    if raw and #raw > 0 then
+    local raw = OwnRows(encounterID)
+    local settled = #raw == kill.count or last
+    kill.count = #raw
+    if kill.guild and settled and #raw > 0 then
         local rows, unclear, missing = Classify(raw, last)
         -- A known list is staged once, even when every row is outside the council.
         -- nil means a row is not loaded yet, so the same kill is read again.
@@ -575,7 +613,9 @@ local function OnEvent(_, event, ...)
         if test and test.Abort then test.Abort() end
     end
     if not CouncilOn() then return end
-    if event == "ENCOUNTER_END" then
+    if event == "ENCOUNTER_START" then
+        OnEncounterStart(...)
+    elseif event == "ENCOUNTER_END" then
         OnEncounterEnd(...)
     elseif event == "START_LOOT_ROLL" then
         OnRoll(...)
@@ -598,7 +638,7 @@ frame:SetScript("OnEvent", OnEvent)
 
 -- GROUP_ROSTER_UPDATE is Event.lua:669, PARTY_LEADER_CHANGED is Event.lua:1022.
 local LOOT_EVENTS = {
-    "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL",
+    "ENCOUNTER_START", "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL",
     "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED",
 }
 -- Event.lua:914-915. RegisterEvent throws on a name this client does not know,
@@ -801,6 +841,7 @@ function LCLoot.Reset()
     rolledByMe = {}
     reading = nil
     foreign = {}
+    atPull = {}
     chained = {}
     missingTold = {}
     waitTold = {}

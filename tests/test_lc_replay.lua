@@ -147,6 +147,8 @@ local function encounter(boss)
         when = GetServerTime()
         KARTTEST.FireEvent("ENCOUNTER_END", boss.id, boss.name, 16, 20, boss.success)
     end)
+    -- The second read finds the same list and stages the kill.
+    KARTTEST.AdvanceTime(2)
     return when
 end
 
