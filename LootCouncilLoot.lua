@@ -1164,50 +1164,55 @@ local function BagLink(bag, slot)
     return C_Container.GetContainerItemLink(bag, slot) -- :81
 end
 
--- A number is remaining seconds. false means the trade line was there and did not parse.
-local function TradePresent(bag, slot)
+local function Tradable(bag, slot)
     local trade = KART.LCTrade
-    if not trade or not trade.TradeReading then return false end
-    local clock = trade.TradeReading(bag, slot)
-    return type(clock) == "number" or clock == false
+    return trade ~= nil and trade.CanTrade ~= nil and trade.CanTrade(bag, slot) == true
 end
 
--- The copy whose item string is the one this drop carried wins. Colour and
--- the displayed name are not part of that string (KAUtil.GetItemString,
--- KAUtil-1.0.lua:175, BAUSTEINE "Compare two drops"). GetItemInfo's base link
--- is not the drop: bonus ids differ. Otherwise a copy that still has a trade
--- line. A bound older copy is neither.
--- The drop's own item string wins. Otherwise the first copy that still has
--- a trade line. `used` is keyed by bag * 1000 + slot so two identical drops
--- do not share one bag slot. A missing table keeps the single-copy search.
-function LCLoot.FindBag(itemID, want, used)
-    if not TestRows() and not (C_Container and C_Container.GetContainerNumSlots) then return nil end
-    if type(used) ~= "table" then used = nil end
-    local wantString = KAUtil.GetItemString(want)
-    local fallbackBag, fallbackSlot
+local function OtherDrop(link, drops)
+    for _, drop in pairs(drops) do
+        if KAUtil.SameItem(link, drop.link) then return true end
+    end
+    return false
+end
+
+-- The order in which a drop's copy is looked for. "exact" is the drop's own link and can still
+-- be traded. "other" is another variant of the item that can: nobody has compared the loot link
+-- with the bag link in the client yet, and a copy no drop of the session matches is most likely
+-- this one. "bound" is the own link that can no longer be traded, an old copy or a late one.
+-- Several drops go through it pass by pass, so no drop takes the exact copy of another.
+LCLoot.BAG_PASSES = { "exact", "other", "bound" }
+
+-- One pass, or all of them without `pass`. `used` is keyed by bag * 1000 + slot so two
+-- identical drops do not share one bag slot. `drops` are the drops whose variants "other"
+-- leaves alone.
+function LCLoot.FindBag(itemID, want, used, drops, pass)
+    if not pass then
+        for i = 1, #LCLoot.BAG_PASSES do
+            local bag, slot = LCLoot.FindBag(itemID, want, used, drops, LCLoot.BAG_PASSES[i])
+            if bag then return bag, slot end
+        end
+        return nil
+    end
     for bag = 0, 4 do
-        local n = BagCount(bag)
-        if type(n) == "number" then
-            for slot = 1, n do
-                local id = bag * 1000 + slot
-                if not (used and used[id]) then
-                    local link = BagLink(bag, slot)
-                    if LinkItemID(link) == itemID then
-                        if wantString and KAUtil.GetItemString(link) == wantString then
-                            if used then used[id] = true end
-                            return bag, slot
-                        end
-                        if not fallbackBag and TradePresent(bag, slot) then
-                            fallbackBag, fallbackSlot = bag, slot
-                        end
-                    end
+        for slot = 1, BagCount(bag) or 0 do
+            local id = bag * 1000 + slot
+            local link = not (used and used[id]) and BagLink(bag, slot)
+            if link and LinkItemID(link) == itemID then
+                local fits
+                if pass == "other" then
+                    fits = not OtherDrop(link, drops or {})
+                else
+                    fits = KAUtil.SameItem(link, want)
+                end
+                if fits and Tradable(bag, slot) == (pass ~= "bound") then
+                    if used then used[id] = true end
+                    return bag, slot
                 end
             end
         end
     end
-    if not fallbackBag then return nil end
-    if used then used[fallbackBag * 1000 + fallbackSlot] = true end
-    return fallbackBag, fallbackSlot
+    return nil
 end
 
 -- The holder reports the copy in their own bags. Confirming a roll does not

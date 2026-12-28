@@ -151,27 +151,6 @@ local function TestRows()
     return rows
 end
 
-local function BagCount(bag)
-    local rows = TestRows()
-    if rows then
-        if bag == 0 then return #rows end
-        return 0
-    end
-    if not C_Container or not C_Container.GetContainerNumSlots then return nil end
-    return C_Container.GetContainerNumSlots(bag)
-end
-
-local function BagLink(bag, slot)
-    local rows = TestRows()
-    if rows then
-        local row = bag == 0 and rows[slot]
-        if type(row) ~= "table" then return nil end
-        return row.link
-    end
-    if not C_Container or not C_Container.GetContainerItemLink then return nil end
-    return C_Container.GetContainerItemLink(bag, slot)
-end
-
 local function BagTip(bag, slot)
     local rows = TestRows()
     if rows then
@@ -529,16 +508,6 @@ local function LinkID(link)
     return tonumber(link:match("item:(%d+)"))
 end
 
--- Colour and the display name differ between a bag slot and a trade slot.
--- GetItemString is the same compare the bag walk already uses.
-local function SameLink(got, want)
-    if type(got) ~= "string" or type(want) ~= "string" then return false end
-    local a = KAUtil.GetItemString(got)
-    local b = KAUtil.GetItemString(want)
-    if a and b then return a == b end
-    return got == want
-end
-
 local function ClearStagger()
     for i = 1, #stagger do
         local timer = stagger[i]
@@ -683,13 +652,6 @@ local function Placed(key)
     return activeTrade and activeTrade.placed and activeTrade.placed[key] == true
 end
 
--- Same match as the holder's bag report. LCLoot.FindBag owns the walk.
--- The loop below is only there when that export is not loaded yet.
-local function ReadingOk(bag, slot)
-    local reading = LCTrade.TradeReading(bag, slot)
-    return type(reading) == "number" or reading == false
-end
-
 -- C_Container.GetContainerItemInfo is ContainerDocumentation.lua:75.
 -- ContainerItemInfo.isBound is ContainerDocumentation.lua:256.
 -- false is not bound, so a BoE recipe with no trade-time line stays ready.
@@ -737,40 +699,32 @@ local function BagKind(bag, slot)
     return "ready", false, reading
 end
 
-local function Locate(itemID, link, used)
-    if type(itemID) ~= "number" then return nil, nil, "missing" end
+-- An unbound recipe has no trade line and can be traded all the same.
+function LCTrade.CanTrade(bag, slot)
+    return (BagKind(bag, slot)) == "ready"
+end
+
+-- The drops of the session, also the ones nobody was awarded yet.
+local function KnownDrops(state)
+    return type(state) == "table" and state.drops or {}
+end
+
+-- The bag slot of every row, by drop key. Each pass runs over all rows before the next one.
+local function LocateAll(state, rows)
     local loot = KART.LCLoot
-    if loot and loot.FindBag then
-        local bag, slot = loot.FindBag(itemID, link, used)
-        if not bag then return nil, nil, "missing" end
-        return bag, slot, BagKind(bag, slot)
-    end
-    if not TestRows() and not (C_Container and C_Container.GetContainerNumSlots) then
-        return nil, nil, "missing"
-    end
-    local want = KAUtil.GetItemString(link)
-    local fb, fs
-    for bag = 0, 4 do
-        local n = BagCount(bag)
-        if type(n) == "number" then
-            for slot = 1, n do
-                local id = bag * 1000 + slot
-                if not used[id] then
-                    local got = BagLink(bag, slot)
-                    if LinkID(got) == itemID then
-                        if want and KAUtil.GetItemString(got) == want then
-                            used[id] = true
-                            return bag, slot, BagKind(bag, slot)
-                        end
-                        if not fb and ReadingOk(bag, slot) then fb, fs = bag, slot end
-                    end
-                end
+    local used, found = {}, {}
+    if not loot or not loot.FindBag then return found end
+    local drops = KnownDrops(state)
+    for p = 1, #loot.BAG_PASSES do
+        for i = 1, #rows do
+            local key, drop = rows[i].dropKey, DropOf(state, rows[i])
+            if not found[key] and type(drop) == "table" then
+                local bag, slot = loot.FindBag(drop.itemID, drop.link, used, drops, loot.BAG_PASSES[p])
+                if bag then found[key] = { bag = bag, slot = slot } end
             end
         end
     end
-    if not fb then return nil, nil, "missing" end
-    used[fb * 1000 + fs] = true
-    return fb, fs, BagKind(fb, fs)
+    return found
 end
 
 local function KeepSpot(key, bag, slot, reading)
@@ -783,7 +737,7 @@ local function KeepSpot(key, bag, slot, reading)
 end
 
 local function ClassifyTrade(state, rows)
-    local used, out = {}, {}
+    local open, out = {}, {}
     spots = {}
     for i = 1, #rows do
         local row = rows[i]
@@ -792,16 +746,22 @@ local function ClassifyTrade(state, rows)
         elseif Placed(row.dropKey) then
             out[row.dropKey] = { kind = "trading" }
         else
-            local drop = DropOf(state, row)
-            local bag, slot, kind, unbound, reading = nil, nil, "missing", false, nil
-            if type(drop) == "table" then
-                bag, slot, kind, unbound, reading = Locate(drop.itemID, drop.link, used)
-            end
-            KeepSpot(row.dropKey, bag, slot, reading)
-            out[row.dropKey] = {
-                kind = kind, bag = bag, slot = slot, unbound = unbound or nil,
-            }
+            open[#open + 1] = row
         end
+    end
+    local found = LocateAll(state, open)
+    for i = 1, #open do
+        local key = open[i].dropKey
+        local at = found[key]
+        local bag, slot, kind, unbound, reading = nil, nil, "missing", false, nil
+        if at then
+            bag, slot = at.bag, at.slot
+            kind, unbound, reading = BagKind(bag, slot)
+        end
+        KeepSpot(key, bag, slot, reading)
+        out[key] = {
+            kind = kind, bag = bag, slot = slot, unbound = unbound or nil,
+        }
     end
     spotsFresh = true
     return out
@@ -2351,7 +2311,7 @@ local function PlaceOne(item, tradeSlot)
     local pickup = C_Container and C_Container.PickupContainerItem
     local linkOf = C_Container and C_Container.GetContainerItemLink
     if type(pickup) ~= "function" or type(ClickTradeButton) ~= "function" then return false end
-    if type(linkOf) ~= "function" or not SameLink(linkOf(item.bag, item.slot), item.link) then
+    if type(linkOf) ~= "function" or not KAUtil.SameItem(linkOf(item.bag, item.slot), item.link) then
         return false
     end
     if type(CursorHasItem) == "function" and CursorHasItem() then return false end
@@ -2461,7 +2421,7 @@ local function ConfirmPending(slot)
     if not activeTrade or type(activeTrade.pending) ~= "table" then return end
     local item = activeTrade.pending[slot]
     if type(item) ~= "table" then return end
-    if not SameLink(slotSnap[slot], item.link) then return end
+    if not KAUtil.SameItem(slotSnap[slot], item.link) then return end
     activeTrade.placed[item.dropKey] = true
     activeTrade.pending[slot] = nil
     ShownRefresh()
@@ -2502,15 +2462,32 @@ local function NoteAmbiguous(link)
     print("|cff00ff00KART:|r " .. string.format(line, link))
 end
 
--- No partner and two winners for one link is not a guess. One winner, or a
--- readable partner, keeps the previous choice.
-local function ClaimRow(state, rows, link, claimed, partner, noted)
+-- FindBag may have put another variant into the trade, by the same rule: never one
+-- that is the exact copy of another drop.
+local function OtherVariant(state, row, link)
+    local drop = DropOf(state, row)
+    if type(drop) ~= "table" or drop.itemID ~= LinkID(link) then return false end
+    for _, known in pairs(KnownDrops(state)) do
+        if KAUtil.SameItem(link, known.link) then return false end
+    end
+    return true
+end
+
+-- The row a traded link belongs to. The partner's own row comes first. No partner
+-- and two winners for one link is not a guess, and one winner without a partner is
+-- taken for the receiver.
+local function ClaimRow(state, rows, link, claimed, partner, noted, other)
     local matches = {}
     for i = 1, #rows do
         local row = rows[i]
-        local key = row.dropKey
-        if not Handed(key) and not claimed[key] and SameLink(link, DropLink(state, row)) then
-            matches[#matches + 1] = row
+        if not Handed(row.dropKey) and not claimed[row.dropKey] then
+            local fits
+            if other then
+                fits = partner and OtherVariant(state, row, link)
+            else
+                fits = KAUtil.SameItem(link, DropLink(state, row))
+            end
+            if fits then matches[#matches + 1] = row end
         end
     end
     if #matches == 0 then return nil end
@@ -2553,12 +2530,16 @@ local function FinishTrade()
     local partner = acceptLocked and acceptPartner or snapPartner
     local claimed, noted = {}, {}
     local marked = 0
-    for i = 1, #links do
-        local row = ClaimRow(state, rows, links[i], claimed, partner, noted)
-        if row then
-            claimed[row.dropKey] = true
-            RememberHanded(row.dropKey)
-            marked = marked + 1
+    -- Exact copies first, the same order as in the bags.
+    for pass = 1, 2 do
+        for i = 1, #links do
+            local row = links[i] and ClaimRow(state, rows, links[i], claimed, partner, noted, pass == 2)
+            if row then
+                links[i] = false
+                claimed[row.dropKey] = true
+                RememberHanded(row.dropKey)
+                marked = marked + 1
+            end
         end
     end
     slotsLive = false
