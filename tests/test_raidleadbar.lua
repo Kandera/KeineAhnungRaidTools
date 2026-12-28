@@ -594,3 +594,42 @@ do
     T.is_nil(heard.CANCEL_PLAYER_COUNTDOWN, "the unknown cancel event is skipped")
     for k, v in pairs(savedNamed) do _G[k] = v end
 end
+
+-- The bar holds secure buttons, so moving it in combat is blocked. A drag does not start in
+-- combat, and one that is running ends as the combat begins, while the bar may still be moved.
+do
+    local bar = KART.RaidleadBar
+    As(KART.EndRaidleadBarDrag) -- an earlier test starts a drag and leaves it open
+    local starts, stops = 0, 0
+    local keepStart, keepStop = bar.StartMoving, bar.StopMovingOrSizing
+    bar.StartMoving = function() starts = starts + 1 end
+    bar.StopMovingOrSizing = function() stops = stops + 1 end
+    S.lockRaidleadBar = false
+    local start, stop = bar:GetScript("OnDragStart"), bar:GetScript("OnDragStop")
+
+    KARTTEST.inCombat = true
+    As(function() start(bar) stop(bar) end)
+    T.eq(starts, 0, "a drag of the raidlead bar does not start in combat")
+    T.eq(stops, 0, "and its end does not touch the bar")
+
+    KARTTEST.inCombat = false
+    As(function()
+        start(bar)
+        bar:ClearAllPoints()
+        bar:SetPoint("CENTER", me.env.UIParent, "CENTER", 31, 47)
+        KART.EndRaidleadBarDrag()
+    end)
+    T.eq(starts, 1, "outside combat the drag starts")
+    T.eq(stops, 1, "the start of combat ends the running drag")
+    T.eq(S.rlBarX, 31, "and keeps the place it had reached")
+    KARTTEST.inCombat = true
+    As(function() stop(bar) end)
+    T.eq(stops, 1, "letting go of the button afterwards does nothing in combat")
+    KARTTEST.inCombat = false
+    As(function() start(bar) stop(bar) end)
+    T.eq(stops, 2, "a normal drag still ends on its own")
+    As(KART.EndRaidleadBarDrag)
+    T.eq(stops, 2, "a combat without a drag leaves the bar alone")
+
+    bar.StartMoving, bar.StopMovingOrSizing = keepStart, keepStop
+end

@@ -201,6 +201,15 @@ if loadOk then
     KARTTEST.FireEvent("READY_CHECK_CONFIRM", bramorUnit, 1)
     T.eq(env.KART.ReadyCheckStatus.Bramor, "ready", "a readable confirmation is recorded")
     env.KART.ShowBuffCheck = realShow
+
+    -- The start of combat ends a running drag of the two frames that hold secure buttons.
+    local barEnd, rowEnd = env.KART.EndRaidleadBarDrag, env.KART.CT.EndRowDrag
+    local ended = {}
+    env.KART.EndRaidleadBarDrag = function() ended[#ended + 1] = "bar" end
+    env.KART.CT.EndRowDrag = function() ended[#ended + 1] = "row" end
+    KARTTEST.FireEvent("PLAYER_REGEN_DISABLED")
+    env.KART.EndRaidleadBarDrag, env.KART.CT.EndRowDrag = barEnd, rowEnd
+    T.eq(table.concat(ended, " "), "bar row", "the start of combat ends both drags")
     env.KART_Settings.showBuffCheck = nil
     env.KART_Settings.bcModuleEnabled = nil
 end

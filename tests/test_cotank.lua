@@ -1500,6 +1500,18 @@ do
     KART.CT.row.StartMoving = function() moved = true end
     KART.CT.row:GetScript("OnDragStart")(KART.CT.row)
     T.truthy(moved, "edit mode allows dragging a locked co-tank row")
+
+    -- The row is a secure button. The start of combat ends its drag.
+    local row, stops = KART.CT.row, 0
+    row.StopMovingOrSizing = function() stops = stops + 1 end
+    KART.CT.EndRowDrag()
+    T.eq(stops, 1, "the start of combat ends a running co-tank drag")
+    KARTTEST.inCombat = true
+    row:GetScript("OnDragStop")(row)
+    T.eq(stops, 1, "letting go afterwards does not touch the row in combat")
+    KARTTEST.inCombat = false
+    KART.CT.EndRowDrag()
+    T.eq(stops, 1, "a combat without a drag leaves the row alone")
 end
 
 do
