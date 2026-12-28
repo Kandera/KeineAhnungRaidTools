@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Co-Tank can blink "NO AGGRO".** Off until you turn it on. Place it in Edit Mode.
 - **The Co-Tank preview can show a secret health bar.**
 - **The buff check shows how many raiders are without flask or food.** The number stands beside the title.
+- **After sending the sheet, KART says which council names are not in the raid.** One line in the raid leader's chat.
 
 ### Changed
 - **Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason.

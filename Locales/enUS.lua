@@ -697,6 +697,8 @@ KART.L_enUS = {
     LC_SHEET_SAVED_AUTO = "Saved. It is sent automatically once you lead a raid.",
     LC_SHEET_SAVED_MANUAL = "Saved. Send it with this button once you lead a raid.",
     LC_SHEET_SENT = "Sent to the raid.",
+    LC_COUNCIL_FOUND = "Council: %d of %d in the raid.",
+    LC_COUNCIL_MISSING = "Council: %d of %d in the raid. Missing: %s",
     LC_HINT_COUNCIL = "Council members must be in the group when the sheet is sent, so their characters can be resolved.",
     -- LC6d Panel
     LC_DASH = "—",

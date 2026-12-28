@@ -697,6 +697,8 @@ KART.L_deDE = {
     LC_SHEET_SAVED_AUTO = "Gespeichert. Wird automatisch gesendet, sobald du einen Raid leitest.",
     LC_SHEET_SAVED_MANUAL = "Gespeichert. Senden mit diesem Knopf, sobald du einen Raid leitest.",
     LC_SHEET_SENT = "Gesendet an den Raid.",
+    LC_COUNCIL_FOUND = "Council: %d von %d im Raid.",
+    LC_COUNCIL_MISSING = "Council: %d von %d im Raid. Es fehlt: %s",
     LC_HINT_COUNCIL = "Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden.",
     -- LC6d Panel
     LC_DASH = "—",

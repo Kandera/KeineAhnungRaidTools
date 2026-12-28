@@ -1716,8 +1716,9 @@ local function DispatchAuto()
     if not spec then return end
     combatPending = false
     sendingAuto = true
-    LC.PublishSheet(spec)
+    local sent = LC.PublishSheet(spec)
     sendingAuto = false
+    if sent and KART.RC and KART.RC.NoteCouncilNames then KART.RC.NoteCouncilNames() end
 end
 
 local function ScheduleQuiet()
@@ -1763,6 +1764,7 @@ function LC.ConsiderAutoSend()
         quietEpoch = quietEpoch + 1
         combatPending = false
         DropForeignSheet()
+        if KART.RC and KART.RC.NoteCouncilNames then KART.RC.NoteCouncilNames() end
         return
     end
     if not AutoReady() then

@@ -54,6 +54,14 @@ local function learn(guid, nick)
     end)
 end
 
+local lines = {}
+bramor.env.print = function(msg) lines[#lines + 1] = tostring(msg) end
+local function said(text)
+    local n = 0
+    for _, line in ipairs(lines) do if line:find(text, 1, true) then n = n + 1 end end
+    return n
+end
+
 local ok, err = xpcall(function()
     -- ===== Known nicknames: the field, the sheet, the vote -------------------------------
     nicks[ALRIC] = "Ricky"
@@ -63,6 +71,7 @@ local ok, err = xpcall(function()
     lead.lcSheet = { council = true, own = true }
     RaidSim.As(bramor, function() bramor.KART.RC.OnRosterUpdate() end)
     T.eq(sheets(), 1, "the forming raid gets one sheet")
+    T.eq(said("Council: 2 von 2 im Raid."), 1, "the lead reads that every name was found")
     for _, client in ipairs({ merrit, corvin, alric, sinja }) do
         T.deep_eq(council(client), { ALRIC, SINJA },
             "the nicknames reach " .. client.name .. " as players")
@@ -118,6 +127,14 @@ local ok, err = xpcall(function()
     for _ in pairs(events.events.NSRT_NICKNAME_UPDATED) do registered = registered + 1 end
     T.eq(registered, 1, "a second registration does not add a second listener")
 
+    lines = {}
+    RaidSim.As(bramor, function() bramor.KART.RC.NoteSheetDone() end)
+    T.eq(said("Council: 1 von 3 im Raid. Es fehlt: Eclair, Corvi"), 1, "a send by hand names who is missing")
+    RaidSim.As(bramor, function() bramor.KART.RC.NoteCouncilNames() end)
+    T.eq(said("Council:"), 1, "an automatic send does not repeat it")
+    RaidSim.As(bramor, function() bramor.KART.RC.NoteSheetDone() end)
+    T.eq(said("Council:"), 2, "a second send by hand does")
+
     local before = sheets()
     learn(MERRIT, "Nobody")
     wait(10)
@@ -128,6 +145,7 @@ local ok, err = xpcall(function()
     wait(10)
     T.eq(sheets(), before + 1, "two late nicknames cost one sheet")
     T.deep_eq(council(merrit), { ALRIC, SINJA, CORVIN }, "and both players are on it")
+    T.eq(said("Council: 3 von 3 im Raid."), 1, "and the lead reads that they were found")
     wait(10)
     T.eq(sheets(), before + 1, "and it is not sent again")
 
@@ -178,6 +196,9 @@ local ok, err = xpcall(function()
     -- ===== The RC path -----------------------------------------------------------------------
     for _, client in ipairs(sim.clients) do client.env.KART_Settings.kartCouncilActive = false end
     lead.lcSheet = { council = false, own = true }
+    lines = {}
+    RaidSim.As(bramor, function() bramor.KART.RC.NoteCouncilNames(true) end)
+    T.eq(#lines, 0, "the RC path does not print the KART line")
     local pushes = 0
     local rc = bramor.KART.RC
     local savedLoaded, savedAddon, savedMl = rc.IsRCLoaded, rc.GetAddon, _G.RCLootCouncilML

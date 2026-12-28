@@ -21,6 +21,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Im Bearbeiten-Modus platzieren.
 - **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.**
 - **Der Buff-Check zeigt, wie viele Raider ohne Fläschchen oder Essen sind.** Die Zahl steht neben dem Titel.
+- **Nach dem Senden des Blatts sagt KART, welche Council-Namen nicht im Raid sind.** Eine Zeile im Chat des Raidleads.
 
 ### Geändert
 - **Die Loot-Historie nutzt den Council-Rahmen.** Sie minimiert auf einen Zähler, wächst mit größerer Schrift und zeigt BonusLoot, PersoLoot und No Reason.
