@@ -621,7 +621,9 @@ local function NoteLog(ev)
     if ev.kind == "CL_GIVEN" then NoteAward(ev)
     elseif ev.kind == "CL_CORRECTED" then NoteCorrected(ev)
     elseif ev.kind == "CL_TAKEN_BACK" then NoteTaken(ev)
-    end
+    else return end
+    local LH = KART.LH
+    if LH and LH.RelayoutSoon then LH.RelayoutSoon() end
 end
 
 local function NoteCaught(state)
