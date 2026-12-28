@@ -2511,6 +2511,7 @@ function KART.LCWindows.Layout()
     if KART.LCPanel and KART.LCPanel.Layout then KART.LCPanel.Layout(token) end
     if KART.LCTrade and KART.LCTrade.Layout then KART.LCTrade.Layout(token) end
     if KART.LH and KART.LH.Layout then KART.LH.Layout() end
+    if KART.LCBags and KART.LCBags.Layout then KART.LCBags.Layout() end
 end
 
 if KART.RegisterModule then
@@ -2530,6 +2531,10 @@ if SlashCmdList and not SlashCmdList.KART then
                 return
             end
             if lower == "probe" and KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
+            return
+        end
+        if lower == "loot" and KART.LCBags then
+            KART.LCBags.Command()
             return
         end
         if lower == "council" then

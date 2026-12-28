@@ -164,6 +164,7 @@ local function rollAll(roll)
         RaidSim.As(client, function()
             KARTTEST.FireEvent("START_LOOT_ROLL", roll.id, 0, nil)
         end)
+        KARTTEST.AdvanceTime(0.05)
         local want = LOOT_ROLL_TYPE_PASS
         if client == leader then want = roll.roll end
         expect[#expect + 1] = want
@@ -271,7 +272,7 @@ local ok, err = xpcall(function()
             local rows = {}
             for r = 1, #boss.rolls do
                 local roll = boss.rolls[r]
-                rows[r] = { lootListID = roll.id, itemHyperlink = roll.link }
+                rows[r] = { lootListKey = roll.id, itemHyperlink = roll.link }
                 rollAll(roll)
             end
             KARTTEST.encounterDrops[boss.id] = rows

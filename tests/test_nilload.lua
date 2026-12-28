@@ -123,6 +123,10 @@ local function Run(leader, rcLoaded)
     env.KART_Settings = { rcCouncilMembers = "Bobby" }
     ok, err = pcall(KARTTEST.FireEvent, "ADDON_LOADED", ADDON)
     T.eq(ok, true, label .. ": ADDON_LOADED runs: " .. tostring(err))
+    local ran = 0
+    env.KART.LCBags.Command = function() ran = ran + 1 end
+    env.SlashCmdList.KART("loot")
+    T.eq(ran, 1, label .. ": /kart loot reaches the bag window")
     -- The second SyncBound at ADDON_LOADED runs the off branch, and its roster pass
     -- is the push. It runs only because FlagOn went nil -> false.
     if rcLoaded and leader then

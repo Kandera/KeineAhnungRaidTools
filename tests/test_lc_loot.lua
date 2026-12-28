@@ -239,6 +239,7 @@ local function roll(client, id)
     RaidSim.As(client, function()
         KARTTEST.FireEvent("START_LOOT_ROLL", id, 0, nil)
     end)
+    KARTTEST.AdvanceTime(0.05)
 end
 
 local function arm(id, link, canNeed, canGreed)
@@ -290,7 +291,7 @@ end
 function sim.prior.open()
     local BEFORE = 3399
     KARTTEST.encounterDrops[BEFORE] = {
-        { lootListID = 1, itemHyperlink = KARTTEST.items[PLATE].link },
+        { lootListKey = 1, itemHyperlink = KARTTEST.items[PLATE].link },
     }
     sim.prior.kill(merrit, BEFORE, 1)
     T.eq(start(), true, "the earlier session is open")
@@ -354,7 +355,7 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.Defaults.lcAutoSendSheet, true, "automatic send ships on")
     T.eq(bramor.env.KART_Settings.lcAutoPass, true, "a fresh character receives the personal pass")
     KARTTEST.encounterDrops[ENC] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     local offRoll = rollId()
     arm(offRoll, plate.link, true, true)
@@ -392,11 +393,11 @@ local ok, err = xpcall(function()
 
     -- ===== Numbering ------------------------------------------------------------------
     KARTTEST.encounterDrops[ENC] = {
-        { lootListID = 1, itemHyperlink = plate.link },
-        { lootListID = 2, itemHyperlink = mount.link },
-        { lootListID = 3, itemHyperlink = plate.link },
-        { lootListID = 4, itemHyperlink = recipe.link },
-        { lootListID = 5, itemHyperlink = boe.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
+        { lootListKey = 2, itemHyperlink = mount.link },
+        { lootListKey = 3, itemHyperlink = plate.link },
+        { lootListKey = 4, itemHyperlink = recipe.link },
+        { lootListKey = 5, itemHyperlink = boe.link },
     }
     local killedAt = sim.prior.kill(merrit, ENC, 1)
     local k1 = key(PLATE, 1, ENC, killedAt)
@@ -418,7 +419,7 @@ local ok, err = xpcall(function()
     T.eq(#RaidSim.Sent(sim, "CL_OPENED"), 1, "the kill sends one open")
 
     KARTTEST.encounterDrops[WIPE] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     sim.prior.kill(merrit, WIPE, 0)
     T.is_nil(queued(WIPE), "a wipe queues nothing")
@@ -592,7 +593,7 @@ local ok, err = xpcall(function()
         "|cff00ff00KART:|r Leaving the roll up: the personal pass is switched off",
         "the line names the personal pass")
     KARTTEST.encounterDrops[WIPE + 50] = {
-        { lootListID = 1, itemHyperlink = mount.link },
+        { lootListKey = 1, itemHyperlink = mount.link },
     }
     sim.prior.kill(alric, WIPE + 50, 1)
     T.eq(#merrit.KART.LCLoot.Queue(), 0, "a mount kill adds nothing behind the numbered one")
@@ -711,7 +712,7 @@ local ok, err = xpcall(function()
     local emptyAt = encounter(merrit, EMPTY, 1)
     T.is_nil(queued(EMPTY), "an empty list is not a kill yet")
     KARTTEST.encounterDrops[EMPTY] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     KARTTEST.AdvanceTime(1)
     T.is_nil(queued(EMPTY), "one second is before the first reread")
@@ -732,8 +733,8 @@ local ok, err = xpcall(function()
     lateItem.cached = true
     okayItem.cached = true
     KARTTEST.encounterDrops[NILENC] = {
-        { lootListID = 1, itemHyperlink = lateItem.link },
-        { lootListID = 2, itemHyperlink = okayItem.link },
+        { lootListKey = 1, itemHyperlink = lateItem.link },
+        { lootListKey = 2, itemHyperlink = okayItem.link },
     }
     sim.prior.open()
     local nilAt = sim.prior.kill(merrit, NILENC, 1)
@@ -792,7 +793,7 @@ local ok, err = xpcall(function()
     reset()
     local winner = {}
     KARTTEST.encounterDrops[WIN] = {
-        { lootListID = 1, itemHyperlink = plate.link, winner = winner },
+        { lootListKey = 1, itemHyperlink = plate.link, winner = winner },
     }
     local winAt = sim.prior.kill(merrit, WIN, 1)
     local winKey = key(PLATE, 1, WIN, winAt)
@@ -832,27 +833,18 @@ local ok, err = xpcall(function()
     -- reread stay for a client that never hears those events. The cases above are that client.
     local function watchHistory()
         local realDrops = C_LootHistory.GetSortedDropsForEncounter
-        local realOne = C_LootHistory.GetSortedInfoForDrop
-        local drops, ones = 0, 0
+        local drops = 0
         C_LootHistory.GetSortedDropsForEncounter = function(id)
             drops = drops + 1
             return realDrops(id)
         end
-        if realOne then
-            C_LootHistory.GetSortedInfoForDrop = function(id, listID)
-                ones = ones + 1
-                return realOne(id, listID)
-            end
-        end
         return {
             reset = function()
-                drops, ones = 0, 0
+                drops = 0
             end,
             drops = function() return drops end,
-            ones = function() return ones end,
             restore = function()
                 C_LootHistory.GetSortedDropsForEncounter = realDrops
-                C_LootHistory.GetSortedInfoForDrop = realOne
             end,
         }
     end
@@ -866,40 +858,24 @@ local ok, err = xpcall(function()
     reset()
     local dropEnc = 3204
     KARTTEST.encounterDrops[dropEnc] = {
-        { lootListID = 7, itemHyperlink = plate.link },
+        { lootListKey = 7, itemHyperlink = plate.link },
     }
     local dropAt = sim.prior.kill(merrit, dropEnc, 1)
     local dropKey = key(PLATE, 1, dropEnc, dropAt)
     T.eq(start(), true, "the drop-event session starts with no holder yet")
     T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), dropKey),
         "no hold before the history drop event")
+    KARTTEST.encounterDrops[dropEnc][1].winner = { playerGUID = BRAMOR }
     local watch = watchHistory()
-    local realOne = C_LootHistory.GetSortedInfoForDrop
-    if realOne then
-        C_LootHistory.GetSortedInfoForDrop = function(id, listID)
-            local row = realOne(id, listID)
-            if id == dropEnc and listID == 7 and type(row) == "table" then
-                return {
-                    lootListID = row.lootListID,
-                    itemHyperlink = row.itemHyperlink,
-                    winner = { playerGUID = BRAMOR },
-                }
-            end
-            return row
-        end
-    end
-    sheet(ALRIC)
-    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", dropEnc, 7)
+    fire(alric, "LOOT_HISTORY_UPDATE_DROP", dropEnc, 7)
     T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), dropKey),
         "a client who is not the writer does not hold on the drop event")
-    T.eq(watch.ones(), 0, "a client who is not the writer does not read that drop")
-    sheet(MERRIT)
+    T.eq(watch.drops(), 0, "a client who is not the writer does not read the list")
     watch.reset()
     fire(merrit, "LOOT_HISTORY_UPDATE_DROP", dropEnc, 7)
     local dropHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), dropKey)
     T.truthy(dropHeld, "the drop event holds the winner without waiting")
     T.eq(dropHeld and dropHeld.playerGUID, BRAMOR, "the drop event holds the history winner")
-    T.eq(watch.ones(), 1, "the drop event reads that one row")
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the drop event writes one hold")
     watch.reset()
     KARTTEST.AdvanceTime(20)
@@ -908,30 +884,12 @@ local ok, err = xpcall(function()
     watch.restore()
 
     reset()
-    local missEnc = 3205
-    local missWinner = {}
-    KARTTEST.encounterDrops[missEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link, winner = missWinner },
-    }
-    local missAt = sim.prior.kill(merrit, missEnc, 1)
-    local missKey = key(PLATE, 1, missEnc, missAt)
-    T.eq(start(), true, "the fallback session starts with no holder yet")
-    missWinner.playerGUID = BRAMOR
-    local savedOne = C_LootHistory.GetSortedInfoForDrop
-    C_LootHistory.GetSortedInfoForDrop = nil
-    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", missEnc, 1)
-    local missHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), missKey)
-    T.eq(missHeld and missHeld.playerGUID, BRAMOR,
-        "a missing single-drop read still holds from the encounter list")
-    C_LootHistory.GetSortedInfoForDrop = savedOne
-
-    reset()
     local histEnc = 3206
     KARTTEST.encounterDrops[histEnc] = {}
     local histAt = encounter(merrit, histEnc, 1)
     T.is_nil(queued(histEnc), "an empty list is not a kill yet")
     KARTTEST.encounterDrops[histEnc] = {
-        { lootListID = 3, itemHyperlink = plate.link },
+        { lootListKey = 3, itemHyperlink = plate.link },
     }
     fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", histEnc)
     T.is_nil(queued(histEnc), "the encounter event does not stage while the chain still reads")
@@ -957,8 +915,8 @@ local ok, err = xpcall(function()
     reset()
     local twoEnc = 3213
     KARTTEST.encounterDrops[twoEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link },
-        { lootListID = 2, itemHyperlink = recipe.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
+        { lootListKey = 2, itemHyperlink = recipe.link },
     }
     local twoAt = sim.prior.kill(merrit, twoEnc, 1)
     T.eq(start(), true, "the two-drop event session starts")
@@ -979,9 +937,9 @@ local ok, err = xpcall(function()
     local growEnc = 3215
     KARTTEST.encounterDrops[growEnc] = {}
     encounter(merrit, growEnc, 1)
-    KARTTEST.encounterDrops[growEnc] = { { lootListID = 1, itemHyperlink = plate.link } }
+    KARTTEST.encounterDrops[growEnc] = { { lootListKey = 1, itemHyperlink = plate.link } }
     fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", growEnc)
-    KARTTEST.encounterDrops[growEnc][2] = { lootListID = 2, itemHyperlink = recipe.link }
+    KARTTEST.encounterDrops[growEnc][2] = { lootListKey = 2, itemHyperlink = recipe.link }
     fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", growEnc)
     KARTTEST.AdvanceTime(60)
     local growKill = queued(growEnc)
@@ -992,7 +950,7 @@ local ok, err = xpcall(function()
     local tickEnc = 3216
     local tickWinner = {}
     KARTTEST.encounterDrops[tickEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link, winner = tickWinner },
+        { lootListKey = 1, itemHyperlink = plate.link, winner = tickWinner },
     }
     sim.prior.kill(merrit, tickEnc, 1)
     T.eq(start(), true, "the tick session starts")
@@ -1013,7 +971,7 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(60)
     T.is_nil(queued(restEnc), "an empty chain ends without a kill")
     KARTTEST.encounterDrops[restEnc] = {
-        { lootListID = 1, itemHyperlink = KARTTEST.items[UNBOUND].link },
+        { lootListKey = 1, itemHyperlink = KARTTEST.items[UNBOUND].link },
     }
     fire(merrit, "LOOT_HISTORY_UPDATE_DROP", restEnc, 1)
     KARTTEST.AdvanceTime(60)
@@ -1026,7 +984,7 @@ local ok, err = xpcall(function()
     fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", stillEnc)
     T.is_nil(queued(stillEnc), "an encounter event with an empty list does not queue")
     KARTTEST.encounterDrops[stillEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     KARTTEST.AdvanceTime(1)
     T.is_nil(queued(stillEnc), "one second is still before the first reread")
@@ -1038,7 +996,7 @@ local ok, err = xpcall(function()
     reset()
     local secretEnc = 3208
     KARTTEST.encounterDrops[secretEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     local secretAt = sim.prior.kill(merrit, secretEnc, 1)
     local secretKey = key(PLATE, 1, secretEnc, secretAt)
@@ -1048,7 +1006,6 @@ local ok, err = xpcall(function()
     KARTTEST.secretValues[secretEnc] = true
     fire(merrit, "LOOT_HISTORY_UPDATE_DROP", secretEnc, 1)
     fire(merrit, "LOOT_HISTORY_UPDATE_ENCOUNTER", secretEnc)
-    T.eq(secretWatch.ones(), 0, "a secret encounter id is not read as one drop")
     T.eq(secretWatch.drops(), 0, "a secret encounter id is not read as a list")
     T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), secretKey),
         "a secret encounter id does not hold")
@@ -1060,8 +1017,8 @@ local ok, err = xpcall(function()
     reset()
     local chainEnc = 3209
     KARTTEST.encounterDrops[chainEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link },
-        { lootListID = 2, itemHyperlink = KARTTEST.items[UNBOUND].link },
+        { lootListKey = 1, itemHyperlink = plate.link },
+        { lootListKey = 2, itemHyperlink = KARTTEST.items[UNBOUND].link },
     }
     local chainWatch = watchHistory()
     encounter(merrit, chainEnc, 1)
@@ -1077,29 +1034,11 @@ local ok, err = xpcall(function()
     T.eq(chainWatch.drops(), 8 + 1 + 3, "events add no read while the chain reads eight times")
     chainWatch.restore()
 
-    -- A single-drop read that returns nothing does not switch the net off.
-    reset()
-    local nilEnc = 3210
-    KARTTEST.encounterDrops[nilEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link },
-    }
-    local nilRowAt = sim.prior.kill(merrit, nilEnc, 1)
-    local nilKey = key(PLATE, 1, nilEnc, nilRowAt)
-    T.eq(start(), true, "the nil-row session starts")
-    local keptOne = C_LootHistory.GetSortedInfoForDrop
-    C_LootHistory.GetSortedInfoForDrop = function() return nil end
-    fire(merrit, "LOOT_HISTORY_UPDATE_DROP", nilEnc, 1)
-    C_LootHistory.GetSortedInfoForDrop = keptOne
-    KARTTEST.encounterDrops[nilEnc][1].winner = { playerGUID = BRAMOR }
-    KARTTEST.AdvanceTime(20)
-    local nilHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), nilKey)
-    T.eq(nilHeld and nilHeld.playerGUID, BRAMOR, "a nil single-drop read leaves the timer net on")
-
     -- An encounter event on a staged kill whose list reads empty does not switch the net off.
     reset()
     local emptyEnc = 3211
     KARTTEST.encounterDrops[emptyEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     local emptyListAt = sim.prior.kill(merrit, emptyEnc, 1)
     local emptyKey = key(PLATE, 1, emptyEnc, emptyListAt)
@@ -1118,7 +1057,7 @@ local ok, err = xpcall(function()
     local nowEnc = 3212
     local nowWinner = {}
     KARTTEST.encounterDrops[nowEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link, winner = nowWinner },
+        { lootListKey = 1, itemHyperlink = plate.link, winner = nowWinner },
     }
     local nowAt = sim.prior.kill(merrit, nowEnc, 1)
     local nowKey = key(PLATE, 1, nowEnc, nowAt)
@@ -1136,7 +1075,7 @@ local ok, err = xpcall(function()
     -- ===== Queue until the session ends ----------------------------------------------
     reset()
     KARTTEST.encounterDrops[QA] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     local qaAt = sim.prior.kill(merrit, QA, 1)
     T.eq(start(), true, "the first kill starts")
@@ -1144,7 +1083,7 @@ local ok, err = xpcall(function()
     T.eq(firstId, "e" .. QA .. "t" .. qaAt, "the first session id is that kill")
     T.eq(merrit.KART.LC.State().killedAt, qaAt, "the first session keeps its clock")
     KARTTEST.encounterDrops[QB] = {
-        { lootListID = 1, itemHyperlink = recipe.link },
+        { lootListKey = 1, itemHyperlink = recipe.link },
     }
     RaidSim.ClearLog(sim)
     local qbAt = sim.prior.kill(merrit, QB, 1)
@@ -1178,13 +1117,13 @@ local ok, err = xpcall(function()
     -- ===== Three hours ---------------------------------------------------------------
     reset()
     KARTTEST.encounterDrops[EA] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     local eaAt = sim.prior.kill(merrit, EA, 1)
     T.eq(start(), true, "the expiry session starts")
     local expiryId = merrit.KART.LC.State().sessionId
     KARTTEST.encounterDrops[EB] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     sim.prior.kill(merrit, EB, 1)
     T.eq(#merrit.KART.LCLoot.Queue(), 1, "the second kill is waiting to expire")
@@ -1202,8 +1141,8 @@ local ok, err = xpcall(function()
     reset()
     local unbound = KARTTEST.items[UNBOUND]
     KARTTEST.encounterDrops[UNCLEAR] = {
-        { lootListID = 1, itemHyperlink = plate.link },
-        { lootListID = 2, itemHyperlink = unbound.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
+        { lootListKey = 2, itemHyperlink = unbound.link },
     }
     local unclearAt = encounter(merrit, UNCLEAR, 1)
     T.is_nil(queued(UNCLEAR), "an unknown bind waits on the early reads")
@@ -1227,8 +1166,8 @@ local ok, err = xpcall(function()
         local hiddenLink = "|cffa335ee|Hitem:" .. PLATE .. "::::::::80:268::14:1:8888:::::|h[Plate]|h|r"
         KARTTEST.secretValues[hiddenLink] = true
         KARTTEST.encounterDrops[SECRET_ENC] = {
-            { lootListID = 1, itemHyperlink = plate.link },
-            { lootListID = 2, itemHyperlink = hiddenLink },
+            { lootListKey = 1, itemHyperlink = plate.link },
+            { lootListKey = 2, itemHyperlink = hiddenLink },
         }
         local saidHidden = #notices
         local hiddenOk, hiddenWhere = KARTTEST.NoBareSecretCompare({ ["@LootCouncilLoot.lua"] = true,
@@ -1248,8 +1187,8 @@ local ok, err = xpcall(function()
         -- Unknown bind and unreadable link in one kill: each gets its own line.
         reset()
         KARTTEST.encounterDrops[SECRET_ENC] = {
-            { lootListID = 1, itemHyperlink = unbound.link },
-            { lootListID = 2, itemHyperlink = hiddenLink },
+            { lootListKey = 1, itemHyperlink = unbound.link },
+            { lootListKey = 2, itemHyperlink = hiddenLink },
         }
         local saidMixed = #notices
         encounter(merrit, SECRET_ENC, 1)
@@ -1264,7 +1203,7 @@ local ok, err = xpcall(function()
 
         -- Nothing readable: no kill is queued, and the line still says so.
         reset()
-        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListID = 1, itemHyperlink = hiddenLink } }
+        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListKey = 1, itemHyperlink = hiddenLink } }
         local saidNone = #notices
         encounter(merrit, SECRET_ENC, 1)
         KARTTEST.AdvanceTime(25)
@@ -1276,7 +1215,7 @@ local ok, err = xpcall(function()
             KARTTEST.AdvanceTime(26)
         end
         T.eq(#notices, saidNone + 1, "later history events do not repeat the line")
-        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListID = 1, itemHyperlink = plate.link } }
+        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListKey = 1, itemHyperlink = plate.link } }
         RaidSim.As(merrit, function() KARTTEST.FireEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", SECRET_ENC) end)
         KARTTEST.AdvanceTime(1)
         T.truthy(queued(SECRET_ENC), "a drop that becomes readable still queues the kill")
@@ -1288,8 +1227,8 @@ local ok, err = xpcall(function()
     lateItem.cached = true
     local rowWinner = {}
     KARTTEST.encounterDrops[ROW] = {
-        { lootListID = 1, itemHyperlink = lateItem.link },
-        { lootListID = 2, itemHyperlink = plate.link, winner = rowWinner },
+        { lootListKey = 1, itemHyperlink = lateItem.link },
+        { lootListKey = 2, itemHyperlink = plate.link, winner = rowWinner },
     }
     local rowAt = sim.prior.kill(merrit, ROW, 1)
     T.eq(start(), true, "the two-row session starts")
@@ -1306,7 +1245,7 @@ local ok, err = xpcall(function()
     reset()
     local lateWinner = {}
     KARTTEST.encounterDrops[WINDOW] = {
-        { lootListID = 4, itemHyperlink = plate.link, winner = lateWinner },
+        { lootListKey = 4, itemHyperlink = plate.link, winner = lateWinner },
     }
     local windowAt = sim.prior.kill(merrit, WINDOW, 1)
     local windowKey = key(PLATE, 1, WINDOW, windowAt)
@@ -1319,6 +1258,7 @@ local ok, err = xpcall(function()
             KARTTEST.FireEvent("START_LOOT_ROLL", id, 60000, nil)
         end)
     end
+    KARTTEST.AdvanceTime(0.05)
     T.eq(#KARTTEST.timers, timersBefore + 1, "six drops arm one window read")
     local due = 0
     for i = 1, #KARTTEST.timers do
@@ -1336,25 +1276,25 @@ local ok, err = xpcall(function()
     T.eq(windowHeld.playerGUID, BRAMOR, "the window read holds the history winner")
     T.eq(countKind(merrit.KART.LC.State(), "CL_HELD"), 1, "the window read writes one hold")
 
-    -- ===== lootListID, not a reshuffled copy number -----------------------------------
+    -- ===== lootListKey, not a reshuffled copy number -----------------------------------
     reset()
     local listed = {}
     KARTTEST.encounterDrops[WINDOW + 1] = {
-        { lootListID = 1, itemHyperlink = plate.link },
-        { lootListID = 2, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
+        { lootListKey = 2, itemHyperlink = plate.link },
     }
     local listedAt = sim.prior.kill(merrit, WINDOW + 1, 1)
     T.eq(start(), true, "the two copies start")
     local copyTwo = key(PLATE, 2, WINDOW + 1, listedAt)
     KARTTEST.encounterDrops[WINDOW + 1] = {
-        { lootListID = 2, itemHyperlink = plate.link, winner = listed },
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 2, itemHyperlink = plate.link, winner = listed },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     listed.playerGUID = ALRIC
     RaidSim.ClearLog(sim)
     KARTTEST.AdvanceTime(3)
     local listedHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), copyTwo)
-    T.truthy(listedHeld, "lootListID 2 is the second copy")
+    T.truthy(listedHeld, "lootListKey 2 is the second copy")
     T.eq(listedHeld.playerGUID, ALRIC, "the winner stays on the copy it was numbered from")
     T.is_nil(merrit.KART.LCSession.Held(merrit.KART.LC.State(), key(PLATE, 1, WINDOW + 1, listedAt)),
         "the first copy is not given the other row's winner")
@@ -1362,7 +1302,7 @@ local ok, err = xpcall(function()
     -- ===== A false answer is not retried and not held --------------------------------
     reset()
     KARTTEST.encounterDrops[OLD] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     local oldAt = sim.prior.kill(merrit, OLD, 1)
     T.eq(start(), true, "the answer session opens")
@@ -1402,7 +1342,7 @@ local ok, err = xpcall(function()
     local plateItem = KARTTEST.items[PLATE]
     plateItem.cached = true
     KARTTEST.encounterDrops[NEW] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     local newAt = sim.prior.kill(merrit, NEW, 1)
     T.truthy(queued(NEW), "the cached plate is queued")
@@ -1413,7 +1353,7 @@ local ok, err = xpcall(function()
     T.is_nil(answer(alric, newKey, ALRIC), "an unread plate has no pass yet")
     sim.prior.finish()
     KARTTEST.encounterDrops[RING] = {
-        { lootListID = 1, itemHyperlink = okayItem.link },
+        { lootListKey = 1, itemHyperlink = okayItem.link },
     }
     local ringAt = sim.prior.kill(merrit, RING, 1)
     T.eq(start(), true, "the ring session opens")
@@ -1456,7 +1396,7 @@ local ok, err = xpcall(function()
     reset()
     local reloadEnc = 3187
     KARTTEST.encounterDrops[reloadEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link },
+        { lootListKey = 1, itemHyperlink = plate.link },
     }
     sim.prior.open()
     local reloadAt = sim.prior.kill(merrit, reloadEnc, 1)
@@ -1494,7 +1434,7 @@ local ok, err = xpcall(function()
     local scanEnc = 3189
     local scanWinner = {}
     KARTTEST.encounterDrops[scanEnc] = {
-        { lootListID = 1, itemHyperlink = plate.link, winner = scanWinner },
+        { lootListKey = 1, itemHyperlink = plate.link, winner = scanWinner },
     }
     sim.prior.open()
     local scanAt = sim.prior.kill(merrit, scanEnc, 1)
@@ -1563,11 +1503,11 @@ local ok, err = xpcall(function()
     T.eq(merrit.KART.LC.State().sessionId, "e" .. weekEnc .. "t" .. weekAt,
         "the new session is the fresh kill")
 
-    -- Two copies, history flipped after the reload. lootListID keeps each winner.
+    -- Two copies, history flipped after the reload. The list key keeps each winner.
     reset()
     local flipEnc = 3190
-    local copyA = { lootListID = 1, itemHyperlink = plate.link, winner = {} }
-    local copyB = { lootListID = 2, itemHyperlink = plate.link, winner = {} }
+    local copyA = { lootListKey = 1, itemHyperlink = plate.link, winner = {} }
+    local copyB = { lootListKey = 2, itemHyperlink = plate.link, winner = {} }
     KARTTEST.encounterDrops[flipEnc] = { copyA, copyB }
     local flipAt = sim.prior.kill(merrit, flipEnc, 1)
     T.eq(start(), true, "the two plate copies open")
@@ -1587,8 +1527,8 @@ local ok, err = xpcall(function()
     local flipped = merrit.KART.LC.State()
     local rowOne = flipped and flipped.drops and flipped.drops[flipOne]
     local rowTwo = flipped and flipped.drops and flipped.drops[flipTwo]
-    T.eq(rowOne and rowOne.lootListID, 1, "reload keeps the first lootListID")
-    T.eq(rowTwo and rowTwo.lootListID, 2, "reload keeps the second lootListID")
+    T.eq(rowOne and rowOne.lootListID, 1, "reload keeps the first list key")
+    T.eq(rowTwo and rowTwo.lootListID, 2, "reload keeps the second list key")
     copyA.winner.playerGUID = BRAMOR
     copyB.winner.playerGUID = ALRIC
     KARTTEST.encounterDrops[flipEnc] = { copyB, copyA }
@@ -1639,7 +1579,7 @@ local ok, err = xpcall(function()
         KARTTEST.inventory[16] = bow.link
         local rangedEnc = 3195
         KARTTEST.encounterDrops[rangedEnc] = {
-            { lootListID = 1, itemHyperlink = bow.link },
+            { lootListKey = 1, itemHyperlink = bow.link },
         }
         local sawPrefix, sawPrio
         local origSend = merrit.AceComm.SendCommMessage
@@ -1662,10 +1602,10 @@ local ok, err = xpcall(function()
         reset()
         local reportEnc = 3196
         KARTTEST.encounterDrops[reportEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
-            { lootListID = 2, itemHyperlink = okayItem.link },
-            { lootListID = 3, itemHyperlink = weaponItem.link },
-            { lootListID = 4, itemHyperlink = cloakItem.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
+            { lootListKey = 2, itemHyperlink = okayItem.link },
+            { lootListKey = 3, itemHyperlink = weaponItem.link },
+            { lootListKey = 4, itemHyperlink = cloakItem.link },
         }
         local reportAt = sim.prior.kill(merrit, reportEnc, 1)
         T.eq(start(), true, "the report session opens")
@@ -1747,7 +1687,7 @@ local ok, err = xpcall(function()
         sheet(BRAMOR)
         local echoEnc = 3197
         KARTTEST.encounterDrops[echoEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
         }
         local echoAt = sim.prior.kill(bramor, echoEnc, 1)
         KARTTEST.bags[0] = { plate.link }
@@ -1817,7 +1757,7 @@ local ok, err = xpcall(function()
         reset()
         local inlineEnc = 3198
         KARTTEST.encounterDrops[inlineEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
         }
         local realEncode = merrit.KART.LC.Encode
         merrit.KART.LC.Encode = function() return "x" end
@@ -1833,7 +1773,7 @@ local ok, err = xpcall(function()
         reset()
         local liveEnc = 3199
         KARTTEST.encounterDrops[liveEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
         }
         local liveAt = sim.prior.kill(merrit, liveEnc, 1)
         T.eq(start(), true, "the drop-live session opens")
@@ -1968,7 +1908,7 @@ local ok, err = xpcall(function()
             local linkB = otherLink(TWIN)
             local bonusEnc = 3200
             KARTTEST.encounterDrops[bonusEnc] = {
-                { lootListID = 1, itemHyperlink = linkB },
+                { lootListKey = 1, itemHyperlink = linkB },
             }
             local bonusAt = sim.prior.kill(merrit, bonusEnc, 1)
             T.eq(start(), true, "a bonus-id drop opens")
@@ -2007,7 +1947,7 @@ local ok, err = xpcall(function()
             local bagLink = "|cff0070dd|H" .. payload .. "|h[Renamed]|h|r"
             local dyeEnc = 3202
             KARTTEST.encounterDrops[dyeEnc] = {
-                { lootListID = 1, itemHyperlink = dropLink },
+                { lootListKey = 1, itemHyperlink = dropLink },
             }
             local dyeAt = sim.prior.kill(merrit, dyeEnc, 1)
             T.eq(start(), true, "a recoloured drop opens")
@@ -2030,7 +1970,7 @@ local ok, err = xpcall(function()
             reset()
             local fortEnc = 3201
             KARTTEST.encounterDrops[fortEnc] = {
-                { lootListID = 1, itemHyperlink = plate.link },
+                { lootListKey = 1, itemHyperlink = plate.link },
             }
             local fortAt = sim.prior.kill(merrit, fortEnc, 1)
             T.eq(start(), true, "the unknown-unit session opens")
@@ -2060,7 +2000,7 @@ local ok, err = xpcall(function()
             reset()
             local keepEnc = 3203
             KARTTEST.encounterDrops[keepEnc] = {
-                { lootListID = 1, itemHyperlink = plate.link },
+                { lootListKey = 1, itemHyperlink = plate.link },
             }
             sim.prior.open()
             local keepAt = sim.prior.kill(merrit, keepEnc, 1)
@@ -2194,7 +2134,7 @@ local ok, err = xpcall(function()
         reset()
         local deafEnc = 3192
         KARTTEST.encounterDrops[deafEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
         }
         sim.prior.kill(merrit, deafEnc, 1)
         T.eq(start(), true, "the registered clients still open")
@@ -2205,7 +2145,7 @@ local ok, err = xpcall(function()
         reset()
         local namedEnc = 3191
         KARTTEST.encounterDrops[namedEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
         }
         sim.prior.open()
         local namedAt = sim.prior.kill(merrit, namedEnc, 1)
@@ -2295,7 +2235,7 @@ local ok, err = xpcall(function()
         reset()
         local splitEnc = 3193
         KARTTEST.encounterDrops[splitEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
         }
         local realEncode = merrit.KART.LC.Encode
         local encodes = 0
@@ -2318,9 +2258,9 @@ local ok, err = xpcall(function()
         KARTTEST.inventory = {}
         local tradeEnc = 3194
         KARTTEST.encounterDrops[tradeEnc] = {
-            { lootListID = 1, itemHyperlink = plate.link },
-            { lootListID = 2, itemHyperlink = okayItem.link },
-            { lootListID = 3, itemHyperlink = weaponItem.link },
+            { lootListKey = 1, itemHyperlink = plate.link },
+            { lootListKey = 2, itemHyperlink = okayItem.link },
+            { lootListKey = 3, itemHyperlink = weaponItem.link },
         }
         local tradeAt = sim.prior.kill(merrit, tradeEnc, 1)
         T.eq(start(), true, "the trade session opens")

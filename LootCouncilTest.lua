@@ -263,6 +263,10 @@ local function SortedKeys(state)
     return keys
 end
 
+local function TestDeadline()
+    return GetServerTime() + KART.LCTrade.TEST_TRADE_SECONDS
+end
+
 -- The player holds every test drop, the way the raid leader holds the copies.
 -- Broadcast is the loopback. A later award can then show a trade line.
 local function HoldAll(state)
@@ -278,6 +282,7 @@ local function HoldAll(state)
             sessionId = cur.sessionId,
             dropKey = keys[i],
             playerGUID = me,
+            deadline = TestDeadline(),
         })
     end
 end
@@ -385,12 +390,11 @@ local function FillPeople(state)
     end
 end
 
-local function OpenBody(n)
+local function OpenBody(drops)
     seq = seq + 1
     local killedAt = GetServerTime()
     local me = UnitGUID("player")
     local raid = People()
-    local drops = DropList(n)
     return {
         kind = "CL_OPENED",
         logNo = 1,
@@ -427,7 +431,7 @@ local function GiveUp()
     if junk and LC and LC.DropTest then LC.DropTest(junk, prev) end
 end
 
-local function Start(n)
+local function MayTest()
     if RealOpen() then
         Say(KART.L.LC_TEST_BUSY)
         return false
@@ -437,13 +441,19 @@ local function Start(n)
         Say(KART.L.LC_TEST_GROUP)
         return false
     end
+    return true
+end
+
+-- drops is what stayed chosen in the /kart loot window. Without it the first n are used.
+local function Start(n, drops)
+    if not MayTest() then return false end
     if driving then Test.Stop() end
     if not LC or not LC.Broadcast or not LCSession or not LCSession.DropKey then return false end
     n = type(n) == "number" and math.floor(n) or DEFAULT_N
     if n < 1 then n = 1 end
     if n > MAX_N then n = MAX_N end
     RememberParked()
-    local body = OpenBody(n)
+    local body = OpenBody(drops or DropList(n))
     testId = body.sessionId
     driving = true
     opening = true
@@ -555,6 +565,7 @@ local function AwardTwo()
                     sessionId = state.sessionId,
                     dropKey = keys[i],
                     playerGUID = me,
+                    deadline = TestDeadline(),
                 })
                 gave = gave + 1
             end
@@ -606,6 +617,13 @@ function Test.OpenPreview()
     return historyOpen
 end
 
+-- The window of /kart loot with the test copies. Its button opens the test session.
+local function PickLoot()
+    if not MayTest() or not KART.LCBags then return end
+    if driving then Test.Stop() end
+    KART.LCBags.Show(DropList(DEFAULT_N), function(chosen) Start(#chosen, chosen) end)
+end
+
 local function ShowOne(view)
     if not driving then
         quiet = true
@@ -643,6 +661,11 @@ function Test.Command(rest)
     local view = text:match("^test%s+(%a+)$")
     if view == "vote" or view == "panel" or view == "trade" or view == "history" then
         ShowOne(view)
+        return
+    end
+    if view == "loot" then
+        quiet = false
+        PickLoot()
         return
     end
     if text == "test" then

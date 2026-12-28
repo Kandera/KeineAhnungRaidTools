@@ -22,6 +22,7 @@ local FILES = {
     "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
+    "LootCouncilBags.lua",
     "LootCouncilVote.lua",
     "LootCouncilPanel.lua",
     "LootCouncilProbe.lua",
@@ -798,12 +799,19 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LH.historyWindow:IsShown(), false, "stop closes the preview the panel opened")
 
     local stored = historyCount()
+    RaidSim.ClearLog(sim)
     slash("council test trade")
     local traded = bramor.KART.LC.State()
     local rows = bramor.KART.LCTrade.Rows(traded, bramor.guid)
     T.eq(#rows.trade, 2, "two wins of one raider are two trade lines")
     T.eq(bramor.KART.LCTrade.IsShown(), true, "the trade view opens the trade window")
     T.eq(bramor.KART.LCVote.IsShown(), false, "the trade view leaves the vote window closed")
+    for i, row in ipairs(rows.trade) do
+        T.eq(row.deadline and row.deadline - GetServerTime(), 7200, "test line " .. i .. " has its trade time")
+    end
+    T.eq(bramor.KART.LCTrade.RowTexts()[1].clock, "2:00", "and the window shows it running")
+    KARTTEST.AdvanceTime(1)
+    T.eq(#sim.log, 0, "the trade view sends nothing")
     T.eq(historyCount(), stored, "a test award is not stored")
     T.eq(awardCalls, 0, "a test award does not call RC")
     T.eq(#KARTTEST.chat, chatBefore, "a test award sends no chat")
@@ -1063,6 +1071,7 @@ local ok, err = xpcall(function()
     RaidSim.As(bramor, function()
         KARTTEST.FireEvent("START_LOOT_ROLL", 268208, 0, nil)
     end)
+    KARTTEST.AdvanceTime(0.05)
     release()
     T.truthy(saw("Testsession geschlossen."), "a loot roll says the test closed")
     T.eq(bramor.KART.LCTest.Driving(), false, "a loot roll ends the test")
@@ -1150,6 +1159,53 @@ local ok, err = xpcall(function()
     RaidSim.As(bramor, function() bramor.KART.LC.SyncBound() end)
     bramor.KART.LC.Reset()
     KARTTEST.inventory[1] = savedSlot
+
+    -- ===== /kart council test loot: the window of /kart loot with the test copies =======
+    local function pick()
+        local L, bags = bramor.KART.L, bramor.KART.LCBags
+        local function shown()
+            local w = bags.Window()
+            return w ~= nil and w:IsShown()
+        end
+        local function press(find)
+            RaidSim.As(bramor, function() KARTTEST.Click(find()) end)
+        end
+        local saved = savedRow()
+        RaidSim.ClearLog(sim)
+        capture()
+        KARTTEST.solo[bramor.unit] = nil
+        slash("council test loot")
+        release()
+        T.truthy(saw(L.LC_TEST_GROUP), "in a group the test does not start")
+        T.eq(shown(), false, "and shows no window")
+        KARTTEST.solo[bramor.unit] = true
+        capture()
+        slash("loot")
+        T.truthy(saw(L.LC_COUNCIL_OFF), "the real command needs the council")
+        slash("council test 2")
+        slash("council test loot")
+        release()
+        T.eq(bramor.KART.LCTest.Driving(), false, "a running test ends first")
+        T.eq(shown(), true, "alone the window shows with the switch off")
+        local out
+        for i = 1, 4 do
+            if bags.Row(i).icon.link:find("item:" .. CLEAVER, 1, true) then out = i end
+        end
+        press(function() return bags.Row(out) end)
+        press(function() return bags.Window().openBtn end)
+        KARTTEST.AdvanceTime(1)
+        local picked = bramor.KART.LC.State()
+        T.eq(picked and picked.test, true, "the button opens a test session")
+        T.eq(nkeys(picked.drops), 3, "with what stayed chosen")
+        T.is_nil(dropKey(picked, CLEAVER), "and without the deselected item")
+        local hold = bramor.KART.LCSession.Held(picked, next(picked.drops))
+        T.eq(hold and type(hold.deadline), "number", "an item nobody won yet has its trade time too")
+        T.eq(shown(), false, "the window closes")
+        T.eq(#sim.log, 0, "nothing is sent")
+        T.eq(savedRow(), saved, "and nothing is saved")
+        stop()
+    end
+    pick()
 end, debug.traceback)
 
 restore()

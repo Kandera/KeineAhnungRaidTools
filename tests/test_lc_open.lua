@@ -11,7 +11,8 @@ local HELM, RING, MOUNT = 249401, 249402, 249403
 
 local sim = F.NewRaid({
     "LootCouncilSession.lua", "LootHistory.lua", "LootCouncilWindows.lua", "LootCouncilTrade.lua",
-    "LootCouncilComms.lua", "LootCouncilRelevance.lua", "LootCouncilLoot.lua", "LootCouncilVote.lua",
+    "LootCouncilComms.lua", "LootCouncilRelevance.lua", "LootCouncilLoot.lua",
+    "LootCouncilBags.lua", "LootCouncilVote.lua",
     "LootCouncilPanel.lua", "LootCouncilTest.lua", "LootHistoryRC.lua",
 })
 local by = sim.byName
@@ -95,7 +96,7 @@ local function settle(seconds) KARTTEST.AdvanceTime(seconds or 1) end
 
 local function kill(enc, links, success)
     local rows = {}
-    for i = 1, #links do rows[i] = { lootListID = i, itemHyperlink = links[i] } end
+    for i = 1, #links do rows[i] = { lootListKey = i, itemHyperlink = links[i] } end
     KARTTEST.encounterDrops[enc] = rows
     local id = "e" .. enc .. "t" .. GetServerTime()
     everyone("ENCOUNTER_END", enc, "Boss", 16, 20, success or 1)
@@ -143,7 +144,7 @@ end
 -- item is an item id, or the drop key when an item dropped more than once.
 local function decide(raider, council, item)
     local key = type(item) == "string" and item or dropKey(council, item)
-    for i = 1, 4 do
+    for i = 1, 6 do
         -- Two variants of one item share a card.
         local mine = false
         RaidSim.As(raider, function()
@@ -230,6 +231,8 @@ local function rolls(link)
     KARTTEST.lootRolls = {}
     KARTTEST.rolls[902] = { link = link, canNeed = true, canGreed = true }
     everyone("START_LOOT_ROLL", 902, 0, nil)
+    T.eq(#KARTTEST.lootRolls, 0, "no roll inside the event, Blizzard's frame comes first")
+    settle(0.05)
     return #KARTTEST.lootRolls
 end
 
@@ -237,6 +240,7 @@ end
 local function rollTimers()
     local before = #KARTTEST.timers
     RaidSim.As(by.Bramor, function() KARTTEST.FireEvent("START_LOOT_ROLL", 903, 60000, nil) end)
+    settle(0.05)
     return #KARTTEST.timers - before
 end
 
@@ -656,6 +660,315 @@ local function HandOver(ring, helm)
     KARTTEST.bagsOf = nil
 end
 
+-- Two equal drops keep their own winners when the list is sorted anew.
+local function ListKeys(ring)
+    local bramor, sinja = by.Bramor, by.Sinja
+    -- The rows of both reads, and whose the first copy is after the second.
+    local function firstHolder(enc, old, new)
+        fresh()
+        kill(enc, { ring, ring })
+        KARTTEST.encounterDrops[enc] = old
+        settle(3)
+        KARTTEST.encounterDrops[enc] = new
+        everyone("LOOT_HISTORY_UPDATE_DROP", enc, 7)
+        settle()
+        local st, out = state(bramor), {}
+        for _, drop in pairs(st.drops) do
+            local hold = bramor.KART.LCSession.Held(st, drop.key)
+            out[drop.copy] = hold and hold.playerGUID or "none"
+        end
+        return out
+    end
+    local function row(field, id, guid)
+        return { itemHyperlink = ring, [field] = id, winner = guid and { playerGUID = guid } }
+    end
+    for i, field in ipairs({ "lootListKey", "lootListID" }) do
+        T.deep_eq(firstHolder(3430 + i, { row(field, 7), row(field, 8) },
+            { row(field, 8, sinja.guid), row(field, 7, BRAMOR) }),
+            { BRAMOR, sinja.guid }, field .. " names the copy")
+    end
+    T.deep_eq(firstHolder(3433, { row("lootListKey", 7), row("lootListKey", 7) },
+        { row("lootListKey", 7, BRAMOR), row("lootListKey", 7, sinja.guid) }),
+        { BRAMOR, sinja.guid }, "two copies with one key are told apart by their order")
+end
+
+-- Blizzard says no to a raid with too many guests. Half of it from the guild is enough.
+local function HalfGuild(helm)
+    local bramor = by.Bramor
+    local function guildmates(n)
+        for i, client in ipairs(sim.clients) do client.member.guild = i <= n end
+    end
+    fresh()
+    KARTTEST.inGuildGroup = false
+    guildmates(3)
+    local own = kill(3440, { helm })
+    T.eq(rolls(helm), 5, "three of five from the guild: everyone rolls")
+    for _, roll in ipairs(KARTTEST.lootRolls) do
+        T.eq(roll.rollType, roll.by == bramor.unit and LOOT_ROLL_TYPE_NEED or LOOT_ROLL_TYPE_PASS,
+            "the lead needs and the others pass, " .. roll.by)
+    end
+    settle(3)
+    onEveryClient(own, "three of five from the guild")
+    -- One more guest makes it three of six.
+    local raid = KARTTEST.SnapshotRoster()
+    raid.roster.raid6 = { name = "Gast", guid = "Player-1096-0BEEF006", class = "MAGE" }
+    KARTTEST.RestoreRoster({ roster = raid.roster, isRaid = true, count = 6 })
+    T.eq(rolls(helm), 5, "exactly half is enough")
+    raid.roster.raid6 = nil
+    KARTTEST.RestoreRoster(raid)
+
+    fresh()
+    KARTTEST.inGuildGroup = false
+    guildmates(2)
+    kill(3441, { helm })
+    T.eq(rolls(helm), 0, "two of five: nobody rolls for the lead")
+    settle(30)
+    onEveryClient(nil, "two of five from the guild")
+    T.eq(said("Bramor", "Keine Council-Session"), 1, "and the lead hears why")
+
+    -- The yes stays with the kill when guests come before the list is there.
+    fresh()
+    KARTTEST.inGuildGroup = false
+    guildmates(3)
+    local kept = kill(3442, {})
+    guildmates(0)
+    KARTTEST.encounterDrops[3442] = { { lootListKey = 1, itemHyperlink = helm } }
+    settle(8)
+    T.eq(#bramor.KART.LCLoot.Queue() + (current(bramor) == kept and 1 or 0), 1, "a yes stays with its kill")
+    guildmates(0)
+end
+
+-- Six drops go to three raiders, are traded and end in the history.
+local function DealOut(keys, links, tag)
+    local bramor, corvin = by.Bramor, by.Corvin
+    local receiver = {}
+    local raiders = { by.Alric, by.Sinja, by.Merrit }
+    for i, key in ipairs(keys) do
+        receiver[key] = raiders[(i - 1) % 3 + 1]
+        decide(receiver[key], corvin, key)
+    end
+    local left = { unpack(links) }
+    for _, raider in ipairs(raiders) do
+        local given = trade(bramor, raider)
+        T.eq(#given, 2, tag .. ": two items go to " .. raider.name)
+        for _, link in ipairs(given) do
+            for i = #left, 1, -1 do
+                if left[i] == link then table.remove(left, i) break end
+            end
+        end
+        carries(bramor, unpack(left))
+    end
+    T.eq(#left, 0, tag .. ": nothing stays behind")
+    for _, key in ipairs(keys) do
+        T.eq(rowStatus(bramor, key), "handed", tag .. ": handed over")
+    end
+    T.eq(endClick(bramor), true, tag .. ": the lead ends it without a question")
+    onEveryClient(nil, tag .. ", ended")
+    for _, key in ipairs(keys) do
+        T.eq(inHistory(corvin, key, receiver[key].name), true, tag .. ": in the history")
+    end
+end
+
+-- The timing of real mythic kills: every roll starts in one second, 1 to 6 s after the
+-- kill, up to six at once with two equal items, and the bags fill about 2 s later.
+local function MythicKill(ring, helm)
+    local bramor, corvin = by.Bramor, by.Corvin
+    local function plate(id, slot)
+        return KARTTEST.AddItem({ id = id, name = "Item " .. id, classID = 4, subclassID = 1, equipLoc = slot,
+            bind = 1, quality = 4, ilvl = 200,
+            link = "|cffa335ee|Hitem:" .. id .. "::::::::80:268::14:8:11946,11964|h[Item " .. id .. "]|h|r" }).link
+    end
+    local links = { helm, plate(249411, "INVTYPE_WAIST"), ring, plate(249412, "INVTYPE_WRIST"), ring,
+        plate(249413, "INVTYPE_FEET") }
+    KARTTEST.bagTradeTime = {}
+    for _, link in ipairs(links) do KARTTEST.bagTradeTime[link] = 7200 end
+
+    for _, delay in ipairs({ 1, 6 }) do
+        local enc = 3490 + delay
+        local tag = "rolls " .. delay .. " s after the kill"
+        fresh()
+        carries(bramor)
+        KARTTEST.encounterDrops[enc] = {}
+        local id = "e" .. enc .. "t" .. GetServerTime()
+        everyone("ENCOUNTER_END", enc, "Boss", 16, 20, 1)
+        settle(delay)
+        for i, link in ipairs(links) do
+            KARTTEST.encounterDrops[enc][i] = { lootListKey = i, itemHyperlink = link }
+            KARTTEST.rolls[910 + i] = { link = link, canNeed = true, canGreed = true }
+            everyone("START_LOOT_ROLL", 910 + i, 60000, i)
+        end
+        settle(1)
+        local need, pass = 0, 0
+        for _, roll in ipairs(KARTTEST.lootRolls) do
+            if roll.rollType == LOOT_ROLL_TYPE_PASS then pass = pass + 1
+            elseif roll.by == bramor.unit then need = need + 1 end
+        end
+        T.eq(need, 6, tag .. ": the lead rolls on all six")
+        T.eq(pass, 24, tag .. ": everyone else passes on all six")
+        for i = 1, 6 do won(enc, i, BRAMOR) end
+        settle(2)
+        carries(bramor, unpack(links))
+        settle(3)
+        onEveryClient(id, tag)
+        -- The game lets one message a second through: twelve for six holders and their times.
+        settle(12)
+
+        local keys = {}
+        for key, drop in pairs(state(corvin).drops) do
+            keys[#keys + 1] = key
+            local hold = corvin.KART.LCSession.Held(state(corvin), key)
+            T.eq(hold and hold.playerGUID, BRAMOR, tag .. ": the lead holds " .. drop.link)
+            T.eq(hold and type(hold.deadline), "number", tag .. ": with its trade time")
+        end
+        T.eq(#keys, 6, tag .. ": six drops")
+        table.sort(keys)
+        -- What follows no longer depends on the kill's timing, so one run is enough.
+        if delay == 6 then DealOut(keys, links, tag) end
+    end
+    KARTTEST.bagsOf = nil
+end
+
+-- /kart loot: the session for whatever has none, from the raid leader's bags.
+local function BagLoot(ring, helm, mount)
+    local bramor, corvin, alric, sinja = by.Bramor, by.Corvin, by.Alric, by.Sinja
+    local boe = KARTTEST.AddItem({ id = 249404, name = "Boe", classID = 4, subclassID = 1, bind = 2,
+        equipLoc = "INVTYPE_HEAD", quality = 4, ilvl = 200 }).link
+    local ringTwo, old = variant(ring, 2), variant(ring, 4)
+    KARTTEST.bagTradeTime = { [ring] = 3600, [ringTwo] = 3600, [helm] = 3600, [mount] = 3600,
+        [boe] = 3600, [old] = "bound" }
+    local function loot(client)
+        RaidSim.As(client, function() client.env.SlashCmdList.KART("loot") end)
+        settle()
+    end
+    local function window(client)
+        local w = client.KART.LCBags.Window()
+        return w and w:IsShown() and w or nil
+    end
+    local function listed()
+        local out = {}
+        for i = 1, 20 do
+            local row = bramor.KART.LCBags.Row(i)
+            if row and row:IsShown() then out[i] = row.icon.link end
+        end
+        return out
+    end
+    local function openIt() return click(bramor, function(K) return K.LCBags.Window().openBtn end) end
+
+    fresh()
+    carries(bramor)
+    loot(bramor)
+    T.eq(said("Bramor", "Kein handelbares Council-Item"), 1, "empty bags are one line")
+    T.is_nil(window(bramor), "and no window")
+    carries(bramor, mount, ring, old, boe, ringTwo, helm, ring)
+    loot(alric)
+    T.eq(said("Alric", "/kart loot is for the raid leader"), 1, "a raider is refused")
+
+    -- Neither the guild nor the instance matters: he asks for it himself.
+    KARTTEST.inGuildGroup = false
+    loot(bramor)
+    T.truthy(window(bramor), "the window shows")
+    T.deep_eq(listed(), { ring, ringTwo, helm, ring },
+        "no mount, nothing bound, nothing that is not council loot")
+    click(bramor, function(K) return K.LCBags.Row(2) end)
+    click(bramor, function(K) return K.LCBags.Row(3) end)
+    click(bramor, function(K) return K.LCBags.Row(3) end)
+    T.is_nil(current(bramor), "nothing is open before the button")
+    local atOnce
+    RaidSim.As(bramor, function()
+        KARTTEST.Click(bramor.KART.LCBags.Window().openBtn)
+        local st = bramor.KART.LC.State()
+        atOnce = st and bramor.KART.LCSession.Held(st, next(st.drops))
+    end)
+    settle()
+    T.eq(atOnce and atOnce.playerGUID, BRAMOR, "the lead is the holder from the start")
+    T.is_nil(window(bramor), "closes the window")
+    settle(2)
+    local id = "e0t" .. state(bramor).killedAt
+    onEveryClient(id, "/kart loot")
+    local st = state(alric)
+    local copies = 0
+    for key, drop in pairs(st.drops) do
+        copies = copies + 1
+        T.truthy(drop.link ~= ringTwo, "the deselected item stays out")
+        local hold = alric.KART.LCSession.Held(st, key)
+        T.eq(hold and hold.playerGUID, BRAMOR, "the raid knows who holds it")
+        T.eq(hold and type(hold.deadline), "number", "and its trade time")
+        T.truthy(alric.KART.LCSession.Lots(st)[key][alric.guid], "and it has its numbers")
+    end
+    T.eq(copies, 3, "two equal rings and a helm")
+
+    loot(bramor)
+    T.is_nil(window(bramor), "an open session refuses the next")
+    T.eq(said("Bramor", "Eine Council-Session ist noch offen"), 1, "with one line")
+
+    -- One ring is awarded, traded later. The rest gets its next chance.
+    local key = decide(sinja, corvin, RING)
+    decide(alric, corvin, HELM)
+    trade(bramor, alric)
+    carries(bramor, ring, ringTwo, ring, helm)
+    endAnyway(bramor)
+    settle()
+    loot(bramor)
+    T.deep_eq(listed(), { ringTwo, ring, helm },
+        "what waits for its trade is left out, a copy of a handed item is not")
+    -- The kill's own session is still on its way.
+    RaidSim.As(bramor, function() bramor.KART.LCBags.Window():Hide() end)
+    KARTTEST.inGuildGroup = true
+    local soon = kill(3451, { helm })
+    loot(bramor)
+    T.is_nil(window(bramor), "right after a kill the command waits for its session")
+    T.eq(said("Bramor", "öffnet sich gleich von selbst"), 1, "and says so")
+    settle(3)
+    T.eq(current(bramor), soon, "which opens by itself")
+    endAnyway(bramor)
+    settle()
+    loot(bramor)
+    T.truthy(window(bramor), "after it the command works again")
+    -- A kill comes in between.
+    local boss = kill(3450, { helm })
+    settle(3)
+    openIt()
+    T.eq(current(bramor), boss, "a session that opened meanwhile stays")
+    T.eq(said("Bramor", "Eine Council-Session ist noch offen"), 2, "and the lead hears why")
+    endAnyway(bramor)
+    settle()
+    T.eq(rowStatus(bramor, key), "ready", "the first ring still waits")
+    loot(bramor)
+    T.deep_eq(listed(), { ringTwo, ring, helm }, "and is left out after the next session too")
+
+    local locked = true
+    C_ChatInfo.InChatMessagingLockdown = function() return locked end
+    openIt()
+    T.is_nil(current(bramor), "nothing opens under the chat lock")
+    T.eq(said("Bramor", "Der Chat ist durch den Kampf gesperrt"), 1, "with one line")
+    locked = false
+    settle(5)
+    T.is_nil(current(bramor), "and nothing opens later by itself")
+
+    loot(bramor)
+    local broadcast = bramor.KART.LC.Broadcast
+    bramor.KART.LC.Broadcast = function() return false, "sheet" end
+    openIt()
+    bramor.KART.LC.Broadcast = broadcast
+    T.eq(said("Bramor", "Die Session ist nicht aufgegangen (sheet)"), 1, "a failed open is told")
+
+    loot(bramor)
+    for i = 1, 3 do click(bramor, function(K) return K.LCBags.Row(i) end) end
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LCBags.Window().openBtn:IsEnabled(), false, "with nothing chosen there is nothing to open")
+        bramor.KART.LCBags.Window():Hide()
+    end)
+    bramor.env.KART_Settings.kartCouncilActive = false
+    loot(bramor)
+    T.eq(said("Bramor", "Das Council ist aus"), 1, "with the council off it says so")
+    bramor.env.KART_Settings.kartCouncilActive = true
+    KARTTEST.SetGroupIsRaid(false)
+    loot(bramor)
+    T.eq(said("Bramor", "/kart loot ist für den Raidlead"), 1, "and outside a raid")
+    KARTTEST.SetGroupIsRaid(true)
+    KARTTEST.bagsOf = nil
+end
+
 local ok, err = xpcall(function()
     local bramor, corvin, alric, sinja = by.Bramor, by.Corvin, by.Alric, by.Sinja
     local function item(id, name, class, sub, loc)
@@ -809,8 +1122,8 @@ local ok, err = xpcall(function()
     settle()
     local late = kill(3324, {})
     onEveryClient(nil, "two kills without a list yet")
-    KARTTEST.encounterDrops[3323] = { { lootListID = 1, itemHyperlink = helm } }
-    KARTTEST.encounterDrops[3324] = { { lootListID = 1, itemHyperlink = ring } }
+    KARTTEST.encounterDrops[3323] = { { lootListKey = 1, itemHyperlink = helm } }
+    KARTTEST.encounterDrops[3324] = { { lootListKey = 1, itemHyperlink = ring } }
     settle(9)
     onEveryClient(early, "the first of two quick kills")
     T.eq(waiting(bramor), 1, "the second one waits")
@@ -822,7 +1135,7 @@ local ok, err = xpcall(function()
     local function rows(...)
         local out = {}
         for i = 1, select("#", ...) do
-            out[i] = { lootListID = i, itemHyperlink = (select(i, ...)) }
+            out[i] = { lootListKey = i, itemHyperlink = (select(i, ...)) }
         end
         return out
     end
@@ -849,7 +1162,7 @@ local ok, err = xpcall(function()
     local restless = kill(3341, {})
     local grown = {}
     for i = 1, 26 do
-        grown[i] = { lootListID = i, itemHyperlink = i % 6 == 0 and helm or mount }
+        grown[i] = { lootListKey = i, itemHyperlink = i % 6 == 0 and helm or mount }
         KARTTEST.encounterDrops[3341] = grown
         settle(1)
     end
@@ -871,7 +1184,7 @@ local ok, err = xpcall(function()
     started(5)
     settle(6)
     T.is_nil(current(bramor), "the earlier kill's list opens nothing")
-    KARTTEST.encounterDrops[3342] = { { lootListID = 3, itemHyperlink = helm }, { lootListID = 4, itemHyperlink = ring } }
+    KARTTEST.encounterDrops[3342] = { { lootListKey = 3, itemHyperlink = helm }, { lootListKey = 4, itemHyperlink = ring } }
     settle(8)
     onEveryClient(again_, "the new list")
     T.eq(drops(), 2, "with the new drops")
@@ -879,17 +1192,17 @@ local ok, err = xpcall(function()
     settle()
     -- Old rows beside new ones, and an id that is used again.
     KARTTEST.encounterDrops[3342] = {
-        { lootListID = 3, itemHyperlink = helm, startTime = 10 },
-        { lootListID = 4, itemHyperlink = ring, startTime = 10 },
-        { lootListID = 5, itemHyperlink = ring, startTime = 10 },
+        { lootListKey = 3, itemHyperlink = helm, startTime = 10 },
+        { lootListKey = 4, itemHyperlink = ring, startTime = 10 },
+        { lootListKey = 5, itemHyperlink = ring, startTime = 10 },
     }
     everyone("ENCOUNTER_START", 3342, "Boss", 16, 20)
     kill(3342, {})
     KARTTEST.encounterDrops[3342] = {
-        { lootListID = 3, itemHyperlink = helm, startTime = 10 },
-        { lootListID = 4, itemHyperlink = helm, startTime = 10 },
-        { lootListID = 5, itemHyperlink = ring, startTime = 99 },
-        { lootListID = 6, itemHyperlink = helm, startTime = 99 },
+        { lootListKey = 3, itemHyperlink = helm, startTime = 10 },
+        { lootListKey = 4, itemHyperlink = helm, startTime = 10 },
+        { lootListKey = 5, itemHyperlink = ring, startTime = 99 },
+        { lootListKey = 6, itemHyperlink = helm, startTime = 99 },
     }
     settle(8)
     T.eq(drops(), 3, "only the row that is the same in every field stays out")
@@ -901,8 +1214,8 @@ local ok, err = xpcall(function()
     -- A row that cannot be told apart counts as new: no id, no start, a start of 0, a secret start.
     local SECRET_START = 777001
     KARTTEST.secretValues[SECRET_START] = true
-    for i, blank in ipairs({ { startTime = 5 }, { lootListID = 1 }, { lootListID = 1, startTime = 0 },
-        { lootListID = 1, startTime = SECRET_START } }) do
+    for i, blank in ipairs({ { startTime = 5 }, { lootListKey = 1 }, { lootListKey = 1, startTime = 0 },
+        { lootListKey = 1, startTime = SECRET_START } }) do
         fresh()
         local enc = 3352 + i
         blank.itemHyperlink = helm
@@ -980,7 +1293,7 @@ local ok, err = xpcall(function()
     T.eq(waiting(bramor), 0, "and it does not wait")
     -- And a yes at the kill is enough, whatever the next answer is.
     fresh()
-    local list = { { lootListID = 1, itemHyperlink = helm } }
+    local list = { { lootListKey = 1, itemHyperlink = helm } }
     kill(3332, {})
     KARTTEST.inGuildGroup = false
     KARTTEST.encounterDrops[3332] = list
@@ -1174,13 +1487,16 @@ local ok, err = xpcall(function()
     -- A solo test in between neither opens the kill nor says a word about it.
     KARTTEST.solo[bramor.unit] = true
     local before = #lines
+    RaidSim.ClearLog(sim)
     RaidSim.As(bramor, function()
         bramor.KART.LCTest.Command("test")
         T.eq(bramor.KART.LCTest.Active(), true, "the solo test runs")
         settle(2)
         for key in pairs(state(bramor).drops) do
-            T.is_nil(bramor.KART.LCSession.Held(state(bramor), key).deadline, "its copies are not reported")
+            T.eq(bramor.KART.LCSession.Held(state(bramor), key).deadline, GetServerTime() - 2 + 7200,
+                "its copies keep the test's time, the bags are not read")
         end
+        T.eq(#RaidSim.Sent(sim, "CL_"), 0, "its copies are not sent")
         bramor.KART.LCPanel.Show()
         KARTTEST.Click(bramor.KART.LCPanel.PenButton())
         T.eq(KARTTEST.ClickMenu("KartRaider01"), true, "the test's raiders stay in the pen menu")
@@ -1271,6 +1587,10 @@ local ok, err = xpcall(function()
     T.truthy(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, RING)), "and it hears its winner")
 
     HandOver(ring, helm)
+    ListKeys(ring)
+    HalfGuild(helm)
+    BagLoot(ring, helm, mount)
+    MythicKill(ring, helm)
 end, debug.traceback)
 restore()
 T.eq(ok, true, ok and "opening" or err)

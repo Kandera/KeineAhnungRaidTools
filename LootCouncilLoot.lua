@@ -20,8 +20,7 @@ local KASC = LibStub("KASC-1.0")
 -- the reason, once per kill.
 -- No visible frame. The listener registers only while the switch is on.
 -- While it is off there is no roll, no council event, and no timer.
--- LOOT_HISTORY_UPDATE_DROP reads that one drop as soon as it arrives.
--- LOOT_HISTORY_UPDATE_ENCOUNTER reads the kill's list the same way.
+-- LOOT_HISTORY_UPDATE_DROP and _ENCOUNTER read the kill's list as soon as they arrive.
 -- The raid leader reads for a kill that waits. For the open session its writer reads,
 -- who can be an officer, or the raid leader from before a lead change.
 -- The one who rolled for the raid also reports the copies in his own bags, for a roll
@@ -43,6 +42,7 @@ local WINDOW_CAP = 300
 -- The button passes its id to RollOnLoot (GroupLootFrame.xml:7). The transmog
 -- button's id is 4 (GroupLootFrame.xml:413). Disenchant stays 3 and is not used.
 local ROLL_TRANSMOG = 4
+local ROLL_DELAY = 0.05
 
 local queue = {}
 local openKill
@@ -115,12 +115,19 @@ local function ReadDrops(encounterID)
     return drops
 end
 
+-- The game's number of a drop in the list. 12.1 renamed lootListID to lootListKey.
+-- KART's own field keeps the old name, in a session and on the wire.
+local function ListID(row)
+    if not row then return nil end
+    return PlainNumber(row.lootListKey) or PlainNumber(row.lootListID)
+end
+
 -- The same drop has the same id, item and roll start. The start is only compared
 -- for equality: its unit is not documented (LootHistoryDocumentation.lua:159).
 -- nil when one of them cannot be read. Such a row always counts as new, because
 -- nobody says that an id is never used again for a later kill.
 local function RowID(row)
-    local id = row and PlainNumber(row.lootListID)
+    local id = ListID(row)
     local item = row and ItemID(row.itemHyperlink)
     local start = row and PlainNumber(row.startTime)
     if not id or not item or not start or start == 0 then return nil end
@@ -189,15 +196,20 @@ local function KnownRows(raw)
     return rows
 end
 
+-- A list id two rows share tells neither apart, so both go by item and copy.
 local function Numbered(rows, encounterID, killedAt)
-    local seen, drops = {}, {}
+    local seen, drops, uses = {}, {}, {}
+    for i = 1, #rows do
+        local id = ListID(rows[i])
+        if id then uses[id] = (uses[id] or 0) + 1 end
+    end
     for i = 1, #rows do
         local itemID = ItemID(rows[i].itemHyperlink)
         if itemID then
             seen[itemID] = (seen[itemID] or 0) + 1
             local key = LCSession.DropKey(itemID, seen[itemID], encounterID, killedAt)
             if key then
-                local listID = rows[i].lootListID
+                local listID = ListID(rows[i])
                 local link = rows[i].itemHyperlink
                 if type(link) ~= "string" or link == "" then link = nil end
                 drops[#drops + 1] = {
@@ -205,7 +217,7 @@ local function Numbered(rows, encounterID, killedAt)
                     itemID = itemID,
                     copy = seen[itemID],
                     playerGUID = WinnerGUID(rows[i]),
-                    lootListID = type(listID) == "number" and listID or nil,
+                    lootListID = uses[listID] == 1 and listID or nil,
                     link = link,
                 }
             end
@@ -317,13 +329,25 @@ local function RaidGUIDs()
     return out
 end
 
+-- Blizzard's yes needs most of the raid to be from the guild and comes from the
+-- server. Half of the raid by KART's own count is a guild raid with guests.
+local function GuildGroup()
+    if IsInGuildGroup() then return true end
+    local all, ours = 0, 0
+    for unit in KAUtil.EachGroupUnit() do
+        all = all + 1
+        if UnitIsInMyGuild(unit) then ours = ours + 1 end
+    end
+    return ours * 2 >= all
+end
+
 -- Why the raid leader does not collect this group's council loot, or nil when
 -- he does. His own roll and everyone else's pass ask here. The kill asks the
 -- same three questions, but takes its time over the guild (TryRead).
 local function NotCollected()
     local L = KART.L or {}
     if not IsInRaid() then return L.LC_PASS_NOT_RAID or "raid" end
-    if not IsInGuildGroup() then return L.LC_PASS_NOT_GUILD or "guild" end
+    if not GuildGroup() then return L.LC_PASS_NOT_GUILD or "guild" end
     if not IsInInstance() then return L.LC_PASS_NOT_INSTANCE or "instance" end
     return nil
 end
@@ -541,7 +565,9 @@ local function OnRoll(rollID, rollTime)
         if delay > WINDOW_CAP then delay = WINDOW_CAP end
         After(delay, function() Rescan(enc, at) end)
     end
-    LCLoot.Decide(rollID)
+    -- Not inside the event: Blizzard's roll frame may hear it after KART, and a
+    -- frame that opens for a roll that is already over would stay up.
+    After(ROLL_DELAY, function() LCLoot.Decide(rollID) end)
 end
 
 -- Need, Greed, or Transmog that this client rolled on this same link. The
@@ -606,18 +632,6 @@ local function RereadOpen()
     end
 end
 
--- GetSortedInfoForDrop returns one EncounterLootDropInfo, the same shape as
--- one row of GetSortedDropsForEncounter (LootHistoryDocumentation.lua:22-26).
--- haveApi is false when this client has no such function. A throw or a nil
--- row still means the function was there.
-local function ReadOneDrop(encounterID, lootListID)
-    local api = C_LootHistory and C_LootHistory.GetSortedInfoForDrop
-    if type(api) ~= "function" then return nil, false end
-    local ok, row = pcall(api, encounterID, lootListID)
-    if not ok or type(row) ~= "table" then return nil, true end
-    return row, true
-end
-
 -- An event on a kill that is not staged yet. While the ENCOUNTER_END chain
 -- still rereads, the event does nothing: only the chain stages, so a list
 -- that is still growing is not staged half. A chain that already ended is
@@ -628,29 +642,9 @@ local function ReadUnstaged(encounterID, killedAt)
     if reading and reading.killedAt == killedAt and not reading.staged then TryRead(reading, 0) end
 end
 
-local function OnHistoryDrop(encounterID, lootListID)
-    if not AmWriter() then return end
-    encounterID = PlainNumber(encounterID)
-    lootListID = PlainNumber(lootListID)
-    if not encounterID or not lootListID then return end
-    local killedAt = KilledAtFor(encounterID)
-    if not killedAt then return end
-    local kill = FindKill(encounterID, killedAt)
-    if not kill then
-        ReadUnstaged(encounterID, killedAt)
-        kill = FindKill(encounterID, killedAt)
-    end
-    if not kill then return end
-    local row, haveApi = ReadOneDrop(encounterID, lootListID)
-    local known = row and KnownRows({ row }) or {}
-    if #known > 0 then
-        FillWinners(kill, Numbered(known, encounterID, killedAt))
-    elseif not haveApi then
-        Rescan(encounterID, killedAt)
-    end
-end
-
-local function OnHistoryEncounter(encounterID)
+-- Both list events. The one for a single drop reads the whole list too: one row
+-- alone does not say which copy of an item it is.
+local function OnHistory(encounterID)
     if not AmWriter() then return end
     encounterID = PlainNumber(encounterID)
     if not encounterID then return end
@@ -689,11 +683,8 @@ local function OnEvent(_, event, ...)
         OnConfirm(...)
     elseif event == "CANCEL_LOOT_ROLL" then
         OnCancel(...)
-    elseif event == "LOOT_HISTORY_UPDATE_DROP" then
-        OnHistoryDrop(...)
-        ReadForOpen(...)
-    elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
-        OnHistoryEncounter(...)
+    elseif event == "LOOT_HISTORY_UPDATE_DROP" or event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+        OnHistory(...)
         ReadForOpen(...)
     elseif event == "BAG_UPDATE_DELAYED" then
         LCLoot.ReportSoon()
@@ -861,18 +852,8 @@ local function Locked()
     return true
 end
 
--- Opens the oldest living kill. Every way to a session comes through here: a
--- kill that was just staged, a session that ended, a login or reload with a
--- waiting kill, and a roster or lead change while one waits. A failed open puts
--- the kill back. The raid list is the one stored when the kill was read.
-function LCLoot.Start()
-    if not CouncilOn() then return false end
-    -- The solo test ends its own session through the same log.
-    local test = KART.LCTest
-    if test and test.Active and test.Active() then return false end
-    Prune()
-    if #queue == 0 or not MayStart() or Locked() then return false end
-    local kill = table.remove(queue, 1)
+-- The open itself, for a kill of the queue and for the raid leader's bags.
+local function Open(kill)
     openKill = kill
     local drops = {}
     for i = 1, #kill.drops do
@@ -889,10 +870,8 @@ function LCLoot.Start()
     if not inline then body.lots = nil end
     local ok, why = LC.Broadcast(body)
     if not ok then
-        table.insert(queue, 1, kill)
         openKill = nil
-        TellOnce("failed", "LC_WAIT_FAILED", tostring(why))
-        return false
+        return false, why
     end
     waitTold = {}
     if not inline then
@@ -909,6 +888,26 @@ function LCLoot.Start()
     -- A roll that ended while someone else led the raid is only in the list.
     RereadOpen()
     return true
+end
+
+-- Opens the oldest living kill. Every way to a session comes through here: a
+-- kill that was just staged, a session that ended, a login or reload with a
+-- waiting kill, and a roster or lead change while one waits. A failed open puts
+-- the kill back. The raid list is the one stored when the kill was read.
+function LCLoot.Start()
+    if not CouncilOn() then return false end
+    -- The solo test ends its own session through the same log.
+    local test = KART.LCTest
+    if test and test.Active and test.Active() then return false end
+    Prune()
+    if #queue == 0 or not MayStart() or Locked() then return false end
+    local kill = table.remove(queue, 1)
+    local ok, why = Open(kill)
+    if not ok then
+        table.insert(queue, 1, kill)
+        TellOnce("failed", "LC_WAIT_FAILED", tostring(why))
+    end
+    return ok
 end
 
 function LCLoot.Reset()
@@ -1212,6 +1211,42 @@ end
 local function Tradable(bag, slot)
     local trade = KART.LCTrade
     return trade ~= nil and trade.CanTrade ~= nil and trade.CanTrade(bag, slot) == true
+end
+
+-- Why /kart loot opens nothing now, or nil. No guild question: the raid leader asks for it.
+function LCLoot.BagsRefusal()
+    local L = KART.L
+    if not CouncilOn() then return L.LC_COUNCIL_OFF end
+    if not IsInRaid() or not AmWriter() then return L.LC_LOOT_LEAD end
+    if OpenSession() then return L.LC_LOOT_SESSION end
+    -- Its session has the same items.
+    if reading and chained[KillKey(reading.encounterID, reading.killedAt)] then return L.LC_LOOT_COMING end
+    if KASC.CommsRestricted() then return L.LC_LOOT_LOCKED end
+    return nil
+end
+
+-- What a kill would have collected, from the own bags, without the items of an award that
+-- still waits for its trade.
+function LCLoot.BagItems()
+    local waiting, out = KART.LCTrade.WaitingSlots(), {}
+    for bag = 0, 4 do
+        for slot = 1, BagCount(bag) or 0 do
+            local link = BagLink(bag, slot)
+            if not waiting[bag * 1000 + slot] and Rel.CouncilLink(link) and Tradable(bag, slot) then
+                out[#out + 1] = { link = link }
+            end
+        end
+    end
+    return out
+end
+
+-- An ordinary session of encounter 0, held by whoever opens it.
+function LCLoot.OpenBags(items)
+    local listed, now = {}, GetServerTime()
+    for i = 1, #items do listed[i] = { itemHyperlink = items[i].link } end
+    local drops = Numbered(listed, 0, now)
+    for i = 1, #drops do drops[i].playerGUID = UnitGUID("player") end
+    return Open({ encounterID = 0, killedAt = now, drops = drops, raid = RaidGUIDs() })
 end
 
 local function OtherDrop(link, drops)
