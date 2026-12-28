@@ -235,6 +235,24 @@ local ok, err = xpcall(function()
     T.eq(lead.kartCouncilActive, true, "and the council path")
     KARTTEST.SetGroupIsRaid(true)
 
+    -- The same with every field filled, sent the way the button sends it.
+    RaidSim.Promote(sim, "Bramor")
+    RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LC.PublishAsDistributor({
+            council = true, own = true, rules = 13, transmog = 3,
+            buttons = { "BiS, now: 100%", "Größer", "Mog" },
+        }), true, "a full sheet goes out")
+    end)
+    wait(10)
+    RaidSim.Promote(sim, "Merrit")
+    before = sheets()
+    RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
+    wait(10)
+    T.eq(sheets(), before + 1, "the new lead forwards the full sheet")
+    T.eq(lead.lcSheet.own, true, "a full sheet comes back as the first lead's own")
+    T.eq(lead.lcSheet.transmog, 3, "with its transmog mark")
+
     -- One changed field and it is the new lead's sheet, dropped with the raid.
     RaidSim.As(bramor, function() bramor.KART.LC.ConsiderAutoSend() end)
     RaidSim.As(merrit, function()
