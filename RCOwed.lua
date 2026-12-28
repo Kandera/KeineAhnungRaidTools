@@ -37,24 +37,6 @@ local function IsPlayer(name)
     return Identity.IsResolvedKey(theirs) and theirs == mine
 end
 
-local function AwardLink(session)
-    local addon = RC.GetAddon()
-    if not addon or type(addon.GetLootTable) ~= "function" then return nil end
-    local ok, lt = pcall(addon.GetLootTable, addon)
-    if not ok or type(lt) ~= "table" then return nil end
-    local entry = lt[session]
-    if type(entry) ~= "table" then return nil end
-    return entry.link or entry.itemLink
-end
-
-local function RemoveSession(store, session)
-    local kept = {}
-    for _, row in ipairs(store.items) do
-        if row.session ~= session then kept[#kept + 1] = row end
-    end
-    store.items = kept
-end
-
 -- uniqueId, player level and specID change between the loot-table link and the
 -- bag item that arrives in trade. Bonus ids (difficulty, variant) stay. Matching
 -- the full string never cleared a live trade; matching itemID alone would tick
@@ -73,6 +55,34 @@ local function SameItem(a, b)
     if a == b then return true end
     local sa, sb = Neutralized(a), Neutralized(b)
     return sa ~= nil and sa == sb
+end
+
+-- RC counts sessions from 1 at every boss, so the number alone also names the untraded item of
+-- the boss before. RC swaps its loot table for an empty one when the session ends, and a
+-- re-award can still come: keep the last filled one. After a reload the newest row has to do.
+local lastLoot
+
+local function AwardedItem(store, session)
+    local addon = RC.GetAddon()
+    if addon and type(addon.GetLootTable) == "function" then
+        local ok, loot = pcall(addon.GetLootTable, addon)
+        if ok and type(loot) == "table" and next(loot) then lastLoot = loot end
+    end
+    local entry = lastLoot and lastLoot[session]
+    local link = type(entry) == "table" and (entry.link or entry.itemLink)
+    if link then return link end
+    for i = #store.items, 1, -1 do
+        if store.items[i].session == session then return store.items[i].link end
+    end
+end
+
+local function RemoveAward(store, session, link)
+    local kept = {}
+    for _, row in ipairs(store.items) do
+        local same = row.session == session and (not row.link or SameItem(row.link, link))
+        if not same then kept[#kept + 1] = row end
+    end
+    store.items = kept
 end
 
 function RC.OwedShouldShow()
@@ -214,15 +224,15 @@ function RC.HandleOwedAward(session, winner, trader)
     if RC.IsActive and not RC.IsActive() then return end
     local store = RC.EnsureOwedStore()
     session = tonumber(session) or session
+    local link = AwardedItem(store, session)
+    RemoveAward(store, session, link)
     if not IsPlayer(winner) or IsPlayer(trader) then
-        RemoveSession(store, session)
         RC.RefreshOwedDisplay()
         return
     end
-    RemoveSession(store, session)
     store.items[#store.items + 1] = {
         session = session,
-        link = AwardLink(session),
+        link = link,
         trader = trader,
     }
     store.dismissed = false

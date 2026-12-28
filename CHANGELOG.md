@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An error in the RC companion reaches the error window.** Each error once.
 
 ### Fixed
+- **The loot history no longer loses rows.** An award through RCLootCouncil could delete an older row for the whole raid. Rows already lost do not come back.
+- **Awards from RCLootCouncil's test mode stay out of the loot history.**
+- **The trade reminder keeps an item from the last boss.** The next boss's loot could remove it before the trade.
+- **A council award whose answer contains a colon reaches the right player.**
+- **"Award later" from a council member no longer raises an error.** Only the master looter can use it, and KART says so.
 - **A Northern Sky nickname that arrives late still counts.** Auto-promote picks it up, and so does the council list when KART sends the sheet automatically.
 - **Pasting one boss's note keeps the other bosses' Invite and Remove.** A button that cannot act is greyed out.
 - **RC's council is no longer emptied while none of its names is in the group yet.**

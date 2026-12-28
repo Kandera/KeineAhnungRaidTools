@@ -17,7 +17,10 @@ local GATE_MAX_PARK = 60
 local ANSWER_COOLDOWN = 60
 
 local stash = nil
-local generation = 0
+-- RC's loot table entry of an award, and the id of the row written for it. RC re-awards on the
+-- same entry, also after the session has ended. A new drop is a new entry, and a reload drops
+-- them all. A saved number cannot tell those apart and once deleted rows of earlier bosses.
+local rowOfEntry = setmetatable({}, { __mode = "k" })
 local wasRunning = false
 local runningFellAt = 0
 local awardCounter = 0
@@ -35,13 +38,27 @@ end
 
 function LH.ResetAwardState()
     stash = nil
-    generation = 0
+    wipe(rowOfEntry)
     wasRunning = false
     runningFellAt = 0
     awardCounter = 0
     wasGrouped = false
     for k in pairs(parked) do parked[k] = nil end
     for k in pairs(answeredAt) do answeredAt[k] = nil end
+end
+
+-- RC's own loot log leaves test awards out. RC ends a test right after its last award,
+-- so ask while the award is being made.
+local function RCTestMode()
+    local addon = _G.RCLootCouncil
+    return addon and addon.testMode and true or false
+end
+
+local function EntryOf(session)
+    local ml = _G.RCLootCouncilML
+    local loot = ml and ml.lootTable
+    local entry = type(loot) == "table" and session ~= nil and loot[session]
+    return type(entry) == "table" and entry or nil
 end
 
 local function MLRunning()
@@ -51,7 +68,6 @@ end
 
 function LH.PollRunning()
     local running = MLRunning()
-    if running and not wasRunning then generation = generation + 1 end
     if wasRunning and not running then runningFellAt = GetTime() + GATE_GRACE end
     wasRunning = running
     return running
@@ -117,12 +133,10 @@ function LH.Flush()
     LH.PollRunning()
     local _, epoch = LH.EnsureStore()
     local instance, instanceID, difficulty, difficultyID = InstanceFields()
-    local replaced
+    local earlier, replaced = pending.entry and rowOfEntry[pending.entry], nil
     for i = #KART_LootHistory, 1, -1 do
-        local existing = KART_LootHistory[i]
-        if existing.generation == generation and existing.session == pending.session
-            and pending.session ~= nil then
-            replaced = existing.id
+        if earlier and KART_LootHistory[i].id == earlier then
+            replaced = earlier
             table.remove(KART_LootHistory, i)
             break
         end
@@ -142,7 +156,6 @@ function LH.Flush()
         instance = instance,
         instanceID = instanceID,
         session = pending.session,
-        generation = generation,
         votes = pending.votes,
         gear1 = pending.gear1,
         gear2 = pending.gear2,
@@ -157,6 +170,7 @@ function LH.Flush()
     }
     if pending.rcId then row.id = pending.rcId end
     LH.Put(row)
+    if pending.entry then rowOfEntry[pending.entry] = row.id end
     SendRow(row, replaced)
     LH._loggedThisCall = true
     print("|cffffd100KART:|r " .. (row.winner or "") .. " " .. (row.item or ""))
@@ -164,9 +178,12 @@ function LH.Flush()
 end
 
 function LH.OnAwardSuccess(session, winner, status, link, responseText)
-    if not RCActive() then return end
+    if not RCActive() or RCTestMode() then return end
+    -- An award of this same frame is still waiting. RC has already sent its history fields.
+    LH.Flush()
     stash = {
         session = session,
+        entry = EntryOf(session),
         winner = winner or "",
         item = link or "",
         reason = responseText or "",
@@ -207,7 +224,6 @@ function LH.OnHistorySend(history, winner, session)
         instance = instance,
         instanceID = instanceID,
         session = session,
-        generation = generation,
         votes = history.votes,
         gear1 = history.itemReplaced1,
         gear2 = history.itemReplaced2,
@@ -273,7 +289,7 @@ local function TrackHistoryArgs(item, boss, reason, responseID, candData, owner)
 end
 
 function LH.OnTrackWithoutHistory(winner, link, responseID, boss, reason, session, candData, owner)
-    if not RCActive() then return end
+    if not RCActive() or RCTestMode() then return end
     local item = link or ""
     if stash and session ~= nil and stash.session == session
         and stash.winner == (winner or "") and stash.item == item then

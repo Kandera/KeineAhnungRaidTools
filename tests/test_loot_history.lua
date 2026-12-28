@@ -143,29 +143,19 @@ T.eq(KART_LootHistory[1].boss, "Bonus", "the standalone history event keeps its 
 
 ResetLog()
 RCLootCouncilML.running = true
+RCLootCouncilML.lootTable = { { link = "item:1" } }
 LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Mainspec")
 KARTTEST.AdvanceTime(0)
 local firstId = KART_LootHistory[1].id
-local firstGen = KART_LootHistory[1].generation
 LH.OnAwardSuccess(1, "Bob", "normal", "item:1", "Offspec")
 KARTTEST.AdvanceTime(0)
-T.eq(#KART_LootHistory, 1, "a re-award in the same generation replaces the row")
+T.eq(#KART_LootHistory, 1, "a re-award of the same loot table entry replaces the row")
 T.eq(KART_LootHistory[1].winner, "Bob", "the replacement winner is the new one")
-T.eq(KART_LootHistory[1].generation, firstGen, "re-award stays in the generation")
 local repl = SentWith("LH_REPL:")
 T.eq(#repl, 1, "re-award broadcasts LH_REPL")
 T.truthy(repl[1].msg:find(firstId, 1, true) ~= nil, "LH_REPL names the replaced id")
 
-ResetLog()
-RCLootCouncilML.running = true
-LH.OnAwardSuccess(1, "Ann", "normal", "item:1", "Mainspec")
-KARTTEST.AdvanceTime(0)
-RCLootCouncilML.running = false
-LH.PollRunning()
-RCLootCouncilML.running = true
-LH.OnAwardSuccess(1, "Cat", "normal", "item:9", "Mainspec")
-KARTTEST.AdvanceTime(0)
-T.eq(#KART_LootHistory, 2, "a new session does not replace the previous session's row")
+-- Sessions, reloads and two copies of an item: tests/test_loot_history_rc.lua.
 
 -- RC returns before it emits a history event. The row is still ours.
 do

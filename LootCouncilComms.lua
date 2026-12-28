@@ -543,6 +543,8 @@ local function NoteAward(ev)
     local LH = KART.LH
     if not LH or not LH.Put or not Guid(ev.dropKey) then return end
     if type(ev.awardedAt) ~= "number" or LH.BeforeClear(ev.awardedAt) then return end
+    -- A gap reply can bring the award again after its row was deleted by hand.
+    if LH.IsDeleted(ev.dropKey) then return end
     local _, epoch = LH.EnsureStore()
     LH.Put({
         id = ev.dropKey,
@@ -583,9 +585,9 @@ local function NoteCorrected(ev)
         return
     end
     local LH = KART.LH
-    -- The award was cleared, so its correction stays out too. Taking it back and
-    -- awarding again is a new award and is logged.
-    if not LH or not LH.Put or LH.AwardCleared(state, id) then return end
+    -- The award was cleared or its row deleted, so its correction stays out too.
+    -- Taking it back and awarding again is a new award and is logged.
+    if not LH or not LH.Put or LH.AwardCleared(state, id) or LH.IsDeleted(id) then return end
     local drop = state.drops and state.drops[id]
     local item = type(drop) == "table" and type(drop.link) == "string" and drop.link or ""
     LH.Put({
@@ -608,6 +610,8 @@ local function NoteTaken(ev)
     local id = Guid(ev.dropKey)
     local store = HistoryStore()
     if not store or not id then return end
+    -- The delete was about this award. The next one for the drop is a new award.
+    KART.LH.DeletedIds()[id] = nil
     for i = #store, 1, -1 do
         if store[i].id == id then table.remove(store, i) end
     end

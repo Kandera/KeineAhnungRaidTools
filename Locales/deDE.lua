@@ -224,6 +224,7 @@ KART.L_deDE = {
     RC_REASON_SEND = "Senden",
     RC_REASON_RECEIVED = "|cff00ff00KART:|r %s ist nicht bereit: |cffffaa00%s|r",
     RC_AWARD_RESTRICTED = "|cffff0000KART:|r Auszeichnung kann nicht weitergeleitet werden, solange Addon-Kommunikation eingeschränkt ist.",
+    RC_AWARD_LATER_ML = "|cffff0000KART:|r „Später vergeben“ kann nur der Plündermeister von RCLootCouncil.",
     RC_NEED_ADDON = "|cffff0000KART:|r RCLootCouncil ist nicht geladen — installiere es, um den RC-Begleiter zu nutzen.",
     RC_STATUS_DETECTED = "RCLootCouncil erkannt",
     RC_STATUS_MISSING = "RCLootCouncil installieren.",
