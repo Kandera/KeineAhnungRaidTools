@@ -160,7 +160,7 @@ function LH.Flush()
     SendRow(row, replaced)
     LH._loggedThisCall = true
     print("|cffffd100KART:|r " .. (row.winner or "") .. " " .. (row.item or ""))
-    if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
 
 function LH.OnAwardSuccess(session, winner, status, link, responseText)
@@ -225,6 +225,7 @@ function LH.OnHistorySend(history, winner, session)
     SendRow(row, nil)
     LH._loggedThisCall = true
     print("|cffffd100KART:|r " .. (row.winner or "") .. " " .. (row.item or ""))
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
 
 -- RC drops the history event when logging is off or the award reason says log = false.
@@ -339,7 +340,7 @@ function LH.AcceptAdd(payload, ctx)
     local row = LH.DecodeRow(payload)
     if not row or not row.id or LH.RowBeforeCutoff(row) or LH.IsDeleted(row.id) then return end
     LH.Put(row)
-    if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
 
 function LH.AcceptRepl(payload, ctx)
@@ -359,7 +360,7 @@ function LH.AcceptRepl(payload, ctx)
         end
     end
     LH.Put(row)
-    if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
 
 -- Drops what the clear covers. A clear can arrive after an award that was made
@@ -387,7 +388,7 @@ function LH.AcceptEpoch(payload, ctx)
     local _, mine = LH.EnsureStore()
     if epoch <= mine then return end
     DropBelow(epoch)
-    if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
 
 function LH.DeleteEntry(id)
@@ -416,7 +417,7 @@ function LH.Clear()
     KART_LootHistoryEpoch = nextEpoch
     wipe(KART_LootHistory)
     KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
-    if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
+    if LH.RelayoutIfShown then LH.RelayoutIfShown() end
     return true
 end
 
@@ -541,7 +542,8 @@ function LH.AcceptBatch(payload, ctx)
         if row and row.id and not LH.RowBeforeCutoff(row) and not LH.IsDeleted(row.id) then LH.Put(row) end
         n = n + 1
     end
-    if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
+    -- Catch-up comes in runs. LH.RelayoutSoon lays out once after the run.
+    if LH.RelayoutSoon then LH.RelayoutSoon() end
 end
 
 function LH.RegisterRC(target)

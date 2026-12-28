@@ -313,16 +313,43 @@ function RC.SplitCouncilField(text)
     return out
 end
 
+-- The second value is the names nobody in the group answers to, as typed.
 function RC.ResolvedCouncilGUIDs()
-    local guids, seen = {}, {}
+    local guids, seen, missing = {}, {}, {}
     for _, token in ipairs(RC.SplitCouncilField(KART_Settings.rcCouncilMembers or "")) do
         local key = (Identity.ResolvePlayer(token))
-        if Identity.IsResolvedKey(key) and Identity.FindUnitForKey(key) and not seen[key] then
+        if not (Identity.IsResolvedKey(key) and Identity.FindUnitForKey(key)) then
+            missing[#missing + 1] = token
+        elseif not seen[key] then
             seen[key] = true
             guids[#guids + 1] = key
         end
     end
-    return guids
+    return guids, missing
+end
+
+-- The KART path's answer to "did my council names work". A send by hand always says it. The
+-- automatic send says it when the answer changed, or a forming raid would repeat it per joiner.
+local lastCouncilNote
+function RC.NoteCouncilNames(always)
+    -- A party gets no automatic sheet, and a forming raid starts as one.
+    if not IsInRaid() then
+        lastCouncilNote = nil
+        return
+    end
+    local saved = KART_Settings and KART_Settings.lcSheet
+    if type(saved) ~= "table" or saved.own ~= true or saved.council ~= true then return end
+    local L = KART.L or {}
+    local guids, missing = RC.ResolvedCouncilGUIDs()
+    local total = #guids + #missing
+    if total == 0 or not L.LC_COUNCIL_FOUND or not L.LC_COUNCIL_MISSING then return end
+    local note = string.format(L.LC_COUNCIL_FOUND, #guids, total)
+    if #missing > 0 then
+        note = string.format(L.LC_COUNCIL_MISSING, #guids, total, PlainUiText(table.concat(missing, ", ")))
+    end
+    if note == lastCouncilNote and not always then return end
+    lastCouncilNote = note
+    print("|cff00ff00KART:|r " .. note)
 end
 
 -- RC enables the ML module two seconds after the roster update, and never in
@@ -507,6 +534,20 @@ function RC.PushCouncilToRC()
     if not ml then return end
     CallMLMethod(ml, "UpdateGroupCouncil")
     CallMLMethod(ml, "SendCouncil")
+end
+
+-- A nickname arrived. RC hears about it only when it changes the council.
+function RC.PushCouncilIfChanged()
+    if not KART_Settings or not RC.IsActive() then return end
+    if not UnitIsGroupLeader("player") or not RC.IsRCLoaded() then return end
+    local addon = RC.GetAddon()
+    local held = addon.db and addon.db.profile and addon.db.profile.council
+    local guids = RC.ResolvedCouncilGUIDs()
+    local same = type(held) == "table" and #held == #guids
+    for i = 1, same and #guids or 0 do
+        if held[i] ~= guids[i] then same = false end
+    end
+    if not same then RC.PushCouncilToRC() end
 end
 
 function RC.ForcePushCouncil()
@@ -908,10 +949,12 @@ function RC.LayoutSettingsCard()
     end
     local function placeCheck(cb)
         if not cb then return end
-        local h = 16
-        local th = cb.text and textH(cb.text) or 0
-        if th > h then h = th end
-        place(cb, h)
+        cb.text:SetWidth(SHEET_WIDTH - 42)
+        cb.text:SetJustifyH("LEFT")
+        -- The label is centered on the 16px pill, so a wrapped one also grows upward.
+        local over = math.max(0, (textH(cb.text) - 16) / 2)
+        y = y + over
+        place(cb, 16 + over)
     end
     local function placeLabel(fs)
         if not fs then return end
@@ -991,6 +1034,7 @@ function RC.NoteSheetDone()
     if type(sentence) == "string" then
         print("|cff00ff00KART:|r " .. sentence)
     end
+    RC.NoteCouncilNames(true)
     -- The save already happened. The reason line and the chip tip follow it.
     if RC.RefreshSheetReason then RC.RefreshSheetReason() end
 end

@@ -159,6 +159,30 @@ function KART.HandleAutoPromoteThrottled()
     end)
 end
 
+-- Northern Sky learns a raider's nickname from an addon message, which can come after the last
+-- roster event. Everything KART matches by nickname looks again then. One pass per burst: a
+-- forming raid delivers one callback per raider, and so does every guild member who logs in.
+local nicknamePassPending = false
+local function OnNicknameChanged()
+    if nicknamePassPending then return end
+    nicknamePassPending = true
+    C_Timer.After(1, function()
+        nicknamePassPending = false
+        if not KART_Settings or not IsInGroup() then return end
+        KART.HandleAutoPromote()
+        if KART.LC and KART.LC.ConsiderAutoSend then KART.LC.ConsiderAutoSend() end
+        if KART.RC and KART.RC.PushCouncilIfChanged then KART.RC.PushCouncilIfChanged() end
+    end)
+end
+
+-- NSAPI.RegisterCallback is called with a dot and takes (target, event, callback). The same
+-- target registers once, however often this runs. The handler reads none of its arguments.
+-- pcall because this is another addon's code; the roster pass still works without it.
+function KART.WatchNicknames()
+    if type(NSAPI) ~= "table" or type(NSAPI.RegisterCallback) ~= "function" then return end
+    pcall(NSAPI.RegisterCallback, "KeineAhnungRaidTools", "NSRT_NICKNAME_UPDATED", OnNicknameChanged)
+end
+
 -- Logik für Auto-Promote
 function KART.HandleAutoPromote()
     if KART_Settings.autoModuleEnabled == false then return end

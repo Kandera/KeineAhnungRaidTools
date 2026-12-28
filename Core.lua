@@ -160,6 +160,7 @@ local function OnOwnAddonLoaded() -- luacheck: ignore 561
 
     if KART.RC then KART.RC.Enable() end
     if KART.RegisterNeighborAddons then KART.RegisterNeighborAddons() end
+    if KART.WatchNicknames then KART.WatchNicknames() end
 
     -- Minimap Icon mit LibDBIcon registrieren (KART_Settings.minimap is guaranteed a table by
     -- the Defaults merge above — Defaults.minimap = {}).
@@ -203,6 +204,7 @@ local function OnOtherAddonLoaded(arg1)
     if (arg1 == "BigWigs" or arg1 == "DBM-Core") and KART.BT and KART.BT.HookBossMods then
         KART.BT.HookBossMods()
     end
+    if arg1 == "NorthernSkyRaidTools" and KART.WatchNicknames then KART.WatchNicknames() end
     if (arg1 == "RCLootCouncil" or arg1 == "NorthernSkyRaidTools" or arg1 == "wowutils")
         and KART.RegisterNeighborAddons then
         KART.RegisterNeighborAddons()
@@ -383,6 +385,8 @@ local function OnReadyCheckConfirm(event, arg1, arg2)
 end
 
 local function OnRegenDisabled()
+    if KART.EndRaidleadBarDrag then KART.EndRaidleadBarDrag() end
+    if KART.CT and KART.CT.EndRowDrag then KART.CT.EndRowDrag() end
     if KART.SetEditModeActive then KART.SetEditModeActive(false) end
     if KART.RCDialog then KART.RCDialog:Hide() end
     if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then

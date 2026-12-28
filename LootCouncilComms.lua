@@ -621,7 +621,9 @@ local function NoteLog(ev)
     if ev.kind == "CL_GIVEN" then NoteAward(ev)
     elseif ev.kind == "CL_CORRECTED" then NoteCorrected(ev)
     elseif ev.kind == "CL_TAKEN_BACK" then NoteTaken(ev)
-    end
+    else return end
+    local LH = KART.LH
+    if LH and LH.RelayoutSoon then LH.RelayoutSoon() end
 end
 
 local function NoteCaught(state)
@@ -1594,6 +1596,22 @@ local function RosterNow()
     return set
 end
 
+-- The lead's own field resolves to somebody the last sheet left out: a Northern Sky
+-- nickname that arrived after the send. A member who left the raid does not count,
+-- and a received sheet keeps the list it came with.
+local function CouncilGrew()
+    local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
+    if type(saved) ~= "table" or saved.own ~= true or saved.council ~= true then return false end
+    local sent = {}
+    for _, guid in ipairs(type(saved.councilList) == "table" and saved.councilList or {}) do
+        sent[guid] = true
+    end
+    for _, guid in ipairs(SnapshotCouncil() or {}) do
+        if not sent[guid] then return true end
+    end
+    return false
+end
+
 local function HasNewGuid(prev, now)
     for guid in pairs(now) do
         if not prev[guid] then return true end
@@ -1698,8 +1716,9 @@ local function DispatchAuto()
     if not spec then return end
     combatPending = false
     sendingAuto = true
-    LC.PublishSheet(spec)
+    local sent = LC.PublishSheet(spec)
     sendingAuto = false
+    if sent and KART.RC and KART.RC.NoteCouncilNames then KART.RC.NoteCouncilNames() end
 end
 
 local function ScheduleQuiet()
@@ -1709,7 +1728,7 @@ local function ScheduleQuiet()
         if epoch ~= quietEpoch then return end
         if not IsInRaid() or not AutoReady() then return end
         local now = RosterNow()
-        if next(sentRoster) and not HasNewGuid(sentRoster, now) then return end
+        if next(sentRoster) and not HasNewGuid(sentRoster, now) and not CouncilGrew() then return end
         DispatchAuto()
     end)
 end
@@ -1734,7 +1753,8 @@ local function DropForeignSheet()
     ApplyCouncilFlag(false)
 end
 
--- Raid form and a new lead send at once. A new guid waits five quiet seconds.
+-- Raid form and a new lead send at once. A new guid, or a council name that only
+-- now resolves, waits five quiet seconds.
 -- Leaving the raid forgets the roster and a received sheet, so the next raid
 -- sends again from whatever this client actually saved.
 function LC.ConsiderAutoSend()
@@ -1744,6 +1764,7 @@ function LC.ConsiderAutoSend()
         quietEpoch = quietEpoch + 1
         combatPending = false
         DropForeignSheet()
+        if KART.RC and KART.RC.NoteCouncilNames then KART.RC.NoteCouncilNames() end
         return
     end
     if not AutoReady() then
@@ -1761,7 +1782,7 @@ function LC.ConsiderAutoSend()
         DispatchAuto()
         return
     end
-    if HasNewGuid(sentRoster, now) then ScheduleQuiet() end
+    if HasNewGuid(sentRoster, now) or CouncilGrew() then ScheduleQuiet() end
 end
 
 function LC.FlushAutoSend()
@@ -1900,13 +1921,22 @@ local function SheetAccepted(sender)
     return SheetFrom(TransportGUID(sender))
 end
 
+-- A new lead forwards the stored sheet, so the client that wrote it hears its own
+-- text back. It stays that client's sheet: it still adds a late council name, and
+-- it survives the end of the raid. One changed field makes it the new lead's.
+-- The live sheet is compared, not the saved row: a damaged row must not raise here.
+local function IsOwnEcho(spec)
+    local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
+    return type(saved) == "table" and saved.own == true and SheetPayload(sheet) == SheetPayload(spec)
+end
+
 local function OnSheet(payload, ctx)
     local test = KART.LCTest
     if test and test.Abort then test.Abort() end
     local spec = ParseSheet(payload)
     if not spec then return end
     if not SheetAccepted(ctx and ctx.sender) then return end
-    spec.own = false
+    spec.own = IsOwnEcho(spec)
     if not StoreSheet(spec) then return end
     -- The lead must not answer a sheet he just accepted. A raider does not
     -- record the roster: becoming lead later still has to forward this sheet.

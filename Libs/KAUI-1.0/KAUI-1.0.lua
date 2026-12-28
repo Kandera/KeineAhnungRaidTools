@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 19
+local MAJOR, MINOR = "KAUI-1.0", 20
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -1323,6 +1323,215 @@ function nsProto:CreateCard(parent, title)
     return card
 end
 
+-- Settings cards place their controls at fixed offsets made for the default text size. A flowed
+-- card keeps those offsets at that size and moves rows down when larger text needs the room.
+-- Opt-in per card: the council windows use the same slider and lay it out themselves.
+local FLOW_BASE_SIZE = 12   -- up to this content size the built offsets are used as they are
+local FLOW_GAP, FLOW_TOP, FLOW_BOTTOM = 4, 6, 12
+local FLOW_RIGHT_COLUMN = 200 -- a control at or past this x sits in the right column
+local SLIDER_TITLE_LIFT, SLIDER_BOX_HEIGHT = 4, 20
+local SLIDER_ROOM = 230       -- a title in a two-column card ends before the right column
+
+-- opts.chains  = { [widget] = { gap, widget, gap, widget, ... } } for what hangs below a widget
+-- opts.rows    = { [widget] = y } when a control belongs to the row of a neighbour
+-- opts.after   = function(card, big) for what the rows do not cover
+-- Controls are read from the card on the first layout: one TOPLEFT anchor on the card itself.
+function nsProto:FlowCard(card, opts)
+    opts = opts or {}
+    opts.card = card
+    opts.minHeight = card:GetHeight()
+    self.cardFlows = self.cardFlows or {}
+    self.cardFlows[#self.cardFlows + 1] = opts
+    card.flow = opts
+    return card
+end
+
+local function textHeight(fs)
+    local h = fs:GetStringHeight()
+    if type(h) ~= "number" or h < 1 then return FLOW_BASE_SIZE end
+    return h
+end
+
+local function partHeight(w)
+    if w:GetObjectType() == "FontString" then return textHeight(w) end
+    return w:GetHeight()
+end
+
+-- One line that must not wrap: the size steps down until it fits, never below the default.
+local function fitLine(fs, font, size, room)
+    fs:SetFont(font, size, "")
+    while size > FLOW_BASE_SIZE and fs:GetUnboundedStringWidth() > room do
+        size = size - 1
+        fs:SetFont(font, size, "")
+    end
+    return size
+end
+
+-- Wrapped text breaks between words only, so the longest word sets the largest size that fits.
+local function fitWords(ns, holder, fs)
+    local font, size = ns.lastFont, ns.lastContentSize
+    local longest = ""
+    for word in (fs:GetText() or ""):gmatch("%S+") do
+        if #word > #longest then longest = word end
+    end
+    holder.wordProbe = holder.wordProbe or holder:CreateFontString(nil, "BACKGROUND", "GameFontHighlightSmall")
+    holder.wordProbe:Hide()
+    holder.wordProbe:SetFont(font, size, "")
+    holder.wordProbe:SetText(longest)
+    fs:SetFont(font, fitLine(holder.wordProbe, font, size, fs:GetWidth()), "")
+end
+
+local function fitSliderBox(ns, s)
+    local font, size = ns.lastFont, ns.lastContentSize
+    if not font or size <= FLOW_BASE_SIZE then return end
+    if not s.boxProbe then
+        s.boxProbe = s:CreateFontString(nil, "BACKGROUND", "GameFontHighlightSmall")
+        s.boxProbe:Hide()
+    end
+    local room = s.valueText:GetWidth() - 8
+    s.boxProbe:SetFont(font, size, "")
+    if s.valueIsText then
+        s.boxProbe:SetText(s.valueText:GetText() or "")
+    else
+        local low, high = s:GetMinMaxValues()
+        s.boxProbe:SetText(#tostring(low) > #tostring(high) and low or high)
+    end
+    local fit = fitLine(s.boxProbe, font, size, room)
+    -- This also runs from the box's own OnTextChanged. Whether SetFont raises that again is not
+    -- documented, so a font that already fits is left alone.
+    local nowFont, nowSize = s.valueText:GetFont()
+    if nowFont ~= font or math.abs((nowSize or 0) - fit) > 0.1 then s.valueText:SetFont(font, fit, "") end
+end
+
+-- Returns how far the slider reaches above and below its own top edge.
+local function fitSlider(ns, s, room, big)
+    local size = ns.lastContentSize
+    local boxH = big and math.max(SLIDER_BOX_HEIGHT, size + 8) or SLIDER_BOX_HEIGHT
+    local lift = big and math.ceil(boxH / 2) - 1 or SLIDER_TITLE_LIFT
+    s.valueText:SetHeight(boxH)
+    s.title:ClearAllPoints()
+    s.title:SetPoint("BOTTOMLEFT", s, "TOPLEFT", 0, lift)
+    if big then
+        fitLine(s.title, ns.lastFont, size, room)
+        fitSliderBox(ns, s)
+    end
+    return lift + textHeight(s.title), boxH / 2 + 2
+end
+
+local function collectFlowItems(ns, flow)
+    local card, items = flow.card, {}
+    local function consider(w)
+        if w:GetNumPoints() ~= 1 then return end
+        local point, rel, relPoint, x, y = w:GetPoint(1)
+        if point ~= "TOPLEFT" or relPoint ~= "TOPLEFT" or (rel and rel ~= card) then return end
+        local top = -y
+        items[#items + 1] = {
+            w = w, x = x, y = top, order = #items,
+            row = flow.rows and flow.rows[w] or (w.isSettingsSlider and top - 16 or top),
+        }
+        if w.valueIsText then
+            w.valueText:HookScript("OnTextChanged", function() fitSliderBox(ns, w) end)
+        end
+    end
+    for _, child in ipairs({ card:GetChildren() }) do consider(child) end
+    for _, region in ipairs({ card:GetRegions() }) do
+        if region:GetObjectType() == "FontString" then consider(region) end
+    end
+    table.sort(items, function(a, b)
+        if a.row ~= b.row then return a.row < b.row end
+        return a.order < b.order
+    end)
+    return items
+end
+
+local function measureFlowItem(ns, flow, item, big)
+    local w = item.w
+    local width
+    if w.isSettingsSlider then
+        local room = math.min(SLIDER_ROOM, flow.card:GetWidth() - item.x - 10)
+        item.above, item.below = fitSlider(ns, w, room, big)
+        width = SLIDER_ROOM
+    elseif w.isSettingsCheckbox then
+        if big then fitWords(ns, w, w.text) end
+        -- The label is centered on the pill, so a wrapped one grows both ways.
+        local over = math.max(0, (textHeight(w.text) - w:GetHeight()) / 2)
+        item.above, item.below = over, w:GetHeight() + over
+        width = w:GetWidth() + 8 + w.text:GetWidth()
+    else
+        item.above = 0
+        item.below = partHeight(w)
+        width = w:GetWidth()
+    end
+    local chain = flow.chains and flow.chains[w]
+    if chain then
+        for i = 1, #chain, 2 do
+            local link = chain[i + 1]
+            item.below = item.below + chain[i] + partHeight(link)
+        end
+        width = flow.card:GetWidth()
+    end
+    item.right = item.x >= FLOW_RIGHT_COLUMN
+    item.left = not item.right
+    if item.left and item.x + width > 260 then item.right = true end
+end
+
+function nsProto:ReflowCard(card)
+    local flow = card and card.flow
+    if not flow or not self.lastFont then return end
+    flow.items = flow.items or collectFlowItems(self, flow)
+    local big = self.lastContentSize > FLOW_BASE_SIZE
+    local items, shift, i = flow.items, 0, 1
+    local leftEnd, rightEnd = FLOW_TOP - FLOW_GAP, FLOW_TOP - FLOW_GAP
+    while i <= #items do
+        local last = i
+        while items[last + 1] and items[last + 1].row == items[i].row do last = last + 1 end
+        -- One shift for the whole row, so both columns stay level.
+        for k = i, last do
+            local item = items[k]
+            if item.w:IsShown() then
+                measureFlowItem(self, flow, item, big)
+                if big then
+                    local top = item.y - item.above - FLOW_GAP
+                    if item.left then shift = math.max(shift, leftEnd - top) end
+                    if item.right then shift = math.max(shift, rightEnd - top) end
+                end
+            end
+        end
+        for k = i, last do
+            local item = items[k]
+            if item.w:IsShown() then
+                item.w:ClearAllPoints()
+                item.w:SetPoint("TOPLEFT", card, "TOPLEFT", item.x, -(item.y + shift))
+                local bottom = item.y + shift + item.below
+                if item.left then leftEnd = math.max(leftEnd, bottom) end
+                if item.right then rightEnd = math.max(rightEnd, bottom) end
+            end
+        end
+        i = last + 1
+    end
+    local h = flow.minHeight
+    if big then h = math.max(h + shift, math.max(leftEnd, rightEnd) + FLOW_BOTTOM) end
+    card:SetHeight(h)
+    if flow.after then flow.after(card, big) end
+end
+
+function nsProto:ReflowCards()
+    for _, flow in ipairs(self.cardFlows or {}) do self:ReflowCard(flow.card) end
+end
+
+-- Height of cards and headings stacked in one tab: numbers are gaps, the rest is measured.
+function nsProto:StackHeight(stack)
+    local total = 0
+    for _, part in ipairs(stack) do
+        if type(part) == "number" then
+            total = total + part
+        else
+            total = total + partHeight(part)
+        end
+    end
+    return total
+end
+
 -- UI Factory: styled single-line EditBox matching the card look — dark inset fill, rounded
 -- corners, subtle resting border, accent-colored border while focused. Registers the box with
 -- this namespace for font updates and wires the common OnEscapePressed=ClearFocus behavior.
@@ -1509,6 +1718,7 @@ end
 function nsProto.CreateSettingsCheckbox(ns, parent, opts)
     local cb = CreateFrame("CheckButton", opts.name, parent, "BackdropTemplate")
     cb:SetSize(34, 16)
+    cb.isSettingsCheckbox = true
     cb:SetPoint("TOPLEFT", 20, opts.y)
 
     ns:SetPixelBackdrop(cb, {
@@ -1625,6 +1835,8 @@ function nsProto.CreateSettingsSlider(ns, parent, opts)
     -- Track is only the slider's own width so the thumb does not travel under the number box.
     -- The box hangs to the right; do not clip it to the 4px-tall track.
     s:SetSize(140, 4)
+    s.isSettingsSlider = true
+    s.valueIsText = opts.valueIsText and true or false
     if s.SetClipsChildren then s:SetClipsChildren(false) end
     -- The track stays a 4px line; the thumb and glow draw larger. WoW hit-tests the slider
     -- FRAME, not the thumb texture, so a 4px frame is nearly ungrabbable — you aim at the
@@ -1858,4 +2070,5 @@ function nsProto:ApplyStyle(spec)
     for _, cb in ipairs(self.toggleCheckboxes) do
         if cb.RefreshVisual then cb:RefreshVisual() end
     end
+    self:ReflowCards()
 end

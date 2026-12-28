@@ -7,72 +7,47 @@ Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [5.0.0] - Unveröffentlicht
-### Geändert
-- **Außerhalb des Raids nutzt die Notizliste die Raid-Schwierigkeit der Gruppe.** Die Karte bleibt geraten, bis jemand drin ist. Teilen wartet weiter darauf.
-- **Die Taunt-Swap-Zeile kann sich selbst vorlesen.** Das bleibt aus, bis du Sprache wählst. Sie liest höchstens eine Zeile alle 3 Sekunden.
-- **Ein Raid-Pull setzt die Notizliste für den ganzen Raid auf diesen Boss, auch über einen angeklickten.** Nur Normal, Heroisch und Mythisch. Ein ausgelassener Boss bleibt ausgelassen.
-- **Haltbarkeit braucht kein weiteres Addon mehr.** Jeder Raider mit KART schickt seine eigene. Wer KART nicht hat, zeigt sie weiter, wenn LibDurability da ist.
-- **Die Taunt-Anzeige folgt den Gruppen- und Instanzfiltern des Co-Tanks.** In Arena, Schlachtfeld und außerhalb einer Schlachtzugsgruppe bleibt sie aus, bis du die Filter abschaltest.
-- **Das Loot-Council liest den Gewinner, sobald die Loot-Historie sich aktualisiert.** Ein Timer prüft weiterhin mit.
-- **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Derselbe Fehler wird einmal gemeldet, und RCs eigene Vergabe bleibt unangetastet.
-- **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Flüstern aus dem Fenster warten ebenfalls, und es sagt, wie viele nach dem Kampf gesendet werden. Eine Spott-Ansage in der Sperre entfällt.
-- **Ein hängender Handel wird aufgeschrieben.** /kart probe trade off schaltet das ab.
-- **Scrollleisten der Council-Fenster lassen sich ziehen.**
-- **Das RC-Council wird nicht mehr geleert, solange noch keiner der Council-Namen in der Gruppe ist.** „An RC senden“ sagt das an.
-- **Escape und der Schließen-Knopf verstecken das Council-Fenster.** Sie lassen keine minimierte Leiste stehen. Der Minimieren-Knopf tut das weiter.
-- **Council-Text wächst mit der Schrift wieder.** Eine verengte Zeile wird neu gemessen und bleibt nicht bei „…“. Der Abstimm-Titel bleibt ganz, wenn Platz ist; die Test-Marke wird zuerst gekürzt.
-- **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard (die Regler gibt es seit Juli nicht mehr).** Alte gespeicherte Werte gelten nicht mehr.
-- **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sperrt das Spiel Addon-Nachrichten während eines Encounters, werden sie danach gesendet statt verworfen.
-
 ### Hinzugefügt
+- **KART-Loot-Council als Alternative zu RCLootCouncil.** Der Loot-Reiter zeigt KART, RC oder OFF. Der Raidlead bereitet das Blatt allein vor und sendet es im Raid.
+- **Council-Fenster.** Drops, Kandidaten und der Lead in einem Fenster. Rechtsklick auf einen Kandidaten ändert die Antwort oder vergibt als Entzaubern, Banking oder Nichts.
+- **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Ein Raider, der nicht automatisch passt, sieht einen Hinweis.
+- **Handelsfenster im Council.** Ein Handel mit dem Gewinner füllt das Blizzard-Fenster. Ein noch nicht übergebenes Item bleibt vier Stunden drin, auch nach einem Reload.
+- **Council-Regeln auf dem Blatt.** Vergaben im Raidchat ansagen, das Fenster allen zeigen, alle abstimmen lassen, mehrere Stimmen pro Item. Alles aus, bis du es einschaltest.
+- **Loot-Einstellungen haben einen eigenen Reiter.** Council-Schalter, Antwortknöpfe, Trade-Erinnerung und ein Knopf zur Loot-Historie.
+- **/kart council test, status und resetpos.** Eine Testsession allein, eine Statuszeile, und die Council-Fenster zurück an ihren Platz.
+- **Der Pull-Knopf zeigt den Countdown.** Ein Klick bricht ihn ab.
 - **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.
-- **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.** Ein Schalter im Co-Tank-Tab wickelt die Beispielzeile ein.
-- **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
-- **Council-Mitglieder können die Antwort eines Raiders ändern.** Rechtsklick auf einen Kandidaten: Antwort ändern behält seine Notiz, und die Antwort zeigt, wer sie gesetzt hat.
-- **Council-Regeln auf dem Blatt.** Der Raidlead kann Vergaben im Raid-Chat ansagen, das Council-Fenster allen Raidern zeigen, alle abstimmen lassen und mehrere Stimmen pro Item erlauben. Alles standardmäßig aus.
-- **Ein erneuter Klick auf die eigene Stimme nimmt sie zurück.** Ohne die Regel „Fenster für alle“ öffnet /kart council das Council-Fenster nur für das Council.
-- **Vergeben als Entzaubern, Banking oder Nichts.** Dasselbe Rechtsklick-Menü vergibt oder korrigiert einen Drop mit diesem Grund statt der Antwort. Der Export markiert sie als Vergabegrund, und der Tooltip der letzten Gewinne lässt sie aus, wie bei RC.
-- **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.
-- **Council-Fenster.** Das Council-Fenster ist ein eigenes Fenster mit den Drops, den Kandidaten und dem Stift im Kopf. Eine Session mit offenen Drops fragt vor dem Ende.
-- **Handelsfenster im Loot-Council.** Die Items eines Gewinners stehen auf einer Karte, und ein Handel mit ihm legt sie von allein ins Fenster. Ohne offene Übergabe steht dort, dass es auf die Übergabe wartet.
-- **/kart council test, /kart council status und /kart probe.** Eine Session allein, eine Statuszeile und eine Client-Messung. Eine Testsession fasst eine echte nicht an.
-- **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Für Tanks im Kampf, deren angreifbares Ziel nicht auf ihnen ist. Im Bearbeiten-Modus platzieren; die Textgröße sitzt im Co-Tank-Tab.
-- **Der Loot-Reiter zeigt KART, RC oder OFF.** Der Raidlead bereitet das Blatt allein vor und sendet es im Raid, auch automatisch, wenn der Raid entsteht oder jemand Neues beitritt. Es gibt kein Verteiler-Feld. Council-Mitglieder vergeben im Panel; der Raidlead führt das Protokoll und kann den Stift dort weitergeben. Council-Loot passen bleibt persönlich: der Raidlead sammelt ihn ein, alle anderen passen.
-- **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
+- **Die Taunt-Swap-Zeile kann sich selbst vorlesen.** Aus, bis du Sprache wählst.
+- **Co-Tank kann „KEINE AGGRO“ blinken.** Aus, bis du es einschaltest. Im Bearbeiten-Modus platzieren.
+- **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.**
+- **Der Buff-Check zeigt, wie viele Raider ohne Fläschchen oder Essen sind.** Die Zahl steht neben dem Titel.
+- **Nach dem Senden des Blatts sagt KART, welche Council-Namen nicht im Raid sind.** Eine Zeile im Chat des Raidleads.
+
+### Geändert
+- **Die Loot-Historie nutzt den Council-Rahmen.** Sie minimiert auf einen Zähler, wächst mit größerer Schrift und zeigt BonusLoot, PersoLoot und No Reason.
+- **Das Pausenfenster schließt, sobald ein Pull startet.** Am Ende spielt es einen Ton, und ein Reload behält die Restzeit.
+- **Ein Raid-Pull setzt die Notizliste für den ganzen Raid auf diesen Boss.** Nur Normal, Heroisch und Mythisch. Ein ausgelassener Boss bleibt ausgelassen.
+- **Außerhalb des Raids nutzt die Notizliste die Raid-Schwierigkeit der Gruppe.**
+- **Haltbarkeit braucht kein weiteres Addon mehr.** Jeder Raider mit KART schickt seine eigene.
+- **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sie werden danach gesendet statt verworfen.
+- **Buff-Berichte und Flüstern warten, bis der Chat wieder offen ist.** KART meldet im Chat, was nach dem Kampf rausgeht.
+- **Die Taunt-Anzeige folgt den Gruppen- und Instanzfiltern des Co-Tanks.** Standardmäßig bleibt sie außerhalb einer Raid-Instanz aus, in Arena und Schlachtfeld immer.
+- **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard.** Alte gespeicherte Werte gelten nicht mehr.
+- **Allein zeigt das Hauptfenster einen Strich statt 0 ohne Fläschchen/Essen.**
+- **Die Einstellungen wachsen mit der Inhalts-Schriftgröße.** Große Schrift ragt nicht mehr aus der Karte oder ins nächste Feld.
+- **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Jeder Fehler einmal.
 
 ### Behoben
-- **Eine einzelne eingefügte Boss-Notiz lässt Einladen und Entfernen der anderen Bosse stehen.** Jede Zeile nimmt ihre Liste aus der NSRT-Notiz dieses Bosses. Ein Button, der nichts tun kann, ist ausgegraut.
-- **Ein Würfelwurf, dessen Item das Spiel nicht zeigt, wirft keinen Fehler mehr.** Das Loot-Council lässt diesen Wurf dir.
-- **Ein Drop, den das Spiel nicht zeigt, wird als im Loot-Council fehlend gemeldet, nicht als mitgezählt.**
-- **Verlauf leeren löscht die Loot-Historie auch auf dem KART-Weg bei allen im Raid.** Wer nicht da ist, behält seine, und gelöschte Vergaben der laufenden Session kommen nicht zurück.
-- **Eine lange Zeile im Changelog-Fenster bricht um, statt hinauszulaufen.**
-- **Ein Item, das du noch handeln musst, bleibt nach dem nächsten Boss und nach einem Reload im Council-Handelsfenster.** Es geht, wenn es übergeben oder zurückgenommen ist, oder vier Stunden nach seinem Kill. Rechtsklick: nicht handeln.
-- **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf bricht den Buff-Check nicht mehr ab.**
-- **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.
+- **Ein Northern-Sky-Nickname, der spät ankommt, zählt trotzdem.** Auto-Promote übernimmt ihn, und die Council-Liste auch, wenn KART das Blatt automatisch sendet.
+- **Die Notiz eines Bosses einzufügen lässt Einladen und Entfernen der anderen Bosse stehen.** Ein Knopf ohne Wirkung ist ausgegraut.
+- **Das RC-Council wird nicht mehr geleert, solange noch keiner der Namen in der Gruppe ist.**
+- **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf stört den Buff-Check nicht mehr.**
+- **Die Raidlead-Leiste im Kampf zu ziehen löst keine blockierte Aktion mehr aus.**
+- **Der Co-Tank-Lebenstext bleibt im Kampf stehen.**
+- **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.**
 - **Dünne Trennlinien bleiben ein ganzer Pixel.**
 - **Ein Fensterzug endet, wenn die Maustaste losgelassen wird.**
-- **Ein BoE-Rezept bleibt handelbar.** Das Handelsfenster sperrt es nicht mehr, nur weil die Handelsfrist fehlt. Ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast.
-- **Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt.** Die Handelszeile sperrt, wenn die Frist um ist, und das Panel-Icon folgt der Chatlink-Taste.
-- **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.
-- **Ein gezogenes Handelsfenster bleibt liegen.** Es rückt nur zurück, wenn es den Bildschirm verließe. Der 16-px-Abstand gilt nur für den Standardplatz.
-- **Ein Council-Test färbt die Platzhalter nach Klasse.** Die sechs Namen sind Todesritter, Magier, Priester, Paladin, Schurke und Schamane im Panel, im Stimmen-Tooltip und im Handel.
-- **Ein Council-Test lässt die eigene Historie offen.** Der Stopp schließt weiter nur die Testvorschau.
-- **Das Handelsfenster zeigt drei Gewinner.** Es wächst mit den Karten bis zum Bildschirm, und Name und Items stehen links in der Karte.
-- **Der Loot-Reiter öffnet die Loot-Historie.** Ein Knopf unter der Statuszeile öffnet sie, egal ob der Weg KART, RC oder aus ist.
-- **Allein zeigt der Loot-Schalter den nächsten Raid.** Die Zeile darunter nennt, was jetzt aktiv ist und was gespeichert ist, wenn das auseinanderfällt. Der Chip am Loot-Reiter bleibt der aktive Weg und sagt, was vorbereitet ist. Den Schalter umlegen speichert das Blatt.
-- **Ein Escape erledigt Council-Fenster und Handelsfenster.** Solange ein Drop offen ist, minimiert das Panel und das Handelsfenster schließt. Das nächste Escape erreicht das Spielmenü.
-- **Die Stift-Beschriftung bleibt im Knopf.** Ein langer Name zeichnet nicht mehr über den Minimieren-Knopf oder den Zähler. Abzeichen-Text behält zwei Pixel Luft, damit der letzte Buchstabe bei einem krummen UI-Maßstab nicht abgeschnitten wird.
-- **Council-Abzeichen zeigen das ganze Wort.** Zähler und Antwort, samt Bereitschafts-Häkchen, werden nicht mehr abgeschnitten. Das Kreuz am Abstimmfenster minimiert, solange noch eine eigene Antwort fehlt.
-- **Der Blatt-Knopf bestätigt, was er getan hat.** Allein heißt er Blatt speichern, und eine grüne Zeile darunter bleibt, bis die Karte sich ändert. Im Raid sagt sie, dass das Blatt gesendet wurde. Eine Ablehnung bleibt rot auf der Karte und füllt den Chat nicht.
-- **Council-Markierungen nutzen das Bereitschafts-Häkchen.** Eine gewählte Antwort und ein übergebenes Item zeigen dieses Icon.
-- **Knöpfe und Notizfelder öffnen in deiner Schriftgröße.** Schrift 20 gilt schon beim ersten Öffnen eines Council-Fensters.
-- **Ein verworfenes empfangenes Blatt schaltet Council aus.** Der RC-Begleiter ist wieder der Weg. Ein Roster-Update, bevor diese Sitzung den Raid gesehen hat, verwirft nichts. Wer den Raid verlässt, verliert das empfangene Blatt weiter.
-- **Ein Reload behält ein in diesem Raid empfangenes Blatt, auch bevor der Raid bekannt ist.** Ein empfangenes Blatt, das älter als zwölf Stunden ist, wird nicht weitergegeben. Ein selbst gespeichertes Blatt bleibt.
-- **Ein empfangenes Blatt gilt nur für diesen Raid.** Wer den Raid verlässt, verliert es. Ein selbst gespeichertes Blatt bleibt. Leitest du danach einen Raid, geht Council aus, außer du hast selbst eines gespeichert.
-- **Ein Raidlead ohne gespeichertes Blatt sendet Council aus.** Raider, die von einem älteren Raid noch an sind, gehen aus. Ein empfangenes Blatt wird so weitergegeben, wie es ankam. Ein Leitungswechsel sendet, ohne auf das nächste Roster-Event zu warten.
-- **Ein geheimer Bossname aus RC wird nicht gespeichert.** Ein Name, den der Client einem Addon nicht zum Lesen gibt, oder ein Bossfeld, das kein Text ist, bleibt weg. RC's eigene Tabelle bleibt unverändert.
-- **Ein älterer gespeicherter Verteilername fällt beim Laden weg.** Die Karte sendet keinen. Der Stift wandert weiter nur aus dem Panel.
-- **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.** Deutsche Clients zeigten Beschriftung und Tooltip auf Englisch.
+- **Eine lange Zeile im Changelog-Fenster bricht um, statt hinauszulaufen.**
 
 ## [4.7.0] - 2026-12-02
 ### Behoben

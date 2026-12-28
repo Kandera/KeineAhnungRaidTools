@@ -15,7 +15,7 @@ All automatic group functions on one tab:
 ### 2. Raid Lead Bar
 A compact, movable bar:
 *   **Raid Target Icons** and **World Markers.** Right-click a marker on the bar to clear that marker.
-*   **Ready Check** and a native **Pull Timer** (no BigWigs/DBM; default 10 seconds).
+*   **Ready Check** and a native **Pull Timer** (no BigWigs/DBM; default 10 seconds). The button shows a running countdown, and a click cancels it.
 *   **Look:** scale, button size, bar opacity, and layer (including under the world map). Optional combat auto-hide. Optional hide of Blizzard's raid manager while the bar is shown; Northern Sky is not touched.
 *   **Keybinds** on the Raidlead tab (Ready Check, clear world markers, Pull Timer, Buff Checker). Once set, they keep working through combat lockdown.
 
@@ -29,7 +29,7 @@ Raid-readiness window:
 *   **Extended View (Gear Check):** Item level, missing enchants and gems, with a tooltip for which slots.
 *   **Fleeting bags (Advanced):** how many cauldron potions and flasks each KART player has (`pots / flasks`). **Bag Check** asks the raid for those counts and does not post to chat. The Flask column on the ready-check view is still the aura.
 *   **Weapon Oil & KART Sync:** Hidden addon messages read oil even when the player is too far to inspect.
-*   **Durability** from each raider who has KART. A raider without KART still needs *LibDurability*. **Report** posts missing buffs to raid or party; Shift-click Report whispers flask and food to whoever is missing them.
+*   **Durability** from each raider who has KART. A raider without KART still needs *LibDurability*. **Report** posts missing buffs to raid or party; Shift-click Report whispers flask and food to whoever is missing them. The number beside the title counts who is without one of the two.
 *   Opens on a ready check. Can be disabled to save CPU; background sync (oil/ilvl/gear for others) stays on.
 *   **Advanced** shows whether RC, NSRT and WowUtils are current, outdated, or missing. **Check Addon Versions** on Settings sends a window to raiders who are behind.
 *   The empty slot under Buff Check opens Role Poll, Convert, and Restrict Pings.
@@ -53,14 +53,14 @@ Loot settings sit on the **Loot** tab, directly under Notes and above Settings.
 The tab's chip reads **KART** while KART's loot council is on for this raid, **RC** while the companion is the path and RCLootCouncil is loaded, and **OFF** otherwise.
 A **Loot history** button under the status line opens the history on KART, on RC, and while the path is off.
 
-The default path is the RCLootCouncil companion. The raid leader can prepare the sheet while solo. Nothing is sent, and the raid-wide switch stays as it was. In a raid the saved sheet goes out when that leader sends it, or automatically when they lead the raid and someone new arrives. That automatic send is a personal checkbox, on by default, and it does not run in a 5-player group. There is no distributor name box. All council members can award from the panel. The raid leader keeps the record and can hand the pen on from the panel.
+The default path is the RCLootCouncil companion. The raid leader can prepare the sheet while solo. Nothing is sent, and the raid-wide switch stays as it was. In a raid the saved sheet goes out when that leader sends it, or automatically when they lead the raid and someone new arrives. That automatic send is a personal checkbox, on by default, and it does not run in a 5-player group. There is no distributor name box. All council members can award from the panel. The raid leader starts as the lead: they keep the award list and can pass the lead on in the panel.
 
-Answer buttons, the transmog mark, the council list, and four council rules travel with the sheet. The rules, all off by default: announce awards in raid chat (the writer posts, in English), show the council window to all raiders, let all raiders vote (awarding stays with the council), and allow several votes per item. A running session keeps the rules it started with. Council members have to be in the group when the sheet is sent, so their characters can be resolved. Passing council loot is personal and on by default: everyone except the raid leader passes those items, and the raid leader rolls and collects them. A raider who missed a send keeps the previous path until the next one. The raid leader's client sends again when someone new joins.
+Answer buttons, the transmog mark, the council list, and four council rules travel with the sheet. The rules, all off by default: announce awards in raid chat (the lead posts, in English), show the council window to all raiders, let all raiders vote (awarding stays with the council), and allow several votes per item. A running session keeps the rules it started with. Council members have to be in the group when the sheet is sent, so their characters can be resolved. Passing council loot is personal and on by default: everyone except the raid leader passes those items, and the raid leader rolls and collects them. A raider who missed a send keeps the previous path until the next one. The raid leader's client sends again when someone new joins. After a send, one chat line tells the leader how many council names are in the raid and which are missing.
 
 #### Council windows
 On the KART path the council uses three windows.
 The vote window lists each drop with the answer buttons, and Escape leaves it open.
-The council panel lists the drops and the candidates. Escape and the close button hide it. The minimize button is what leaves the bar. Council text grows back when the font does, and a vote title stays whole when the row has room. A History button in the footer opens the loot history and stays after the session ends. When the raid leader clears the history, it is emptied for everyone in the raid; raiders who are not there keep theirs.
+The council panel lists the drops and the candidates. Escape and the close button hide it. The minimize button is what leaves the bar. Council text grows back when the font does, and a vote title stays whole when the row has room. A History button in the footer opens the loot history and stays after the session ends. The loot history window uses the same frame, minimizes to a count, and exports JSON from its own dialog. A larger font grows the columns, the buttons and the page count without cutting them, and shows Bonus Loot, Personal Loot in English or German, and an empty reason as BonusLoot, PersoLoot, and No Reason. When the raid leader clears the history, it is emptied for everyone in the raid; raiders who are not there keep theirs.
 A right-click on a candidate lets a council member change that raider's answer; the raider's note stays, and a star with a tooltip shows who set it.
 The same menu awards or corrects a drop as Disenchant, Banking, or Nothing, and history and export show that word instead of the answer.
 The trade window groups items by winner, fills the Blizzard trade on the KART path, and closes a few seconds after the last handoff. An item you have not handed yet stays on it after the next boss and after a reload, until four hours after its kill; right-click it to leave it untraded. With nothing to hand over it says it is waiting. A recipe that is not bound stays tradable, and a chat-link click follows the key you bound. A warbound item stays locked, a row locks when its trade window ends, and the panel icon follows the chat-link key.
@@ -86,13 +86,13 @@ This guild runs KART as a raid requirement. On the default path, other raiders s
 The same folder loads there as **KART Forever**. What differs:
 *   **Buff Checker:** Intellect, Stamina, Mark of the Wild and a paladin blessing in their vanilla ranks; food, flask or elixir, healthstone, durability. Any weapon oil or enchant counts, and a wand needs no scope. Advanced shows item level, oil, enchants and WowUtils.
 *   **Auto combat log:** Raids and Dungeons.
-*   **Break timer:** `/kartbreak <minutes>`, with or without a boss mod. Break pictures are a switch on Settings.
+*   **Break timer:** `/kartbreak <minutes>`, with or without a boss mod. Break pictures are a switch on Settings. A pull countdown closes the window. The end plays a sound, and a reload keeps the time that is left.
 *   **CoTank:** vanilla taunts and defensives. The raid's Main Tank mark counts as a tank when nobody sets a role.
 *   Loot council and loot history stay on retail.
 
 ## Requirements
 
-*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — shared notes (Notes tab) and nicknames for auto-promote and the RC council list. Character names still work when a nickname is absent.
+*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — shared notes (Notes tab) and nicknames for auto-promote and the council list on both loot paths. A nickname that arrives late is picked up on its own. Character names still work when a nickname is absent.
 *   **RCLootCouncil** — loot council on the default path. The KART path does not need it.
 *   **WowUtils addon** — RC voting-frame columns.
 *   **WowUtils Bridge** — WowUtils' data pipe (not the KART Companion tray app).
@@ -106,7 +106,7 @@ The same folder loads there as **KART Forever**. What differs:
 | `/kart owed` | Reopens the list of items you are still owed. |
 | `/kart ench [raid]` | **Maintenance tool, not for regular play.** Prints enchant IDs for tier-table maintenance. |
 | `/kart council test` | Opens a solo loot-council session. `stop` ends it. It does not touch a real session. |
-| `/kart council status` | One line: switch, test, session, awards, writer, sheet. |
+| `/kart council status` | One line: switch, test, session, awards, lead, sheet. |
 | `/kart probe` | Measures this client and saves the reading. |
 | `/kart help` (`/kart h`) | Prints this command list. |
 | `/kartbreak <minutes>` | WoW Forever only. Starts a break timer for the raid; `0` ends it. |

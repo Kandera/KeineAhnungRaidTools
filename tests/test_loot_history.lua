@@ -532,6 +532,46 @@ T.eq(winners["Ann-TarrenMill"] and winners["Ann-TarrenMill"][1].response, "Offsp
 T.is_nil(winners["Bob-TarrenMill"], "a different item is not a winner of this one")
 T.eq(#winners["Ann-TarrenMill"], 1, "bonus loot is not listed as an award of this item")
 
+-- The vote tooltip calls RecentFor and WinnersOf on every hover, over the
+-- whole log. Each stored text is mapped once, not once per row per hover.
+do
+    local saved = _G.KART_LootHistory
+    local big = {}
+    local texts = { "Bonus Loot", "Personal Loot - Non tradeable", "BiS Overall", "" }
+    for i = 1, 2000 do
+        big[i] = { id = "cost-" .. i, epoch = 1, time = 1787097600 + i,
+            item = "|Hitem:" .. (i % 40) .. "|h[X]|h", winner = "W" .. (i % 9) .. "-TarrenMill",
+            reason = texts[i % #texts + 1] .. (i % 3 == 0 and " " or "") }
+    end
+    _G.KART_LootHistory = big
+    local KAUtil = LibStub("KAUtil-1.0")
+    local fold, calls = KAUtil.CaseFold, 0
+    KAUtil.CaseFold = function(text) calls = calls + 1 return fold(text) end
+    for _ = 1, 3 do
+        LH.RecentFor("W4", 5)
+        LH.WinnersOf("|Hitem:7|h[X]|h")
+    end
+    KAUtil.CaseFold = fold
+    T.eq(calls <= 2 * #texts, true, "three hovers map each stored reason text once")
+    -- The group colors are counted only for a row that shows a mapped name.
+    local groupColors, counted = LH.ReasonGroupColors, 0
+    LH.ReasonGroupColors = function(rows) counted = counted + 1 return groupColors(rows) end
+    big[#big + 1] = { id = "cost-clean", epoch = 1, time = 1787097600 + 5000,
+        item = "|Hitem:99|h[X]|h", winner = "Clean-TarrenMill", reason = "BiS Overall" }
+    LH.RecentFor("Clean", 5)
+    LH.WinnersOf("|Hitem:99|h[X]|h")
+    T.eq(counted, 0, "a clean reason does not count the group colors")
+    LH.RecentFor("W4", 5)
+    LH.WinnersOf("|Hitem:7|h[X]|h")
+    T.eq(counted, 2, "a mapped reason counts them once per call")
+    LH.ReasonGroupColors = groupColors
+    -- Past the memo's cap the map still answers.
+    for i = 1, 600 do LH.DisplayReason("Free text " .. i) end
+    T.eq(LH.DisplayReason(" Bonus Loot "), "BonusLoot", "the map answers after the memo is full")
+    T.eq(LH.DisplayReason("Free text 7"), "Free text 7", "a clean free text stays itself")
+    _G.KART_LootHistory = saved
+end
+
 ResetLog()
 KARTTEST.SetUnit("raid1", { name = "Bob", realm = KARTTEST.realm })
 KARTTEST.tradePartnerUnit = "raid1"
@@ -688,7 +728,6 @@ T.eq(KART_LootHistory[1].boss, "", "an empty boss string is kept")
 KART.L = KART.L or {}
 KART.L.LH_COUNT_FORMAT = "%d of %d entries"
 KART.L.LH_PAGE_INDICATOR = "Page %d / %d"
-KART.L.LH_NO_REASON = "No reason"
 KART.UI = KART.UI or {}
 function KART.UI:RegisterLabel() end
 function KART.UI:GetRowStripeColor() return 0.2, 0.2, 0.2 end
@@ -790,11 +829,30 @@ LH.Refresh()
 T.eq(window.rows[1].playerText:GetText(), "Bob", "page 2 paints the older row")
 T.eq(window.rows[1].itemText:GetText(), "???", "an empty item paints ???")
 T.eq(window.rows[1].icon:IsShown(), false, "an empty item hides the icon")
-T.eq(window.rows[1].reasonText:GetText(), "|cff666666No reason|r", "a missing reason uses the grey label")
+T.eq(window.rows[1].reasonText:GetText(), "No Reason", "a missing reason is No Reason")
 T.eq(window.rows[1].playerText:GetTextColor(), 0.8, "a row without a class uses the grey name")
 T.eq(window.rows[1].difficultyText:GetText(), "—", "a missing difficulty paints an em dash")
 T.eq(window.prevPageBtn.text:GetTextColor(), 1, "page 2 lights the previous button")
 T.eq(window.nextPageBtn.text:GetTextColor(), 0.35, "the last page dims the next button")
+
+local pipedLink = "|cffa335ee|Hitem:7::::::::::::|h[A|B]|h|r"
+_G.KART_LootHistory[2].winner = "An|n"
+_G.KART_LootHistory[2].item = pipedLink
+_G.KART_LootHistory[1].winner = "Bo|b"
+_G.KART_LootHistory[1].item = "Sword|Tip"
+_G.KART_LootHistory[1].reason = "Ne|ed"
+_G.KART_LootHistory[1].color = tint
+LH.currentPage = 1
+LH.Refresh()
+T.eq(window.rows[1].playerText:GetText(), "An||n", "a pipe in the winner is escaped")
+T.eq(window.rows[1].itemText:GetText(), pipedLink, "a real item link stays raw")
+LH.currentPage = 2
+LH.Refresh()
+T.eq(window.rows[1].playerText:GetText(), "Bo||b", "a pipe in the older winner is escaped")
+T.eq(window.rows[1].itemText:GetText(), "Sword||Tip", "a pipe in a non-link item is escaped")
+T.eq(window.rows[1].reasonText:GetText(), string.format("|cff%02x%02x%02x%s|r",
+    math.floor(tint.r * 255), math.floor(tint.g * 255), math.floor(tint.b * 255), "Ne||ed"),
+    "a pipe in the reason stays inside the color")
 
 LH.filters.search = "no-such-item"
 LH.Refresh()
@@ -802,7 +860,154 @@ T.eq(LH.currentPage, 1, "changing the search snaps back to page 1")
 T.eq(window.countText:GetText(), "0 of 2 entries", "the count is filtered against the whole log")
 T.eq(window.emptyLabel:IsShown(), true, "a filter that matches nothing shows the empty label")
 LH.filters.search = ""
+
+-- Max's live counts name these strings: Bonus Loot 380, BONUSROLL 19,
+-- Bonusbeute 5, Personal Loot - Non tradeable 126, PL 3, empty 6, and one
+-- English wait. One row each is enough. Two Bonus Loot rows make that
+-- color the group color. RC's German personal-loot lines (Locale/deDE.lua
+-- 516-517) are PersoLoot like the English ones.
+local gold = { r = 1, g = 0.8, b = 0 }
+local dark = { r = 0.2, g = 0.2, b = 0.2 }
+local blue = { r = 0.2, g = 0.4, b = 0.9 }
+local green = { r = 0.1, g = 0.7, b = 0.2 }
+local sources = {
+    { reason = "Bonus Loot", color = gold, shown = "BonusLoot" },
+    { reason = "Bonus Loot", color = gold, shown = "BonusLoot" },
+    { reason = "BONUSROLL", color = dark, shown = "BonusLoot" },
+    { reason = "Bonusbeute", shown = "BonusLoot" },
+    { reason = "bonus loot", shown = "BonusLoot" },
+    { reason = "  Bonus Loot  ", shown = "BonusLoot" },
+    { reason = "BoNuSbEuTe", shown = "BonusLoot" },
+    { reason = "Personal Loot - Non tradeable", shown = "PersoLoot" },
+    { reason = "PL", shown = "PersoLoot" },
+    { reason = "Personal Loot - Rejected Trade", shown = "PersoLoot" },
+    { reason = "", shown = "No Reason" },
+    { reason = nil, shown = "No Reason" },
+    { reason = "Candidate is selecting response, please wait", shown = "No Reason" },
+    { reason = "Kandidat wählt die Antwort aus, bitte warten", shown = "No Reason" },
+    { reason = "BiS Overall", color = gold, shown = "BiS Overall" },
+    { reason = "BiS Overall", color = blue, shown = "BiS Overall" },
+    { reason = "Mainspec", color = green, shown = "Mainspec" },
+    { reason = "Upgrade", color = gold, shown = "Upgrade" },
+    { reason = "Upgrade", color = blue, shown = "Upgrade" },
+    { reason = "Persönliche Beute – Nicht handelbar", shown = "PersoLoot" },
+    { reason = "Persönliche Beute – Handel abgelehnt", shown = "PersoLoot" },
+    { reason = "PERSÖNLICHE BEUTE – NICHT HANDELBAR", shown = "PersoLoot" },
+}
+local log, nBonus, nNone = {}, 0, 0
+for i = 1, #sources do
+    local src = sources[i]
+    if src.shown == "BonusLoot" then nBonus = nBonus + 1 end
+    if src.shown == "No Reason" then nNone = nNone + 1 end
+    log[i] = {
+        id = "reason-" .. i, epoch = 1, time = 1787097600 + i,
+        item = "Blade", winner = "P" .. i, reason = src.reason, color = src.color,
+    }
+end
+_G.KART_LootHistory = log
+window.rows = {}
+window.pageSize = 40
+LH.filters.player, LH.filters.playerIds, LH.filters.reason = nil, nil, nil
+LH.filters.search, LH.filters.hideBonus = "", false
+LH._lastFilterSig = nil
+LH.currentPage = 1
+LH.Refresh()
+local function paintedReason(shown, color)
+    if not color then return shown end
+    return string.format("|cff%02x%02x%02x%s|r",
+        math.floor(color.r * 255), math.floor(color.g * 255), math.floor(color.b * 255), shown)
+end
+local function rowFor(winner)
+    for slot = 1, #window.rows do
+        local painted = window.rows[slot]
+        if painted and painted:IsShown() and painted.playerText:GetText() == winner then
+            return painted
+        end
+    end
+end
+for i = 1, #sources do
+    local src = sources[i]
+    local painted = rowFor("P" .. i)
+    -- Only the three mapped names share a color. A clean reason keeps its own.
+    local groupColor = (src.shown == "BonusLoot") and gold or src.color
+    T.truthy(painted, "a mapped reason paints a row")
+    if painted then
+        T.eq(painted.reasonText:GetText(), paintedReason(src.shown, groupColor),
+            "the row shows " .. src.shown)
+    end
+    if src.reason == nil then
+        T.is_nil(KART_LootHistory[i].reason, "a missing reason stays unset in the log")
+    else
+        T.eq(KART_LootHistory[i].reason, src.reason, "the stored reason stays raw")
+    end
+end
+T.eq(table.concat(LH.GetUniqueReasons(), "|"),
+    "BiS Overall|BonusLoot|Mainspec|No Reason|PersoLoot|Upgrade",
+    "the reason menu shows the collapsed names")
+-- A filter does not change a group's color. Only the dark BONUSROLL row is
+-- left, and it still paints the gold of the most common bonus source.
+LH.filters.search = "p3"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), string.format("1 of %d entries", #sources),
+    "the search leaves only the BONUSROLL row")
+T.eq(window.rows[1].reasonText:GetText(), paintedReason("BonusLoot", gold),
+    "a filtered bonus row keeps the group color of the whole log")
+LH.filters.search = ""
+-- The vote tooltip shares the rule: a clean reason keeps its own color,
+-- a mapped one takes the group color.
+local tipUpgrade = LH.RecentFor("P19", 5)[1]
+T.eq(tipUpgrade and tipUpgrade.color, blue, "the vote tooltip keeps a clean reason's own color")
+local tipPerso = LH.RecentFor("P9", 5)[1]
+T.eq(tipPerso and tipPerso.reason, "PersoLoot", "the vote tooltip shows the mapped name")
+LH.filters.reason = "BonusLoot"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), string.format("%d of %d entries", nBonus, #sources),
+    "the bonus filter keeps every bonus source")
+local bonusJson = LH.BuildRCLootCouncilJSON({ log[1] })
+T.truthy(bonusJson:find('"response":"BonusLoot"', 1, true), "JSON maps bonus loot")
+T.eq(bonusJson:find('"response":"Bonus Loot"', 1, true), nil,
+    "JSON does not export the raw bonus text")
+local persoJson = LH.BuildRCLootCouncilJSON({ log[8] })
+T.truthy(persoJson:find('"response":"PersoLoot"', 1, true), "JSON maps personal loot")
+LH.filters.reason = "No Reason"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), string.format("%d of %d entries", nNone, #sources),
+    "the empty filter keeps a blank reason and both wait lines")
+LH.filters.reason = "PersoLoot"
+LH._lastFilterSig = nil
+LH.Refresh()
+T.eq(window.countText:GetText(), string.format("6 of %d entries", #sources),
+    "the PersoLoot filter keeps the English and the German lines")
+local germanJson = LH.BuildRCLootCouncilJSON({ log[20] })
+T.truthy(germanJson:find('"response":"PersoLoot"', 1, true), "JSON maps the German personal loot line")
+-- The export maps the reason and keeps the response id raw.
+local rawIdJson = LH.BuildRCLootCouncilJSON({
+    { id = "raw-id", epoch = 1, time = 1787097600, item = "Blade", winner = "Ann",
+      reason = "Bonus Loot", responseID = "BONUSROLL" },
+})
+T.truthy(rawIdJson:find('"response":"BonusLoot"', 1, true), "JSON maps the bonus reason")
+T.truthy(rawIdJson:find('"responseID":"BONUSROLL"', 1, true), "JSON keeps the response id raw")
+LH.filters.reason = nil
+LH.filters.search = ""
+LH._lastFilterSig = nil
 LH.historyWindow = nil
+
+-- A layout pass that throws does not leave the guard set: the next pass
+-- runs again instead of returning early.
+local exportBefore = LH.exportDialog
+local passes = 0
+LH.historyWindow, LH.exportDialog = setmetatable({}, { __index = function()
+    passes = passes + 1
+    error("broken window")
+end }), nil
+pcall(LH.Layout)
+T.eq(passes, 1, "a broken window throws inside the layout pass")
+pcall(LH.Layout)
+T.eq(passes, 2, "the next layout pass runs again")
+LH.historyWindow, LH.exportDialog = nil, exportBefore
 
 KARTTEST.RestoreRoster(rosterBefore)
 KARTTEST.activeUnit = activeBefore

@@ -43,7 +43,7 @@ files["tests/"] = {
                 "ChatThrottleLib",
                 -- Tests stub and mutate these; the addon treats them as read-only client/neighbour
                 -- globals, so they stay in read_globals for addon files.
-                "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "C_LootHistory", "RCLootCouncil", "RCLootCouncilML",
+                "C_UnitAuras", "C_AddOns", "C_TooltipInfo", "C_LootHistory", "C_PartyInfo", "RCLootCouncil", "RCLootCouncilML",
                 "GetBuildInfo", "geterrorhandler", "print", "GetWeaponEnchantInfo", "C_PaperDollInfo",
                 "INVSLOT_MAINHAND", "INVSLOT_OFFHAND", "INVSLOT_RANGED",
                 "CompactRaidFrameManager", "SLASH_KARTBREAK1" },
@@ -118,6 +118,7 @@ read_globals = {
     "Ambiguate", "GetGuildInfo", "PromoteToAssistant", "UninviteUnit",
     "ClearOverrideBindings", "SetOverrideBindingClick", "GetReadyCheckStatus", "ConfirmReadyCheck",
     "GetRealmName", "GetNormalizedRealmName", "GetLocale", "GetInstanceInfo", "GetRaidDifficultyID", "GetDifficultyInfo",
+    "GetScreenWidth",
     "IsEncounterInProgress",
     "GetGuildRosterInfo", "GetNumGuildMembers", "GuildControlGetNumRanks", "GuildControlGetRankName",
     "C_SpecializationInfo", "GetSpecializationInfoByID", "C_Spell", "SOUNDKIT", "PlaySound",

@@ -225,6 +225,7 @@ do
         bcWidth = true, bcHeight = true,
         rlBarPoint = true, rlBarRelativePoint = true, rlBarX = true, rlBarY = true,
         breakWindowPos = true, -- written on first drag; missing pos restores CENTER
+        breakEndsAt = true, -- server time written when a break starts; missing means nothing to restore
         lcHistoryWindowPos = true, -- written on first drag; missing pos restores CENTER
         lcVotePos = true, lcPanelPos = true, lcTradePos = true, -- missing pos restores the design anchor
     }

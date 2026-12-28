@@ -7,72 +7,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [5.0.0] - Unreleased
-### Changed
-- **Outside the raid, the note list uses the group's raid difficulty.** The map stays a guess until someone is inside. Sharing still waits for that.
-- **The Taunt Swap line can read itself aloud.** That stays off until you choose Speech. It reads at most one line every 3 seconds.
-- **A raid pull moves the note list to that boss for the whole raid, even over a clicked boss.** Normal, Heroic and Mythic only. A skipped boss stays skipped.
-- **Durability no longer needs another addon.** Each raider who has KART sends their own. A raider without KART still shows it when LibDurability is there.
-- **The taunt alert follows the Co-Tank group and instance filters.** It stays off in arenas, battlegrounds, and outside a raid group unless you turn those filters off.
-- **The loot council reads a winner when the loot history updates.** A timer keeps checking as well.
-- **An error in the RC companion reaches the error window.** The same error is reported once, and RC's own award call is left alone.
-- **A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.
-- **A stuck trade is written down.** /kart probe trade off stops that reading.
-- **Council window scrollbars can be dragged.**
-- **RC's council is no longer emptied while none of the council names is in the group yet.** Sync to RC says so.
-- **Escape and the close button hide the council panel.** They do not leave the minimized bar. The minimize button still does.
-- **Council text grows back when the font does.** A narrowed line is measured again and does not stay an ellipsis. The vote title stays whole when there is room; the test tag shortens first.
-- **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
-- **Notes, loot history and break messages wait out a boss fight.** If the game blocks addon messages during an encounter, they are sent afterwards instead of being lost.
-
 ### Added
+- **KART loot council as an alternative to RCLootCouncil.** The Loot tab shows KART, RC, or OFF. The raid leader prepares the sheet alone and sends it in the raid.
+- **Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing.
+- **Council vote window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning.
+- **Council trade window.** A trade with the winner fills the Blizzard window. An item you still have to hand over stays there for four hours, also after a reload.
+- **Council rules on the sheet.** Announce awards in raid chat, show the window to all raiders, let all raiders vote, allow several votes per item. All off by default.
+- **Loot settings have their own tab.** The council switch, the answer buttons, the trade reminder, and a loot history button.
+- **/kart council test, status, and resetpos.** A solo test session, one status line, and the council windows back in their place.
+- **The pull button shows the countdown.** A click cancels it.
 - **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.
-- **The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.
-- **The council panel opens loot history.** A History button in the footer stays after the session ends.
-- **Council members can change a raider's answer.** Right-click a candidate: Change answer keeps the raider's note, and the answer shows who set it.
-- **Council rules on the sheet.** The raid leader can announce awards in raid chat, show the council window to all raiders, let all raiders vote, and allow several votes per item. All off by default.
-- **Click your own vote again to take it back.** Without the window-for-all rule, /kart council keeps the council window to the council.
-- **Award as Disenchant, Banking, or Nothing.** The same right-click menu gives or corrects a drop with that reason instead of the answer. The export marks these as award reasons, and the latest-wins tooltip skips them, as RC does.
-- **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
-- **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.
-- **Loot council trade window.** Items for one winner sit on one card, and a trade with that winner fills the Blizzard window on its own. With nothing to hand over, the window says it is waiting.
-- **/kart council test, /kart council status, and /kart probe.** A solo session, one status line, and a client reading. A test session does not touch a real one.
-- **Co-Tank can blink "NO AGGRO".** Off until you turn it on, for tanks in combat whose target is attackable and not on them. Place it in Edit Mode; the text size is on the Co-Tank tab.
-- **The Loot tab chip shows KART, RC, or OFF.** The raid leader prepares the sheet alone and sends it in a raid, including automatically when the raid forms or someone new joins. There is no distributor name box. Council members award from the panel; the raid leader keeps the record and can hand the pen on there. Passing council loot stays personal: the raid leader collects it, and everyone else passes.
-- **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
+- **The Taunt Swap line can read itself aloud.** Off until you choose Speech.
+- **Co-Tank can blink "NO AGGRO".** Off until you turn it on. Place it in Edit Mode.
+- **The Co-Tank preview can show a secret health bar.**
+- **The buff check shows how many raiders are without flask or food.** The number stands beside the title.
+- **After sending the sheet, KART says which council names are not in the raid.** One line in the raid leader's chat.
+
+### Changed
+- **Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason.
+- **The break window closes when a pull starts.** It plays a sound at the end, and a reload keeps the time that is left.
+- **A raid pull moves the note list to that boss for the whole raid.** Normal, Heroic and Mythic only. A skipped boss stays skipped.
+- **Outside the raid, the note list uses the group's raid difficulty.**
+- **Durability no longer needs another addon.** Each raider with KART sends their own.
+- **Notes, loot history and break messages wait out a boss fight.** They are sent afterwards instead of being lost.
+- **Buff reports and whispers wait until chat is open again.** KART prints in chat what goes out after the fight.
+- **The taunt alert follows the Co-Tank group and instance filters.** By default it stays off outside a raid instance, and always in arenas and battlegrounds.
+- **Title size and window background are the standard again.** Old saved values no longer apply.
+- **Alone, the main window shows a dash instead of 0 without flask/food.**
+- **Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.
+- **An error in the RC companion reaches the error window.** Each error once.
 
 ### Fixed
-- **Pasting one boss's note keeps the other bosses' Invite and Remove.** Each row takes its list from that boss's NSRT note. A button that cannot act is greyed out.
-- **A loot roll whose item the game will not show no longer throws an error.** The loot council leaves that roll to you.
-- **A drop the game will not show is reported as missing from the loot council, not as counted.**
-- **Clearing the loot history empties it for everyone in the raid on the KART path too.** Raiders who are not there keep theirs, and cleared awards of the open session no longer come back.
-- **A long line in the changelog window wraps instead of running out of it.**
-- **An item you still have to trade stays on the council trade window after the next boss and after a reload.** It leaves when handed, taken back, or four hours after its kill. Right-click it to leave it untraded.
+- **A Northern Sky nickname that arrives late still counts.** Auto-promote picks it up, and so does the council list when KART sends the sheet automatically.
+- **Pasting one boss's note keeps the other bosses' Invite and Remove.** A button that cannot act is greyed out.
+- **RC's council is no longer emptied while none of its names is in the group yet.**
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
-- **Co-Tank health text stays up in combat.** The bar color follows the health there too.
+- **Dragging the raidlead bar in combat no longer causes a blocked action.**
+- **Co-Tank health text stays up in combat.**
+- **Co-Tank: "Hide Long Duration" is translated.**
 - **Thin dividers stay one solid pixel.**
 - **A window drag ends when the mouse button comes up.**
-- **A BoE recipe stays tradable.** The trade window no longer locks it for a missing trade-time line. A chat-link click follows the key you bound.
-- **A warbound item stays locked.** The trade row locks when its window ends, and the panel icon follows the chat-link key.
-- **The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.
-- **A dragged trade window stays where you put it.** It moves back only when it would leave the screen. The 16px gap stays on the default spot.
-- **A council test paints its stand-ins in class colors.** The six names are a death knight, mage, priest, paladin, rogue, and shaman in the panel, the vote tip, and the trade window.
-- **A council test leaves your own history open.** Stopping the test still closes the test preview.
-- **The trade window shows three winners.** It grows with the cards, up to the screen, and each card lines the name and the items up on the left.
-- **The Loot tab opens loot history.** A button under the status line opens it, whether the path is KART, RC, or off.
-- **Alone, the loot switch shows the next raid.** The line under it names what is active and what is saved when those differ. The Loot tab keeps the active path and says what is prepared. Turning the switch saves the sheet.
-- **One Escape handles the council panel and the trade window.** While a drop is open the panel minimizes and the trade window closes, and the next Escape reaches the game menu.
-- **The pen label stays inside its button.** A long name no longer draws over the minimize button or the progress count. Badge text keeps two spare pixels, so the last letter is not cut off at an odd UI scale.
-- **Council badges show the full word.** The count and the answer, including the ready-check mark, are no longer cut off. Closing the vote window minimizes it while you still owe an answer.
-- **The sheet button confirms what it did.** Alone it says Save the sheet, and a green line under it stays until the card changes. In a raid it says the sheet was sent. A refusal stays on the card in red and does not fill the chat.
-- **Council marks use the ready-check icon.** A chosen answer and a handed item show that icon, and the minimize tip says Restore.
-- **Buttons and note boxes open at your font size.** A font of 20 is already applied the first time a council window opens.
-- **Dropping a received sheet turns council off.** The RC companion is the path again. A roster update before this session has seen the raid drops nothing. Leaving the raid still drops a received sheet.
-- **A reload keeps a sheet received in this raid, even before the roster is known.** A received sheet older than twelve hours is not passed on. A sheet you saved yourself stays.
-- **A sheet received from someone else lasts only for that raid.** Leaving the raid drops it. A sheet you saved yourself stays. The next raid you lead sends council off unless you saved your own.
-- **A raid leader with no saved sheet sends council off.** Raiders left on from an older raid turn off. A sheet received from someone else is passed on as it arrived. A lead change sends without waiting for the next roster event.
-- **A secret boss name from RC is not stored.** A name the client will not let an addon read, or a boss field that is not text, is left out. RC's own table is not changed.
-- **An older saved distributor name is dropped when the sheet loads.** The settings card never sends one. The pen still moves from the panel.
-- **Co-Tank: "Hide Long Duration" is translated.** German clients showed its label and tooltip in English.
+- **A long line in the changelog window wraps instead of running out of it.**
 
 ## [4.7.0] - 2026-12-02
 ### Fixed

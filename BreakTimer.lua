@@ -80,6 +80,37 @@ local function clearCloseTimer()
     BT.closeAt = nil
 end
 
+-- RAID_WARNING is the kit the swap line already uses. The countdown-finished kit is not
+-- in this client's stub and may be missing on Forever, so the break does not depend on it.
+local function PlayBreakEnd()
+    local kit = SOUNDKIT
+    local id = (kit and kit.RAID_WARNING) or 8959
+    if type(PlaySound) ~= "function" then return end
+    pcall(PlaySound, id)
+end
+
+-- ended is true only for the timer. Cancel, a pull, BRK:0, and a boss-mod stop stay silent.
+local function finishBreak(ended)
+    clearCloseTimer()
+    if KART_Settings then KART_Settings.breakEndsAt = nil end
+    BT.endsAt = nil
+    BT.wantPictures = false
+    if ended then PlayBreakEnd() end
+    if BT.frame then BT.frame:Hide() end
+end
+
+-- breakEndsAt is server time, next to breakWindowPos. A reload reads it back.
+-- A picture choice is not stored. The restored window comes back as text.
+local function rememberEnd(seconds)
+    local endsAt
+    if type(GetServerTime) == "function" then
+        local now = GetServerTime()
+        if type(now) == "number" then endsAt = now + seconds end
+    end
+    BT.endsAt = endsAt
+    if KART_Settings then KART_Settings.breakEndsAt = endsAt end
+end
+
 local function restorePosition(f)
     f:ClearAllPoints()
     local pos = KART_Settings and KART_Settings.breakWindowPos
@@ -289,13 +320,32 @@ function BT.OnStart(seconds, showImages)
     BT.statusText:SetText(BT.FormatStatus(seconds, time()))
     BT.frame:Show()
     clearCloseTimer()
-    BT.closeAt = C_Timer.NewTimer(seconds, function() BT.OnCancel() end)
+    rememberEnd(seconds)
+    BT.closeAt = C_Timer.NewTimer(seconds, function() finishBreak(true) end)
 end
 
 function BT.OnCancel()
-    clearCloseTimer()
-    BT.wantPictures = false
-    if BT.frame then BT.frame:Hide() end
+    finishBreak(false)
+end
+
+function BT.Restore()
+    local settings = KART_Settings
+    local ends = settings and settings.breakEndsAt
+    if type(ends) ~= "number" then
+        if settings then settings.breakEndsAt = nil end
+        return
+    end
+    local now = (type(GetServerTime) == "function" and GetServerTime()) or 0
+    if type(now) ~= "number" then return end
+    local left = ends - now
+    if left <= 0 or left > 3600 then
+        settings.breakEndsAt = nil
+        return
+    end
+    -- Same end already on screen: do not roll a new picture or restart the clock.
+    if BT.frame and BT.frame:IsShown() and BT.endsAt == ends then return end
+    -- OnStart stores now + left, which is the same end. Both copies come from that one call.
+    BT.OnStart(left, BT.wantPictures)
 end
 
 function BT.SendBreak(seconds, showImages)
@@ -377,6 +427,9 @@ if KART.SettingsPanel and KART.UI and KART.UI.CreateCard then
         y = -20,
         tooltipKey = "DESC_BREAK_IMAGES",
     })
+    KART.CbBreakShowImages.text:SetWidth(430)
+    KART.CbBreakShowImages.text:SetJustifyH("LEFT")
+    KART.UI:FlowCard(card)
 end
 
 function BT.SyncWidgets()
@@ -509,4 +562,22 @@ if KART.RegisterModule then
         SyncWidgets = BT.SyncWidgets,
     })
 end
+
+-- The pull event reaches the whole group. Close here. Do not send BRK.
+-- Forever may not know the name. RegisterEvent on an unknown name errors, same as
+-- Core.lua for CHALLENGE_MODE_START. ADDON_LOADED and PLAYER_ENTERING_WORLD are old.
+local pullWatch = CreateFrame("Frame")
+pullWatch._kartBreakPull = true
+pullWatch:SetScript("OnEvent", function(_, event, name)
+    if event == "START_PLAYER_COUNTDOWN" then
+        BT.OnCancel()
+    elseif event == "ADDON_LOADED" then
+        if name == addonName then BT.Restore() end
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        BT.Restore()
+    end
+end)
+pcall(pullWatch.RegisterEvent, pullWatch, "START_PLAYER_COUNTDOWN")
+pullWatch:RegisterEvent("ADDON_LOADED")
+pullWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
 

@@ -98,9 +98,30 @@ do
             local want = PixelUtil.GetNearestPixelSize(1, line:GetEffectiveScale(), 1)
             return math.abs(line:GetHeight() - want) < 1e-6
         end
-        T.eq(onePixel(f.divider), true, "the history divider is one pixel at the new scale")
+        T.eq(onePixel(f.actionDiv), true, "the history footer divider is one pixel at the new scale")
         T.eq(onePixel(f.headerLine), true, "the history header line is one pixel at the new scale")
-        T.eq(f.divider:GetSnapToPixelGrid(), false, "the history divider has snapping off")
+        T.eq(f.actionDiv:GetSnapToPixelGrid(), false, "the history footer divider has snapping off")
+        -- A plain relayout does not re-pin every pixel border. Only a scale change does.
+        local ui = bramor.KART.UI
+        local origRefresh = ui.RefreshPixelBorders
+        local refreshes = 0
+        ui.RefreshPixelBorders = function(...)
+            refreshes = refreshes + 1
+            return origRefresh(...)
+        end
+        f:Show()
+        LH.Layout()
+        LH.Layout()
+        T.eq(refreshes, 0, "a history relayout leaves the pixel borders alone")
+        settings.lcHistoryScale = 120
+        LH.Layout()
+        T.eq(refreshes, 1, "a history scale change re-pins the pixel borders once")
+        LH.Layout()
+        T.eq(refreshes, 1, "the same scale does not re-pin again")
+        settings.lcHistoryScale = 150
+        LH.Layout()
+        f:Hide()
+        ui.RefreshPixelBorders = origRefresh
         settings.lcHistoryScale = savedPct
         for _, hook in ipairs(f.scaleSlider:GetScriptHooks("OnMouseUp") or {}) do
             hook(f.scaleSlider)
@@ -128,43 +149,35 @@ do
     end)
 end
 
--- A hide mid-drag stops the window a handle moves, not the handle.
-local function HandleHideStops(label, mover)
-    local handle
-    for _, child in ipairs({ mover:GetChildren() }) do
-        if child:GetScript("OnDragStart") then handle = child break end
-    end
-    T.truthy(handle, label .. " has a drag handle")
-    if not handle then return end
-    local starts, halts, handleHalts = 0, 0, 0
-    local origStart, origStop = mover.StartMoving, mover.StopMovingOrSizing
-    local origHandleStop = handle.StopMovingOrSizing
-    mover.StartMoving = function() starts = starts + 1 end
-    mover.StopMovingOrSizing = function() halts = halts + 1 end
-    handle.StopMovingOrSizing = function() handleHalts = handleHalts + 1 end
-    local shown = {}
-    local p = mover
-    while p do
-        if not p:IsShown() then shown[#shown + 1] = p; p:Show() end
-        p = p:GetParent()
-    end
+-- The council-frame history window and its export dialog drag themselves,
+-- with no separate handle. A hide mid-drag still stops the move.
+local function SelfHideStops(label, frame)
+    local start = frame:GetScript("OnDragStart")
+    T.truthy(start, label .. " drags itself")
+    if not start then return end
+    local starts, halts = 0, 0
+    local origStart, origStop = frame.StartMoving, frame.StopMovingOrSizing
+    frame.StartMoving = function() starts = starts + 1 end
+    frame.StopMovingOrSizing = function() halts = halts + 1 end
+    local wasShown = frame:IsShown()
+    frame:Show()
     local prevDown = _G.IsMouseButtonDown
     _G.IsMouseButtonDown = function() return true end
-    handle:GetScript("OnDragStart")(handle)
-    T.eq(starts, 1, label .. " handle moves the window")
-    mover:Hide()
+    start(frame)
+    T.eq(starts, 1, label .. " drag moves the window")
+    frame:Hide()
     T.eq(halts, 1, label .. " hidden mid-drag stops moving")
-    T.eq(handleHalts, 0, label .. " hide leaves the handle alone")
     _G.IsMouseButtonDown = prevDown
-    mover.StartMoving, mover.StopMovingOrSizing = origStart, origStop
-    handle.StopMovingOrSizing = origHandleStop
-    for i = 1, #shown do if shown[i] ~= mover then shown[i]:Hide() end end
+    frame.StartMoving, frame.StopMovingOrSizing = origStart, origStop
+    if wasShown then frame:Show() end
 end
 
 RaidSim.As(bramor, function()
     local LH = bramor.KART.LH
     if not LH.historyWindow then LH.CreateWindow() end
-    HandleHideStops("the history window", LH.historyWindow)
+    SelfHideStops("the history window", LH.historyWindow)
+    LH.ShowExportDialog()
+    SelfHideStops("the history export dialog", LH.exportDialog)
 end)
 
 local function key(itemID, copy, enc, at)
@@ -2929,6 +2942,28 @@ local ok, err = xpcall(function()
                 "escape does not save a history minimize")
             T.eq(_G.CloseSpecialWindows(), false,
                 "the next escape reaches the game menu after history")
+
+            -- The bar drops its name on the next frame. Escape still reaches
+            -- it before that, and the saved minimize stays for the next open.
+            alric.KART.LH.Toggle()
+            hist.minBtn:Click()
+            T.eq(alric.env.KART_Settings.lcHistoryMin, true, "the history minimize button saves")
+            _G.KART_LootHistoryFrame = hist
+            local barEsc = _G.CloseSpecialWindows()
+            T.eq(barEsc, true, "escape hides the minimized history bar")
+            T.eq(hist:IsShown(), false, "escape hides the history bar")
+            T.eq(alric.env.KART_Settings.lcHistoryMin, true,
+                "escape on the history bar keeps the saved minimize")
+            KARTTEST.AdvanceTime(0)
+            T.eq(_G.CloseSpecialWindows(), false,
+                "the next escape reaches the game menu after the history bar")
+            alric.KART.LH.Toggle()
+            T.eq(alric.KART.LCWindows.Minimized(hist), true,
+                "the next history open stays minimized")
+            alric.KART.LCWindows.SetMinimized(hist, false)
+            hist:Hide()
+            T.eq(alric.env.KART_Settings.lcHistoryMin, false,
+                "the history test leaves the window expanded")
         end)
 
         RaidSim.As(alric, function()

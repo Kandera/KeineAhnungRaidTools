@@ -15,7 +15,7 @@ Alle automatischen Gruppen-Funktionen in einem Tab:
 ### 2. Raidlead-Leiste
 Eine kompakte, verschiebbare Leiste:
 *   **Schlachtzugs-Symbole** und **Welt-Marker.** Rechtsklick auf einen Marker in der Leiste löscht genau diesen Marker.
-*   **Ready-Check** und ein nativer **Pull-Timer** (kein BigWigs/DBM; Standard 10 Sekunden).
+*   **Ready-Check** und ein nativer **Pull-Timer** (kein BigWigs/DBM; Standard 10 Sekunden). Der Knopf zeigt einen laufenden Countdown, ein Klick bricht ihn ab.
 *   **Look:** Skalierung, Button-Größe, Deckkraft und Ebene (auch unter der Weltkarte). Optional automatisch im Kampf ausblenden. Optional Blizzards Raid-Manager ausblenden, solange die Leiste an ist; Northern Sky bleibt.
 *   **Tastenbelegung** im Raidlead-Tab (Ready-Check, Welt-Marker löschen, Pull-Timer, Buff-Checker). Einmal gesetzt, funktionieren die Bindings auch während einer Kampfsperre.
 
@@ -29,7 +29,7 @@ Fenster zur Raid-Vorbereitung:
 *   **Erweiterte Ansicht (Gear-Check):** Item-Level, fehlende Verzauberungen und Edelsteine, mit Tooltip für die Slots.
 *   **Flüchtige Taschen (Erweitert):** wie viele Kessel-Tränke und Fläschchen jeder KART-Spieler hat (`Pot / Fläsch`). **Taschen-Check** fragt die Raid danach und schreibt nichts in den Chat. Die Fläschchen-Spalte in der Ready-Check-Ansicht bleibt die Aura.
 *   **Waffenöl & KART Sync:** Versteckte Addon-Nachrichten lesen Öl auch, wenn der Spieler zu weit weg ist.
-*   **Haltbarkeit** von jedem Raider, der KART hat. Wer KART nicht hat, braucht weiter *LibDurability*. **Bericht** postet fehlende Buffs in Raid oder Gruppe; Umschalt-Klick auf Posten flüstert Fläschchen und Essen an alle, denen etwas fehlt.
+*   **Haltbarkeit** von jedem Raider, der KART hat. Wer KART nicht hat, braucht weiter *LibDurability*. **Bericht** postet fehlende Buffs in Raid oder Gruppe; Umschalt-Klick auf Posten flüstert Fläschchen und Essen an alle, denen etwas fehlt. Die Zahl neben dem Titel zählt, wem eins von beiden fehlt.
 *   Öffnet sich bei einer Bereitschaftsabfrage. Lässt sich deaktivieren, um CPU zu sparen; der Hintergrund-Sync (Öl/ilvl/Gear für andere) bleibt an.
 *   **Advanced** zeigt, ob RC, NSRT und WowUtils aktuell, veraltet oder fehlend sind. **Addon-Versionen prüfen** unter Settings schickt Raidern, die hinterherhinken, ein Fenster.
 *   Der freie Slot unter Buff Check öffnet Rollenabfrage, Umwandeln und Ping-Einschränkung.
@@ -53,14 +53,14 @@ Die Loot-Einstellungen sitzen im Reiter **Loot**, direkt unter Notizen und über
 Der Chip am Reiter zeigt **KART**, solange KARTs Loot-Council für diesen Raid an ist, **RC**, solange der Begleiter der Weg ist und RCLootCouncil geladen ist, und sonst **OFF**.
 Ein Knopf **Loot-Historie** unter der Statuszeile öffnet die Historie bei KART, bei RC und wenn der Weg aus ist.
 
-Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead führt das Protokoll und kann den Stift im Panel weitergeben.
+Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead hat anfangs den Lead: Er führt die Vergabeliste und kann den Lead im Panel weitergeben.
 
-Antwortknöpfe, die Transmog-Marke, die Council-Liste und vier Council-Regeln reisen mit dem Blatt. Die Regeln, alle standardmäßig aus: Vergaben im Raid-Chat ansagen (der Schreiber postet, auf Englisch), das Council-Fenster allen Raidern zeigen, alle Raider abstimmen lassen (vergeben bleibt beim Council) und mehrere Stimmen pro Item erlauben. Eine laufende Session behält die Regeln, mit denen sie begann. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
+Antwortknöpfe, die Transmog-Marke, die Council-Liste und vier Council-Regeln reisen mit dem Blatt. Die Regeln, alle standardmäßig aus: Vergaben im Raid-Chat ansagen (der Lead postet, auf Englisch), das Council-Fenster allen Raidern zeigen, alle Raider abstimmen lassen (vergeben bleibt beim Council) und mehrere Stimmen pro Item erlauben. Eine laufende Session behält die Regeln, mit denen sie begann. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt. Nach dem Senden nennt eine Chat-Zeile dem Lead, wie viele Council-Namen im Raid sind und welche fehlen.
 
 #### Council-Fenster
 Auf dem KART-Weg nutzt das Council drei Fenster.
 Das Antwortfenster zeigt jeden Drop mit den Antwortknöpfen, und Escape lässt es offen.
-Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende. Leert der Raidleiter die Historie, ist sie bei allen im Raid weg; wer nicht da ist, behält seine.
+Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende. Die Loot-Historie nutzt denselben Rahmen, minimiert auf einen Zähler und exportiert JSON in einem eigenen Dialog. Eine größere Schrift vergrößert Spalten, Knöpfe und Seitenzahl, ohne sie abzuschneiden, und zeigt Bonus Loot, Personal Loot auf Englisch oder Deutsch und einen leeren Grund als BonusLoot, PersoLoot und No Reason. Leert der Raidleiter die Historie, ist sie bei allen im Raid weg; wer nicht da ist, behält seine.
 Mit Rechtsklick auf einen Kandidaten ändert ein Council-Mitglied dessen Antwort; die Notiz bleibt, und ein Stern mit Tooltip zeigt, wer sie gesetzt hat.
 Dasselbe Menü vergibt oder korrigiert einen Drop als Entzaubern, Banking oder Nichts, und Historie und Export zeigen statt der Antwort das englische Wort (Disenchant, Banking, Nothing).
 Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ein Item, das du noch nicht übergeben hast, bleibt nach dem nächsten Boss und nach einem Reload drin, bis vier Stunden nach seinem Kill; per Rechtsklick lässt du es ungehandelt. Ohne offene Übergabe steht dort, dass es wartet. Ein Rezept, das nicht gebunden ist, bleibt handelbar, und ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast. Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt, eine Zeile sperrt, wenn die Handelsfrist um ist, und das Panel-Icon folgt der Chatlink-Taste.
@@ -86,13 +86,13 @@ In dieser Gilde ist KART raidpflichtig. Auf dem Standardweg brauchen die anderen
 Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 *   **Buff-Checker:** Intelligenz, Ausdauer, Mal der Wildnis und ein Paladin-Segen in ihren Vanilla-Rängen; Essen, Fläschchen oder Elixier, Gesundheitsstein, Haltbarkeit. Jedes Waffenöl und jede Verzauberung zählt, ein Zauberstab braucht kein Zielfernrohr. Advanced zeigt Itemlevel, Öl, Verzauberungen und WowUtils.
 *   **Auto-Combat-Log:** Raids und Dungeons.
-*   **Pausentimer:** `/kartbreak <Minuten>`, mit oder ohne Bossmod. Die Pausenbilder sind ein Schalter in den Einstellungen.
+*   **Pausentimer:** `/kartbreak <Minuten>`, mit oder ohne Bossmod. Die Pausenbilder sind ein Schalter in den Einstellungen. Ein Pull-Countdown schließt das Fenster. Am Ende kommt ein Ton, und ein Reload behält die Restzeit.
 *   **CoTank:** Vanilla-Spotts und -Defensives. Die Main-Tank-Markierung im Raid zählt als Tank, wenn niemand eine Rolle setzt.
 *   Loot Council und Loot-Historie bleiben auf Retail.
 
 ## Voraussetzungen
 
-*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — Shared Notes (Notes-Tab) und Nicknames für Auto-Promote und die RC-Council-Liste. Charakternamen gelten, wenn kein Nickname da ist.
+*   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — Shared Notes (Notes-Tab) und Nicknames für Auto-Promote und die Council-Liste auf beiden Loot-Wegen. Ein Nickname, der spät ankommt, wird von selbst übernommen. Charakternamen gelten, wenn kein Nickname da ist.
 *   **RCLootCouncil** — Loot Council auf dem Standardweg. Der KART-Weg braucht es nicht.
 *   **WowUtils-Addon** — Spalten im RC-Abstimmungsfenster.
 *   **WowUtils-Bridge** — WowUtils-Datenpipe (nicht die KART-Companion-Tray-App).
@@ -106,7 +106,7 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 | `/kart owed` | Liste der dir noch zustehenden Items erneut öffnen. |
 | `/kart ench [raid]` | **Wartungswerkzeug.** Enchant-IDs für Tabellenpflege ausgeben. |
 | `/kart council test` | Öffnet allein eine Loot-Council-Session. `stop` beendet sie. Eine echte Session bleibt unberührt. |
-| `/kart council status` | Eine Zeile: Schalter, Test, Session, Vergaben, Schreiber, Blatt. |
+| `/kart council status` | Eine Zeile: Schalter, Test, Session, Vergaben, Lead, Blatt. |
 | `/kart probe` | Misst diesen Client und speichert die Messung. |
 | `/kart help` (`/kart h`) | Diese Befehlsliste. |
 | `/kartbreak <Minuten>` | Nur WoW Forever. Startet einen Pausentimer für den Raid; `0` beendet ihn. |

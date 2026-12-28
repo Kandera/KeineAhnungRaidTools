@@ -602,6 +602,10 @@ end
 function NT.SetStatus(msg)
     if NT.statusLabel and NT.statusLabel.SetText then
         NT.statusLabel:SetText(NT.escapeUI(msg))
+        if NT.shareCard then
+            KART.UI:ReflowCard(NT.shareCard)
+            if KART.UpdateScrollRange then KART.UpdateScrollRange() end
+        end
     end
 end
 

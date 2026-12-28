@@ -1,5 +1,6 @@
 local addonName, KART = ...
 local KAUI = LibStub("KAUI-1.0")
+local KAUtil = LibStub("KAUtil-1.0")
 local L = KART.L
 
 -- Layout and chrome for the raidlead bar: metrics, the frame, its buttons,
@@ -183,14 +184,21 @@ rlBar:EnableMouse(true)
 rlBar:RegisterForDrag("LeftButton")
 if rlBar.SetToplevel then rlBar:SetToplevel(true) end
 
+-- The secure buttons on the bar make moving it protected: in combat both the start and the
+-- stop are blocked. So a drag does not start there, and the start of combat ends a running
+-- one (KART.EndRaidleadBarDrag). Otherwise the bar would follow the cursor until combat ends.
 rlBar:SetScript("OnDragStart", function(self)
+    if InCombatLockdown() then return end
     if not KART_Settings.lockRaidleadBar or KART.IsEditModeActive() then
+        self._kartMoving = true
         self:StartMoving()
         if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
     end
 end) -- KART_Settings ist eine SavedVariable und daher global zugänglich
 rlBar:SetScript("OnDragStop", function(self)
     if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+    if not self._kartMoving then return end
+    self._kartMoving = nil
     self:StopMovingOrSizing()
     local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
     KART_Settings.rlBarPoint = point
@@ -198,6 +206,11 @@ rlBar:SetScript("OnDragStop", function(self)
     KART_Settings.rlBarX = xOfs
     KART_Settings.rlBarY = yOfs
 end)
+
+-- Core calls this on PLAYER_REGEN_DISABLED, which comes before the lockdown.
+function KART.EndRaidleadBarDrag()
+    if rlBar._kartMoving then rlBar:GetScript("OnDragStop")(rlBar) end
+end
 
 KART.UI:SetPixelBackdrop(rlBar, {
     bgFile = "Interface\\ChatFrame\\ChatFrameBackground",
@@ -385,19 +398,110 @@ rlBuffBtn = CreateBarButton(rlBar, initMetrics.buffX, initMetrics.row1Y, 22, 22,
     end
 end, 135932, nil, nil, nil, L.RL_BUFFCHECK, "KART_RL_BuffCheckToggleBtn") -- Icon: Arkane Brillanz (Buffs)
 
+-- A countdown the pull button is showing. The start event is the proof. A secret
+-- payload still counts: the click cancels, and the swipe is skipped.
+local pullRunning = false
+-- A countdown that runs out sends no CANCEL: Blizzard's timer counts down on its own
+-- clock and hides itself. This timer ends "running" at the same moment.
+local pullExpiry
+
+local function PlainSeconds(value)
+    if KAUtil and KAUtil.IsSecret and KAUtil.IsSecret(value) then return nil end
+    if type(value) ~= "number" then return nil end
+    return value
+end
+
+local function AttachPullSwipe(button)
+    local swipe = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+    swipe:SetAllPoints(button)
+    -- The swipe is paint. A click still belongs to the button underneath.
+    swipe:EnableMouse(false)
+    swipe:Hide()
+    button.pullSwipe = swipe
+end
+
+local function WipePullSwipe()
+    local swipe = KART.PullBtn and KART.PullBtn.pullSwipe
+    if not swipe then return end
+    if swipe.Clear then swipe:Clear() end
+    if swipe.Hide then swipe:Hide() end
+end
+
+-- total and left are plain numbers or nil (PlainSeconds).
+local function ShowPullSwipe(total, left)
+    local swipe = KART.PullBtn and KART.PullBtn.pullSwipe
+    if not swipe or type(GetTime) ~= "function" then return end
+    -- Blizzard's timer reads these same fields as seconds (Timer.lua StartTimerOfType).
+    -- The caller already ended a start with nothing left, so a readable left is above 0.
+    if total and left and total > 0 then
+        swipe:SetCooldown(GetTime() - math.max(0, total - left), total)
+        swipe:Show()
+    elseif left then
+        swipe:SetCooldown(GetTime(), left)
+        swipe:Show()
+    else
+        WipePullSwipe()
+    end
+end
+
+local function ClearPullCountdown()
+    pullRunning = false
+    if pullExpiry then
+        pullExpiry:Cancel()
+        pullExpiry = nil
+    end
+    WipePullSwipe()
+end
+
+-- How long "running" lasts. A secret remaining time falls back to a readable total, which
+-- is never shorter than what is left. With both secret, the saved pull length is the best
+-- guess; the extra second keeps a click near the end on the cancel side.
+local function PullLength(left, total)
+    if left then return left end
+    if total and total > 0 then return total end
+    return ((KART_Settings and KART_Settings.pullTimerDuration) or 10) + 1
+end
+
+local function PullClick(_, button)
+    if not (C_PartyInfo and C_PartyInfo.DoCountdown) then return end
+    local cancel = button == "RightButton" or pullRunning
+    local seconds = cancel and 0 or ((KART_Settings and KART_Settings.pullTimerDuration) or 10)
+    local ok, success = pcall(C_PartyInfo.DoCountdown, seconds)
+    if ok and success ~= false then return end
+    if not KART.L then return end
+    local line = cancel and KART.L.RL_PULL_CANCEL_FAILED or KART.L.RL_PULL_START_FAILED
+    if line then print(line) end
+end
+
 -- Start the countdown via C_PartyInfo.DoCountdown instead of a "/pull" macro:
 -- "/pull" only exists when BigWigs/DBM is installed, while DoCountdown drives the
 -- native Blizzard countdown (which those addons display too). Reading the duration
 -- at click time also removes the need to rewrite a macrotext attribute on settings
--- changes (which was blocked during combat lockdown). Right-click cancels.
-KART.PullBtn = CreateBarButton(rlBar, initMetrics.pullX, initMetrics.row2Y, 22, 22, function(_, button)
-    if not (C_PartyInfo and C_PartyInfo.DoCountdown) then return end
-    if button == "RightButton" then
-        C_PartyInfo.DoCountdown(0)
-    else
-        C_PartyInfo.DoCountdown(KART_Settings and KART_Settings.pullTimerDuration or 10)
+-- changes (which was blocked during combat lockdown). Right-click cancels, and so
+-- does a left click while a countdown is already running. success is local only.
+KART.PullBtn = CreateBarButton(rlBar, initMetrics.pullX, initMetrics.row2Y, 22, 22, PullClick,
+    "Interface\\ICONS\\Spell_Haste_Duration_01", nil, L.RL_PULL_LABEL, nil, L.RL_PULL_TIMER, "KART_RL_PullTimerBtn")
+AttachPullSwipe(KART.PullBtn)
+
+-- Forever may not know these names. RegisterEvent on an unknown name errors.
+local pullWatch = CreateFrame("Frame")
+pullWatch:SetScript("OnEvent", function(_, event, _, timeRemaining, totalTime)
+    if event == "CANCEL_PLAYER_COUNTDOWN" then
+        ClearPullCountdown()
+        return
     end
-end, "Interface\\ICONS\\Spell_Haste_Duration_01", nil, L.RL_PULL_LABEL, nil, L.RL_PULL_TIMER, "KART_RL_PullTimerBtn")
+    if event ~= "START_PLAYER_COUNTDOWN" then return end
+    ClearPullCountdown()
+    local left = PlainSeconds(timeRemaining)
+    if left and left <= 0 then return end
+    local total = PlainSeconds(totalTime)
+    pullRunning = true
+    ShowPullSwipe(total, left)
+    -- C_Timer.NewTimer is UITimerDocumentation.lua:21.
+    pullExpiry = C_Timer.NewTimer(PullLength(left, total), ClearPullCountdown)
+end)
+pcall(pullWatch.RegisterEvent, pullWatch, "START_PLAYER_COUNTDOWN")
+pcall(pullWatch.RegisterEvent, pullWatch, "CANCEL_PLAYER_COUNTDOWN")
 
 function KART.ShouldHideBlizzardRaidManager()
     local s = KART_Settings

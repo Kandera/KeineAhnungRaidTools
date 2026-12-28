@@ -421,8 +421,10 @@ function KART.RefreshStatusStrip()
     end
     local missing = (KART.CountMissingFlaskFood and KART.CountMissingFlaskFood()) or 0
     strip.flask.label:SetText(L.STATUS_FLASK_FOOD or "without flask/food")
-    strip.flaskValue:SetText(tostring(missing))
-    if missing > 0 then
+    strip.flaskValue:SetText(IsInGroup() and tostring(missing) or "—")
+    if not IsInGroup() then
+        strip.flaskValue:SetTextColor(0.55, 0.55, 0.55) -- only a group is counted
+    elseif missing > 0 then
         strip.flaskValue:SetTextColor(unpack(KART.DANGER))
     else
         strip.flaskValue:SetTextColor(unpack(KART.SUCCESS))
@@ -528,6 +530,10 @@ local function MeasuredHeight(frame)
     return nil
 end
 
+-- What stands below each other in a tab, filled by the file that builds the cards. Larger text
+-- makes the cards taller than the fixed numbers above.
+KART.TabStacks = {}
+
 local function SettingsTabHeight()
     local btH = MeasuredHeight(KART.BT and KART.BT.SettingsCard) or 72
     local rowH = MeasuredHeight(KART.SettingsInterfaceCard) or 0
@@ -559,6 +565,8 @@ function KART.UpdateScrollRange()
     elseif tab == 5 then
         h = LootTabHeight()
     end
+    local stack = KART.TabStacks[tab]
+    if stack and h then h = math.max(h, KART.UI:StackHeight(stack)) end
     scrollChild:SetHeight(math.max(h or 750, scrollFrame:GetHeight()))
     -- Clamp instead of hard-resetting, so restyles (font slider) don't yank the view to the top.
     local maxScroll = math.max(0, scrollChild:GetHeight() - scrollFrame:GetHeight())

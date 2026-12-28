@@ -124,6 +124,7 @@ KART.Defaults = {
     lcVoteMin = false, -- vote window starts open; /kart council resetpos clears it
     lcPanelMin = false,
     lcTradeMin = false,
+    lcHistoryMin = false, -- history bar; only the minimize button writes it
     lcAutoSendSheet = true, -- personal; not part of the raid sheet
     breakShowImages = false, -- starter flag on BRK; default off so public installs do not show guild memes
     keybinds = {}, -- filled per-action at runtime (see KART.ApplyKeybinds); nil fields in a table literal are a no-op anyway

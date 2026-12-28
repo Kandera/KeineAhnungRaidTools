@@ -12,6 +12,7 @@ local SINJA = "Player-1096-0A1B2C41"
 local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilSession.lua",
     "LootHistory.lua",
+    "LootHistoryRC.lua",
     "LootCouncilComms.lua",
     "LootCouncilRelevance.lua",
     "LootCouncilWindows.lua",
@@ -1536,6 +1537,7 @@ local ok, err = xpcall(function()
         local vote = alric.KART.LCVote.Window()
         alric.env.KART_Settings.lcVotePos = { x = 80, y = 90 }
         alric.env.KART_Settings.lcVoteMin = true
+        alric.env.KART_Settings.lcHistoryMin = true
         alric.KART.LCWindows.PlaceDefault(vote)
         T.eq(math.abs(vote:GetLeft() - 80) < SLOP, true, "a saved point moves the window")
         alric.env.SlashCmdList.KART("council resetpos")
@@ -1543,6 +1545,7 @@ local ok, err = xpcall(function()
         T.eq(alric.env.KART_Settings.lcVoteMin, false, "resetpos clears minimize")
         T.eq(alric.env.KART_Settings.lcPanelMin, false, "resetpos clears the panel flag")
         T.eq(alric.env.KART_Settings.lcTradeMin, false, "resetpos clears the trade flag")
+        T.eq(alric.env.KART_Settings.lcHistoryMin, false, "resetpos clears the history flag")
         local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
         T.eq(math.abs(vote:GetLeft() - (vw / 2 - 658)) <= 1, true, "resetpos restores the design left")
         T.eq(math.abs(vote:GetTop() - (vh / 2 + 352)) <= 1, true, "resetpos restores the design top")
@@ -1756,6 +1759,1226 @@ local ok, err = xpcall(function()
     end
     checkHistoryEnd(0.64)
     checkHistoryEnd(1)
+    KARTTEST.uiScale = 1
+
+    -- History and its export dialog. The nested matrix already skips scale
+    -- combinations to stay under 5s, so this walk is only the two edge scales.
+    local savedCouncil = merrit.env.KART_Settings.kartCouncilActive
+    local savedStore = merrit.env.KART_LootHistory
+    local savedHistScale = merrit.env.KART_Settings.lcHistoryScale
+    local histLink = "|cffa335ee|Hitem:4242::::::::::::|h[Klinge der langen deutschen Nacht]|h|r"
+    local histRows = {}
+    for i = 1, 16 do
+        histRows[i] = {
+            id = "hist-" .. i, epoch = 1, time = 1787097600 + i * 60,
+            item = histLink, winner = "Durchgehalten", class = "WARRIOR",
+            reason = "Durchgehalten", difficulty = "Mythisch",
+            note = "Eine sehr lange Notiz die in die Spalte passen muss",
+            exported = i > 2,
+        }
+    end
+    merrit.env.KART_LootHistory = histRows
+    merrit.env.KART_Settings.kartCouncilActive = false
+    merrit.env.KART_Settings.lcHistoryScale = 100
+    merrit.env.KART_Settings.lcHistoryMin = false
+    local histFilters = merrit.KART.LH.filters
+    histFilters.player, histFilters.playerIds, histFilters.reason = nil, nil, nil
+    histFilters.search, histFilters.hideBonus = "", false
+    merrit.KART.LH._lastFilterSig = nil
+
+    local function layHistory(menu, content)
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = menu, contentSize = content,
+            })
+            local lh = merrit.KART.LH
+            local windows = merrit.KART.LCWindows
+            if not lh.historyWindow then lh.CreateWindow() end
+            local frame = lh.historyWindow
+            if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+            frame:Show()
+            if not lh.exportDialog then
+                lh.ShowExportDialog()
+            else
+                lh.Layout()
+            end
+        end)
+    end
+
+    local function checkHistory(scale, content)
+        local tag = string.format("history scale %s font %d", tostring(scale), content)
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local windows = merrit.KART.LCWindows
+        local metrics = windows.Metrics()
+        local expectH = (metrics.headerH >= 40) and 600 or 560
+        if content > 13 then
+            local screen = _G.GetScreenWidth()
+            local frameScale = frame:GetScale() or 1
+            local rightEdge = (frame:GetLeft() or 0) + frame:GetWidth() * frameScale
+            T.eq(frame:GetWidth() + SLOP >= 840, true, tag .. " keeps at least the history width")
+            T.eq(rightEdge <= screen + SLOP, true, tag .. " stays inside the screen")
+        else
+            T.eq(math.abs(frame:GetWidth() - 840) <= SLOP, true, tag .. " uses the history width")
+        end
+        T.eq(math.abs(frame:GetHeight() - expectH) <= SLOP, true, tag .. " uses the history height")
+        local longCount = string.format(merrit.KART.L.LH_COUNT_FORMAT, 16, 16)
+        T.eq(frame.countBadge.text:GetText(), longCount, tag .. " counts every row")
+        T.eq(frame.pageIndicator:IsShown(), true, tag .. " pages sixteen rows")
+        local row = frame.rows and frame.rows[1]
+        T.eq(row and row:IsShown(), true, tag .. " paints a row")
+        if row and row:IsShown() then
+            local icon = row.itemIcon or row.icon
+            T.eq(row.dateText:GetRight() <= row.playerText:GetLeft() + SLOP, true,
+                tag .. " keeps the date clear of the player")
+            if content > 13 then
+                T.eq(row.dateText:GetWidth() + SLOP >= row.dateText:GetUnboundedStringWidth(), true,
+                    tag .. " does not shorten the date")
+                T.eq(row.difficultyText:GetWidth() + SLOP >= row.difficultyText:GetUnboundedStringWidth(), true,
+                    tag .. " does not shorten the difficulty")
+                local bonus = frame.btnBonus
+                T.eq(bonus:GetWidth() + SLOP >= bonus.text:GetUnboundedStringWidth(), true,
+                    tag .. " sizes the bonus button to its label")
+            end
+            T.eq(icon:GetRight() <= row.itemText:GetLeft() + SLOP, true,
+                tag .. " keeps the icon clear of the item")
+            T.eq(row.deleteBtn:GetRight() <= row:GetRight() + SLOP, true,
+                tag .. " keeps delete inside the row")
+        end
+        -- Two rows prove the stride. The rest repeat it, and the pair walk is what blows the budget.
+        local shownRows = frame.rows or {}
+        for i = 3, #shownRows do
+            if shownRows[i] then shownRows[i]:Hide() end
+        end
+        local items = collect(frame)
+        checkContain(frame, items, tag)
+        checkGaps(items, tag)
+        checkText(items, tag)
+        checkButtons(items, tag)
+        local expectEH = (metrics.headerH >= 40) and 400 or 360
+        if content > 13 then
+            -- A large font widens the dialog to its buttons, never past the screen.
+            T.eq(dialog:GetWidth() + SLOP >= 540, true, tag .. " keeps at least the export width")
+            T.eq(dialog:GetWidth() * (dialog:GetScale() or 1) <= _G.GetScreenWidth() + SLOP, true,
+                tag .. " keeps the export dialog inside the screen")
+        else
+            T.eq(math.abs(dialog:GetWidth() - 540) <= SLOP, true, tag .. " uses the export width")
+        end
+        T.eq(math.abs(dialog:GetHeight() - expectEH) <= SLOP, true, tag .. " uses the export height")
+        T.eq(dialog.btnMark:IsShown(), true, tag .. " shows mark")
+        T.eq(dialog.btnMark:IsEnabled(), true, tag .. " enables mark")
+        items = collect(dialog)
+        checkContain(dialog, items, tag .. " export")
+        checkGaps(items, tag .. " export")
+        checkText(items, tag .. " export")
+        checkButtons(items, tag .. " export")
+
+        local left, top = frame:GetLeft(), frame:GetTop()
+        RaidSim.As(merrit, function() frame.minBtn:Click() end)
+        KARTTEST.AdvanceTime(0)
+        metrics = windows.Metrics()
+        T.eq(math.abs(frame:GetLeft() - left) <= SLOP, true, tag .. " minimize keeps the left edge")
+        T.eq(math.abs(frame:GetTop() - top) <= SLOP, true, tag .. " minimize keeps the top edge")
+        T.eq(math.abs(frame:GetHeight() - metrics.headerH) <= SLOP, true, tag .. " minimize is the header")
+        T.eq(math.abs(frame:GetWidth() - windows.MinWidth(frame, metrics)) <= SLOP, true,
+            tag .. " minimize uses the bar width")
+        T.eq(frame.filterCard:IsShown(), false, tag .. " minimize hides the filters")
+        T.eq(frame.tableCard:IsShown(), false, tag .. " minimize hides the table")
+        T.eq(frame.footer:IsShown(), false, tag .. " minimize hides the footer")
+        T.eq(frame.countBadge.text:GetText(), "16/16", tag .. " minimize shortens the count")
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, true, tag .. " minimize saves the flag")
+        T.eq(escapeHas("KART_LootHistoryFrame"), false, tag .. " minimize leaves escape")
+        items = collect(frame)
+        checkContain(frame, items, tag .. " min")
+        checkGaps(items, tag .. " min")
+        checkText(items, tag .. " min")
+        checkButtons(items, tag .. " min")
+        RaidSim.As(merrit, function() frame.minBtn:Click() end)
+        KARTTEST.AdvanceTime(0)
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, false, tag .. " expand clears the flag")
+        T.eq(escapeHas("KART_LootHistoryFrame"), true, tag .. " expand takes escape back")
+        T.eq(math.abs(frame:GetLeft() - left) <= SLOP, true, tag .. " expand keeps the left edge")
+        T.eq(math.abs(frame:GetTop() - top) <= SLOP, true, tag .. " expand keeps the top edge")
+    end
+
+    local histFonts = { { 11, 13 }, { 20, 20 } }
+    local histScales = { 0.64, 1 }
+    for s = 1, #histScales do
+        KARTTEST.uiScale = histScales[s]
+        for n = 1, #histFonts do
+            layHistory(histFonts[n][1], histFonts[n][2])
+            checkHistory(histScales[s], histFonts[n][2])
+        end
+    end
+
+    KARTTEST.uiScale = 1
+    layHistory(11, 13)
+    local histFrame = merrit.KART.LH.historyWindow
+    local histLeft, histTop = histFrame:GetLeft(), histFrame:GetTop()
+    local histH13 = histFrame:GetHeight()
+    layHistory(20, 20)
+    T.eq(math.abs(histFrame:GetHeight() - 600) <= SLOP, true, "font 20 grows the history window")
+    RaidSim.As(merrit, function() histFrame.minBtn:Click() end)
+    KARTTEST.AdvanceTime(0)
+    T.eq(math.abs(histFrame:GetLeft() - histLeft) <= SLOP, true, "a minimize keeps the history left")
+    T.eq(math.abs(histFrame:GetTop() - histTop) <= SLOP, true, "a minimize keeps the history top")
+    RaidSim.As(merrit, function() histFrame.minBtn:Click() end)
+    KARTTEST.AdvanceTime(0)
+    layHistory(11, 13)
+    T.eq(math.abs(histFrame:GetHeight() - histH13) <= SLOP, true, "font 13 restores the history height")
+    T.eq(math.abs(histFrame:GetLeft() - histLeft) <= SLOP, true,
+        "the style round trip keeps the history left")
+    T.eq(math.abs(histFrame:GetTop() - histTop) <= SLOP, true,
+        "the style round trip keeps the history top")
+
+    -- Max's client: menu font 11, content font 20. The table follows the
+    -- content font, so every history and export control has to as well, and
+    -- a bare Layout (the open and the style pass) must not leave the page
+    -- label cut to "Seite 1 /…".
+    local function captionsOf(frame, dialog)
+        local list = {
+            { "player", frame.btnPlayer }, { "reason", frame.btnReason },
+            { "bonus", frame.btnBonus }, { "reset", frame.btnReset },
+            { "prev", frame.prevPageBtn }, { "next", frame.nextPageBtn },
+            { "export", frame.btnExport }, { "clear", frame.btnClear },
+            { "new", dialog.btnNew }, { "all", dialog.btnAll },
+            { "mark", dialog.btnMark }, { "close", dialog.btnClose },
+        }
+        local row = frame.rows and frame.rows[1]
+        if row then list[#list + 1] = { "delete", row.deleteBtn, true } end
+        return list
+    end
+    -- A loose line at a given content font, measured the way the stub
+    -- measures every caption.
+    local widthProbe
+    local function textWidth(content, text)
+        if not widthProbe then
+            widthProbe = merrit.env.UIParent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            widthProbe:Hide()
+        end
+        widthProbe:SetFont("Fonts\\FRIZQT__.TTF", content, "")
+        widthProbe:SetText(text)
+        return widthProbe:GetUnboundedStringWidth()
+    end
+    local function checkCaptions(content, tag)
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local list = captionsOf(frame, dialog)
+        for n = 1, #list do
+            local name, btn, glyph = list[n][1], list[n][2], list[n][3]
+            local text = btn and btn.text
+            T.eq(text and text._fontSize, content, tag .. " " .. name .. " follows the content font")
+            if text and btn:IsShown() then
+                T.eq(btn:GetHeight() + SLOP >= text:GetStringHeight(), true,
+                    tag .. " " .. name .. " is as tall as its caption")
+                if not glyph then
+                    T.eq(text:GetWidth() + SLOP >= text:GetUnboundedStringWidth(), true,
+                        tag .. " " .. name .. " shows its whole caption")
+                    T.eq(btn:GetWidth() + SLOP >= text:GetUnboundedStringWidth(), true,
+                        tag .. " " .. name .. " is as wide as its caption")
+                end
+            end
+        end
+        local arrow = tonumber((frame.btnPlayer.text:GetText() or ""):match(":(%d+)|t"))
+        T.eq(arrow ~= nil and arrow >= content, true, tag .. " sizes the menu arrow to the font")
+        local row = frame.rows and frame.rows[1]
+        local lineH = merrit.KART.LCWindows.Metrics().lineH
+        if row and row:IsShown() then
+            T.eq(row.deleteBtn:GetWidth() + SLOP >= row.deleteBtn.text:GetStringHeight(), true,
+                tag .. " sizes delete to the font")
+            -- The x glyph takes the line plus two pixels of air.
+            T.eq(row.deleteBtn:GetWidth() + SLOP >= lineH + 2, true,
+                tag .. " gives delete two pixels past the content line")
+        end
+        -- The scale box holds "150" at the content font plus its insets,
+        -- never less than 44.
+        local valueNeed = math.max(44, textWidth(content, "150") + 12)
+        T.eq(frame.scaleSlider.valueText:GetWidth() + SLOP >= valueNeed, true,
+            tag .. " sizes the scale box to 150 at the content font")
+        local ind = frame.pageIndicator
+        T.eq(ind:IsShown(), true, tag .. " shows the page label")
+        T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
+            tag .. " does not cut the page label")
+        -- Two pixels of air, like the council badge: the client ellipsizes
+        -- a box that is exactly the string width at a crooked scale.
+        T.eq(ind:GetWidth() + SLOP >= math.ceil(ind:GetUnboundedStringWidth()) + 2, true,
+            tag .. " gives the page label two pixels of air")
+        local title = frame.scaleSlider.title
+        T.eq(title:GetWidth() + SLOP >= math.ceil(title:GetUnboundedStringWidth()) + 2, true,
+            tag .. " gives the scale caption two pixels of air")
+        T.eq(frame.prevPageBtn:GetRight() <= ind:GetLeft() + SLOP, true,
+            tag .. " keeps the page label right of prev")
+        T.eq(ind:GetRight() <= frame.nextPageBtn:GetLeft() + SLOP, true,
+            tag .. " keeps the page label left of next")
+        T.eq(frame.nextPageBtn:GetRight() <= frame.btnExport:GetLeft() + SLOP, true,
+            tag .. " keeps the pager clear of export")
+        local value = frame.scaleSlider.valueText
+        T.eq(frame.prevPageBtn:GetLeft() + SLOP >= value:GetRight(), true,
+            tag .. " keeps the pager clear of the scale value")
+    end
+    KARTTEST.uiScale = 1
+    layHistory(11, 20)
+    checkCaptions(20, "history menu 11 content 20")
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local shownRows = frame.rows or {}
+        for i = 3, #shownRows do
+            if shownRows[i] then shownRows[i]:Hide() end
+        end
+        local tag = "history menu 11 content 20"
+        local items = collect(frame)
+        checkContain(frame, items, tag)
+        checkGaps(items, tag)
+        checkText(items, tag)
+        checkButtons(items, tag)
+        items = collect(dialog)
+        checkContain(dialog, items, tag .. " export")
+        checkGaps(items, tag .. " export")
+        checkText(items, tag .. " export")
+        checkButtons(items, tag .. " export")
+    end
+    -- The dialog laid out on "all" hides mark. A switch to "new" shows it
+    -- again without a new layout, so the width already has to count it.
+    do
+        local lh = merrit.KART.LH
+        local dialog = lh.exportDialog
+        local mark, close = dialog.btnMark, dialog.btnClose
+        local tag = "export laid out on all, then new"
+        RaidSim.As(merrit, function()
+            lh.SetExportMode("all")
+            lh.Layout()
+        end)
+        T.eq(mark:IsShown(), false, tag .. " hides mark on all")
+        RaidSim.As(merrit, function() lh.SetExportMode("new") end)
+        local closeNeed = math.max(48, close.text:GetUnboundedStringWidth() + 16)
+        local markNeed = math.max(48, mark.text:GetUnboundedStringWidth() + 16)
+        T.eq(closeNeed + 8 + markNeed + 24 > 540, true, tag .. " needs more than the export width")
+        T.eq(mark:IsShown(), true, tag .. " shows mark")
+        T.eq(mark.text:GetWidth() + SLOP >= mark.text:GetUnboundedStringWidth(), true,
+            tag .. " shows the whole mark caption")
+        T.eq(mark:GetLeft() >= dialog:GetLeft() + 12 - SLOP, true, tag .. " keeps mark inside the dialog")
+        RaidSim.As(merrit, function() lh.Layout() end)
+    end
+    -- A narrow screen leaves only room for "1/2". The open and the style
+    -- pass end on Layout with no Refresh after it, so that Layout has to fit
+    -- the label itself, and a wide screen afterwards has to show it whole.
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local ind = frame.pageIndicator
+        local prevScreen = _G.GetScreenWidth
+        _G.GetScreenWidth = function() return 640 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        local tag = "history content 20 narrow screen"
+        T.eq(ind:GetText(), "1/2", tag .. " shortens the page label")
+        T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
+            tag .. " does not cut the short page label")
+        T.eq(frame.nextPageBtn:GetRight() <= frame.btnExport:GetLeft() + SLOP, true,
+            tag .. " keeps the pager clear of export")
+        -- The scale caption gives only what the short label still misses:
+        -- the cluster then fills the gap between the scale box and export.
+        local cluster = frame.nextPageBtn:GetRight() - frame.prevPageBtn:GetLeft()
+        local slack = frame.btnExport:GetLeft() - frame.scaleSlider.valueText:GetRight() - cluster
+        T.eq(slack <= 2 * 8 + SLOP, true, tag .. " takes no more from the scale caption than it needs")
+        -- The first pass keeps its floors: 64 for the page label, 96 for export.
+        T.eq(frame._lcPageCap >= 64, true, tag .. " keeps the page label reserve at 64")
+        local base = frame._lcPageBase or {}
+        T.eq((base.export or 0) + SLOP >= 96, true, tag .. " keeps export at 96 in the first pass")
+        layHistory(11, 20)
+        local full = string.format(merrit.KART.L.LH_PAGE_INDICATOR, 1, 2)
+        T.eq(ind:GetText(), full, "history content 20 wide screen shows the whole page label again")
+        T.eq(ind:GetWidth() + SLOP >= ind:GetUnboundedStringWidth(), true,
+            "history content 20 wide screen does not cut the page label")
+    end
+    -- Menu 20, content 12: the controls take the content line, not the
+    -- menu-font button height LCWindows.Metrics derives.
+    local function checkContentHeights(tag)
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local lineH = merrit.KART.LCWindows.Metrics().lineH
+        local want = math.max(24, lineH + 10)
+        local list = {
+            frame.btnPlayer, frame.btnReason, frame.btnBonus, frame.btnReset,
+            frame.prevPageBtn, frame.nextPageBtn, frame.btnExport, frame.btnClear,
+            dialog.btnNew, dialog.btnAll, dialog.btnMark, dialog.btnClose,
+        }
+        for n = 1, #list do
+            T.eq(math.abs(list[n]:GetHeight() - want) <= SLOP, true,
+                tag .. " button " .. n .. " takes the content height")
+        end
+        T.eq(math.abs(frame.footer:GetHeight() - math.max(40, want + 16)) <= SLOP, true,
+            tag .. " footer takes the content height")
+        return lineH
+    end
+    layHistory(20, 12)
+    checkCaptions(12, "history menu 20 content 12")
+    checkContentHeights("history menu 20 content 12")
+    -- Content 12 hides the constants behind the floors 24 and 40. Content
+    -- 20 is above both floors, content 10 is below them.
+    layHistory(11, 20)
+    T.eq(checkContentHeights("history menu 11 content 20") + 10 > 24, true,
+        "history content 20 is above the button floor")
+    layHistory(11, 10)
+    T.eq(checkContentHeights("history menu 11 content 10") + 10 < 24, true,
+        "history content 10 is below the button floor")
+    layHistory(11, 12)
+    checkCaptions(12, "history back to content 12")
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local full = string.format(merrit.KART.L.LH_PAGE_INDICATOR, 1, 2)
+        T.eq(frame.pageIndicator:GetText(), full, "content 12 shows the whole page label again")
+    end
+    -- ExportWidth past mark: long tabs widen the dialog, a screen narrower
+    -- than 540 keeps 540, and a wide need stops at the screen.
+    do
+        local lh = merrit.KART.LH
+        local dialog = lh.exportDialog
+        local pack = merrit.KART.L
+        local tabNew, tabAll, markLabel = pack.LH_EXPORT_TAB_NEW, pack.LH_EXPORT_TAB_ALL, pack.LH_EXPORT_MARK
+        local prevScreen = _G.GetScreenWidth
+        local function need(btn)
+            return math.max(48, btn.text:GetUnboundedStringWidth() + 16)
+        end
+        pack.LH_EXPORT_TAB_NEW = "Neue nicht exportierte Awards (%d)"
+        pack.LH_EXPORT_TAB_ALL = "Alle gefilterten Awards dieser Liste (%d)"
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+        layHistory(11, 20)
+        local tabsNeed = need(dialog.btnNew) + 8 + need(dialog.btnAll) + 24
+        local footNeed = need(dialog.btnClose) + 8 + need(dialog.btnMark) + 24
+        T.eq(tabsNeed > footNeed and tabsNeed < _G.GetScreenWidth(), true,
+            "long export tabs need more than the footer and fit the screen")
+        T.eq(dialog:GetWidth() + SLOP >= tabsNeed, true, "long export tabs widen the dialog")
+        for _, tab in ipairs({ dialog.btnNew, dialog.btnAll }) do
+            T.eq(tab:GetWidth() + SLOP >= need(tab), true, "a long export tab keeps its whole caption")
+        end
+        T.eq(dialog.btnAll:GetRight() <= dialog:GetRight() - 12 + SLOP, true, "long export tabs stay inside the dialog")
+        pack.LH_EXPORT_TAB_NEW, pack.LH_EXPORT_TAB_ALL = tabNew, tabAll
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+
+        _G.GetScreenWidth = function() return 480 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(need(dialog.btnClose) + 8 + need(dialog.btnMark) + 24 > 540, true,
+            "the export footer at content 20 needs more than 540")
+        T.eq(math.abs(dialog:GetWidth() - 540) <= SLOP, true, "a 480 screen keeps the export width")
+
+        pack.LH_EXPORT_MARK = "Alle diese Eintraege als exportiert markieren (%d)"
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+        _G.GetScreenWidth = function() return 700 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(need(dialog.btnClose) + 8 + need(dialog.btnMark) + 24 > 700, true,
+            "the long mark caption needs more than a 700 screen")
+        T.eq(dialog:GetWidth() <= 700 + SLOP, true, "a 700 screen caps the export width")
+        pack.LH_EXPORT_MARK = markLabel
+        RaidSim.As(merrit, function() lh.RefreshExportDialog() end)
+    end
+    -- A footer wider than the columns and the filters widens the window. Its
+    -- need counts the scale track at its floor, the gaps, and the edges, so
+    -- the track sits at 72 and the two-digit page label keeps its room.
+    do
+        local lh = merrit.KART.LH
+        local frame = lh.historyWindow
+        local pack = merrit.KART.L
+        local exportLabel, clearLabel = pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR
+        local prevScreen = _G.GetScreenWidth
+        local rows = {}
+        for i = 1, 40 do
+            rows[i] = {
+                id = "foot-" .. i, epoch = 1, time = 1787097600 + i,
+                item = "Sword", winner = "Ann", reason = "Need", exported = true,
+            }
+        end
+        merrit.env.KART_LootHistory = rows
+        lh._lastFilterSig = nil
+        lh.currentPage = 1
+        pack.LH_BTN_EXPORT_JSON = "JSON exportieren fuer WoWUtils"
+        pack.LH_BTN_CLEAR = "Den ganzen Verlauf leeren"
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+        _G.GetScreenWidth = function() return 2000 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        local tag = "history footer wider than the columns"
+        checkCaptions(20, tag)
+        T.eq(math.abs(frame.scaleSlider:GetWidth() - 72) <= SLOP, true, tag .. " keeps the scale track at 72")
+        local reserve = math.max(96, math.ceil(textWidth(20, string.format(pack.LH_PAGE_INDICATOR, 88, 88))) + 2)
+        local room = frame.btnExport:GetLeft() - 8 - (frame.scaleSlider.valueText:GetRight() + 8)
+        T.eq(room + SLOP >= 28 + 6 + reserve + 6 + 28, true, tag .. " keeps room for a two-digit page label")
+        pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR = exportLabel, clearLabel
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+        merrit.env.KART_LootHistory = histRows
+        lh._lastFilterSig = nil
+        lh.currentPage = 1
+    end
+    -- A screen too narrow for the short label even after the track and the
+    -- footer buttons gave up: the scale caption gives all it has, down to a
+    -- pixel, also when it is a short one.
+    do
+        local frame = merrit.KART.LH.historyWindow
+        local title = frame.scaleSlider.title
+        local caption = title:GetText()
+        local prevScreen = _G.GetScreenWidth
+        _G.GetScreenWidth = function() return 400 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(title:GetWidth() <= 1 + SLOP, true, "a 400 screen takes the whole scale caption")
+        title:SetText("S")
+        _G.GetScreenWidth = function() return 400 end
+        layHistory(11, 20)
+        _G.GetScreenWidth = prevScreen
+        T.eq(title:GetWidth() <= 1 + SLOP, true, "a 400 screen takes a one-letter scale caption too")
+        title:SetText(caption)
+        layHistory(11, 20)
+    end
+    layHistory(11, 13)
+
+    local function historyRows(n, exported)
+        local rows = {}
+        for i = 1, n do
+            rows[i] = {
+                id = "fix-" .. i, epoch = 1, time = 1787097600 + i,
+                item = "Sword " .. i, winner = "Ann", reason = "Need",
+                exported = exported,
+            }
+        end
+        return rows
+    end
+
+    local function checkHistoryFixes()
+        local frame = merrit.KART.LH.historyWindow
+        local dialog = merrit.KART.LH.exportDialog
+        local windows = merrit.KART.LCWindows
+        local lh = merrit.KART.LH
+        local settings = merrit.env.KART_Settings
+        local row = frame.rows and frame.rows[1]
+        T.eq(row and row.itemIcon and row.itemIcon:IsMouseEnabled(), false,
+            "the item icon does not take the mouse")
+
+        local itemApi = merrit.env.C_Item
+        local prevColor = itemApi.GetItemQualityColor
+        local prevItem = KARTTEST.items[4242]
+        KARTTEST.items[4242] = { id = 4242, name = "Klinge", quality = 4, cached = true }
+        itemApi.GetItemQualityColor = function(q)
+            if q == 4 then return 0.64, 0.21, 0.93, 1 end
+            return 1, 1, 1, 1
+        end
+        RaidSim.As(merrit, function() lh.Refresh() end)
+        local borderR, borderG, borderB = row.itemIcon:GetBackdropBorderColor()
+        local iconLink = row.itemIcon.link
+        itemApi.GetItemQualityColor = prevColor
+        KARTTEST.items[4242] = prevItem
+        T.eq(math.abs(borderR - 0.64) < 0.001 and math.abs(borderG - 0.21) < 0.001
+            and math.abs(borderB - 0.93) < 0.001, true,
+            "the item icon border follows the link quality")
+        T.eq(iconLink, row.itemLink, "the item icon keeps the link")
+
+        local accentR, accentG, accentB = merrit.KART.UI:AccentColor()
+        local exportR, exportG, exportB = frame.btnExport:GetBackdropBorderColor()
+        T.eq(math.abs(exportR - accentR) < 0.001 and math.abs(exportG - accentG) < 0.001
+            and math.abs(exportB - accentB) < 0.001, true,
+            "the export button takes the accent while rows are unexported")
+
+        T.eq(frame.btnReset:IsEnabled(), false, "an idle history disables reset")
+        frame._playerLabel = "ZZZ-Player"
+        lh.filters.player = "zzz"
+        RaidSim.As(merrit, function() lh.Refresh() end)
+        T.eq(frame.btnReset:IsEnabled(), true, "a player filter enables reset")
+        frame:Show()
+        if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+        frame.btnReset:Click()
+        local allPlayers = merrit.KART.L.LH_FILTER_ALL_PLAYERS
+        local playerLabel = frame.btnPlayer.text:GetText() or ""
+        T.eq(playerLabel:find(allPlayers, 1, true) ~= nil, true,
+            "reset restores the player filter label")
+
+        local savedPos = settings.lcHistoryWindowPos
+        settings.lcHistoryWindowPos = { x = 12, y = 34 }
+        settings.lcHistoryScale = 140
+        settings.lcHistoryMin = true
+        frame:Show()
+        RaidSim.As(merrit, function()
+            windows.SetMinimized(frame, true)
+            frame.close:Click()
+        end)
+        T.eq(frame:IsShown(), false, "close on the bar hides the history")
+        T.eq(settings.lcHistoryMin, true, "close on the bar keeps the history flag")
+        frame:Show()
+        -- The stub answers Slider:GetValue with the frame. A number installed
+        -- here is what makes SetValue run, and removing that call fails this.
+        local slider = frame.scaleSlider
+        local setValue
+        local prevGet, prevSet = slider.GetValue, slider.SetValue
+        function slider:GetValue() return 150 end
+        function slider:SetValue(value) setValue = value end
+        RaidSim.As(merrit, function()
+            merrit.env.SlashCmdList.KART("council resetpos")
+        end)
+        slider.GetValue, slider.SetValue = prevGet, prevSet
+        T.eq(setValue, 100, "resetpos sets the history slider")
+        -- OnShow writes GetValue into the box. This stub still answers 150,
+        -- so the box text is covered below, where the thumb is already 100.
+        slider.valueText:SetText("127")
+        function slider:GetValue() return 100 end
+        settings.lcHistoryScale = 100
+        frame:Show()
+        RaidSim.As(merrit, function()
+            merrit.env.SlashCmdList.KART("council resetpos")
+        end)
+        slider.GetValue, slider.SetValue = prevGet, prevSet
+        T.eq(slider.valueText:GetText(), "100",
+            "resetpos writes the scale box when the thumb is already there")
+        T.eq(frame:IsShown(), true, "resetpos leaves the open history open")
+        T.eq(frame.minBtn.text:GetText(), "–", "resetpos shows the minimize glyph")
+        T.eq(frame.minBtn.tooltipText, "Minimieren", "resetpos says minimize")
+        T.is_nil(settings.lcHistoryWindowPos, "resetpos clears the history point")
+        T.eq(settings.lcHistoryScale, 100, "resetpos restores the history scale")
+        T.eq(settings.lcHistoryMin, false, "resetpos clears the history flag")
+        settings.lcHistoryWindowPos = savedPos
+
+        local pack = merrit.KART.L
+        local hint, exportLabel, clearLabel = pack.LH_EXPORT_HINT, pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR
+        pack.LH_EXPORT_HINT = "HINT-PROBE"
+        pack.LH_BTN_EXPORT_JSON = "EXPORT-PROBE"
+        pack.LH_BTN_CLEAR = "CLEAR-PROBE"
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+        T.eq(dialog.hint:GetText(), "HINT-PROBE", "the export hint follows the locale")
+        T.eq(frame.btnExport.text:GetText(), "EXPORT-PROBE", "the export button follows the locale")
+        T.eq(frame.btnClear.text:GetText(), "CLEAR-PROBE", "the clear button follows the locale")
+        RaidSim.As(merrit, function()
+            KARTTEST.Click(frame.btnClear)
+            T.eq(merrit.env.StaticPopupDialogs["KART_LH_CLEAR_CONFIRM"].text, merrit.KART.LH.ClearQuestion(),
+                "the clear button asks the question of the active path")
+        end)
+        pack.LH_EXPORT_HINT, pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR = hint, exportLabel, clearLabel
+        RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
+
+        merrit.env.KART_LootHistory = {}
+        lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+        lh.filters.search, lh.filters.hideBonus = "", false
+        lh._lastFilterSig = nil
+        frame.pageIndicator:SetText("")
+        RaidSim.As(merrit, function() lh.Layout() end)
+        local narrow = frame.pageIndicator:GetWidth()
+        merrit.env.KART_LootHistory = historyRows(500, true)
+        lh._lastFilterSig = nil
+        RaidSim.As(merrit, function() lh.Refresh() end)
+        local ind = frame.pageIndicator
+        T.eq(narrow <= 1.5, true, "an empty history fits the page box to a pixel")
+        T.eq(ind:IsShown(), true, "five hundred rows show the page indicator")
+        T.eq(ind:GetStringWidth() > 1, true, "the page label has a width")
+        T.eq(ind:GetWidth() + 0.01 >= ind:GetStringWidth(), true,
+            "refresh refits the page indicator")
+
+        merrit.env.KART_LootHistory = historyRows(300, true)
+        lh._lastFilterSig = nil
+        RaidSim.As(merrit, function()
+            lh.ShowExportDialog()
+            lh.SetExportMode("all")
+        end)
+        local scroll = dialog.scrollFrame
+        T.eq(scroll.track:IsShown(), true, "three hundred rows show the export track")
+        T.eq(scroll:GetVerticalScrollRange() > 0, true, "the export wheel has somewhere to go")
+        T.eq(dialog.editBox:GetHighlightText(), dialog.editBox:GetText(),
+            "ctrl+c selects the whole export")
+        local edit = dialog.editBox
+        local fontPath, fontSize = edit:GetFont()
+        local function exportBlock(size)
+            edit:SetFont(fontPath or "Fonts\\FRIZQT__.TTF", size, "")
+            RaidSim.As(merrit, function() lh.SetExportMode("all") end)
+            return edit:GetHeight()
+        end
+        local h13 = exportBlock(13)
+        local view = scroll:GetHeight()
+        T.eq(scroll:GetVerticalScrollRange() + 0.01 >= h13 - view, true,
+            "font 13 reaches the end of the export")
+        local h20 = exportBlock(20)
+        T.eq(h20 > h13 * 1.8, true, "font 20 makes the export clearly taller")
+        T.eq(scroll:GetVerticalScrollRange() + 0.01 >= h20 - view, true,
+            "font 20 reaches the end of the export")
+        local json = edit:GetText()
+        local probe
+        local kids = { merrit.env.UIParent:GetChildren() }
+        for i = 1, #kids do
+            local child = kids[i]
+            if child.GetObjectType and child:GetObjectType() == "FontString"
+                and child.GetText and child:GetText() == json then
+                probe = child
+            end
+        end
+        T.truthy(probe, "the export measure string holds the json")
+        local prevHeight, prevWidth = probe.GetStringHeight, probe.SetWidth
+        local widthSeen
+        local measuredBlock = 8000
+        function probe:SetWidth(w)
+            widthSeen = w
+            return prevWidth(self, w)
+        end
+        function probe:GetStringHeight()
+            if type(widthSeen) ~= "number" or widthSeen < 40 then return 15 end
+            return measuredBlock
+        end
+        probe:SetWordWrap(false)
+        probe:SetNonSpaceWrap(false)
+        widthSeen = nil
+        RaidSim.As(merrit, function() lh.SetExportMode("new") end)
+        T.eq(probe:GetWordWrap(), true, "the measure string wraps on spaces")
+        T.eq(probe:GetNonSpaceWrap(), true, "the measure string wraps long tokens")
+        T.eq(type(widthSeen) == "number" and widthSeen >= 40, true,
+            "the measure string takes the text width")
+        T.eq(edit:GetHeight() >= measuredBlock, true, "the export keeps the measured block")
+        probe.GetStringHeight, probe.SetWidth = prevHeight, prevWidth
+        edit:SetFont(fontPath or "Fonts\\FRIZQT__.TTF", fontSize or 13, "")
+        dialog:Hide()
+        merrit.env.KART_LootHistory = histRows
+        lh._lastFilterSig = nil
+
+        local function checkHistoryPageClear(scale)
+            local tag = string.format("history page scale %s", tostring(scale))
+            KARTTEST.uiScale = scale
+            RaidSim.As(merrit, function()
+                merrit.KART.UI:ApplyStyle({
+                    font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+                })
+                merrit.env.KART_LootHistory = historyRows(500, true)
+                lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+                lh.filters.search, lh.filters.hideBonus = "", false
+                lh._lastFilterSig = nil
+                lh.currentPage = 1
+                if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+                frame:Show()
+                lh.Layout()
+                lh.currentPage = 10
+                lh.Refresh()
+            end)
+            local pageLabel = frame.pageIndicator
+            local text = pageLabel:GetText() or ""
+            local page = tonumber(text:match("(%d+)"))
+            local pages = tonumber(text:match("(%d+)%s*$"))
+            local longForm = string.format(merrit.KART.L.LH_PAGE_INDICATOR, page or 0, pages or 0)
+            local shortForm = string.format("%d/%d", page or 0, pages or 0)
+            T.eq(page ~= nil and page >= 10, true, tag .. " is on page 10 or later")
+            T.eq(text == longForm or text == shortForm, true,
+                tag .. " uses the long page label or the short one")
+            T.eq(pageLabel:GetWidth() + SLOP >= pageLabel:GetUnboundedStringWidth(), true,
+                tag .. " page label is measured past its box")
+            local value = frame.scaleSlider and frame.scaleSlider.valueText
+            local prev = frame.prevPageBtn
+            T.eq(value and prev and prev:GetLeft() + SLOP >= value:GetRight(), true,
+                tag .. " keeps the page label clear of the scale")
+            local nxt, exportBtn = frame.nextPageBtn, frame.btnExport
+            T.eq(nxt and exportBtn and nxt:GetRight() <= exportBtn:GetLeft() + SLOP, true,
+                tag .. " keeps the page label clear of export")
+        end
+        checkHistoryPageClear(0.64)
+        checkHistoryPageClear(1)
+        KARTTEST.uiScale = 1
+
+        -- A screen that ends just right of the window makes the long page
+        -- label miss, and the short one miss too, until the scale track gives
+        -- up width. GetScreenWidth is UIParent.lua. The stub is only for this
+        -- layout.
+        local function checkHistoryPageTight()
+            local tag = "history page on a narrow screen"
+            local prevScreen = _G.GetScreenWidth
+            _G.GetScreenWidth = function() return 640 end
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UIParent, "CENTER", -420, 280)
+            RaidSim.As(merrit, function()
+                merrit.env.KART_LootHistory = historyRows(500, true)
+                lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+                lh.filters.search, lh.filters.hideBonus = "", false
+                lh._lastFilterSig = nil
+                lh.currentPage = 1
+                if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+                frame:Show()
+                lh.Layout()
+                lh.currentPage = 10
+                lh.Refresh()
+            end)
+            _G.GetScreenWidth = prevScreen
+            local pageLabel = frame.pageIndicator
+            local text = pageLabel:GetText() or ""
+            local page = tonumber(text:match("(%d+)"))
+            local pages = tonumber(text:match("(%d+)%s*$"))
+            local shortForm = string.format("%d/%d", page or 0, pages or 0)
+            T.eq(text, shortForm, tag .. " uses the short page label")
+            T.eq(pageLabel:GetWidth() + SLOP >= pageLabel:GetUnboundedStringWidth(), true,
+                tag .. " keeps the short label's full width")
+            local value = frame.scaleSlider and frame.scaleSlider.valueText
+            local prevBtn = frame.prevPageBtn
+            T.eq(value and prevBtn and prevBtn:GetLeft() + SLOP >= value:GetRight(), true,
+                tag .. " keeps the page label clear of the scale")
+            local nxt, exportBtn = frame.nextPageBtn, frame.btnExport
+            T.eq(nxt and exportBtn and nxt:GetRight() <= exportBtn:GetLeft() + SLOP, true,
+                tag .. " keeps the page label clear of export")
+            T.eq(frame.scaleSlider:GetWidth() < 72, true,
+                tag .. " gives the scale track to the page label")
+            -- A refresh starts from the footer's own widths, not from the
+            -- last narrowing. At 920 the short label of page 10 takes part
+            -- of the scale track. The same page twice takes the same part,
+            -- and the shorter label of page 1 gives some of it back.
+            _G.GetScreenWidth = function() return 920 end
+            RaidSim.As(merrit, function()
+                lh.currentPage = 1
+                lh.Layout()
+                lh.currentPage = 10
+                lh.Refresh()
+            end)
+            local baseW = frame._lcPageBase and frame._lcPageBase.slider or 72
+            local narrowW = frame.scaleSlider:GetWidth()
+            local narrowExport = exportBtn:GetWidth()
+            local narrowPrev = prevBtn:GetLeft()
+            T.eq(narrowW > 1 and narrowW < baseW, true, tag .. " takes part of the scale track")
+            RaidSim.As(merrit, function() lh.Refresh() end)
+            T.eq(math.abs(frame.scaleSlider:GetWidth() - narrowW) < 0.01, true,
+                tag .. " narrows the scale the same amount twice")
+            T.eq(math.abs(exportBtn:GetWidth() - narrowExport) < 0.01, true,
+                tag .. " narrows export the same amount twice")
+            T.eq(math.abs(prevBtn:GetLeft() - narrowPrev) < 0.01, true,
+                tag .. " keeps the page cluster where it was")
+            RaidSim.As(merrit, function()
+                lh.currentPage = 1
+                lh.Refresh()
+            end)
+            _G.GetScreenWidth = prevScreen
+            T.eq(pageLabel:GetText(), string.format("1/%d", pages or 0),
+                tag .. " shows the first page short")
+            T.eq(frame.scaleSlider:GetWidth() > narrowW, true,
+                tag .. " gives the scale track back for a shorter label")
+            -- One page hides the label. A refresh down to it gives the
+            -- footer its own widths back.
+            local base = frame._lcPageBase or {}
+            _G.GetScreenWidth = function() return 920 end
+            RaidSim.As(merrit, function()
+                lh.currentPage = 10
+                lh.Refresh()
+                merrit.env.KART_LootHistory = historyRows(3, true)
+                lh.Refresh()
+            end)
+            _G.GetScreenWidth = prevScreen
+            T.eq(pageLabel:IsShown(), false, tag .. " hides the label on one page")
+            T.eq(math.abs(frame.scaleSlider:GetWidth() - (base.slider or -1)) < 0.01, true,
+                tag .. " gives one page the whole scale track")
+            T.eq(math.abs(exportBtn:GetWidth() - (base.export or -1)) < 0.01, true,
+                tag .. " gives one page the whole export button")
+            T.eq(math.abs(frame.btnClear:GetWidth() - (base.clear or -1)) < 0.01, true,
+                tag .. " gives one page the whole clear button")
+        end
+        checkHistoryPageTight()
+        -- The plan is taken while the window shows only "Normal". A later
+        -- filter, reset, award, delete, or open has to measure again. Date
+        -- and difficulty never shrink, so a too-narrow box is a stale plan.
+        local function columnFits(fs, label)
+            T.truthy(fs, label .. " has a cell")
+            if not fs then return end
+            T.eq(fs:GetWidth() + SLOP >= fs:GetUnboundedStringWidth(), true, label)
+        end
+        local function showPlan()
+            if windows.Minimized(frame) then windows.SetMinimized(frame, false) end
+            frame:Show()
+        end
+        local function seedPlan(rows)
+            merrit.env.KART_LootHistory = rows
+            lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+            lh.filters.search, lh.filters.hideBonus = "", false
+            lh._lastFilterSig = nil
+            frame._playerLabel, frame._reasonLabel = nil, nil
+        end
+        local planShort = {
+            id = "plan-short", epoch = 1, time = 1787097600,
+            item = "Sword", winner = "Ann", reason = "Need",
+            difficulty = "Normal", exported = true,
+        }
+        local planMythic = {
+            id = "plan-mythic", epoch = 1, time = 1787097700,
+            item = "Axe", winner = "Bob", reason = "Need",
+            difficulty = "Mythisch", exported = true,
+        }
+        local planName = {
+            id = "plan-name", epoch = 1, time = 1787097800,
+            item = "Mace", winner = "Durchgehaltenvonlangerhand", reason = "Need",
+            difficulty = "Normal", exported = true,
+        }
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            seedPlan({ planShort, planMythic })
+            lh.filters.player = "Ann"
+            lh.filters.playerIds = { Ann = true }
+            frame._playerLabel = "Ann"
+            showPlan()
+            lh.Layout()
+            frame.btnPlayer:Click()
+            T.eq(KARTTEST.ClickMenu("Bob"), true, "the player filter lists the mythic winner")
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
+            "a player filter keeps the mythic difficulty whole")
+
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort, planMythic })
+            lh.filters.player = "Ann"
+            lh.filters.playerIds = { Ann = true }
+            frame._playerLabel = "Ann"
+            showPlan()
+            lh.Layout()
+            frame.btnReset:Click()
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
+            "reset keeps the mythic difficulty whole")
+
+        -- A reason or a name with a pipe is text on the filter buttons and in
+        -- the menus, the same way the row cell escapes it.
+        local pipeReason = "|T134400:0|t Need"
+        local pipeRow = {
+            id = "plan-pipe", epoch = 1, time = 1787097650, item = "Pipe Blade",
+            winner = "Pi|pe", reason = pipeReason, difficulty = "Normal", exported = true,
+        }
+        local reasonLabels, playerLabels
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort, pipeRow })
+            showPlan()
+            lh.Layout()
+            frame.btnReason:Click()
+            reasonLabels = table.concat(KARTTEST.MenuLabels(), "\n")
+            T.eq(KARTTEST.ClickMenu(pipeReason:gsub("|", "||")), true,
+                "the reason menu lists the escaped reason")
+            frame.btnPlayer:Click()
+            playerLabels = table.concat(KARTTEST.MenuLabels(), "\n")
+            T.eq(KARTTEST.ClickMenu("Pi||pe"), true, "the player menu lists the escaped name")
+        end)
+        T.eq(reasonLabels:find(pipeReason, 1, true), nil, "the reason menu has no raw texture escape")
+        T.eq((playerLabels:gsub("||", "")):find("|", 1, true), nil,
+            "the player menu has no single pipe")
+        T.eq(lh.filters.reason, pipeReason, "the reason filter keeps the raw value")
+        local reasonCaption = frame.btnReason.text:GetText() or ""
+        local playerCaption = frame.btnPlayer.text:GetText() or ""
+        T.eq(reasonCaption:sub(1, #pipeReason + 2), (pipeReason:gsub("|", "||")),
+            "the reason button shows the escaped reason")
+        T.eq(playerCaption:sub(1, 6), "Pi||pe", "the player button shows the escaped name")
+        -- The column plan measures what the cell paints: the escaped text.
+        -- A raw "|T...|t" would measure as a texture and cut the cell.
+        RaidSim.As(merrit, function()
+            frame.btnReset:Click()
+            seedPlan({ pipeRow })
+            showPlan()
+            lh.Layout()
+        end)
+        local pipeCells = frame.rows and frame.rows[1]
+        columnFits(pipeCells and pipeCells.reasonText, "the plan fits an escaped reason")
+        columnFits(pipeCells and pipeCells.playerText, "the plan fits an escaped name")
+
+        -- Export and clear measure their full caption. GetStringWidth stops
+        -- at the box, so a button narrowed once would stay narrow after
+        -- 13 -> 20 -> 13.
+        local function footerAt(size)
+            RaidSim.As(merrit, function()
+                merrit.KART.UI:ApplyStyle({
+                    font = "Fonts\\FRIZQT__.TTF", menuSize = size, contentSize = size,
+                })
+                lh.Layout()
+            end)
+            return frame.btnExport:GetWidth(), frame.btnClear:GetWidth()
+        end
+        local export13, clear13 = footerAt(13)
+        local export20, clear20 = footerAt(20)
+        T.eq(export20 > export13 + 1, true, "font 20 widens the export button")
+        T.eq(clear20 > clear13 + 1, true, "font 20 widens the clear button")
+        frame.btnExport.text:SetWidth(4)
+        frame.btnClear.text:SetWidth(4)
+        local export20b, clear20b = footerAt(20)
+        T.eq(math.abs(export20b - export20) < 0.01, true, "a narrowed export caption grows back at font 20")
+        T.eq(math.abs(clear20b - clear20) < 0.01, true, "a narrowed clear caption grows back at font 20")
+        local exportBack, clearBack = footerAt(13)
+        T.eq(math.abs(exportBack - export13) < 0.01, true, "export is the font 13 width again")
+        T.eq(math.abs(clearBack - clear13) < 0.01, true, "clear is the font 13 width again")
+        footerAt(20)
+
+        RaidSim.As(merrit, function()
+            -- Older than time(), so the award paints on row 1.
+            seedPlan({ {
+                id = "plan-before", epoch = 1, time = 1,
+                item = "Sword", winner = "Ann", reason = "Need",
+                difficulty = "Normal", exported = true,
+            } })
+            showPlan()
+            lh.Layout()
+            local prevName = KARTTEST.instance.difficultyName
+            local prevId = KARTTEST.instance.difficultyID
+            KARTTEST.instance.difficultyName = "Mythisch"
+            KARTTEST.instance.difficultyID = 16
+            lh.OnAwardSuccess(9, "Ann", nil, "item:9", "Need")
+            KARTTEST.AdvanceTime(0)
+            KARTTEST.instance.difficultyName = prevName
+            KARTTEST.instance.difficultyID = prevId
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].difficultyText,
+            "a mythic award keeps the difficulty whole")
+
+        -- A bonus roll or auto-award arrives through RC's history event. It
+        -- paints and replans like every other write.
+        RaidSim.As(merrit, function()
+            seedPlan({ {
+                id = "plan-send-old", epoch = 1, time = 1,
+                item = "Sword", winner = "Ann", reason = "Need",
+                difficulty = "Normal", exported = true,
+            } })
+            showPlan()
+            lh.Layout()
+            lh.OnHistorySend({ lootWon = "item:77", response = "Bonus Loot" },
+                "Durchgehalten", nil)
+        end)
+        local sendRow = frame.rows and frame.rows[1]
+        T.eq(sendRow and sendRow.playerText:GetText(), "Durchgehalten",
+            "a history event paints its row")
+        columnFits(sendRow and sendRow.playerText, "a history event gives its name the width")
+
+        -- Typing paints at once. The column plan waits for a quiet 0.25 s,
+        -- one timer that restarts, and then runs once.
+        local layoutCalls = 0
+        local realLayout = lh.Layout
+        lh.Layout = function(...)
+            layoutCalls = layoutCalls + 1
+            return realLayout(...)
+        end
+        local longName = "Durchgehaltenvonlangerhand"
+        local function typeSearch(text)
+            RaidSim.As(merrit, function()
+                frame.searchBox:SetText(text)
+                frame.searchBox:GetScript("OnTextChanged")(frame.searchBox)
+            end)
+        end
+        RaidSim.As(merrit, function()
+            seedPlan({
+                { id = "plan-s1", epoch = 1, time = 2, item = "Sword", winner = "Ann",
+                  reason = "Need", difficulty = "Normal", exported = true },
+                { id = "plan-s2", epoch = 1, time = 1, item = "Helm", winner = longName,
+                  reason = "Need", difficulty = "Normal", exported = true },
+            })
+            showPlan()
+        end)
+        typeSearch("ann")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
+        layoutCalls = 0
+        typeSearch("an")
+        typeSearch("")
+        T.eq(layoutCalls, 0, "typing does not lay the window out at once")
+        T.eq(frame.countText:GetText() ~= nil and frame.rows[2] and frame.rows[2]:IsShown(), true,
+            "clearing the search paints both rows at once")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.1) end)
+        typeSearch("")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.2) end)
+        T.eq(layoutCalls, 0, "a new key restarts the quiet time")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.1) end)
+        T.eq(layoutCalls, 1, "the quiet time lays the window out once")
+        local longCell
+        for i = 1, #(frame.rows or {}) do
+            local r = frame.rows[i]
+            if r:IsShown() and r.playerText:GetText() == longName then longCell = r.playerText end
+        end
+        columnFits(longCell, "a cleared search gives the long name its width again")
+
+        -- Ten catch-up batches in a row are one layout.
+        local mayLog = lh.SenderMayLog
+        lh.SenderMayLog = function() return true end
+        layoutCalls = 0
+        RaidSim.As(merrit, function()
+            local _, epoch = lh.EnsureStore()
+            for i = 1, 10 do
+                local encoded = lh.EncodeRow({ id = "batch-" .. i, epoch = epoch, time = 100 + i,
+                    item = "item:" .. i, winner = "Batch" .. i, reason = "Need" })
+                lh.AcceptBatch(epoch .. lh.SEP .. "1" .. lh.SEP .. encoded, { sender = "Alric-TarrenMill" })
+            end
+        end)
+        T.eq(layoutCalls, 0, "a batch does not lay the window out at once")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
+        T.eq(layoutCalls, 1, "ten batches are one layout")
+        lh.SenderMayLog = mayLog
+        lh.Layout = realLayout
+
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort })
+            showPlan()
+            lh.Layout()
+            -- The long name lands after the plan. Forget refreshes a shown window.
+            merrit.env.KART_LootHistory[#merrit.env.KART_LootHistory + 1] = planName
+            lh.Forget("plan-absent")
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].playerText,
+            "a delete refreshes the plan for the name that remains")
+
+        RaidSim.As(merrit, function()
+            seedPlan({ planShort })
+            showPlan()
+            lh.Layout()
+            frame:Hide()
+            seedPlan({ planShort, planName })
+            lh.Toggle()
+        end)
+        columnFits(frame.rows and frame.rows[1] and frame.rows[1].playerText,
+            "opening the window gives a long name its width")
+
+        -- Scale 127 multiplies a font-20 window that was planned at 100.
+        -- The slider callback has to lay out again. PlaceHistory already
+        -- applies the scale, so the callback must not loop back into it.
+        -- GetLeft and GetWidth share the frame's own space. The on-screen
+        -- right edge is both of them times the frame scale.
+        local function historyScreenRight(box)
+            local scale = box:GetScale() or 1
+            return ((box:GetLeft() or 0) + (box:GetWidth() or 0)) * scale
+        end
+        local wideRows = {}
+        for i = 1, 4 do
+            wideRows[i] = {
+                id = "wide-" .. i, epoch = 1, time = 1787097600 + i,
+                item = "Klinge der langen deutschen Nacht die noch breiter wird",
+                winner = "Durchgehaltenvonlangerhand", reason = "Durchgehalten",
+                difficulty = "Mythisch",
+                note = "Eine sehr lange Notiz die in die Spalte passen muss und noch mehr",
+                exported = true,
+            }
+        end
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 20, contentSize = 20,
+            })
+            seedPlan(wideRows)
+            settings.lcHistoryScale = 100
+            showPlan()
+            lh.Layout()
+        end)
+        T.eq(frame:GetWidth() > 900, true, "font 20 lays out a wide history window")
+        local function fireScale(value, dragging)
+            local bar = frame.scaleSlider
+            bar.isDragging = dragging and true or false
+            bar:GetScript("OnValueChanged")(bar, value)
+        end
+        local function releaseScale()
+            local bar = frame.scaleSlider
+            local hooks = bar:GetScriptHooks("OnMouseUp") or {}
+            for i = 1, #hooks do hooks[i](bar) end
+        end
+        RaidSim.As(merrit, function()
+            fireScale(127, false)
+        end)
+        local screen = _G.GetScreenWidth()
+        T.eq(math.abs((frame:GetScale() or 1) - 1.27) < 0.001, true,
+            "a slider change sets scale 127")
+        T.eq(historyScreenRight(frame) <= screen + SLOP, true,
+            "scale 127 keeps the history window on the screen")
+        -- A child inherits the window's scale, so it shares the window's
+        -- space. The footer sits on the window's left edge at any scale.
+        T.eq(frame:GetLeft() > 1, true, "the scaled window is off the left edge")
+        T.eq(math.abs(frame.footer:GetLeft() - frame:GetLeft()) < 0.01, true,
+            "a child of the scaled window shares its left edge")
+
+        RaidSim.As(merrit, function()
+            settings.lcHistoryScale = 100
+            lh.Layout()
+            fireScale(127, true)
+        end)
+        T.eq(math.abs((frame:GetScale() or 1) - 1) < 0.001, true,
+            "a drag does not apply the scale until mouse up")
+        RaidSim.As(merrit, function() releaseScale() end)
+        T.eq(math.abs((frame:GetScale() or 1) - 1.27) < 0.001, true,
+            "mouse up applies scale 127")
+        T.eq(historyScreenRight(frame) <= screen + SLOP, true,
+            "mouse up keeps the scaled history window on the screen")
+
+        RaidSim.As(merrit, function()
+            merrit.KART.UI:ApplyStyle({
+                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 13,
+            })
+        end)
+        merrit.env.KART_LootHistory = histRows
+        lh.filters.player, lh.filters.playerIds, lh.filters.reason = nil, nil, nil
+        lh.filters.search, lh.filters.hideBonus = "", false
+        lh._lastFilterSig = nil
+        frame._playerLabel, frame._reasonLabel = nil, nil
+
+        bramor.env.KART_Settings.lcHistoryMin = true
+        local born
+        RaidSim.As(bramor, function()
+            born = bramor.KART.LH.CreateWindow()
+        end)
+        T.eq(born.minBtn.text:GetText(), "+", "a window born minimized shows plus")
+        bramor.env.KART_Settings.lcHistoryMin = false
+        RaidSim.As(bramor, function()
+            bramor.KART.LCWindows.SetMinimized(born, false)
+            born:Hide()
+        end)
+    end
+    checkHistoryFixes()
+
+    for i = 1, #histRows do histRows[i].exported = true end
+    RaidSim.As(merrit, function()
+        merrit.KART.LH.ShowExportDialog()
+        local mark = merrit.KART.LH.exportDialog.btnMark
+        T.eq(mark:IsShown(), true, "a finished export still shows mark")
+        T.eq(mark:IsEnabled(), false, "a finished export disables mark")
+        local frame = merrit.KART.LH.historyWindow
+        frame:Show()
+        merrit.KART.LCWindows.SetMinimized(frame, false)
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, false, "history is expanded before close")
+        frame.close:Click()
+        T.eq(frame:IsShown(), false, "close hides the history")
+        T.eq(merrit.env.KART_Settings.lcHistoryMin, false, "close does not save minimize")
+        merrit.KART.LH.exportDialog:Hide()
+        frame:Hide()
+    end)
+
+    -- History beside the 3-card trade stand. The stand is already checked on
+    -- its own. This walk runs only while that stand and the history window
+    -- are both open, and only at the two edge scales.
+    prepare(6, nil, true)
+    local function checkHistoryOnTrade(scale, menu, content)
+        local tag = string.format("history on three cards scale %s font %d", tostring(scale), content)
+        KARTTEST.uiScale = scale
+        layTrade(bramor, menu, content)
+        RaidSim.As(bramor, function()
+            local windows = bramor.KART.LCWindows
+            local trade = bramor.KART.LCTrade
+            local window = trade.Frame()
+            local panel = bramor.KART.LCPanel
+            bramor.KART.LCVote.Show()
+            panel.Show()
+            windows.PlaceDefault(bramor.KART.LCVote.Window())
+            windows.PlaceDefault(panel.Window())
+            windows.PlaceDefault(window)
+            local lh = bramor.KART.LH
+            if not lh.historyWindow then lh.CreateWindow() end
+            local hist = lh.historyWindow
+            if windows.Minimized(hist) then windows.SetMinimized(hist, false) end
+            hist:Show()
+            windows.Layout()
+            local both = window:IsShown() and hist:IsShown()
+            T.eq(trade.Cards(), 3, tag .. " keeps three cards")
+            T.eq(both, true, tag .. " has the trade stand and the history open")
+            if not both then return end
+            local shownRows = hist.rows or {}
+            for i = 3, #shownRows do
+                if shownRows[i] then shownRows[i]:Hide() end
+            end
+            local items = collect(hist)
+            checkContain(hist, items, tag)
+            checkGaps(items, tag)
+            checkText(items, tag)
+            checkButtons(items, tag)
+            hist:Hide()
+        end)
+    end
+    checkHistoryOnTrade(0.64, 11, 13)
+    checkHistoryOnTrade(0.64, 20, 20)
+    checkHistoryOnTrade(1, 11, 13)
+    checkHistoryOnTrade(1, 20, 20)
+
+    merrit.env.KART_LootHistory = savedStore
+    merrit.env.KART_Settings.kartCouncilActive = savedCouncil
+    merrit.env.KART_Settings.lcHistoryScale = savedHistScale
+    merrit.env.KART_Settings.lcHistoryMin = false
+    histFilters.player, histFilters.playerIds, histFilters.reason = nil, nil, nil
+    histFilters.search, histFilters.hideBonus = "", false
     KARTTEST.uiScale = 1
 
     -- Twelve winners at font 20 are taller than the screen, and twenty-one

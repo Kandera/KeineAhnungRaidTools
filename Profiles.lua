@@ -5,9 +5,11 @@ local KAUtil = LibStub("KAUtil-1.0")
 function KART.SaveProfile(name)
     -- The council switch and the sheet are raid state, like autoLogOwned is runtime state.
     -- A profile must not carry either one onto another character.
+    -- breakEndsAt is the break running now (BreakTimer.lua), not a preference.
     local snapshot = KAUtil.DeepCopy(KART_Settings)
     snapshot.kartCouncilActive = nil
     snapshot.lcSheet = nil
+    snapshot.breakEndsAt = nil
     KART_Profiles[name] = snapshot
     KART_Settings.activeProfile = name
 end
@@ -30,6 +32,7 @@ function KART.LoadProfile(name)
     local prevCouncil = KART_Settings.kartCouncilActive
     local prevSheet = KART_Settings.lcSheet
     if type(prevSheet) == "table" then prevSheet = KAUtil.DeepCopy(prevSheet) end
+    local prevBreakEnd = KART_Settings.breakEndsAt
     -- LibDBIcon holds a REFERENCE to the minimap sub-table it was registered with (Core.lua
     -- ADDON_LOADED) — keep that table's identity across profile loads, otherwise icon position
     -- changes are written into an orphaned table until the next reload.
@@ -64,6 +67,8 @@ function KART.LoadProfile(name)
     else
         KART_Settings.lcSheet = nil
     end
+    -- The break running now stays. An old profile's stamp would reopen a break on the next reload.
+    KART_Settings.breakEndsAt = prevBreakEnd
     if KART_Settings.language ~= prevLang then
         ReloadUI() -- language change needs a reload; the reload re-runs SyncSettingsToUI on load
         return
