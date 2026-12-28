@@ -150,9 +150,9 @@ local function PlantCopies(state)
     ClearCopies()
     local drops = type(state) == "table" and state.drops or {}
     local pattern = BIND_TRADE_TIME_REMAINING
-    local tradeLine = "2 hours"
+    local tradeLine = "4 hours"
     if type(pattern) == "string" then
-        tradeLine = pattern:gsub("%%%d+%$s", "2 hours"):gsub("%%s", "2 hours")
+        tradeLine = pattern:gsub("%%%d+%$s", "4 hours"):gsub("%%s", "4 hours")
     end
     local tip = { lines = { { leftText = tradeLine } } }
     for _, drop in pairs(drops) do
@@ -264,7 +264,7 @@ local function SortedKeys(state)
 end
 
 local function TestDeadline()
-    return GetServerTime() + KART.LCTrade.TEST_TRADE_SECONDS
+    return GetServerTime() + KART.LCSession.TRADE_SECONDS
 end
 
 -- The player holds every test drop, the way the raid leader holds the copies.

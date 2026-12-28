@@ -50,6 +50,19 @@ do
     T.eq(table.concat(mismatched, ", "), "",
         "both languages use the same format placeholders in the same order")
 
+    -- A bare pipe starts an escape code: "vote|panel|trade" printed as "vote|panelrade".
+    -- A pipe meant as text is written twice. What is left after the real codes is bare.
+    local bare = {}
+    for name, pack in pairs({ enUS = en, deDE = de }) do
+        for k, v in pairs(pack) do
+            local rest = tostring(v):gsub("||", ""):gsub("|T[^|]*|t", "")
+                :gsub("|c%x%x%x%x%x%x%x%x([^|]*)|r", "%1")
+            if rest:find("|", 1, true) then bare[#bare + 1] = name .. "." .. k end
+        end
+    end
+    table.sort(bare)
+    T.eq(table.concat(bare, ", "), "", "no locale text has a bare pipe")
+
     -- 4.1 empty cards: an action, not a dead status. The RC companion used to say
     -- "nothing here"; it now tells you the next click.
     T.eq(en.RC_STATUS_MISSING, "Install RCLootCouncil.",

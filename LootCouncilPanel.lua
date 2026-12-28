@@ -308,7 +308,7 @@ local function LotNumber(state, dropKey, guid)
 end
 
 -- GetServerTime is SystemTimeDocumentation.lua:14. The clock is the same
--- h:mm / m:ss the trade window uses. No deadline says the person holds it.
+-- text the trade window uses. No deadline says the person holds it.
 local function HoldText(state, dropKey, guid)
     if not LCSession or not LCSession.Held then return "" end
     local held = LCSession.Held(state, dropKey)
@@ -1401,7 +1401,7 @@ local function TakeRow(i)
         local name = Person(self.guid)
         if name == "" then name = " " end
         if GameTooltip.SetText then GameTooltip:SetText(name, 1, 1, 1) end
-        if GameTooltip.AddLine then GameTooltip:AddLine(self.fullNote, 1, 1, 1, true) end
+        if GameTooltip.AddLine then GameTooltip:AddLine((self.fullNote:gsub("|", "||")), 1, 1, 1, true) end
         if GameTooltip.Show then GameTooltip:Show() end
     end)
     btn:HookScript("OnLeave", function()
@@ -1571,6 +1571,7 @@ local function HeadStatus(state, dropKey)
         local reason = award.reason
         local name = Person(award.winnerGUID)
         if type(reason) == "string" and reason ~= "" then
+            reason = reason:gsub("|", "||")
             return string.format(Text("LC_PANEL_AWARDED_WHY"), name, reason), KART.SUCCESS
         end
         return string.format(Text("LC_PANEL_AWARDED"), name), KART.SUCCESS

@@ -268,7 +268,7 @@ local function clockText(seconds)
     local left = math.floor(seconds)
     if left < 0 then return nil end
     if left >= 3600 then
-        return string.format("%d:%02d", math.floor(left / 3600), math.floor((left % 3600) / 60))
+        return string.format("%dh %02dm", math.floor(left / 3600), math.floor((left % 3600) / 60))
     end
     return string.format("%d:%02d", math.floor(left / 60), left % 60)
 end
@@ -1283,7 +1283,7 @@ local ok, err = xpcall(function()
     lines = tradeRows(bramor)
     T.eq(lines[2].clock, clockText(
         merrit.KART.LCSession.Held(merrit.KART.LC.State(), keyB).deadline - GetServerTime()),
-        "four hours renders as h:mm")
+        "four hours renders as hours and minutes")
     RaidSim.As(bramor, function()
         local first = bramor.KART.LCTrade.RowTexts()[1]
         first = first and first.clock
@@ -3092,6 +3092,47 @@ local ok, err = xpcall(function()
                 "the session after escape on the bar opens minimized")
             T.eq(alric.env.KART_Settings.lcPanelMin, true,
                 "the session after escape on the bar keeps the saved minimize")
+        end)
+
+        -- × on the vote window leaves the bar while an answer is missing. That is
+        -- for this session; only the minimize button saves it.
+        reset()
+        refill()
+        openEsc("ui-vote-x")
+        RaidSim.As(alric, function()
+            local vote = alric.KART.LCVote
+            local window = vote.Window()
+            local windows = alric.KART.LCWindows
+            local saved = alric.env.KART_Settings
+            local barH = windows.Metrics().headerH
+            local function isBar() return window:GetHeight() <= barH + 0.5 end
+            T.eq(vote.IsShown(), true, "the session shows the vote window")
+            T.eq(isBar(), false, "the vote window opens full")
+            window.close:Click()
+            T.eq(vote.IsShown() and isBar(), true, "× leaves the bar while an answer is missing")
+            T.eq(saved.lcVoteMin, false, "× does not save the minimize")
+            window.minBtn:Click()
+            T.eq(isBar(), false, "the plus opens the bar again")
+            T.eq(saved.lcVoteMin, false, "opening the bar saves nothing new")
+            window.close:Click()
+            alric.env.SlashCmdList.KART("council resetpos")
+            T.eq(isBar(), false, "resetpos opens the bar that × left")
+            window.close:Click()
+            T.eq(isBar(), true, "× leaves the bar again")
+        end)
+        reset()
+        refill()
+        openEsc("ui-vote-x-next")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCVote.Window()
+            local barH = alric.KART.LCWindows.Metrics().headerH
+            T.eq(window:GetHeight() > barH + 0.5, true, "the next session opens full after ×")
+            -- A saved bar stays saved.
+            window.minBtn:Click()
+            T.eq(alric.env.KART_Settings.lcVoteMin, true, "the minimize button saves the bar")
+            window.close:Click()
+            T.eq(alric.env.KART_Settings.lcVoteMin, true, "× keeps the saved bar")
+            window.minBtn:Click()
         end)
 
         for _, client in ipairs(sim.clients) do

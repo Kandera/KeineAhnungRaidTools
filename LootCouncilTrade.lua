@@ -206,7 +206,7 @@ end
 
 -- The window draws LCTrade.Rows. While it is visible it ticks once a second.
 -- TRADE_* is registered only while kartCouncilActive is on. A missing clock
--- stays empty. Nothing here writes 7200.
+-- stays empty. Nothing here makes one up.
 local TRADE_SLOTS = 6
 local INSERT_TRIES, INSERT_PAUSE = 3, 0.5
 local SNAP_HOLD = 2
@@ -245,20 +245,21 @@ local function TradeText(key)
 end
 
 -- string.format is Core/Lua/string.lua:69. math.floor is Core/Lua/math.lua:134.
--- An hour or more is h:mm. Under an hour is m:ss. A negative span says so.
+-- An hour or more is "1h 59m": 1:59 read as two minutes. Under an hour is m:ss.
+-- A negative span says so.
 function LCTrade.FormatLeft(left)
     if type(left) ~= "number" then return nil end
     left = math.floor(left)
     if left < 0 then return TradeText("LC_TRADE_EXPIRED") end
     if left >= 3600 then
-        return string.format("%d:%02d", math.floor(left / 3600), math.floor((left % 3600) / 60))
+        return string.format("%dh %02dm", math.floor(left / 3600), math.floor((left % 3600) / 60))
     end
     return string.format("%d:%02d", math.floor(left / 60), left % 60)
 end
 
 -- math.floor is Core/Lua/math.lua:134. GetServerTime is
--- SystemTimeDocumentation.lua:14. The line prints h:mm or m:ss.
--- A missing clock stays empty. Nothing here writes 7200.
+-- SystemTimeDocumentation.lua:14. A missing clock stays empty. Nothing here
+-- makes one up.
 local function Remaining(deadline)
     if type(deadline) ~= "number" then return nil end
     local now = GetServerTime()
@@ -706,11 +707,9 @@ local function WarboundUntilEquip(bag, slot)
 end
 
 -- A test session's copies are not the player's backpack. The row is soulbound
--- and still inside one fixed trade window, so the clock stays on.
-LCTrade.TEST_TRADE_SECONDS = 7200
-
+-- and has the whole trade window left, so the clock stays on.
 local function BagKind(bag, slot)
-    if TestRows() then return "ready", false, LCTrade.TEST_TRADE_SECONDS end
+    if TestRows() then return "ready", false, LCSession.TRADE_SECONDS end
     if WarboundUntilEquip(bag, slot) == true then return "bound", false, nil end
     if BoundFlag(bag, slot) == false then return "ready", true, nil end
     local reading = LCTrade.TradeReading(bag, slot)
@@ -1363,7 +1362,8 @@ local function FillTradeRow(widget, row, info, m, state)
     widget.clock:Show()
     Point(widget.status, "RIGHT", widget, "RIGHT", 0, 0)
     Point(widget.clock, "RIGHT", widget.status, "LEFT", -6, 0)
-    widget.clock:SetWidth(52)
+    local clockW = KART.LCWindows and KART.LCWindows.TextWidth(widget.clock) or 0
+    widget.clock:SetWidth(math.max(52, clockW))
     widget.name:ClearAllPoints()
     widget.name:SetPoint("LEFT", widget.icon, "RIGHT", 6, 0)
     widget.name:SetPoint("RIGHT", widget.clock, "LEFT", -6, 0)

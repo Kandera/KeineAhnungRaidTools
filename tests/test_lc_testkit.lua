@@ -393,7 +393,7 @@ local ok, err = xpcall(function()
     local function namesCommands(text)
         return type(text) == "string"
             and text:find("/kart council test [n]", 1, true) ~= nil
-            and text:find("/kart council test vote|panel|trade|history", 1, true) ~= nil
+            and text:find("/kart council test vote||panel||trade||history", 1, true) ~= nil
             and text:find("/kart council stop", 1, true) ~= nil
     end
     T.eq(namesCommands(bramor.KART.L_enUS.HELP_COUNCIL_TEST), true,
@@ -448,7 +448,7 @@ local ok, err = xpcall(function()
     local state = bramor.KART.LC.State()
     T.truthy(saw("Testsession offen (4 Items)."), "the start line names four items")
     T.truthy(saw("/kart council test [n]"), "the start line names the counted test")
-    T.truthy(saw("/kart council test vote|panel|trade|history"), "the start line names one window")
+    T.truthy(saw("/kart council test vote||panel||trade||history"), "the start line names one window")
     T.truthy(saw("/kart council stop"), "the start line names stop")
     T.eq(#(KARTTEST.sent or {}), sentAtOpen, "the test open sends no addon message")
     local mine = state.loadouts[bramor.guid]
@@ -807,9 +807,9 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LCTrade.IsShown(), true, "the trade view opens the trade window")
     T.eq(bramor.KART.LCVote.IsShown(), false, "the trade view leaves the vote window closed")
     for i, row in ipairs(rows.trade) do
-        T.eq(row.deadline and row.deadline - GetServerTime(), 7200, "test line " .. i .. " has its trade time")
+        T.eq(row.deadline and row.deadline - GetServerTime(), 14400, "test line " .. i .. " has its trade time")
     end
-    T.eq(bramor.KART.LCTrade.RowTexts()[1].clock, "2:00", "and the window shows it running")
+    T.eq(bramor.KART.LCTrade.RowTexts()[1].clock, "4h 00m", "and the window shows it running")
     KARTTEST.AdvanceTime(1)
     T.eq(#sim.log, 0, "the trade view sends nothing")
     T.eq(historyCount(), stored, "a test award is not stored")

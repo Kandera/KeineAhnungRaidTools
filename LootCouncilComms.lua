@@ -34,6 +34,7 @@ local ASK_PAUSE = 5
 local RETRY_AFTER = { 0.5, 1.5, 4 }
 
 -- Last write wins. Not ordered, not retried, and not held across a restriction.
+-- An own answer under a restriction leaves later from its row (LC.SendFree).
 local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
 
 -- CL_REPORT and CL_ASK are not ordered and not stored. A failure does not
@@ -1191,6 +1192,19 @@ local function ParseMark(field, n)
     return mark, true
 end
 
+-- Byte cap that does not split a UTF-8 character. string.byte is
+-- Core/Lua/string.lua:26; continuation bytes are 128 to 191.
+local function CutBytes(text, cap)
+    if #text <= cap then return text end
+    local at = cap
+    while at > 0 do
+        local b = text:byte(at + 1)
+        if not b or b < 128 or b >= 192 then break end
+        at = at - 1
+    end
+    return text:sub(1, at)
+end
+
 -- nil: the built-in list. false: refuse the whole publish. A table: use it.
 local function CleanButtons(list, mark)
     if list == nil then return nil end
@@ -1202,7 +1216,7 @@ local function CleanButtons(list, mark)
         if type(list[i]) ~= "string" then return false end
         local text = KAUtil.TrimString(list[i])
         if text == "" then return false end
-        if #text > MAX_LABEL then text = KAUtil.TrimString(text:sub(1, MAX_LABEL)) end
+        text = KAUtil.TrimString(CutBytes(text, MAX_LABEL))
         if text == "" or #text > MAX_LABEL or HasControl(text) then return false end
         out[i] = text
     end
@@ -2053,19 +2067,6 @@ local function ChatSafe(text)
     return (plain:gsub("|", ""))
 end
 
--- Byte cap that does not split a UTF-8 character. string.byte is
--- Core/Lua/string.lua:26; continuation bytes are 128 to 191.
-local function CutBytes(text, cap)
-    if #text <= cap then return text end
-    local at = cap
-    while at > 0 do
-        local b = text:byte(at + 1)
-        if not b or b < 128 or b >= 192 then break end
-        at = at - 1
-    end
-    return text:sub(1, at)
-end
-
 -- The item link is never cut. The reason goes first, then the name. A link
 -- that does not fit on its own leaves no line.
 local function AnnounceLine(lead, item, name, reason)
@@ -2212,7 +2213,8 @@ function LC.AskAward(dropKey, winnerGUID, action, why)
 end
 
 -- The player's own answer, ballot, or gear. Applied here first, then sent.
--- A restriction keeps the local row and does not queue the message.
+-- A restriction keeps the local row and does not queue the message. An own
+-- answer is marked on its row and leaves once the chat opens.
 function LC.SendFree(ev)
     if not CouncilOn() then return false, "off" end
     if type(ev) ~= "table" or not FREE[ev.kind] then return false, "bad" end
@@ -2225,10 +2227,36 @@ function LC.SendFree(ev)
         LC.RulesFromHash(state.sheetHash))
     if not ok then return false, why end
     PokeWindows(ev.kind)
-    if KASC.CommsRestricted() then return true, why end
+    if KASC.CommsRestricted() then
+        if ev.kind == "CL_ANSWER" then state.answers[ev.dropKey][ev.playerGUID].unsent = true end
+        return true, why
+    end
     SendRaw(ev.kind, ev, me, nil, nil, nil)
     return true
 end
+
+-- The row holds the latest answer, so a drop answered twice sends once. The
+-- listener runs before the held events leave; the raid needs a held open first.
+KASC:WhenChatOpens(function()
+    FlushHeld()
+    local state = currentId and sessions[currentId]
+    if not state or state.closed then return end
+    local me = UnitGUID("player")
+    for dropKey, rows in pairs(state.answers) do
+        local row = rows[me]
+        if row and row.unsent then
+            row.unsent = nil
+            SendRaw("CL_ANSWER", {
+                kind = "CL_ANSWER",
+                dropKey = dropKey,
+                playerGUID = me,
+                senderNo = row.senderNo,
+                index = row.index,
+                note = row.note,
+            }, me)
+        end
+    end
+end)
 
 -- The holder's own reading. Not ordered, not stored, not retried, and not held.
 -- A report may name only the character who sends it. The writer turns it into

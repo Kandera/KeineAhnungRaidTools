@@ -1493,7 +1493,7 @@ local ok, err = xpcall(function()
         T.eq(bramor.KART.LCTest.Active(), true, "the solo test runs")
         settle(2)
         for key in pairs(state(bramor).drops) do
-            T.eq(bramor.KART.LCSession.Held(state(bramor), key).deadline, GetServerTime() - 2 + 7200,
+            T.eq(bramor.KART.LCSession.Held(state(bramor), key).deadline, GetServerTime() - 2 + 14400,
                 "its copies keep the test's time, the bags are not read")
         end
         T.eq(#RaidSim.Sent(sim, "CL_"), 0, "its copies are not sent")

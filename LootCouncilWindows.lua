@@ -115,9 +115,11 @@ local function FitGlyph(btn)
 end
 
 -- Minimized is the saved key. Escape and the close button do not write it.
--- Only the minimize button does.
+-- Only the minimize button does. _lcBar is the bar that × leaves on the vote
+-- window while an answer is missing. It is not saved and ends with the next Show.
 function LCWindows.Minimized(frame)
     if not frame then return false end
+    if frame._lcBar then return true end
     local key = frame._lcMinKey
     if not key or type(KART_Settings) ~= "table" then return false end
     return KART_Settings[key] == true
@@ -126,6 +128,7 @@ end
 function LCWindows.SetMinimized(frame, on)
     if not frame then return end
     local want = on and true or false
+    frame._lcBar = nil
     local key = frame._lcMinKey
     if key and type(KART_Settings) == "table" then
         KART_Settings[key] = want
@@ -222,6 +225,7 @@ function LCWindows.ResetPos()
     end
     for i = 1, #tracked do
         local frame = tracked[i]
+        frame._lcBar = nil
         LCWindows.PlaceDefault(frame)
         if frame._lcRelayout then frame._lcRelayout() end
     end

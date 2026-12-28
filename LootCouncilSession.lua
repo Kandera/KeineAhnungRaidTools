@@ -592,6 +592,7 @@ local SCHEMA = 1
 -- Four hours is the trade window (Max, 2026-12-08). Three hours is the queue
 -- TTL, the same bound Prune uses. GetServerTime is SystemTimeDocumentation.lua:14.
 local TRADE = 14400
+LCSession.TRADE_SECONDS = TRADE
 local QUEUE_TTL = 3 * 3600
 
 LCSession.diag = { abandoned = 0 }

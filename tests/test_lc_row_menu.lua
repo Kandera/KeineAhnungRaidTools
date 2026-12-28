@@ -628,6 +628,141 @@ local ok, err = xpcall(function()
     T.eq(click(alric, "Greed"), true, "the council member picks Greed")
     T.eq(answerOn(merrit, customKey, SINJA).index, 3, "Greed is answer 3")
 
+    -- ===== Pipes in a note and a button text -------------------------------------------
+    -- Both are typed by a player. A single pipe starts an escape code in the client.
+    local function openPlain(id, at, count, sheetHash)
+        local list, ids = {}, {}
+        for i = 1, count do
+            list[i] = { itemID = ITEMS[i], copy = 1 }
+            ids[i] = bramor.KART.LCSession.DropKey(ITEMS[i], 1, ENC, at)
+        end
+        refill()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = id,
+                encounter = ENC, killedAt = at, drops = list,
+                raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+                writer = MERRIT, sheetHash = sheetHash,
+            }), true, id .. " opens")
+        end)
+        return ids
+    end
+    for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
+    local piped = openPlain("row-menu-pipe", AT + 2, 1, "1:" .. MERRIT .. ":Ne|cffed,Greed::" .. ALRIC)
+    T.eq(answer(sinja, piped[1], 2, 1, "a|cffff0000b"), true, "Sinja writes a note with a pipe")
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.AskAward(piped[1], SINJA), true, "the piped answer is awarded")
+    end)
+    RaidSim.As(alric, function()
+        local panel = alric.KART.LCPanel
+        panel.Show()
+        panel.Select(piped[1])
+        panel.Refresh()
+        local row = panel.CandidateRow(SINJA)
+        local savedAdd = GameTooltip.AddLine
+        local tip = {}
+        GameTooltip.AddLine = function(_, ...) tip = { ... } end
+        for _, hook in ipairs(row:GetScriptHooks("OnEnter")) do hook(row) end
+        GameTooltip.AddLine = savedAdd
+        T.eq(tip[1], "a||cffff0000b", "the note tooltip escapes the pipe")
+        T.eq(tip[2], 1, "the note tooltip stays white")
+        T.eq(tip[5], true, "the note tooltip still wraps")
+        T.eq(panel.Window().dropHeadStatus.text:GetText(),
+            string.format(alric.KART.L.LC_PANEL_AWARDED_WHY, "Sinja", "Ne||cffed"),
+            "the awarded badge escapes the pipe")
+        panel.Hide()
+    end)
+
+    -- ===== Answers under the chat lock ---------------------------------------------------
+    -- The lock and the wake-up event are the client's. Nothing here calls the send.
+    local function lock(on)
+        C_ChatInfo.InChatMessagingLockdown = on and function() return true end or savedLockdown
+    end
+    local function wake(client, event, ...)
+        refill()
+        RaidSim.As(client, KARTTEST.FireEvent, event, ...)
+    end
+    local function press(client, card, index, note)
+        refill()
+        RaidSim.As(client, function()
+            local vote = client.KART.LCVote
+            vote.Show()
+            if note then vote.CardFrame(card).noteBox:SetText(note) end
+            vote.AnswerButton(card, index):Click()
+            vote.Hide()
+        end)
+    end
+    for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
+    local locked = openPlain("row-menu-locked", GetServerTime(), 3, HASH)
+    press(sinja, 1, 2)
+    RaidSim.ClearLog(sim)
+    lock(true)
+    press(sinja, 2, 2)
+    press(sinja, 2, 3, "for later")
+    T.eq(answerOn(sinja, locked[2], SINJA).index, 3, "the locked answer shows for Sinja")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 0, "a locked chat sends no answer")
+    T.is_nil(answerOn(alric, locked[2], SINJA), "the council does not have it yet")
+    lock(false)
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    local late = answerOn(alric, locked[2], SINJA)
+    T.eq(late and late.index, 3, "the council gets the latest answer once the chat opens")
+    T.eq(late and late.note, "for later", "the note comes along")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 1, "one send, and only for what did not go out")
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 1, "the next fight does not send it again")
+
+    -- A reload during the fight keeps the answer and still sends it once.
+    lock(true)
+    press(sinja, 2, 4)
+    RaidSim.As(sinja, function()
+        sinja.KART.LCSession.Write(sinja.KART.LC.State(), nil)
+        sinja.KART.LC.Reset()
+        sinja.KART.LC.Load()
+        sinja.KART.LC.SetSheet({ distributor = MERRIT })
+    end)
+    lock(false)
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    late = answerOn(alric, locked[2], SINJA)
+    T.eq(late and late.index, 4, "an answer from before the reload reaches the council")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 2, "and is sent once")
+
+    -- The session ends before Sinja's chat opens.
+    lock(true)
+    press(sinja, 3, 2)
+    lock(false)
+    refill()
+    RaidSim.As(merrit, function()
+        local state = merrit.KART.LC.State()
+        merrit.KART.LC.Broadcast({
+            kind = "CL_ENDED", logNo = state.logNo + 1, generation = state.generation,
+            sessionId = state.sessionId,
+        })
+    end)
+    T.eq(sinja.KART.LC.State().closed, true, "the session is closed for Sinja")
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 2, "a closed session gets no late answer")
+
+    for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
+    -- Most fights end without a session.
+    local savedHandler, reported = geterrorhandler, nil
+    geterrorhandler = function() return function(msg) reported = msg end end
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    geterrorhandler = savedHandler
+    T.is_nil(reported, "a chat that opens without a session raises nothing")
+
+    -- The writer opens and answers under the lock. The open has to leave first.
+    lock(true)
+    locked = openPlain("row-menu-locked-open", AT + 4, 1, HASH)
+    press(merrit, 1, 2)
+    T.is_nil(alric.KART.LC.State(), "the locked open has not left")
+    lock(false)
+    wake(merrit, "ENCOUNTER_END", ENC, "Boss", 16, 20, 1)
+    T.eq(alric.KART.LC.State() and alric.KART.LC.State().sessionId, "row-menu-locked-open",
+        "the held open arrives")
+    late = answerOn(alric, locked[1], MERRIT)
+    T.eq(late and late.index, 2, "the writer's answer arrives after his open")
+
     T.eq(os.clock() - started < 5, true, "the row menu block stays under five seconds")
 end, debug.traceback)
 restore()
