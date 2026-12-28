@@ -47,8 +47,8 @@ local warned = false
 local pending = {}
 local rolledByMe = {}
 local reading
--- The last kill of each encounter, also one the council does not collect (guild is
--- then not set). The game keeps one list per encounter, and it is that kill's.
+-- The last kill of each encounter, also one the council does not collect. The game
+-- keeps one list per encounter, and it is that kill's.
 local lastKill = {}
 -- The rows an encounter's list already had at its pull, by RowID.
 local atPull = {}
@@ -233,10 +233,7 @@ end
 -- client already stored for that encounter.
 local function KilledAtFor(encounterID)
     local kill = lastKill[encounterID]
-    if kill then
-        local ours = kill.guild and (reading == kill or FindKill(encounterID, kill.killedAt))
-        return ours and kill.killedAt or nil
-    end
+    if kill then return kill.killedAt end
     -- Loaded from before a reload.
     if openKill and openKill.encounterID == encounterID then
         return openKill.killedAt
@@ -573,7 +570,7 @@ end
 -- started again.
 local function ReadUnstaged(encounterID, killedAt)
     if chained[KillKey(encounterID, killedAt)] then return end
-    -- Every other kill KilledAtFor knows is staged.
+    -- Any other kill is staged, was opened before, or is not the council's.
     if reading and reading.killedAt == killedAt then TryRead(reading, 0) end
 end
 
