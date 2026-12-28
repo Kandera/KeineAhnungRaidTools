@@ -179,6 +179,8 @@ end
 
 function LH.OnAwardSuccess(session, winner, status, link, responseText)
     if not RCActive() or RCTestMode() then return end
+    -- An award of this same frame is still waiting. RC has already sent its history fields.
+    LH.Flush()
     stash = {
         session = session,
         entry = EntryOf(session),

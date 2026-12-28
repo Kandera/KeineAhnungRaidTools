@@ -136,6 +136,25 @@ BothHave(lead, other, "Ann Blade, Ann Helm, Bob Helm, Bob Helm, Cat Ring, Dan He
     "a re-award after the reload replaces its own row")
 ml:EndSession()
 
+-- Two council clicks can reach the lead in one frame, before the first award is written.
+ml:StartSession({ BLADE, RING })
+RaidSim.As(lead, function()
+    ml:Award(1, "Eve")
+    ml:Award(2, "Fay")
+    ml:Award(2, "Gus")
+end)
+Settle(sim)
+BothHave(lead, other, "Ann Blade, Ann Helm, Bob Helm, Bob Helm, Cat Ring, Dan Helm, Eve Blade, Gus Ring",
+    "awards in one frame are all stored, and a re-award among them replaces")
+for _, c in ipairs({ lead, other }) do
+    local rows = c.env.KART_LootHistory
+    for i = #rows, 1, -1 do
+        if rows[i].winner == "Eve" or rows[i].winner == "Gus" then table.remove(rows, i) end
+    end
+end
+ml:EndSession()
+ml.oldLootTable = { { link = RING } }
+
 -- A row deleted by hand is not there to replace.
 local ring
 for _, row in ipairs(lead.env.KART_LootHistory) do
