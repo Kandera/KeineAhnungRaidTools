@@ -1378,13 +1378,16 @@ local ok, err = xpcall(function()
     -- A solo test in between neither opens the kill nor says a word about it.
     KARTTEST.solo[bramor.unit] = true
     local before = #lines
+    RaidSim.ClearLog(sim)
     RaidSim.As(bramor, function()
         bramor.KART.LCTest.Command("test")
         T.eq(bramor.KART.LCTest.Active(), true, "the solo test runs")
         settle(2)
         for key in pairs(state(bramor).drops) do
-            T.is_nil(bramor.KART.LCSession.Held(state(bramor), key).deadline, "its copies are not reported")
+            T.eq(bramor.KART.LCSession.Held(state(bramor), key).deadline, GetServerTime() - 2 + 7200,
+                "its copies keep the test's time, the bags are not read")
         end
+        T.eq(#RaidSim.Sent(sim, "CL_"), 0, "its copies are not sent")
         bramor.KART.LCPanel.Show()
         KARTTEST.Click(bramor.KART.LCPanel.PenButton())
         T.eq(KARTTEST.ClickMenu("KartRaider01"), true, "the test's raiders stay in the pen menu")

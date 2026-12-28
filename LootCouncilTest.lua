@@ -263,6 +263,10 @@ local function SortedKeys(state)
     return keys
 end
 
+local function TestDeadline()
+    return GetServerTime() + KART.LCTrade.TEST_TRADE_SECONDS
+end
+
 -- The player holds every test drop, the way the raid leader holds the copies.
 -- Broadcast is the loopback. A later award can then show a trade line.
 local function HoldAll(state)
@@ -278,6 +282,7 @@ local function HoldAll(state)
             sessionId = cur.sessionId,
             dropKey = keys[i],
             playerGUID = me,
+            deadline = TestDeadline(),
         })
     end
 end
@@ -560,6 +565,7 @@ local function AwardTwo()
                     sessionId = state.sessionId,
                     dropKey = keys[i],
                     playerGUID = me,
+                    deadline = TestDeadline(),
                 })
                 gave = gave + 1
             end

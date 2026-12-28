@@ -559,6 +559,8 @@ local function checkTrade(client, drops, scale, content, expectHint)
         windows.Layout()
         T.eq(window._lcDesign, true, tag .. " opts into the design rules")
         T.eq(window:IsShown(), true, tag .. " is shown")
+        T.deep_eq({ trade.CardFrame(1):GetBackdropBorderColor() }, { 0.18, 0.18, 0.22, 1 },
+            tag .. " cards have the dark border")
         local items = collect(window)
         checkContain(window, items, tag)
         checkGaps(items, tag)

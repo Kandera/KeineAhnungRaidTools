@@ -707,10 +707,10 @@ end
 
 -- A test session's copies are not the player's backpack. The row is soulbound
 -- and still inside one fixed trade window, so the clock stays on.
-local TEST_TRADE_SECONDS = 7200
+LCTrade.TEST_TRADE_SECONDS = 7200
 
 local function BagKind(bag, slot)
-    if TestRows() then return "ready", false, TEST_TRADE_SECONDS end
+    if TestRows() then return "ready", false, LCTrade.TEST_TRADE_SECONDS end
     if WarboundUntilEquip(bag, slot) == true then return "bound", false, nil end
     if BoundFlag(bag, slot) == false then return "ready", true, nil end
     local reading = LCTrade.TradeReading(bag, slot)
@@ -1274,6 +1274,7 @@ local function NewCard()
     local ui = KART.UI
     if ui and ui.SetPixelBackdrop then ui:SetPixelBackdrop(card, CARD_BACKDROP) end
     if card.SetBackdropColor then card:SetBackdropColor(0.08, 0.08, 0.09, 0.92) end
+    if card.SetBackdropBorderColor then card:SetBackdropBorderColor(0.18, 0.18, 0.22, 1) end
     card.name = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(card.name) end
     card.name:SetWordWrap(false)
