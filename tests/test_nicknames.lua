@@ -209,6 +209,44 @@ local ok, err = xpcall(function()
     T.eq(#merritLines, 0, "and reads nothing about their own field")
     merrit.env.print = nil
     T.deep_eq(council(corvin), { ALRIC, MERRIT, SINJA }, "with the list it came with")
+    T.eq(lead.lcSheet.own, true, "the first lead's sheet is still theirs")
+    T.is_nil(lead.lcSheet.receivedAt, "and does not age")
+    T.eq(merrit.env.KART_Settings.lcSheet.own, false, "and is a received one for the new lead")
+
+    -- The lead comes back: a nickname that arrived meanwhile is added without a click.
+    RaidSim.Promote(sim, "Bramor")
+    lead.rcCouncilMembers = "Ricky;Merry;Late;Corvi3"
+    before = sheets()
+    RaidSim.As(bramor, function() bramor.KART.RC.OnRosterUpdate() end)
+    wait(10)
+    T.eq(sheets(), before + 1, "the returning lead sends once")
+    learn(CORVIN, "Corvi3")
+    wait(10)
+    T.eq(sheets(), before + 2, "and once more for a late nickname")
+    T.deep_eq(council(merrit), { ALRIC, MERRIT, SINJA, CORVIN }, "with the late player")
+
+    -- Handed over and not taken back: the raid ends, the sheet and its path stay.
+    RaidSim.Promote(sim, "Merrit")
+    RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
+    wait(10)
+    KARTTEST.SetGroupIsRaid(false)
+    RaidSim.As(bramor, function() bramor.KART.LC.ConsiderAutoSend() end)
+    T.truthy(lead.lcSheet and lead.lcSheet.council, "the first lead keeps the sheet after the raid")
+    T.eq(lead.kartCouncilActive, true, "and the council path")
+    KARTTEST.SetGroupIsRaid(true)
+
+    -- One changed field and it is the new lead's sheet, dropped with the raid.
+    RaidSim.As(bramor, function() bramor.KART.LC.ConsiderAutoSend() end)
+    RaidSim.As(merrit, function()
+        merrit.KART.LC.PublishSheet({ council = true, own = true, rules = 1 })
+    end)
+    wait(10)
+    T.eq(lead.lcSheet.rules, 1, "the new lead's change arrives")
+    T.eq(lead.lcSheet.own, false, "and the sheet is theirs")
+    KARTTEST.SetGroupIsRaid(false)
+    RaidSim.As(bramor, function() bramor.KART.LC.ConsiderAutoSend() end)
+    T.is_nil(lead.lcSheet, "a received sheet still ends with the raid")
+    KARTTEST.SetGroupIsRaid(true)
     RaidSim.Promote(sim, "Bramor")
 
     -- ===== The RC path -----------------------------------------------------------------------

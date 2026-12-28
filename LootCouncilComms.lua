@@ -1921,13 +1921,21 @@ local function SheetAccepted(sender)
     return SheetFrom(TransportGUID(sender))
 end
 
+-- A new lead forwards the stored sheet, so the client that wrote it hears its own
+-- text back. It stays that client's sheet: it still adds a late council name, and
+-- it survives the end of the raid. One changed field makes it the new lead's.
+local function IsOwnEcho(spec)
+    local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
+    return type(saved) == "table" and saved.own == true and SheetPayload(saved) == SheetPayload(spec)
+end
+
 local function OnSheet(payload, ctx)
     local test = KART.LCTest
     if test and test.Abort then test.Abort() end
     local spec = ParseSheet(payload)
     if not spec then return end
     if not SheetAccepted(ctx and ctx.sender) then return end
-    spec.own = false
+    spec.own = IsOwnEcho(spec)
     if not StoreSheet(spec) then return end
     -- The lead must not answer a sheet he just accepted. A raider does not
     -- record the roster: becoming lead later still has to forward this sheet.
