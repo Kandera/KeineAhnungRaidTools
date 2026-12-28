@@ -443,6 +443,13 @@ function RC.RequestAward(session, winnerName, response, ...)
         ml.Award(ml, session, winnerName, response, ...)
         return
     end
+    -- RC's "Award later" names no winner: the master looter stores the item and awards it another
+    -- time. That is their bag, so a council click does not decide it.
+    if not winnerName then
+        print((KART.L and KART.L.RC_AWARD_LATER_ML)
+            or "Only the master looter can use Award later.")
+        return
+    end
     if KASC.CommsRestricted() then
         print((KART.L and KART.L.RC_AWARD_RESTRICTED)
             or "Award relay blocked while addon comms are restricted.")
@@ -489,7 +496,8 @@ function RC.HandleAwardRequest(payload, ctx)
     if ctx.channel ~= "WHISPER" then return end
     local addon = RC.GetAddon()
     if not addon or not addon.isMasterLooter then return end
-    local session, winner, response = payload:match("^(%d+):(.*):(.+)$")
+    -- The answer text can hold a colon, a player name cannot.
+    local session, winner, response = payload:match("^(%d+):([^:]+):(.+)$")
     if not session then return end
     session = tonumber(session)
     local guid = Identity.ResolvePlayer(ctx.sender)

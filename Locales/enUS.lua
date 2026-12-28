@@ -224,6 +224,7 @@ KART.L_enUS = {
     RC_REASON_SEND = "Send",
     RC_REASON_RECEIVED = "|cff00ff00KART:|r %s is not ready: |cffffaa00%s|r",
     RC_AWARD_RESTRICTED = "|cffff0000KART:|r Cannot relay the award while addon communication is restricted.",
+    RC_AWARD_LATER_ML = "|cffff0000KART:|r Only RCLootCouncil's master looter can use Award later.",
     RC_NEED_ADDON = "|cffff0000KART:|r RCLootCouncil is not loaded — install it to use the RC companion.",
     RC_STATUS_DETECTED = "RCLootCouncil detected",
     RC_STATUS_MISSING = "Install RCLootCouncil.",
