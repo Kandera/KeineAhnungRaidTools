@@ -37,26 +37,6 @@ local function IsPlayer(name)
     return Identity.IsResolvedKey(theirs) and theirs == mine
 end
 
--- uniqueId, player level and specID change between the loot-table link and the
--- bag item that arrives in trade. Bonus ids (difficulty, variant) stay. Matching
--- the full string never cleared a live trade; matching itemID alone would tick
--- off the wrong copy of a duplicated drop.
-local NEUTRALIZE = "^item:(%d*):(%d*):(%d*):(%d*):(%d*):(%d*):(%d*):%d*:%d*:%d*:"
-local NEUTRALIZE_TO = "item:%1:%2:%3:%4:%5:%6:%7::::"
-
-local function Neutralized(link)
-    local s = KAUtil.GetItemString(link)
-    if not s then return nil end
-    return (s:gsub(NEUTRALIZE, NEUTRALIZE_TO):gsub(":+$", ""))
-end
-
-local function SameItem(a, b)
-    if not a or not b then return false end
-    if a == b then return true end
-    local sa, sb = Neutralized(a), Neutralized(b)
-    return sa ~= nil and sa == sb
-end
-
 -- RC counts sessions from 1 at every boss, so the number alone also names the untraded item of
 -- the boss before. RC swaps its loot table for an empty one when the session ends, and a
 -- re-award can still come: keep the last filled one. After a reload the newest row has to do.
@@ -79,7 +59,7 @@ end
 local function RemoveAward(store, session, link)
     local kept = {}
     for _, row in ipairs(store.items) do
-        local same = row.session == session and (not row.link or SameItem(row.link, link))
+        local same = row.session == session and (not row.link or KAUtil.SameItem(row.link, link))
         if not same then kept[#kept + 1] = row end
     end
     store.items = kept
@@ -248,7 +228,7 @@ function RC.HandleOwedIncomingLinks(links)
     for _, row in ipairs(store.items) do
         local received = false
         for i, link in ipairs(links) do
-            if not consumed[i] and SameItem(row.link, link) then
+            if not consumed[i] and KAUtil.SameItem(row.link, link) then
                 consumed[i] = true
                 received = true
                 break

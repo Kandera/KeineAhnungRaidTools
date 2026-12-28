@@ -3,7 +3,7 @@
 -- set of fault texts CallReported has already handed to the error handler, the chat
 -- gate bound at load, the chat lines SendChat is holding until that gate opens, and
 -- the report click token BeginHeldReport last issued for each channel.
-local MAJOR, MINOR = "KAUtil-1.0", 10
+local MAJOR, MINOR = "KAUtil-1.0", 11
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -185,6 +185,63 @@ end
 -- drops the bonus list cannot tell that base version from the drop either.
 function KAUtil.GetItemString(link)
     return KAUtil.IsRealItemLink(link) and link:match("|H(item:[^|]+)|h") or nil
+end
+
+-- uniqueID, linkLevel and specializationID change between the link of the loot list and the link
+-- of the same item in the bags or in the trade window. Bonus ids (difficulty, variant) stay.
+local NEUTRALIZE = "^item:(%d*):(%d*):(%d*):(%d*):(%d*):(%d*):(%d*):%d*:%d*:%d*:"
+local NEUTRALIZE_TO = "item:%1:%2:%3:%4:%5:%6:%7::::"
+
+-- The fields of a counted list, sorted: `count` entries of `width` fields from `at` on. nil when
+-- the string is too short for its count.
+local function SortedList(fields, at, count, width)
+    local list = {}
+    for i = 1, count do
+        local first = at + (i - 1) * width
+        if not fields[first + width - 1] then return nil end
+        list[i] = table.concat(fields, ":", first, first + width - 1)
+    end
+    table.sort(list)
+    return table.concat(list, ":"), at + count * width
+end
+
+-- Bonus ids and modifiers have no order that means anything, so two links of one item may list
+-- them differently. The bonus list is a field per id (raid log, 12.1.7) or one field with commas (B127).
+local BONUS_COUNT = 14
+local function Ordered(s)
+    local fields = {}
+    for field in (s .. ":"):gmatch("([^:]*):") do fields[#fields + 1] = field end
+    local at = BONUS_COUNT + 1
+    local bonus, modifiers
+    if (fields[at] or ""):find(",", 1, true) then
+        local ids = {}
+        for id in fields[at]:gmatch("[^,]+") do ids[#ids + 1] = id end
+        table.sort(ids)
+        bonus, at = table.concat(ids, ","), at + 1
+    else
+        bonus, at = SortedList(fields, at, tonumber(fields[BONUS_COUNT]) or 0, 1)
+    end
+    if not bonus then return s end
+    modifiers, at = SortedList(fields, at + 1, tonumber(fields[at]) or 0, 2)
+    if not modifiers then return s end
+    return table.concat({ table.concat(fields, ":", 1, math.min(BONUS_COUNT, #fields)), bonus, modifiers,
+        table.concat(fields, ":", at) }, "|")
+end
+
+local function Neutralized(link)
+    local s = KAUtil.GetItemString(link)
+    if not s then return nil end
+    return Ordered((s:gsub(NEUTRALIZE, NEUTRALIZE_TO):gsub(":+$", "")))
+end
+
+-- Whether two links are the same drop in the same variant, whatever the order of the lists.
+-- Comparing the full string never matches a loot link with its bag copy. Comparing the itemID
+-- alone takes the wrong variant.
+function KAUtil.SameItem(a, b)
+    if type(a) ~= "string" or type(b) ~= "string" then return false end
+    if a == b then return true end
+    local sa, sb = Neutralized(a), Neutralized(b)
+    return sa ~= nil and sa == sb
 end
 
 -- Iterates every complete item hyperlink found in text, in the order they appear. Matches

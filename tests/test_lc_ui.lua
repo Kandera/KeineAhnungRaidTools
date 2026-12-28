@@ -3072,6 +3072,9 @@ local ok, err = xpcall(function()
         reset()
         refill()
         RaidSim.As(alric, function()
+            -- Minimized in this very frame: the bar still has its name in the list.
+            alric.env.KART_Settings.lcPanelMin = false
+            alric.KART.LCPanel.Show()
             alric.env.KART_Settings.lcPanelMin = true
             alric.KART.LCPanel.Show()
             local window = alric.KART.LCPanel.Window()

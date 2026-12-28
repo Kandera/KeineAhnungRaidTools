@@ -1073,8 +1073,8 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(60)
     T.truthy(queued(chainEnc), "the encounter chain still stages on its last read")
     T.eq(#notices, chainSaid + 1, "events before staging leave one unclear line")
-    -- Eight chain reads and the 3/8/20 rescans after the last read stages. No event reads.
-    T.eq(chainWatch.drops(), 8 + 3, "events add no read while the chain reads eight times")
+    -- Eight chain reads, one by the open, and the 3/8/20 rescans. No event reads.
+    T.eq(chainWatch.drops(), 8 + 1 + 3, "events add no read while the chain reads eight times")
     chainWatch.restore()
 
     -- A single-drop read that returns nothing does not switch the net off.
@@ -1695,7 +1695,9 @@ local ok, err = xpcall(function()
         RaidSim.As(bramor, function()
             T.eq(bramor.KART.LCLoot.ReportSelf(plateKey), true, "the holder reports the exact copy")
             T.eq(bramor.KART.LCLoot.ReportSelf(fallbackKey), true, "the holder reports the tradable copy")
-            T.eq(bramor.KART.LCLoot.ReportSelf(axeKey), true, "the holder reports the weapon")
+            T.eq(bramor.KART.LCLoot.ReportSelf(axeKey), false, "a copy that cannot be traded is not reported")
+            T.eq(bramor.KART.LC.SendReport({ dropKey = axeKey, playerGUID = BRAMOR }), true,
+                "a report without a clock")
             T.eq(bramor.KART.LCLoot.ReportSelf(cloakKey), true, "the holder reports the partial clock")
         end)
         local reportState = merrit.KART.LC.State()
@@ -2339,7 +2341,9 @@ local ok, err = xpcall(function()
         RaidSim.As(bramor, function()
             T.eq(bramor.KART.LCLoot.ReportSelf(plateKey), true, "the holder reports the plate")
             T.eq(bramor.KART.LCLoot.ReportSelf(fingerKey), true, "the holder reports the ring")
-            T.eq(bramor.KART.LCLoot.ReportSelf(axeKey), true, "the holder reports the weapon")
+            T.eq(bramor.KART.LCLoot.ReportSelf(axeKey), false, "a copy that cannot be traded is not reported")
+            T.eq(bramor.KART.LC.SendReport({ dropKey = axeKey, playerGUID = BRAMOR }), true,
+                "a report without a clock")
         end)
         local tradeState = merrit.KART.LC.State()
         local plateHeld = merrit.KART.LCSession.Held(tradeState, plateKey)

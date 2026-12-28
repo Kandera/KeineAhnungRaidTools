@@ -1213,11 +1213,11 @@ local ok, err = xpcall(function()
     asBramor(function()
         local kept = bramor.KART.LC.State().tradeHanded
         T.eq(type(kept), "table", "the handoff is stored on the session")
-        T.eq(kept[reloadKey], true, "the stored handoff is the drop key")
+        T.eq(kept[reloadKey], SINJA, "the stored handoff names the receiver")
         KARTTEST.FireEvent("PLAYER_LOGOUT")
     end)
     local stored = bramor.env.KART_LCSession.byGuid[BRAMOR]
-    T.eq(stored and stored.session and stored.session.tradeHanded[reloadKey], true,
+    T.eq(stored and stored.session and stored.session.tradeHanded[reloadKey], SINJA,
         "logout keeps the handoff")
     asBramor(function()
         bramor.KART.LC.Reset()

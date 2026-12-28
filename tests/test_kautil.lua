@@ -31,6 +31,31 @@ T.eq(KAUtil.GetItemString(COMMA_BONUS),
     "item:249326::::::::80:268::14:8:11946,10390,12043,10255,1540,10879,11996:::::",
     "GetItemString keeps a comma-separated bonus list whole")
 
+-- SameItem: uniqueID, linkLevel and specializationID are left out of the compare, nothing else.
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub("::80:268:", ":7001:81:270:"))), true,
+    "SameItem ignores uniqueID, level and specialization")
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub("11996", "11997"))), false, "SameItem keeps the bonus ids")
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub(":14:8:", ":15:8:"))), false, "SameItem keeps the context")
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub("249326", "249327"))), false, "SameItem keeps the item id")
+local function itemLink(tail) return "|cffa335ee|Hitem:270168::::::::90:250::6:" .. tail .. "|h[Ring]|h|r" end
+local MODS = itemLink("3:6652:13335:13848:2:28:7359:9:80:::::")
+T.eq(KAUtil.SameItem(MODS, itemLink("3:13848:6652:13335:2:28:7359:9:80:::::")), true, "bonus ids in any order")
+T.eq(KAUtil.SameItem(MODS, itemLink("3:6652:13335:13848:2:9:80:28:7359")), true,
+    "modifiers in any order, without the empty end")
+T.eq(KAUtil.SameItem(COMMA_BONUS, (COMMA_BONUS:gsub("11946,10390", "10390,11946"))), true,
+    "a comma list in any order")
+T.eq(KAUtil.SameItem(MODS, itemLink("3:6652:13335:13848:2:28:80:9:7359")), false, "a modifier keeps its value")
+T.eq(KAUtil.SameItem(MODS, itemLink("3:6652:13335:28:2:13848:7359:9:80")), false,
+    "a bonus id is not a modifier")
+T.eq(KAUtil.SameItem(itemLink("5:6652:13335"), itemLink("5:13335:6652")), false,
+    "too few bonus ids for the count are compared as they stand")
+T.eq(KAUtil.SameItem(itemLink("5:6652:13335"), itemLink("5:6652:13335:::")), true, "and still match themselves")
+T.eq(KAUtil.SameItem(itemLink("1:6652:2:28:7359:9"), itemLink("1:6652:2:9:7359:28")), false,
+    "so are too few modifiers")
+T.eq(KAUtil.SameItem(COMMA_BONUS, nil), false, "SameItem of nothing is false")
+T.eq(KAUtil.SameItem(nil, nil), false, "SameItem of two missing links is false")
+T.eq(KAUtil.SameItem("|cff00ff00A|r", "|cff00ff00B|r"), false, "SameItem of two non-links is false")
+
 -- EachItemLink -------------------------------------------------------------------------
 local function collectLinks(text)
     local out = {}

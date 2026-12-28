@@ -88,10 +88,17 @@ end
 -- their own slots, the person receiving it from the partner's.
 -- Bags, as a flat list of item links per bag. Empty by default, which is the honest state for
 -- everybody except whoever is holding an item they have not handed over yet.
+-- KARTTEST.bagsOf gives each client its own bags, by player GUID. While it is set, a client
+-- without an entry has empty bags.
 KARTTEST.bags = {}
+KARTTEST.bagsOf = nil
+local function BagsNow()
+    if KARTTEST.bagsOf then return KARTTEST.bagsOf[UnitGUID("player")] or {} end
+    return KARTTEST.bags
+end
 _G.C_Container = {
-    GetContainerNumSlots     = function(bag) return #(KARTTEST.bags[bag] or {}) end,
-    GetContainerItemLink     = function(bag, slot) return (KARTTEST.bags[bag] or {})[slot] end,
+    GetContainerNumSlots     = function(bag) return #(BagsNow()[bag] or {}) end,
+    GetContainerItemLink     = function(bag, slot) return (BagsNow()[bag] or {})[slot] end,
     PickupContainerItem      = function() end,
     -- Nil unless a test sets KARTTEST.bagBound[bag][slot]. "missing" is a
     -- container table with no isBound field. Any other value is that field,
@@ -2519,8 +2526,8 @@ end
 local function CopyIndex(bag, slot, link)
     local n = 0
     for b = 0, 4 do
-        for s = 1, #(KARTTEST.bags[b] or {}) do
-            if (KARTTEST.bags[b] or {})[s] == link then
+        for s = 1, #(BagsNow()[b] or {}) do
+            if (BagsNow()[b] or {})[s] == link then
                 n = n + 1
                 if b == bag and s == slot then return n end
             end
@@ -2531,7 +2538,7 @@ end
 
 _G.C_TooltipInfo = {
     GetBagItem = function(bag, slot)
-        local link = (KARTTEST.bags[bag] or {})[slot]
+        local link = (BagsNow()[bag] or {})[slot]
         if not link then return nil end
         local it = itemOf(link)
         local lines = { { leftText = it and it.name or link } }

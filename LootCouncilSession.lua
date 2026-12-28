@@ -695,7 +695,7 @@ local function FreshCarry(carry, now, skipId)
     local out = {}
     for i = 1, #carry do
         local entry = carry[i]
-        if type(entry) == "table" and entry.handed ~= true and entry.sessionId ~= skipId then
+        if type(entry) == "table" and entry.handed ~= entry.winnerGUID and entry.sessionId ~= skipId then
             local kept = CarryEntry(entry, now)
             if kept then out[#out + 1] = kept end
         end
