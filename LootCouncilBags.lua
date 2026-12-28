@@ -155,6 +155,7 @@ function Bags.Command()
         -- A kill can have opened its session while the window was up.
         local late = loot.BagsRefusal()
         if late then return Say(late) end
-        loot.OpenBags(chosen)
+        local ok, failed = loot.OpenBags(chosen)
+        if not ok then Say(string.format(KART.L.LC_LOOT_FAILED, tostring(failed))) end
     end)
 end

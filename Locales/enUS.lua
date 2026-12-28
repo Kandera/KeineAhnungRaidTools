@@ -657,6 +657,7 @@ KART.L_enUS = {
     LC_LOOT_NONE = "No tradable council item in your bags.",
     LC_LOOT_LEAD = "/kart loot is for the raid leader, in a raid group.",
     LC_LOOT_SESSION = "A council session is still open. End it first.",
+    LC_LOOT_FAILED = "The session did not open (%s). Try /kart loot again.",
     LC_LOOT_LOCKED = "The chat is locked by the fight. Try /kart loot again afterwards.",
     LC_COUNCIL_OFF = "The council is switched off.",
     LC_SET_PATH = "Use KART's loot council for this raid",

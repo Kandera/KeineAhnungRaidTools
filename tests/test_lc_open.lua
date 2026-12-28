@@ -738,6 +738,37 @@ local function HalfGuild(helm)
     guildmates(0)
 end
 
+-- Six drops go to three raiders, are traded and end in the history.
+local function DealOut(keys, links, tag)
+    local bramor, corvin = by.Bramor, by.Corvin
+    local receiver = {}
+    local raiders = { by.Alric, by.Sinja, by.Merrit }
+    for i, key in ipairs(keys) do
+        receiver[key] = raiders[(i - 1) % 3 + 1]
+        decide(receiver[key], corvin, key)
+    end
+    local left = { unpack(links) }
+    for _, raider in ipairs(raiders) do
+        local given = trade(bramor, raider)
+        T.eq(#given, 2, tag .. ": two items go to " .. raider.name)
+        for _, link in ipairs(given) do
+            for i = #left, 1, -1 do
+                if left[i] == link then table.remove(left, i) break end
+            end
+        end
+        carries(bramor, unpack(left))
+    end
+    T.eq(#left, 0, tag .. ": nothing stays behind")
+    for _, key in ipairs(keys) do
+        T.eq(rowStatus(bramor, key), "handed", tag .. ": handed over")
+    end
+    T.eq(endClick(bramor), true, tag .. ": the lead ends it without a question")
+    onEveryClient(nil, tag .. ", ended")
+    for _, key in ipairs(keys) do
+        T.eq(inHistory(corvin, key, receiver[key].name), true, tag .. ": in the history")
+    end
+end
+
 -- The timing of real mythic kills: every roll starts in one second, 1 to 6 s after the
 -- kill, up to six at once with two equal items, and the bags fill about 2 s later.
 local function MythicKill(ring, helm)
@@ -752,7 +783,8 @@ local function MythicKill(ring, helm)
     KARTTEST.bagTradeTime = {}
     for _, link in ipairs(links) do KARTTEST.bagTradeTime[link] = 7200 end
 
-    for enc, delay in pairs({ [3429] = 1, [3492] = 6 }) do
+    for _, delay in ipairs({ 1, 6 }) do
+        local enc = 3490 + delay
         local tag = "rolls " .. delay .. " s after the kill"
         fresh()
         carries(bramor)
@@ -781,7 +813,7 @@ local function MythicKill(ring, helm)
         -- The game lets one message a second through: twelve for six holders and their times.
         settle(12)
 
-        local keys, receiver = {}, {}
+        local keys = {}
         for key, drop in pairs(state(corvin).drops) do
             keys[#keys + 1] = key
             local hold = corvin.KART.LCSession.Held(state(corvin), key)
@@ -790,31 +822,8 @@ local function MythicKill(ring, helm)
         end
         T.eq(#keys, 6, tag .. ": six drops")
         table.sort(keys)
-        local raiders = { by.Alric, by.Sinja, by.Merrit }
-        for i, key in ipairs(keys) do
-            receiver[key] = raiders[(i - 1) % 3 + 1]
-            decide(receiver[key], corvin, key)
-        end
-        local left = { unpack(links) }
-        for _, raider in ipairs(raiders) do
-            local given = trade(bramor, raider)
-            T.eq(#given, 2, tag .. ": two items go to " .. raider.name)
-            for _, link in ipairs(given) do
-                for i = #left, 1, -1 do
-                    if left[i] == link then table.remove(left, i) break end
-                end
-            end
-            carries(bramor, unpack(left))
-        end
-        T.eq(#left, 0, tag .. ": nothing stays behind")
-        for _, key in ipairs(keys) do
-            T.eq(rowStatus(bramor, key), "handed", tag .. ": handed over")
-        end
-        T.eq(endClick(bramor), true, tag .. ": the lead ends it without a question")
-        onEveryClient(nil, tag .. ", ended")
-        for _, key in ipairs(keys) do
-            T.eq(inHistory(corvin, key, receiver[key].name), true, tag .. ": in the history")
-        end
+        -- What follows no longer depends on the kill's timing, so one run is enough.
+        if delay == 6 then DealOut(keys, links, tag) end
     end
     KARTTEST.bagsOf = nil
 end
@@ -923,6 +932,13 @@ local function BagLoot(ring, helm, mount)
     locked = false
     settle(5)
     T.is_nil(current(bramor), "and nothing opens later by itself")
+
+    loot(bramor)
+    local broadcast = bramor.KART.LC.Broadcast
+    bramor.KART.LC.Broadcast = function() return false, "sheet" end
+    openIt()
+    bramor.KART.LC.Broadcast = broadcast
+    T.eq(said("Bramor", "Die Session ist nicht aufgegangen (sheet)"), 1, "a failed open is told")
 
     loot(bramor)
     for i = 1, 3 do click(bramor, function(K) return K.LCBags.Row(i) end) end
