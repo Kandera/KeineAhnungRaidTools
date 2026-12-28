@@ -1965,6 +1965,16 @@ function LC.Writer()
     return SheetWriter()
 end
 
+-- False only for someone who is certainly not in the group. A unit whose GUID
+-- cannot be read, as on a loading screen, may be that person.
+function LC.InGroup(guid)
+    for unit in KAUtil.EachGroupUnit() do
+        local have = UnitGUID(unit)
+        if type(have) ~= "string" or have == guid then return true end
+    end
+    return false
+end
+
 function LC.Reset()
     if KART.LCTrade and KART.LCTrade.CarryInstall then KART.LCTrade.CarryInstall(nil) end
     sessions = {}

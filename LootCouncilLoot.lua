@@ -618,10 +618,13 @@ local function Prune()
     queue = alive
 end
 
--- The open session that keeps the next kill waiting.
+-- The open session that keeps the next kill waiting. Only its writer can end
+-- it, so one whose writer has left the group keeps nothing waiting. An officer
+-- who holds the pen and is still here does.
 local function OpenSession()
     local state = LC.State()
     if not state or not state.sessionId or state.closed then return nil end
+    if state.writer and not LC.InGroup(state.writer) then return nil end
     return state
 end
 
