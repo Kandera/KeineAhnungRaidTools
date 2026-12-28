@@ -412,19 +412,43 @@ local ok, err = xpcall(function()
     T.eq(waiting(bramor), 0, "a five-man kill does not wait either")
 
     kill(3310, { mount })
+    settle(3)
     KARTTEST.inGuildGroup = false
     kill(3309, { helm })
     -- The same boss again: the game still sends history for it.
     kill(3310, { helm })
     T.eq(rolls(helm), 0, "outside the guild nobody rolls for the raid leader")
     everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3310)
+    settle(30)
     KARTTEST.inGuildGroup = true
+    everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3309)
     everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3310)
     settle(30)
     onEveryClient(nil, "a kill outside the guild")
     T.eq(waiting(bramor), 0, "a kill outside the guild does not wait either")
-    T.eq(said("Bramor", "Keine Council-Session für diesen Kill"), 1, "the lead hears why, once")
+    T.eq(said("Bramor", "Keine Council-Session für diesen Kill"), 2, "the lead hears why for each kill")
     T.eq(said("Alric", "No council session"), 0, "and nobody else hears about it")
+
+    -- The guild answer comes from the server and can lag behind the kill.
+    for _, gap in ipairs({ 1, 20 }) do
+        fresh()
+        KARTTEST.inGuildGroup = false
+        local lagged = kill(3330, { helm })
+        settle(gap)
+        KARTTEST.inGuildGroup = true
+        settle(8)
+        onEveryClient(lagged, "the guild answer comes " .. gap .. " s after the kill")
+        T.eq(said("Bramor", "Keine Council-Session"), 0, "and nothing is reported skipped")
+    end
+    -- And a yes at the kill is enough, whatever the next answer is.
+    fresh()
+    local list = { { lootListID = 1, itemHyperlink = helm } }
+    kill(3332, {})
+    KARTTEST.inGuildGroup = false
+    KARTTEST.encounterDrops[3332] = list
+    settle(30)
+    T.eq(waiting(bramor), 1, "a kill of the guild raid stays")
+    T.eq(said("Bramor", "Keine Council-Session"), 0, "and is not reported skipped")
 
     -- ===== A kill that waits, and the group changes =====================================
     fresh()

@@ -266,8 +266,8 @@ local function RaidGUIDs()
 end
 
 -- Why the raid leader does not collect this group's council loot, or nil when
--- he does. The kill, his own roll and everyone else's pass all ask here, so a
--- session cannot open for loot nobody collects, nor the other way round.
+-- he does. His own roll and everyone else's pass ask here. The kill asks the
+-- same three questions, but takes its time over the guild (TryRead).
 local function NotCollected()
     local L = KART.L or {}
     if not IsInRaid() then return L.LC_PASS_NOT_RAID or "raid" end
@@ -318,12 +318,25 @@ local function NoteMissing(killKey, count)
     print("|cff00ff00KART:|r " .. string.format(label, count))
 end
 
-local function TryRead(encounterID, killedAt, attempt)
+-- One line for every kill that opens no session, unlike the waits above.
+local function SkipKill(kill)
+    if reading == kill then reading = nil end
+    local L = KART.L
+    if not L or type(L.LC_KILL_SKIPPED) ~= "string" then return end
+    print("|cff00ff00KART:|r " .. string.format(L.LC_KILL_SKIPPED, L.LC_PASS_NOT_GUILD))
+end
+
+-- The guild answer can lag behind the kill: the server sends it
+-- (GUILD_PARTY_STATE_UPDATED, Event.lua:688). Every read asks again until it was
+-- yes once, and only the last read drops the kill.
+local function TryRead(kill, attempt)
+    local encounterID, killedAt = kill.encounterID, kill.killedAt
     chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
-    local raw = ReadDrops(encounterID)
+    kill.guild = kill.guild or IsInGuildGroup()
+    local last = attempt + 1 >= READS
+    local raw = kill.guild and ReadDrops(encounterID)
     if raw and #raw > 0 then
-        local last = attempt + 1 >= READS
         local rows, unclear, missing = Classify(raw, last)
         -- A known list is staged once, even when every row is outside the council.
         -- nil means a row is not loaded yet, so the same kill is read again.
@@ -334,12 +347,12 @@ local function TryRead(encounterID, killedAt, attempt)
             return
         end
     end
-    local nextAttempt = attempt + 1
-    if nextAttempt >= READS then return end
+    if last then
+        if not kill.guild then SkipKill(kill) end
+        return
+    end
     chained[KillKey(encounterID, killedAt)] = true
-    After(math.min(1 + nextAttempt, 4), function()
-        TryRead(encounterID, killedAt, nextAttempt)
-    end)
+    After(math.min(2 + attempt, 4), function() TryRead(kill, attempt + 1) end)
 end
 
 local function OnEncounterEnd(encounterID, _, _, _, success)
@@ -348,15 +361,9 @@ local function OnEncounterEnd(encounterID, _, _, _, success)
     -- A late history event of this kill must not land on an earlier kill of
     -- the same boss, which is what LFR after the raid would do.
     reading = nil
-    if not AmWriter() then return end
-    local why = NotCollected()
-    if why then
-        if IsInRaid() and IsInInstance() then TellOnce("kill", "LC_KILL_SKIPPED", why) end
-        return
-    end
-    local killedAt = GetServerTime()
-    reading = { encounterID = encounterID, killedAt = killedAt }
-    TryRead(encounterID, killedAt, 0)
+    if not AmWriter() or not IsInRaid() or not IsInInstance() then return end
+    reading = { encounterID = encounterID, killedAt = GetServerTime() }
+    TryRead(reading, 0)
 end
 
 local function HolderGUID()
@@ -508,7 +515,8 @@ end
 -- started again.
 local function ReadUnstaged(encounterID, killedAt)
     if chained[KillKey(encounterID, killedAt)] then return end
-    TryRead(encounterID, killedAt, 0)
+    -- Every other kill KilledAtFor knows is staged.
+    if reading and reading.killedAt == killedAt then TryRead(reading, 0) end
 end
 
 local function OnHistoryDrop(encounterID, lootListID)
