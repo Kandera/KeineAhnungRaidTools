@@ -24,7 +24,8 @@ local AceComm = LibStub("AceComm-3.0")
 -- so a client that is off stores the sheet and registers no council traffic.
 -- The hidden frame restores the saved session on login and on a UI reload,
 -- and writes it on PLAYER_LOGOUT. That restore does not ask, does not send
--- LC_ACTIVE, and does not answer HELLO.
+-- LC_ACTIVE, and does not answer HELLO. A waiting kill may open its session
+-- three seconds later (LCLoot.Start).
 
 local PREFIX = "KARTCL"
 local BULK = "KARTCLB"
@@ -697,6 +698,13 @@ end
 local function NoteSession(ev, ok, reason)
     if not ok or reason == "dup" then return end
     if type(ev) ~= "table" then return end
+    -- Here and not in ApplyOrdered: the end has to be on the wire before the
+    -- open that follows it. Only the client with the waiting kill opens one.
+    if ev.kind == "CL_ENDED" then
+        local loot = KART.LCLoot
+        if loot and loot.Start then loot.Start() end
+        return
+    end
     if ev.kind == "CL_OPENED" then
         local id = Guid(ev.sessionId)
         if id and not geared[id] then
@@ -713,6 +721,8 @@ end
 
 -- One trailing refresh for a burst. An open in the burst still opens; an end
 -- still closes the vote window. A later answer does not cancel either.
+-- A waiting kill opens right behind the end of the session before it, so an end
+-- closes the window first, unless the session that is current now has ended.
 local pokeEpoch = 0
 local sawOpen, sawEnd = false, false
 
@@ -727,8 +737,11 @@ local function FireWindows()
         if windows.RefreshShown then windows.RefreshShown() end
         return
     end
+    local state = LC.State()
+    local over = not state or state.closed == true
+    if ended and open and not over and windows.OnEnd then windows.OnEnd() end
     if open and windows.OnOpen then windows.OnOpen() end
-    if ended and windows.OnEnd then windows.OnEnd() end
+    if ended and over and windows.OnEnd then windows.OnEnd() end
     if windows.RefreshShown then windows.RefreshShown() end
 end
 
@@ -1955,6 +1968,16 @@ KASC:RegisterMessage("KA_SHEET", { payload = true, group = true }, OnSheet)
 
 function LC.Writer()
     return SheetWriter()
+end
+
+-- False only for someone who is certainly not in the group. A unit whose GUID
+-- cannot be read, as on a loading screen, may be that person.
+function LC.InGroup(guid)
+    for unit in KAUtil.EachGroupUnit() do
+        local have = UnitGUID(unit)
+        if type(have) ~= "string" or have == guid then return true end
+    end
+    return false
 end
 
 function LC.Reset()

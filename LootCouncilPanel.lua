@@ -585,6 +585,8 @@ function Panel.Hand(guid)
     local me = UnitGUID("player")
     if not AmWriter(state) or guid == me then return false end
     if not state.raid or not state.raid[guid] then return false end
+    -- The menu can stay open while that person leaves.
+    if state.test ~= true and not LC.InGroup(guid) then return false end
     return LC.Broadcast({
         kind = "CL_WRITER",
         logNo = (state.logNo or 0) + 1,
@@ -1655,12 +1657,15 @@ local function PaintHands(state)
     HideRest(handPool, #list)
 end
 
+-- The raid list is the one from the kill. Someone who has left since cannot
+-- write, and nobody could take the lead back from them. The solo test's
+-- raiders are not in a group.
 local function PenGroups(state)
     local council, rest = {}, {}
     local raid = state and state.raid or {}
     local me = UnitGUID("player")
     for guid in pairs(raid) do
-        if guid ~= me then
+        if guid ~= me and (state.test == true or LC.InGroup(guid)) then
             if LC and LC.InSessionCouncil and LC.InSessionCouncil(guid, state) then
                 council[#council + 1] = guid
             else

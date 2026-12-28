@@ -10,11 +10,12 @@ local KAUtil = LibStub("KAUtil-1.0")
 local KASC = LibStub("KASC-1.0")
 
 -- The kill's drop list, the queue, and the Blizzard roll.
--- ENCOUNTER_END on a kill reads C_LootHistory. The distributor numbers council
--- drops and queues the kill. Nothing here opens a session by itself.
+-- ENCOUNTER_END on a kill reads C_LootHistory until the list stands still. The
+-- distributor numbers council drops, queues the kill and opens its session. A kill
+-- that finds a session still open waits, and opens when that one ends.
 -- START_LOOT_ROLL never opens one and never writes a council answer.
--- The item holder rolls Need, then Transmog, then Greed, and only inside a
--- guild instance. Transmog replaces the Greed button. The holder never Passes.
+-- The item holder rolls Need, then Transmog, then Greed, and only in a
+-- guild raid instance. Transmog replaces the Greed button. The holder never Passes.
 -- Everyone else passes only when every safety check holds. One line names
 -- the reason, once per kill.
 -- No visible frame. The listener registers only while the switch is on.
@@ -23,7 +24,8 @@ local KASC = LibStub("KASC-1.0")
 -- LOOT_HISTORY_UPDATE_ENCOUNTER reads the kill's list the same way.
 -- An event only reads earlier. The timers below always run as the net.
 -- Waiting kills are saved with the session on logout. A reload arms one
--- three-second read when a winner is still missing, and only for the distributor.
+-- three-second read when a winner is still missing, and only for the distributor,
+-- and one three-second start when a kill is waiting.
 
 local TTL = 3 * 3600
 local READS = 8
@@ -45,6 +47,15 @@ local warned = false
 local pending = {}
 local rolledByMe = {}
 local reading
+-- The last kill of each encounter, also one the council does not collect. The game
+-- keeps one list per encounter, and it is that kill's.
+local lastKill = {}
+-- The rows an encounter's list already had at its pull, by RowID.
+local atPull = {}
+-- Why a waiting kill did not open. Each reason is told once, until one opens.
+local waitTold = {}
+-- The retry under the chat lock is running.
+local lockTimer = false
 -- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
 local chained = {}
 -- Kills whose missing-drops line is already in chat. A kill that queues nothing
@@ -75,6 +86,13 @@ local function ItemID(link)
     return tonumber(link:match("item:(%d+)"))
 end
 
+-- A secret id must not reach the loot-history readers. Their arguments are
+-- AllowedWhenUntainted (LootHistoryDocumentation.lua.annotated.lua:46 and :61).
+local function PlainNumber(value)
+    if KAUtil.IsSecret(value) or type(value) ~= "number" then return nil end
+    return value
+end
+
 local function WinnerGUID(row)
     local winner = row and row.winner
     if type(winner) ~= "table" then return nil end
@@ -87,6 +105,40 @@ local function ReadDrops(encounterID)
     local ok, drops = pcall(C_LootHistory.GetSortedDropsForEncounter, encounterID)
     if not ok or type(drops) ~= "table" then return nil end
     return drops
+end
+
+-- The same drop has the same id, item and roll start. The start is only compared
+-- for equality: its unit is not documented (LootHistoryDocumentation.lua:159).
+-- nil when one of them cannot be read. Such a row always counts as new, because
+-- nobody says that an id is never used again for a later kill.
+local function RowID(row)
+    local id = row and PlainNumber(row.lootListID)
+    local item = row and ItemID(row.itemHyperlink)
+    local start = row and PlainNumber(row.startTime)
+    if not id or not item or not start or start == 0 then return nil end
+    return id .. ":" .. item .. ":" .. start
+end
+
+-- What the list shows at the pull belongs to an earlier kill of that boss.
+local function OnEncounterStart(encounterID)
+    encounterID = PlainNumber(encounterID)
+    if not encounterID then return end
+    local raw, seen = ReadDrops(encounterID) or {}, {}
+    for i = 1, #raw do
+        local id = RowID(raw[i])
+        if id then seen[id] = true end
+    end
+    atPull[encounterID] = seen
+end
+
+-- The rows of the last kill. Empty while the game still shows the earlier one.
+local function OwnRows(encounterID)
+    local raw, seen, own = ReadDrops(encounterID) or {}, atPull[encounterID] or {}, {}
+    for i = 1, #raw do
+        local id = RowID(raw[i])
+        if not id or not seen[id] then own[#own + 1] = raw[i] end
+    end
+    return own
 end
 
 -- Rows this kill will number. promote is the last read: an unknown bind is
@@ -177,19 +229,12 @@ local function KillKey(encounterID, killedAt)
     return tostring(encounterID) .. ":" .. tostring(killedAt)
 end
 
--- A secret id must not reach the loot-history readers. Their arguments are
--- AllowedWhenUntainted (LootHistoryDocumentation.lua.annotated.lua:46 and :61).
-local function PlainNumber(value)
-    if KAUtil.IsSecret(value) or type(value) ~= "number" then return nil end
-    return value
-end
-
 -- The event carries an encounter id only. The kill clock is the one this
 -- client already stored for that encounter.
 local function KilledAtFor(encounterID)
-    if reading and reading.encounterID == encounterID then
-        return reading.killedAt
-    end
+    local kill = lastKill[encounterID]
+    if kill then return kill.killedAt end
+    -- Loaded from before a reload.
     if openKill and openKill.encounterID == encounterID then
         return openKill.killedAt
     end
@@ -245,6 +290,9 @@ end
 
 local function Rescan(encounterID, killedAt)
     if not AmWriter() then return end
+    -- The boss died again since, so the list is the later kill's.
+    local latest = lastKill[encounterID]
+    if latest and latest.killedAt ~= killedAt then return end
     local kill = FindKill(encounterID, killedAt)
     if not kill then return end
     local raw = ReadDrops(encounterID)
@@ -259,6 +307,17 @@ local function RaidGUIDs()
         if type(guid) == "string" and guid ~= "" then out[#out + 1] = guid end
     end
     return out
+end
+
+-- Why the raid leader does not collect this group's council loot, or nil when
+-- he does. His own roll and everyone else's pass ask here. The kill asks the
+-- same three questions, but takes its time over the guild (TryRead).
+local function NotCollected()
+    local L = KART.L or {}
+    if not IsInRaid() then return L.LC_PASS_NOT_RAID or "raid" end
+    if not IsInGuildGroup() then return L.LC_PASS_NOT_GUILD or "guild" end
+    if not IsInInstance() then return L.LC_PASS_NOT_INSTANCE or "instance" end
+    return nil
 end
 
 local function Stage(encounterID, killedAt, rows)
@@ -279,6 +338,20 @@ local function Stage(encounterID, killedAt, rows)
         local delay = RESCAN[i]
         After(delay, function() Rescan(encounterID, killedAt) end)
     end
+    LCLoot.Start()
+end
+
+-- A name is chat text. Its "|" must not start a code.
+local function Plain(name)
+    return (tostring(name):gsub("|", "||"))
+end
+
+-- The chat line of a refused start. key keeps a repeat of the same reason quiet.
+local function TellOnce(key, labelKey, ...)
+    local label = KART.L and KART.L[labelKey]
+    if type(label) ~= "string" or waitTold[key] then return end
+    waitTold[key] = true
+    print("|cff00ff00KART:|r " .. string.format(label, ...))
 end
 
 local function NoteUnclear(ids)
@@ -294,37 +367,62 @@ local function NoteMissing(killKey, count)
     print("|cff00ff00KART:|r " .. string.format(label, count))
 end
 
-local function TryRead(encounterID, killedAt, attempt)
+-- One line for every kill that opens no session, unlike the waits above.
+local function SkipKill(kill)
+    if reading == kill then reading = nil end
+    local L = KART.L
+    if not L or type(L.LC_KILL_SKIPPED) ~= "string" then return end
+    print("|cff00ff00KART:|r " .. string.format(L.LC_KILL_SKIPPED, L.LC_PASS_NOT_GUILD))
+end
+
+-- The guild answer can lag behind the kill: the server sends it
+-- (GUILD_PARTY_STATE_UPDATED, Event.lua:688). Every read asks again until it was
+-- yes once, and only the last read drops the kill.
+-- The drops are fixed once the kill is staged, so a list has to show the same
+-- number of rows twice in a row first. The last read takes what is there.
+local function TryRead(kill, attempt)
+    local encounterID, killedAt = kill.encounterID, kill.killedAt
     chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
-    local raw = ReadDrops(encounterID)
-    if raw and #raw > 0 then
-        local last = attempt + 1 >= READS
+    -- All three questions again: a yes outside is about the next group.
+    kill.guild = kill.guild or not NotCollected()
+    local last = attempt + 1 >= READS
+    local raw = OwnRows(encounterID)
+    local settled = #raw == kill.count or last
+    kill.count = #raw
+    if kill.guild and settled and #raw > 0 then
         local rows, unclear, missing = Classify(raw, last)
         -- A known list is staged once, even when every row is outside the council.
         -- nil means a row is not loaded yet, so the same kill is read again.
         if rows then
             NoteUnclear(unclear)
             NoteMissing(KillKey(encounterID, killedAt), missing)
+            -- Before Stage, which can open the session. A list without council
+            -- drops is not staged, so a later event may still read it again.
+            kill.staged = #rows > 0
             Stage(encounterID, killedAt, rows)
             return
         end
     end
-    local nextAttempt = attempt + 1
-    if nextAttempt >= READS then return end
+    if last then
+        if not kill.guild then SkipKill(kill) end
+        return
+    end
     chained[KillKey(encounterID, killedAt)] = true
-    After(math.min(1 + nextAttempt, 4), function()
-        TryRead(encounterID, killedAt, nextAttempt)
-    end)
+    After(math.min(2 + attempt, 4), function() TryRead(kill, attempt + 1) end)
 end
 
 local function OnEncounterEnd(encounterID, _, _, _, success)
     warned = false
     if success ~= 1 or type(encounterID) ~= "number" then return end
-    if not AmWriter() then return end
-    local killedAt = GetServerTime()
-    reading = { encounterID = encounterID, killedAt = killedAt }
-    TryRead(encounterID, killedAt, 0)
+    -- A late history event of this kill must not land on an earlier kill of
+    -- the same boss, which is what LFR after the raid would do.
+    reading = nil
+    local kill = { encounterID = encounterID, killedAt = GetServerTime() }
+    lastKill[encounterID] = kill
+    if not AmWriter() or not IsInRaid() or not IsInInstance() then return end
+    reading = kill
+    TryRead(reading, 0)
 end
 
 local function HolderGUID()
@@ -353,7 +451,8 @@ end
 local function PassReason(holderGUID)
     local L = KART.L or {}
     if not KART_Settings or KART_Settings.lcAutoPass ~= true then return L.LC_PASS_OFF end
-    if not IsInGuildGroup() then return L.LC_PASS_NOT_GUILD end
+    local none = NotCollected()
+    if none then return none end
     local token = HolderToken(holderGUID)
     if not token then return L.LC_PASS_HOLDER_UNKNOWN end
     if not UnitIsConnected(token) then return L.LC_PASS_HOLDER_OFFLINE end
@@ -399,7 +498,7 @@ function LCLoot.Decide(rollID)
     end
     if could ~= true then return end
     if UnitIsGroupLeader("player") then
-        if not IsInGuildGroup() or not IsInInstance() then return end
+        if NotCollected() then return end
         local _, _, _, _, _, canNeed, canGreed, _, _, _, _, _, canTransmog =
             GetLootRollItemInfo(rollID)
         -- GroupLootFrame.lua:194-198. canTransmog hides Greed, so Greed is
@@ -475,7 +574,8 @@ end
 -- started again.
 local function ReadUnstaged(encounterID, killedAt)
     if chained[KillKey(encounterID, killedAt)] then return end
-    TryRead(encounterID, killedAt, 0)
+    -- Any other kill is staged, was opened before, or is not the council's.
+    if reading and reading.killedAt == killedAt and not reading.staged then TryRead(reading, 0) end
 end
 
 local function OnHistoryDrop(encounterID, lootListID)
@@ -513,13 +613,20 @@ local function OnHistoryEncounter(encounterID)
     ReadUnstaged(encounterID, killedAt)
 end
 
+local function StartSoon(delay)
+    if #queue == 0 then return end
+    After(delay, function() LCLoot.Start() end)
+end
+
 local function OnEvent(_, event, ...)
     if event == "ENCOUNTER_END" or event == "START_LOOT_ROLL" then
         local test = KART.LCTest
         if test and test.Abort then test.Abort() end
     end
     if not CouncilOn() then return end
-    if event == "ENCOUNTER_END" then
+    if event == "ENCOUNTER_START" then
+        OnEncounterStart(...)
+    elseif event == "ENCOUNTER_END" then
         OnEncounterEnd(...)
     elseif event == "START_LOOT_ROLL" then
         OnRoll(...)
@@ -531,15 +638,25 @@ local function OnEvent(_, event, ...)
         OnHistoryDrop(...)
     elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
         OnHistoryEncounter(...)
+    elseif event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LEADER_CHANGED"
+        or event == "GUILD_PARTY_STATE_UPDATED" then
+        -- The writer of the open session left, the lead came back, or the server
+        -- answered whether this is a guild group.
+        StartSoon(1)
     end
 end
 
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", OnEvent)
 
-local LOOT_EVENTS = { "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL" }
+-- GROUP_ROSTER_UPDATE is Event.lua:669, GUILD_PARTY_STATE_UPDATED is Event.lua:688,
+-- PARTY_LEADER_CHANGED is Event.lua:1022.
+local LOOT_EVENTS = {
+    "ENCOUNTER_START", "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL",
+    "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED", "GUILD_PARTY_STATE_UPDATED",
+}
 -- Event.lua:914-915. RegisterEvent throws on a name this client does not know,
--- so each new name is its own pcall. The four events above stay plain.
+-- so each new name is its own pcall. The events above stay plain.
 local HISTORY_EVENTS = { "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_UPDATE_ENCOUNTER" }
 
 local function BindHistory(on)
@@ -574,9 +691,14 @@ local function Prune()
     queue = alive
 end
 
-local function SessionOpen()
+-- The open session that keeps the next kill waiting. Only its writer can end
+-- it, so one whose writer has left the group keeps nothing waiting. An officer
+-- who holds the pen and is still here does.
+local function OpenSession()
     local state = LC.State()
-    return (state and state.sessionId and not state.closed) and true or false
+    if not state or not state.sessionId or state.closed then return nil end
+    if state.writer and not LC.InGroup(state.writer) then return nil end
+    return state
 end
 
 function LCLoot.Queue()
@@ -637,15 +759,60 @@ local function OpenFits(body, author)
     return ok and type(text) == "string" and #text <= CHUNK
 end
 
--- Takes the oldest living kill. Refuses while a session is open. A failed
--- open puts that kill back. CL_ENDED does not start the next one.
--- The raid list is the one stored when the kill was read.
+-- True when the oldest waiting kill may open now. Otherwise one chat line says
+-- what it waits for: there is no button, so a silent wait looks like lost loot.
+local function MayStart()
+    local open = OpenSession()
+    if open then
+        TellOnce("session", "LC_WAIT_SESSION", Plain(LC.PersonName(open.writer)))
+        return false
+    end
+    if not IsInRaid() then
+        TellOnce("raid", "LC_WAIT_GROUP", KART.L.LC_PASS_NOT_RAID)
+        return false
+    end
+    -- The kill was the guild raid's when it was read. Outside an instance the raid
+    -- may still hand out what it already collected; inside one, this can be LFR.
+    local why = IsInInstance() and NotCollected()
+    if why then
+        TellOnce("group", "LC_WAIT_GROUP", why)
+        return false
+    end
+    -- No readable leader is a roster that is still loading. Its event tries again.
+    if not LC.Writer() then return false end
+    if not AmWriter() then
+        TellOnce("lead", "LC_WAIT_LEAD", Plain(LC.LeaderName()))
+        return false
+    end
+    return true
+end
+
+-- A session opened under the chat lock is lost to the raid when the leader
+-- reloads before the lock ends, so the kill stays in the saved queue until then.
+-- The lock can end without an event, so one timer asks again.
+local function Locked()
+    if not KASC.CommsRestricted() then return false end
+    if lockTimer then return true end
+    lockTimer = true
+    C_Timer.After(2, function()
+        lockTimer = false
+        LCLoot.Start()
+    end)
+    return true
+end
+
+-- Opens the oldest living kill. Every way to a session comes through here: a
+-- kill that was just staged, a session that ended, a login or reload with a
+-- waiting kill, and a roster or lead change while one waits. A failed open puts
+-- the kill back. The raid list is the one stored when the kill was read.
 function LCLoot.Start()
-    if not CouncilOn() or not AmWriter() then return false end
+    if not CouncilOn() then return false end
+    -- The solo test ends its own session through the same log.
+    local test = KART.LCTest
+    if test and test.Active and test.Active() then return false end
     Prune()
-    if SessionOpen() then return false end
+    if #queue == 0 or not MayStart() or Locked() then return false end
     local kill = table.remove(queue, 1)
-    if not kill then return false end
     openKill = kill
     local drops = {}
     for i = 1, #kill.drops do
@@ -660,12 +827,14 @@ function LCLoot.Start()
     local body = Opened(kill, drops, lots)
     local inline = OpenFits(body, me)
     if not inline then body.lots = nil end
-    local ok = LC.Broadcast(body)
+    local ok, why = LC.Broadcast(body)
     if not ok then
         table.insert(queue, 1, kill)
         openKill = nil
+        TellOnce("failed", "LC_WAIT_FAILED", tostring(why))
         return false
     end
+    waitTold = {}
     if not inline then
         local state = LC.State()
         LC.Broadcast({
@@ -688,8 +857,11 @@ function LCLoot.Reset()
     pending = {}
     rolledByMe = {}
     reading = nil
+    lastKill = {}
+    atPull = {}
     chained = {}
     missingTold = {}
+    waitTold = {}
     gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end
@@ -800,7 +972,9 @@ end
 
 -- One timer for every kill that still has no winner. Not the {3, 8, 20} series.
 -- LC.Load calls this after the session and the queue are both in place.
+-- A waiting kill opens after the same pause: at login the roster is not in yet.
 function LCLoot.ArmReloadRead()
+    StartSoon(3)
     if not CouncilOn() or not AmWriter() then return end
     local waiting = false
     for i = 1, #queue do
