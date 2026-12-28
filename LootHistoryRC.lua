@@ -130,7 +130,7 @@ function LH.Flush()
     local row = {
         id = NewId(),
         epoch = epoch,
-        time = time(),
+        time = GetServerTime(),
         item = pending.item or "",
         winner = pending.winner or "",
         reason = pending.reason or "",
@@ -195,7 +195,7 @@ function LH.OnHistorySend(history, winner, session)
     local row = {
         id = NewId(),
         epoch = epoch,
-        time = time(),
+        time = GetServerTime(),
         item = item,
         winner = winner or "",
         reason = history.response or "",
@@ -406,12 +406,15 @@ function LH.AcceptDelete(payload, ctx)
 end
 
 -- The new epoch is the server time, not a count. Counts drift apart between
--- clients, and one that is ahead would refuse the clear.
+-- clients, and one that is ahead would refuse the clear. Rows carry the server
+-- time too: a computer clock that runs ahead would put them after the clear.
+-- The leader's own store is emptied outright, because nothing here is late.
 function LH.Clear()
     if not KART.UnitLeads("player") then return false end
     local _, epoch = LH.EnsureStore()
     local nextEpoch = math.max(epoch + 1, GetServerTime())
-    DropBelow(nextEpoch)
+    KART_LootHistoryEpoch = nextEpoch
+    wipe(KART_LootHistory)
     KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
     return true
@@ -419,7 +422,7 @@ end
 
 function LH.CatchUpRows(sinceTime)
     local _, epoch = LH.EnsureStore()
-    local now = time()
+    local now = GetServerTime()
     local rows = {}
     sinceTime = sinceTime or 0
     for _, row in ipairs(KART_LootHistory) do

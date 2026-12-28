@@ -265,6 +265,29 @@ local firstClear = KART_LootHistoryEpoch
 LH.Clear()
 T.truthy(KART_LootHistoryEpoch > firstClear, "a second clear in the same second still counts up")
 
+-- A computer clock that runs ahead must not carry a fresh award over the clear.
+do
+    local realTime = _G.time
+    local server = GetServerTime
+    local serverNow = server()
+    _G.GetServerTime = function() return serverNow end
+    _G.time = function(...) return select("#", ...) > 0 and realTime(...) or serverNow + 600 end
+    _G.KART_LootHistory = {}
+    _G.KART_LootHistoryEpoch = 1
+    LH.OnHistorySend({ lootWon = "item:77", boss = "Boss" }, "Ann", nil)
+    T.eq(#KART_LootHistory, 1, "the award is logged")
+    T.eq(KART_LootHistory[1].time, serverNow, "with the server time")
+    LH.OnAwardSuccess(1, "Bob", "normal", "item:78", "Mainspec")
+    KARTTEST.AdvanceTime(0)
+    T.eq(#KART_LootHistory, 2, "the second award is logged")
+    T.eq(KART_LootHistory[2].time, serverNow, "with the server time as well")
+    -- A row an assistant logged with a clock that is ahead.
+    LH.Put({ id = "ahead", epoch = 1, time = serverNow + 600, item = "item:79", winner = "Cat" })
+    LH.Clear()
+    T.eq(#KART_LootHistory, 0, "the leader's own clear keeps nothing")
+    _G.time, _G.GetServerTime = realTime, server
+end
+
 -- Catch-up --------------------------------------------------------------------------------
 KARTTEST.SetRaid({
     { name = "Lead", guid = "Player-1-AAAA", leader = true },

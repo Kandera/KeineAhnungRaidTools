@@ -1098,6 +1098,27 @@ do
         T.is_nil(historyId(client, KEY), client.name .. " still hides the cleared one")
     end
 
+    -- Reload after the clear: the saved session still holds the cleared award.
+    local open = corvin.KART.LC.State("clear")
+    open.killedAt = GetServerTime()
+    RaidSim.As(corvin, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+        corvin.KART.LC.Reset()
+        corvin.KART.LC.OnLogin()
+    end)
+    local loaded = corvin.KART.LC.State()
+    T.eq(loaded and loaded.sessionId, "clear", "the reload brings the session back")
+    T.truthy(corvin.KART.LCSession.Award(loaded, KEY), "with the cleared award in its log")
+    T.is_nil(historyId(corvin, KEY), "a reload does not bring the cleared award back")
+    T.truthy(historyId(corvin, KEY2), "the later award is still there after the reload")
+
+    -- Taken back and awarded again is a new award.
+    T.eq(broadcast(merrit, {
+        kind = "CL_TAKEN_BACK", logNo = logNo + 1, generation = 1, sessionId = "clear", dropKey = KEY,
+    }), true, "the cleared award is taken back")
+    T.eq(broadcast(merrit, given(logNo + 2, KEY, { awardedAt = cut + 6 })), true, "and awarded again")
+    T.truthy(historyId(bramor, KEY), "the new award of a cleared drop is logged")
+
     -- The clear can arrive after an award that was made later: its send was
     -- refused and repeated. The later award stays, the earlier one goes.
     local late2 = cut + 100
