@@ -18,6 +18,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
+    "LootCouncilBags.lua",
     "LootCouncilVote.lua",
     "LootCouncilPanel.lua",
 })
@@ -3123,6 +3124,44 @@ local ok, err = xpcall(function()
             end
         end)
     end
+
+    -- The /kart loot window: one item, and more than fit without scrolling.
+    local function bagWindow()
+        local bags = bramor.KART.LCBags
+        for _, scale in ipairs({ SCALES[1], SCALES[#SCALES] }) do
+            KARTTEST.uiScale = scale
+            for _, font in ipairs(FONTS) do
+                for _, n in ipairs({ 1, 14 }) do
+                    local tag = string.format("bags %d scale %s font %d", n, tostring(scale), font.content)
+                    local list = {}
+                    for i = 1, n do
+                        list[i] = { link = "|cff0070dd|Hitem:" .. (249300 + i)
+                            .. "::::::::80:250::11:1:1:::::|h[Skullguard of the Risen Sacrifice " .. i .. "]|h|r" }
+                    end
+                    RaidSim.As(bramor, function() bags.Show(list, function() end) end)
+                    lay(bramor, font.menu, font.content)
+                    RaidSim.As(bramor, function()
+                        local window = bags.Window()
+                        local items = collect(window)
+                        checkContain(window, items, tag)
+                        checkGaps(items, tag)
+                        checkText(items, tag)
+                        checkButtons(items, tag)
+                        local vw, vh = UIParent:GetWidth(), UIParent:GetHeight()
+                        T.eq(window:GetLeft() >= 0 and window:GetRight() <= vw, true, tag .. " stays inside the width")
+                        T.eq(window:GetBottom() >= 0 and window:GetTop() <= vh, true, tag .. " stays inside the height")
+                        T.eq(window.scroll:GetBottom() >= window.openBtn:GetTop(), true, tag .. " list clears the button")
+                        T.eq(window.minBtn:IsShown(), false, tag .. " has no minimize button")
+                        T.eq(bags.Row(1):GetRight() <= window.scroll.track:GetLeft() or n == 1, true,
+                            tag .. " rows clear the scroll track")
+                        gripFollows(window.scroll, tag, n == 14)
+                        window:Hide()
+                    end)
+                end
+            end
+        end
+    end
+    bagWindow()
 
     KARTTEST.AdvanceTime(0.3)
     if os.getenv("KART_LC_UI_TIME") then

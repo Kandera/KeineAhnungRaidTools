@@ -11,7 +11,8 @@ local HELM, RING, MOUNT = 249401, 249402, 249403
 
 local sim = F.NewRaid({
     "LootCouncilSession.lua", "LootHistory.lua", "LootCouncilWindows.lua", "LootCouncilTrade.lua",
-    "LootCouncilComms.lua", "LootCouncilRelevance.lua", "LootCouncilLoot.lua", "LootCouncilVote.lua",
+    "LootCouncilComms.lua", "LootCouncilRelevance.lua", "LootCouncilLoot.lua",
+    "LootCouncilBags.lua", "LootCouncilVote.lua",
     "LootCouncilPanel.lua", "LootCouncilTest.lua", "LootHistoryRC.lua",
 })
 local by = sim.byName
@@ -737,6 +738,128 @@ local function HalfGuild(helm)
     guildmates(0)
 end
 
+-- /kart loot: the session for whatever has none, from the raid leader's bags.
+local function BagLoot(ring, helm, mount)
+    local bramor, corvin, alric, sinja = by.Bramor, by.Corvin, by.Alric, by.Sinja
+    local boe = KARTTEST.AddItem({ id = 249404, name = "Boe", classID = 4, subclassID = 1, bind = 2,
+        equipLoc = "INVTYPE_HEAD", quality = 4, ilvl = 200 }).link
+    local ringTwo, old = variant(ring, 2), variant(ring, 4)
+    KARTTEST.bagTradeTime = { [ring] = 3600, [ringTwo] = 3600, [helm] = 3600, [mount] = 3600,
+        [boe] = 3600, [old] = "bound" }
+    local function loot(client)
+        RaidSim.As(client, function() client.env.SlashCmdList.KART("loot") end)
+        settle()
+    end
+    local function window(client)
+        local w = client.KART.LCBags.Window()
+        return w and w:IsShown() and w or nil
+    end
+    local function listed()
+        local out = {}
+        for i = 1, 20 do
+            local row = bramor.KART.LCBags.Row(i)
+            if row and row:IsShown() then out[i] = row.icon.link end
+        end
+        return out
+    end
+    local function openIt() return click(bramor, function(K) return K.LCBags.Window().openBtn end) end
+
+    fresh()
+    carries(bramor)
+    loot(bramor)
+    T.eq(said("Bramor", "Kein handelbares Council-Item"), 1, "empty bags are one line")
+    T.is_nil(window(bramor), "and no window")
+    carries(bramor, mount, ring, old, boe, ringTwo, helm, ring)
+    loot(alric)
+    T.eq(said("Alric", "/kart loot is for the raid leader"), 1, "a raider is refused")
+
+    -- Neither the guild nor the instance matters: he asks for it himself.
+    KARTTEST.inGuildGroup = false
+    loot(bramor)
+    T.truthy(window(bramor), "the window shows")
+    T.deep_eq(listed(), { ring, ringTwo, helm, ring },
+        "no mount, nothing bound, nothing that is not council loot")
+    click(bramor, function(K) return K.LCBags.Row(2) end)
+    click(bramor, function(K) return K.LCBags.Row(3) end)
+    click(bramor, function(K) return K.LCBags.Row(3) end)
+    T.is_nil(current(bramor), "nothing is open before the button")
+    local atOnce
+    RaidSim.As(bramor, function()
+        KARTTEST.Click(bramor.KART.LCBags.Window().openBtn)
+        local st = bramor.KART.LC.State()
+        atOnce = st and bramor.KART.LCSession.Held(st, next(st.drops))
+    end)
+    settle()
+    T.eq(atOnce and atOnce.playerGUID, BRAMOR, "the lead is the holder from the start")
+    T.is_nil(window(bramor), "closes the window")
+    settle(2)
+    local id = "e0t" .. state(bramor).killedAt
+    onEveryClient(id, "/kart loot")
+    local st = state(alric)
+    local copies = 0
+    for key, drop in pairs(st.drops) do
+        copies = copies + 1
+        T.truthy(drop.link ~= ringTwo, "the deselected item stays out")
+        local hold = alric.KART.LCSession.Held(st, key)
+        T.eq(hold and hold.playerGUID, BRAMOR, "the raid knows who holds it")
+        T.eq(hold and type(hold.deadline), "number", "and its trade time")
+        T.truthy(alric.KART.LCSession.Lots(st)[key][alric.guid], "and it has its numbers")
+    end
+    T.eq(copies, 3, "two equal rings and a helm")
+
+    loot(bramor)
+    T.is_nil(window(bramor), "an open session refuses the next")
+    T.eq(said("Bramor", "Eine Council-Session ist noch offen"), 1, "with one line")
+
+    -- One ring is awarded, traded later. The rest gets its next chance.
+    local key = decide(sinja, corvin, RING)
+    decide(alric, corvin, HELM)
+    trade(bramor, alric)
+    carries(bramor, ring, ringTwo, ring, helm)
+    endAnyway(bramor)
+    settle()
+    loot(bramor)
+    T.deep_eq(listed(), { ringTwo, ring, helm },
+        "what waits for its trade is left out, a copy of a handed item is not")
+    -- A kill comes in between.
+    KARTTEST.inGuildGroup = true
+    local boss = kill(3450, { helm })
+    settle(3)
+    openIt()
+    T.eq(current(bramor), boss, "a session that opened meanwhile stays")
+    T.eq(said("Bramor", "Eine Council-Session ist noch offen"), 2, "and the lead hears why")
+    endAnyway(bramor)
+    settle()
+    T.eq(rowStatus(bramor, key), "ready", "the first ring still waits")
+    loot(bramor)
+    T.deep_eq(listed(), { ringTwo, ring, helm }, "and is left out after the next session too")
+
+    local locked = true
+    C_ChatInfo.InChatMessagingLockdown = function() return locked end
+    openIt()
+    T.is_nil(current(bramor), "nothing opens under the chat lock")
+    T.eq(said("Bramor", "Der Chat ist durch den Kampf gesperrt"), 1, "with one line")
+    locked = false
+    settle(5)
+    T.is_nil(current(bramor), "and nothing opens later by itself")
+
+    loot(bramor)
+    for i = 1, 3 do click(bramor, function(K) return K.LCBags.Row(i) end) end
+    RaidSim.As(bramor, function()
+        T.eq(bramor.KART.LCBags.Window().openBtn:IsEnabled(), false, "with nothing chosen there is nothing to open")
+        bramor.KART.LCBags.Window():Hide()
+    end)
+    bramor.env.KART_Settings.kartCouncilActive = false
+    loot(bramor)
+    T.eq(said("Bramor", "Das Council ist aus"), 1, "with the council off it says so")
+    bramor.env.KART_Settings.kartCouncilActive = true
+    KARTTEST.SetGroupIsRaid(false)
+    loot(bramor)
+    T.eq(said("Bramor", "/kart loot ist für den Raidlead"), 1, "and outside a raid")
+    KARTTEST.SetGroupIsRaid(true)
+    KARTTEST.bagsOf = nil
+end
+
 local ok, err = xpcall(function()
     local bramor, corvin, alric, sinja = by.Bramor, by.Corvin, by.Alric, by.Sinja
     local function item(id, name, class, sub, loc)
@@ -1354,6 +1477,7 @@ local ok, err = xpcall(function()
     HandOver(ring, helm)
     ListKeys(ring)
     HalfGuild(helm)
+    BagLoot(ring, helm, mount)
 end, debug.traceback)
 restore()
 T.eq(ok, true, ok and "opening" or err)

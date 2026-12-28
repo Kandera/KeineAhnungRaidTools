@@ -852,18 +852,8 @@ local function Locked()
     return true
 end
 
--- Opens the oldest living kill. Every way to a session comes through here: a
--- kill that was just staged, a session that ended, a login or reload with a
--- waiting kill, and a roster or lead change while one waits. A failed open puts
--- the kill back. The raid list is the one stored when the kill was read.
-function LCLoot.Start()
-    if not CouncilOn() then return false end
-    -- The solo test ends its own session through the same log.
-    local test = KART.LCTest
-    if test and test.Active and test.Active() then return false end
-    Prune()
-    if #queue == 0 or not MayStart() or Locked() then return false end
-    local kill = table.remove(queue, 1)
+-- The open itself, for a kill of the queue and for the raid leader's bags.
+local function Open(kill)
     openKill = kill
     local drops = {}
     for i = 1, #kill.drops do
@@ -880,10 +870,8 @@ function LCLoot.Start()
     if not inline then body.lots = nil end
     local ok, why = LC.Broadcast(body)
     if not ok then
-        table.insert(queue, 1, kill)
         openKill = nil
-        TellOnce("failed", "LC_WAIT_FAILED", tostring(why))
-        return false
+        return false, why
     end
     waitTold = {}
     if not inline then
@@ -900,6 +888,26 @@ function LCLoot.Start()
     -- A roll that ended while someone else led the raid is only in the list.
     RereadOpen()
     return true
+end
+
+-- Opens the oldest living kill. Every way to a session comes through here: a
+-- kill that was just staged, a session that ended, a login or reload with a
+-- waiting kill, and a roster or lead change while one waits. A failed open puts
+-- the kill back. The raid list is the one stored when the kill was read.
+function LCLoot.Start()
+    if not CouncilOn() then return false end
+    -- The solo test ends its own session through the same log.
+    local test = KART.LCTest
+    if test and test.Active and test.Active() then return false end
+    Prune()
+    if #queue == 0 or not MayStart() or Locked() then return false end
+    local kill = table.remove(queue, 1)
+    local ok, why = Open(kill)
+    if not ok then
+        table.insert(queue, 1, kill)
+        TellOnce("failed", "LC_WAIT_FAILED", tostring(why))
+    end
+    return ok
 end
 
 function LCLoot.Reset()
@@ -1203,6 +1211,40 @@ end
 local function Tradable(bag, slot)
     local trade = KART.LCTrade
     return trade ~= nil and trade.CanTrade ~= nil and trade.CanTrade(bag, slot) == true
+end
+
+-- Why /kart loot opens nothing now, or nil. No guild question: the raid leader asks for it.
+function LCLoot.BagsRefusal()
+    local L = KART.L
+    if not CouncilOn() then return L.LC_COUNCIL_OFF end
+    if not IsInRaid() or not AmWriter() then return L.LC_LOOT_LEAD end
+    if OpenSession() then return L.LC_LOOT_SESSION end
+    if KASC.CommsRestricted() then return L.LC_LOOT_LOCKED end
+    return nil
+end
+
+-- What a kill would have collected, from the own bags, without the items of an award that
+-- still waits for its trade.
+function LCLoot.BagItems()
+    local waiting, out = KART.LCTrade.WaitingSlots(), {}
+    for bag = 0, 4 do
+        for slot = 1, BagCount(bag) or 0 do
+            local link = BagLink(bag, slot)
+            if not waiting[bag * 1000 + slot] and Rel.CouncilLink(link) and Tradable(bag, slot) then
+                out[#out + 1] = { link = link }
+            end
+        end
+    end
+    return out
+end
+
+-- An ordinary session of encounter 0, held by whoever opens it.
+function LCLoot.OpenBags(items)
+    local listed, now = {}, GetServerTime()
+    for i = 1, #items do listed[i] = { itemHyperlink = items[i].link } end
+    local drops = Numbered(listed, 0, now)
+    for i = 1, #drops do drops[i].playerGUID = UnitGUID("player") end
+    return Open({ encounterID = 0, killedAt = now, drops = drops, raid = RaidGUIDs() })
 end
 
 local function OtherDrop(link, drops)

@@ -746,6 +746,18 @@ local function LocateAll(state, rows)
     return found
 end
 
+-- The bag slots of the awards that still wait for their trade, keyed as in FindBag.
+function LCTrade.WaitingSlots()
+    local state = State()
+    NoteSession(state)
+    local rows, open, out = MyRows(state).trade, {}, {}
+    for i = 1, #rows do
+        if not Handed(rows[i]) then open[#open + 1] = rows[i] end
+    end
+    for _, at in pairs(LocateAll(state, open)) do out[at.bag * 1000 + at.slot] = true end
+    return out
+end
+
 local function KeepSpot(key, bag, slot, reading)
     local expires
     if type(reading) == "number" then

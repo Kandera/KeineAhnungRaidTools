@@ -22,6 +22,7 @@ local FILES = {
     "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
+    "LootCouncilBags.lua",
     "LootCouncilVote.lua",
     "LootCouncilPanel.lua",
     "LootCouncilProbe.lua",
@@ -1151,6 +1152,51 @@ local ok, err = xpcall(function()
     RaidSim.As(bramor, function() bramor.KART.LC.SyncBound() end)
     bramor.KART.LC.Reset()
     KARTTEST.inventory[1] = savedSlot
+
+    -- ===== /kart council test loot: the window of /kart loot with the test copies =======
+    local function pick()
+        local L, bags = bramor.KART.L, bramor.KART.LCBags
+        local function shown()
+            local w = bags.Window()
+            return w ~= nil and w:IsShown()
+        end
+        local function press(find)
+            RaidSim.As(bramor, function() KARTTEST.Click(find()) end)
+        end
+        local saved = savedRow()
+        RaidSim.ClearLog(sim)
+        capture()
+        KARTTEST.solo[bramor.unit] = nil
+        slash("council test loot")
+        release()
+        T.truthy(saw(L.LC_TEST_GROUP), "in a group the test does not start")
+        T.eq(shown(), false, "and shows no window")
+        KARTTEST.solo[bramor.unit] = true
+        capture()
+        slash("loot")
+        T.truthy(saw(L.LC_COUNCIL_OFF), "the real command needs the council")
+        slash("council test 2")
+        slash("council test loot")
+        release()
+        T.eq(bramor.KART.LCTest.Driving(), false, "a running test ends first")
+        T.eq(shown(), true, "alone the window shows with the switch off")
+        local out
+        for i = 1, 4 do
+            if bags.Row(i).icon.link:find("item:" .. CLEAVER, 1, true) then out = i end
+        end
+        press(function() return bags.Row(out) end)
+        press(function() return bags.Window().openBtn end)
+        KARTTEST.AdvanceTime(1)
+        local picked = bramor.KART.LC.State()
+        T.eq(picked and picked.test, true, "the button opens a test session")
+        T.eq(nkeys(picked.drops), 3, "with what stayed chosen")
+        T.is_nil(dropKey(picked, CLEAVER), "and without the deselected item")
+        T.eq(shown(), false, "the window closes")
+        T.eq(#sim.log, 0, "nothing is sent")
+        T.eq(savedRow(), saved, "and nothing is saved")
+        stop()
+    end
+    pick()
 end, debug.traceback)
 
 restore()

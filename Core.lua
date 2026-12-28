@@ -668,6 +668,10 @@ local function CouncilCommand(cmd)
         if cmd == "probe" and KART.LCProbe and KART.LCProbe.Run then KART.LCProbe.Run() end
         return true
     end
+    if cmd == "loot" then
+        if KART.LCBags then KART.LCBags.Command() end
+        return true
+    end
     if cmd ~= "council" and cmd:sub(1, 8) ~= "council " then return false end
     local rest = ""
     if cmd ~= "council" then rest = cmd:sub(9) end
@@ -719,6 +723,7 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         if not KART.IS_FOREVER then
             print("  /kart owed - " .. KART.L.HELP_OWED)
             print("  /kart history - " .. KART.L.HELP_HISTORY)
+            print("  /kart loot - " .. KART.L.HELP_LOOT)
             print("  /kart council - " .. KART.L.HELP_COUNCIL)
             print("  /kart council test - " .. KART.L.HELP_COUNCIL_TEST)
             print("  /kart council status - " .. KART.L.HELP_COUNCIL_STATUS)
