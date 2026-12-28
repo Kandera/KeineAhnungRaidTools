@@ -937,6 +937,18 @@ do
     As(function() KART.RefreshStatusStrip() end)
     T.eq(KART.StatusStrip.raidValue:GetText(), "—",
         "no WoWUtils boss list is a dash, not 0/0")
+
+    -- Flask and food are counted for a group. Alone a green 0 would claim they are up.
+    local inGroup = rawget(me.env, "IsInGroup")
+    As(function()
+        me.env.IsInGroup = function() return false end
+        KART.RefreshStatusStrip()
+        T.eq(KART.StatusStrip.flaskValue:GetText(), "—", "alone the flask and food cell is a dash")
+        me.env.IsInGroup = function() return true end
+        KART.RefreshStatusStrip()
+        T.truthy(tonumber(KART.StatusStrip.flaskValue:GetText()), "in a group it is a number")
+        me.env.IsInGroup = inGroup
+    end)
 end
 
 do

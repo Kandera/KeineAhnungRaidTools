@@ -32,6 +32,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Buff-Berichte und Flüstern warten, bis der Chat wieder offen ist.** KART meldet im Chat, was nach dem Kampf rausgeht.
 - **Die Taunt-Anzeige folgt den Gruppen- und Instanzfiltern des Co-Tanks.** Standardmäßig bleibt sie außerhalb einer Raid-Instanz aus, in Arena und Schlachtfeld immer.
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard.** Alte gespeicherte Werte gelten nicht mehr.
+- **Allein zeigt das Hauptfenster einen Strich statt 0 ohne Fläschchen/Essen.**
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Jeder Fehler einmal.
 
 ### Behoben

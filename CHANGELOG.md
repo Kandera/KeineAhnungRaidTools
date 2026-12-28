@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Buff reports and whispers wait until chat is open again.** KART prints in chat what goes out after the fight.
 - **The taunt alert follows the Co-Tank group and instance filters.** By default it stays off outside a raid instance, and always in arenas and battlegrounds.
 - **Title size and window background are the standard again.** Old saved values no longer apply.
+- **Alone, the main window shows a dash instead of 0 without flask/food.**
 - **An error in the RC companion reaches the error window.** Each error once.
 
 ### Fixed

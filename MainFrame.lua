@@ -421,8 +421,10 @@ function KART.RefreshStatusStrip()
     end
     local missing = (KART.CountMissingFlaskFood and KART.CountMissingFlaskFood()) or 0
     strip.flask.label:SetText(L.STATUS_FLASK_FOOD or "without flask/food")
-    strip.flaskValue:SetText(tostring(missing))
-    if missing > 0 then
+    strip.flaskValue:SetText(IsInGroup() and tostring(missing) or "—")
+    if not IsInGroup() then
+        strip.flaskValue:SetTextColor(0.55, 0.55, 0.55) -- only a group is counted
+    elseif missing > 0 then
         strip.flaskValue:SetTextColor(unpack(KART.DANGER))
     else
         strip.flaskValue:SetTextColor(unpack(KART.SUCCESS))
