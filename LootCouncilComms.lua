@@ -1191,6 +1191,19 @@ local function ParseMark(field, n)
     return mark, true
 end
 
+-- Byte cap that does not split a UTF-8 character. string.byte is
+-- Core/Lua/string.lua:26; continuation bytes are 128 to 191.
+local function CutBytes(text, cap)
+    if #text <= cap then return text end
+    local at = cap
+    while at > 0 do
+        local b = text:byte(at + 1)
+        if not b or b < 128 or b >= 192 then break end
+        at = at - 1
+    end
+    return text:sub(1, at)
+end
+
 -- nil: the built-in list. false: refuse the whole publish. A table: use it.
 local function CleanButtons(list, mark)
     if list == nil then return nil end
@@ -1202,7 +1215,7 @@ local function CleanButtons(list, mark)
         if type(list[i]) ~= "string" then return false end
         local text = KAUtil.TrimString(list[i])
         if text == "" then return false end
-        if #text > MAX_LABEL then text = KAUtil.TrimString(text:sub(1, MAX_LABEL)) end
+        text = KAUtil.TrimString(CutBytes(text, MAX_LABEL))
         if text == "" or #text > MAX_LABEL or HasControl(text) then return false end
         out[i] = text
     end
@@ -2051,19 +2064,6 @@ local function ChatSafe(text)
     local plain = KAUtil.ReadableString(text)
     if not plain then return nil end
     return (plain:gsub("|", ""))
-end
-
--- Byte cap that does not split a UTF-8 character. string.byte is
--- Core/Lua/string.lua:26; continuation bytes are 128 to 191.
-local function CutBytes(text, cap)
-    if #text <= cap then return text end
-    local at = cap
-    while at > 0 do
-        local b = text:byte(at + 1)
-        if not b or b < 128 or b >= 192 then break end
-        at = at - 1
-    end
-    return text:sub(1, at)
 end
 
 -- The item link is never cut. The reason goes first, then the name. A link

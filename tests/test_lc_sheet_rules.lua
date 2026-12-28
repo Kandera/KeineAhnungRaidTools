@@ -845,6 +845,18 @@ local ok, err = xpcall(function()
     T.is_nil(sinja.env.KART_Settings.lcSheet, "leave: the received sheet is gone")
     T.eq(sinja.KART.LC.SheetRules().allVote, false, "leave: the rules go with it")
 
+    -- A button text is cut at 24 bytes, never inside an umlaut. The ü would be
+    -- bytes 24 and 25. The raid reads the text from the sheet.
+    refill()
+    RaidSim.As(bramor, function()
+        T.eq(LC.PublishSheet({ council = true, distributor = MERRIT,
+            buttons = { string.rep("a", 23) .. "über", string.rep("b", 22) .. "über" } }), true,
+            "label: a sheet with long umlaut texts")
+    end)
+    local labels = alric.KART.LC.ButtonsFromHash(alric.KART.LC.SheetHash())
+    T.eq(labels[1], string.rep("a", 23), "label: the split ü is left out")
+    T.eq(labels[2], string.rep("b", 22) .. "ü", "label: a ü that fits stays")
+
     local spent = os.clock() - started
     print(string.format("test_lc_sheet_rules: %.2f s", spent))
     T.eq(spent < 5, true, "the rules test stays under five seconds")
