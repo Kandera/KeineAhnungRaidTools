@@ -2212,7 +2212,8 @@ function LC.AskAward(dropKey, winnerGUID, action, why)
 end
 
 -- The player's own answer, ballot, or gear. Applied here first, then sent.
--- A restriction keeps the local row and does not queue the message.
+-- A restriction keeps the local row and does not queue the message. An own
+-- answer is marked on its row and leaves once the chat opens.
 function LC.SendFree(ev)
     if not CouncilOn() then return false, "off" end
     if type(ev) ~= "table" or not FREE[ev.kind] then return false, "bad" end
@@ -2225,10 +2226,36 @@ function LC.SendFree(ev)
         LC.RulesFromHash(state.sheetHash))
     if not ok then return false, why end
     PokeWindows(ev.kind)
-    if KASC.CommsRestricted() then return true, why end
+    if KASC.CommsRestricted() then
+        if ev.kind == "CL_ANSWER" then state.answers[ev.dropKey][ev.playerGUID].unsent = true end
+        return true, why
+    end
     SendRaw(ev.kind, ev, me, nil, nil, nil)
     return true
 end
+
+-- The row holds the latest answer, so a drop answered twice sends once. The
+-- listener runs before the held events leave; the raid needs a held open first.
+KASC:WhenChatOpens(function()
+    FlushHeld()
+    local state = currentId and sessions[currentId]
+    if not state or state.closed then return end
+    local me = UnitGUID("player")
+    for dropKey, rows in pairs(state.answers) do
+        local row = rows[me]
+        if row and row.unsent then
+            row.unsent = nil
+            SendRaw("CL_ANSWER", {
+                kind = "CL_ANSWER",
+                dropKey = dropKey,
+                playerGUID = me,
+                senderNo = row.senderNo,
+                index = row.index,
+                note = row.note,
+            }, me)
+        end
+    end
+end)
 
 -- The holder's own reading. Not ordered, not stored, not retried, and not held.
 -- A report may name only the character who sends it. The writer turns it into
