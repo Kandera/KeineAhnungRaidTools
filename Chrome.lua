@@ -208,6 +208,8 @@ KART.InGameChangelog = {
             "**The loot council reads a winner when the loot history updates.** A timer keeps checking as well.",
             "**A loot roll whose item the game will not show no longer throws an error.** The loot council leaves that roll to you.",
             "**A drop the game will not show is reported as missing from the loot council, not as counted.**",
+            "**Clearing the loot history empties it for everyone in the raid on the KART path too.** Raiders who are not there keep theirs, and cleared awards of the open session no longer come back.",
+            "**A long line in the changelog window wraps instead of running out of it.**",
             "**Thin dividers stay one solid pixel.**",
             "**A window drag ends when the mouse button comes up.**",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",

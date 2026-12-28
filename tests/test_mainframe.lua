@@ -977,6 +977,31 @@ do
 end
 
 
+-- A long bold lead with a note behind it wraps inside the popup, and the note
+-- goes below. A short lead after it is measured without the old box.
+do
+    As(function()
+        local entries = KART.ActiveChangelog()[1].entries
+        local long = "**" .. ("long lead "):rep(12) .. "end.** The note."
+        table.insert(entries, 1, long)
+        KART.ShowChangelogPopup()
+        local child = KART.changelogPopup.scrollChild
+        local lead = child.kartFS[2]
+        T.truthy(lead:GetText():find("long lead", 1, true), "the second line is the long lead")
+        T.truthy(lead:GetWidth() > 0 and lead:GetWidth() <= child:GetWidth(), "a long lead stays inside the popup")
+        T.eq(lead:CanWordWrap(), true, "and wraps")
+        entries[1] = "**Short.** The note."
+        KART.ShowChangelogPopup()
+        T.eq(lead:GetText():find("Short.", 1, true) ~= nil, true, "the same line is used again")
+        T.eq(lead:CanWordWrap(), false, "a short lead stays on one line")
+        T.eq(lead:GetWidth() >= lead:GetUnboundedStringWidth() or lead:GetWidth() == 0, true,
+            "and is not cut to an older box")
+        table.remove(entries, 1)
+        KART.ShowChangelogPopup()
+        KART.changelogPopup:Hide()
+    end)
+end
+
 -- Forever has no secret values and filters its own taunt before the Lua sound.
 -- A Forever load of the Co-Tank tab hides the secret preview switch and drops
 -- the own-taunt sentence from the sound tooltip. Reloaded as retail afterwards.

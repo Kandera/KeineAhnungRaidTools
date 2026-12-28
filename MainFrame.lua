@@ -861,6 +861,7 @@ function KART.ShowChangelogPopup()
             leadFS:SetPoint("TOPLEFT", child, "TOPLEFT", 2, y)
             leadFS:SetJustifyH("LEFT")
             leadFS:SetTextColor(1, 1, 1)
+            leadFS:SetWidth(0) -- reused line: an older box would cap the measured width
             leadFS:SetText("•  " .. lead)
             local usedH = leadFS:GetStringHeight() or leadSize
             if rest == "" then
@@ -879,6 +880,9 @@ function KART.ShowChangelogPopup()
                 local stacked = leadW > innerW * 0.55
                 local tight = rest:find("^[,.;:]")
                 if stacked then
+                    leadFS:SetWidth(innerW)
+                    leadFS:SetWordWrap(true)
+                    usedH = leadFS:GetStringHeight() or leadSize
                     note:SetPoint("TOPLEFT", child, "TOPLEFT", 16, y - usedH - 2)
                     note:SetWidth(innerW - 14)
                 else

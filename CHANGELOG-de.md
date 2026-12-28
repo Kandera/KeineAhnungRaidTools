@@ -44,6 +44,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Eine einzelne eingefügte Boss-Notiz lässt Einladen und Entfernen der anderen Bosse stehen.** Jede Zeile nimmt ihre Liste aus der NSRT-Notiz dieses Bosses. Ein Button, der nichts tun kann, ist ausgegraut.
 - **Ein Würfelwurf, dessen Item das Spiel nicht zeigt, wirft keinen Fehler mehr.** Das Loot-Council lässt diesen Wurf dir.
 - **Ein Drop, den das Spiel nicht zeigt, wird als im Loot-Council fehlend gemeldet, nicht als mitgezählt.**
+- **Verlauf leeren löscht die Loot-Historie auch auf dem KART-Weg bei allen im Raid.** Wer nicht da ist, behält seine, und gelöschte Vergaben der laufenden Session kommen nicht zurück.
+- **Eine lange Zeile im Changelog-Fenster bricht um, statt hinauszulaufen.**
 - **Ein Item, das du noch handeln musst, bleibt nach dem nächsten Boss und nach einem Reload im Council-Handelsfenster.** Es geht, wenn es übergeben oder zurückgenommen ist, oder vier Stunden nach seinem Kill. Rechtsklick: nicht handeln.
 - **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf bricht den Buff-Check nicht mehr ab.**
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.

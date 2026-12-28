@@ -1181,6 +1181,7 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- that still wraps.
     local wordWrap = true
     function f:SetWordWrap(on) wordWrap = on and true or false end
+    function f:CanWordWrap() return wordWrap ~= false end
     function f:GetWordWrap() return wordWrap end
     -- FontString:SetMaxLines is FontString.lua:190. GetMaxLines is
     -- FontString.lua:79. The catch-all would return the frame, so a
