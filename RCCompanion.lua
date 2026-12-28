@@ -332,7 +332,8 @@ end
 -- automatic send says it when the answer changed, or a forming raid would repeat it per joiner.
 local lastCouncilNote
 function RC.NoteCouncilNames(always)
-    if not IsInGroup() then
+    -- A party gets no automatic sheet, and a forming raid starts as one.
+    if not IsInRaid() then
         lastCouncilNote = nil
         return
     end

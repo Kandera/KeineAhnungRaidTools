@@ -135,6 +135,20 @@ local ok, err = xpcall(function()
     RaidSim.As(bramor, function() bramor.KART.RC.NoteSheetDone() end)
     T.eq(said("Council:"), 2, "a second send by hand does")
 
+    -- A pipe in a typed name must not start a UI escape in chat.
+    lead.rcCouncilMembers = "Ricky;|cffX"
+    RaidSim.As(bramor, function() bramor.KART.RC.NoteCouncilNames(true) end)
+    T.eq(said("Es fehlt: ||cffX"), 1, "a pipe in a missing name is escaped")
+    -- A five-man group: no sheet goes out, so nothing is said. The next raid says it again.
+    lead.rcCouncilMembers = "Ricky;Eclair;Corvi"
+    KARTTEST.SetGroupIsRaid(false)
+    lines = {}
+    RaidSim.As(bramor, function() bramor.KART.LC.ConsiderAutoSend() end)
+    T.eq(#lines, 0, "a party reads no council line")
+    KARTTEST.SetGroupIsRaid(true)
+    RaidSim.As(bramor, function() bramor.KART.LC.ConsiderAutoSend() end)
+    T.eq(said("Council: 1 von 3 im Raid."), 1, "the next raid reads it")
+
     local before = sheets()
     learn(MERRIT, "Nobody")
     wait(10)
@@ -185,11 +199,15 @@ local ok, err = xpcall(function()
 
     -- A new lead forwards the sheet that arrived, once, and not the names in their own field.
     RaidSim.Promote(sim, "Merrit")
+    local merritLines = {}
+    merrit.env.print = function(msg) merritLines[#merritLines + 1] = tostring(msg) end
     RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
     wait(10)
     RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
     wait(10)
     T.eq(sheets(), before + 2, "a new lead forwards the sheet once")
+    T.eq(#merritLines, 0, "and reads nothing about their own field")
+    merrit.env.print = nil
     T.deep_eq(council(corvin), { ALRIC, MERRIT, SINJA }, "with the list it came with")
     RaidSim.Promote(sim, "Bramor")
 
