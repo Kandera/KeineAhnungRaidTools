@@ -597,8 +597,14 @@ KART.L_deDE = {
     BC_SLOT_WRONG_ENCHANT  = "(falscher Enchant)",
 
     -- Council-Pass. Eigener Wortlaut.
+    LC_KILL_SKIPPED = "Keine Council-Session für diesen Kill: %s",
+    LC_WAIT_SESSION = "Der nächste Kill öffnet sich, sobald die laufende Session beendet ist. Lead: %s",
+    LC_WAIT_LEAD = "Bei dir wartet ein Kill, aber der Raidlead ist %s. Er öffnet sich, wenn du den Raid wieder leitest.",
+    LC_WAIT_GROUP = "Ein Kill wartet auf seine Council-Session: %s",
+    LC_WAIT_FAILED = "Die Council-Session ist nicht aufgegangen (%s). KART versucht es nach dem nächsten Kill oder Gruppenwechsel wieder.",
     LC_PASS_SKIPPED = "Der Wurf bleibt liegen: %s",
     LC_PASS_OFF = "der persönliche Pass ist aus",
+    LC_PASS_NOT_RAID = "das ist keine Raidgruppe",
     LC_PASS_NOT_GUILD = "diese Gruppe ist nicht die Gilde",
     LC_PASS_HOLDER_OFFLINE = "der Itemhalter ist nicht verbunden",
     LC_PASS_NOT_INSTANCE = "du bist nicht in der Instanz des Halters",

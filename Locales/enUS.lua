@@ -597,8 +597,14 @@ KART.L_enUS = {
     BC_SLOT_WRONG_ENCHANT  = "(wrong enchant)",
 
     -- Council pass. Own wording. The personal switch stays Max's decision.
+    LC_KILL_SKIPPED = "No council session for this kill: %s",
+    LC_WAIT_SESSION = "The next kill opens once the current session is ended. Lead: %s",
+    LC_WAIT_LEAD = "A kill is waiting on your client, but the raid leader is %s. It opens when you lead the raid again.",
+    LC_WAIT_GROUP = "A kill is waiting for its council session: %s",
+    LC_WAIT_FAILED = "The council session did not open (%s). KART tries again after the next kill or roster change.",
     LC_PASS_SKIPPED = "Leaving the roll up: %s",
     LC_PASS_OFF = "the personal pass is switched off",
+    LC_PASS_NOT_RAID = "this is not a raid group",
     LC_PASS_NOT_GUILD = "this group is outside the guild",
     LC_PASS_HOLDER_OFFLINE = "the item holder is not connected",
     LC_PASS_NOT_INSTANCE = "you are not in the holder's instance",

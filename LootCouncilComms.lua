@@ -693,6 +693,13 @@ end
 local function NoteSession(ev, ok, reason)
     if not ok or reason == "dup" then return end
     if type(ev) ~= "table" then return end
+    -- Here and not in ApplyOrdered: the end has to be on the wire before the
+    -- open that follows it. Only the client with the waiting kill opens one.
+    if ev.kind == "CL_ENDED" then
+        local loot = KART.LCLoot
+        if loot and loot.Start then loot.Start() end
+        return
+    end
     if ev.kind == "CL_OPENED" then
         local id = Guid(ev.sessionId)
         if id and not geared[id] then

@@ -168,13 +168,10 @@ local function rollAll(roll)
     end
 end
 
-local function start()
-    local ok
-    refill()
-    RaidSim.As(leader, function()
-        ok = leader.KART.LCLoot.Start()
-    end)
-    return ok
+-- The kill opened its session by itself.
+local function opened(boss, when)
+    local state = leader.KART.LC.State()
+    return state ~= nil and not state.closed and state.sessionId == "e" .. boss.id .. "t" .. when
 end
 
 local function finish()
@@ -256,7 +253,7 @@ local ok, err = xpcall(function()
     flag(true)
 
     local started = os.clock()
-    local opened = 0
+    local sessions = 0
     local first = true
     local firstId
     for i = 1, #evening do
@@ -276,14 +273,17 @@ local ok, err = xpcall(function()
                 rollAll(roll)
             end
             KARTTEST.encounterDrops[boss.id] = rows
-            local when = encounter(boss)
-            T.eq(#leader.KART.LCLoot.Queue(), 1, boss.name .. " is queued")
+            refill()
             if first then
                 RaidSim.As(leader, function()
                     leader.KASC:OnRestrictionChanged(1, 2)
                 end)
                 RaidSim.ClearLog(sim)
-                T.eq(start(), true, boss.name .. " opens while comms are held")
+            end
+            local when = encounter(boss)
+            T.eq(#leader.KART.LCLoot.Queue(), 0, boss.name .. " does not wait")
+            if first then
+                T.eq(opened(boss, when), true, boss.name .. " opens while comms are held")
                 T.eq(#sim.log, 0, "the open does not leave while comms are held")
                 T.is_nil(peer.KART.LC.State(), "a peer has no session while comms are held")
                 T.truthy(leader.KART.LC.State(), "the leader has the session while comms are held")
@@ -294,7 +294,7 @@ local ok, err = xpcall(function()
                 firstId = leader.KART.LC.State().sessionId
                 first = false
             else
-                T.eq(start(), true, boss.name .. " opens")
+                T.eq(opened(boss, when), true, boss.name .. " opens")
             end
             local state = leader.KART.LC.State()
             T.eq(state.sessionId, "e" .. boss.id .. "t" .. when, boss.name .. " session id")
@@ -303,12 +303,12 @@ local ok, err = xpcall(function()
             sameDrops(boss.name)
             T.eq(finish(), true, boss.name .. " ends")
             T.eq(leader.KART.LC.State().closed, true, boss.name .. " is closed")
-            opened = opened + 1
+            sessions = sessions + 1
         end
     end
     local elapsed = os.clock() - started
     print(string.format("lc7a replay %.4fs", elapsed))
-    T.eq(opened, 4, "four sessions opened")
+    T.eq(sessions, 4, "four sessions opened")
     T.eq(#leader.KART.LCLoot.Queue(), 0, "nothing is left queued")
     T.eq(#KARTTEST.lootRolls, #expect, "one roll row per client per item")
     local mismatches = 0

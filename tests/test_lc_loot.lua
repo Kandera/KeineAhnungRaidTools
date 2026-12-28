@@ -56,6 +56,7 @@ print = function(...)
     local parts = {}
     for i = 1, select("#", ...) do parts[i] = tostring(select(i, ...)) end
     local text = table.concat(parts, "\t")
+    if text:find("Der nächste Kill öffnet sich", 1, true) then return end
     if text:find("Leaving the roll up", 1, true)
         or text:find("Der Wurf bleibt liegen", 1, true)
         or text:find("Unclear drops were counted", 1, true)
@@ -174,12 +175,19 @@ local function reset()
     RaidSim.ClearLog(sim)
 end
 
+-- The kill as it was numbered: still waiting, or already the open session.
 local function queued(id)
     local rows = merrit.KART.LCLoot.Queue()
     for i = 1, #rows do
         if rows[i].encounterID == id then return rows[i] end
     end
-    return nil
+    local state = merrit.KART.LC.State()
+    if not state or state.closed or state.encounter ~= id then return nil end
+    local keys = {}
+    for i, drop in ipairs(state.log[1].drops) do
+        keys[i] = "k" .. drop.itemID .. "c" .. drop.copy .. "e" .. id .. "t" .. state.killedAt
+    end
+    return { encounterID = id, killedAt = state.killedAt, drops = keys }
 end
 
 local function nkeys(t)
@@ -205,12 +213,17 @@ local function answer(client, dropKey, guid)
     return rows and rows[guid] or nil
 end
 
+-- last is the last kill's session id. Fields, because the case function is at
+-- its upvalue limit.
+sim.prior = {}
 local function encounter(client, id, success)
     local when
+    refill()
     RaidSim.As(client, function()
         when = GetServerTime()
         KARTTEST.FireEvent("ENCOUNTER_END", id, "Boss", 16, 20, success)
     end)
+    if success == 1 then sim.prior.last = "e" .. id .. "t" .. when end
     return when
 end
 
@@ -244,13 +257,35 @@ local function usable(client, link)
     return result
 end
 
+-- The last kill opened its session by itself.
 local function start()
+    local state = merrit.KART.LC.State()
+    return state ~= nil and not state.closed and state.sessionId == sim.prior.last
+end
+
+function sim.prior.finish()
     local ok
     refill()
     RaidSim.As(merrit, function()
-        ok = merrit.KART.LCLoot.Start()
+        local cur = merrit.KART.LC.State()
+        ok = merrit.KART.LC.Broadcast({
+            kind = "CL_ENDED",
+            logNo = (cur.logNo or 0) + 1,
+            generation = cur.generation,
+            sessionId = cur.sessionId,
+        })
     end)
     return ok
+end
+
+-- An earlier kill's session is open, so the next kill waits until prior.finish.
+function sim.prior.open()
+    local BEFORE = 3399
+    KARTTEST.encounterDrops[BEFORE] = {
+        { lootListID = 1, itemHyperlink = KARTTEST.items[PLATE].link },
+    }
+    encounter(merrit, BEFORE, 1)
+    T.eq(start(), true, "the earlier session is open")
 end
 
 local nextRoll = 0
@@ -363,24 +398,25 @@ local ok, err = xpcall(function()
     local kb = key(BOE, 1, ENC, killedAt)
     T.eq(merrit.KART.LCSession.DropKey(PLATE, 1, ENC, killedAt), k1,
         "DropKey is the plan's key")
-    local q = merrit.KART.LCLoot.Queue()
-    T.eq(#q, 1, "one kill is waiting")
-    T.eq(q[1].encounterID, ENC, "the queued kill is this encounter")
-    T.eq(q[1].killedAt, killedAt, "the queued kill uses the server clock")
+    T.eq(#merrit.KART.LCLoot.Queue(), 0, "no kill is waiting")
+    local q = { queued(ENC) }
+    T.eq(q[1].encounterID, ENC, "the opened kill is this encounter")
+    T.eq(q[1].killedAt, killedAt, "the opened kill uses the server clock")
     T.eq(#q[1].drops, 3, "two plates and the recipe are numbered")
     T.eq(q[1].drops[1], k1, "the first plate is copy 1")
     T.eq(q[1].drops[2], k2, "the second plate is copy 2")
     T.eq(q[1].drops[3], kr, "the recipe is a council drop")
-    T.is_nil(merrit.KART.LC.State(), "the encounter does not open a session")
+    T.eq(start(), true, "the kill opens its session by itself")
+    T.eq(#RaidSim.Sent(sim, "CL_OPENED"), 1, "the kill sends one open")
 
     KARTTEST.encounterDrops[WIPE] = {
         { lootListID = 1, itemHyperlink = plate.link },
     }
     encounter(merrit, WIPE, 0)
     T.is_nil(queued(WIPE), "a wipe queues nothing")
-    T.eq(#merrit.KART.LCLoot.Queue(), 1, "the kill is still the only queued encounter")
+    T.eq(merrit.KART.LC.State().encounter, ENC, "the kill is still the open encounter")
 
-    -- ===== Rolls, no session ----------------------------------------------------------
+    -- ===== Rolls ----------------------------------------------------------------------
     local holderNeed = rollId()
     local holderGreed = rollId()
     local holderNeither = rollId()
@@ -529,8 +565,8 @@ local ok, err = xpcall(function()
     roll(alric, alricNil)
     quiet(held, "an unknown item is not passed")
     T.eq(#RaidSim.Sent(sim, "CL_"), 0, "a roll sends no council event before a session")
-    T.is_nil(merrit.KART.LC.State(), "a roll does not open a session")
-    T.eq(#merrit.KART.LCLoot.Queue(), 1, "rolls leave the kill queued")
+    T.eq(#RaidSim.Sent(sim, "CL_OPENED"), 0, "a roll does not open a session")
+    T.eq(start(), true, "rolls leave the session open")
 
     -- ===== One reason line ------------------------------------------------------------
     alric.env.KART_Settings.lcAutoPass = false
@@ -551,8 +587,8 @@ local ok, err = xpcall(function()
         { lootListID = 1, itemHyperlink = mount.link },
     }
     encounter(alric, WIPE + 50, 1)
-    T.eq(#merrit.KART.LCLoot.Queue(), 1, "a mount kill adds nothing behind the numbered one")
-    T.eq(merrit.KART.LCLoot.Queue()[1].encounterID, ENC, "the numbered kill is still the queue")
+    T.eq(#merrit.KART.LCLoot.Queue(), 0, "a mount kill adds nothing behind the numbered one")
+    T.eq(merrit.KART.LC.State().encounter, ENC, "the numbered kill is still the session")
     local skipC = rollId()
     arm(skipC, plate.link, true, true)
     roll(alric, skipC)
@@ -621,8 +657,6 @@ local ok, err = xpcall(function()
     KARTTEST.instance.instanceType = "raid"
 
     -- ===== Open -----------------------------------------------------------------------
-    local opened = #RaidSim.Sent(sim, "CL_OPENED")
-    T.eq(start(), true, "the distributor starts the queued kill")
     local state = merrit.KART.LC.State()
     T.eq(state.sessionId, "e" .. ENC .. "t" .. killedAt, "the session id is the kill")
     T.eq(state.encounter, ENC, "the session names the encounter")
@@ -636,7 +670,6 @@ local ok, err = xpcall(function()
     T.is_nil(state.drops[kb], "a boe is not in the session")
     T.eq(#merrit.KART.LCLoot.Queue(), 0, "the opened kill leaves the queue")
     T.eq(bramor.KART.LC.State().sessionId, state.sessionId, "the raid has the same session")
-    T.eq(#RaidSim.Sent(sim, "CL_OPENED"), opened + 1, "starting sends one open")
     T.eq(answer(alric, k1, ALRIC) and answer(alric, k1, ALRIC).index, 1,
         "the pass answer arrives in this session")
     T.eq(answer(alric, k2, ALRIC) and answer(alric, k2, ALRIC).index, 1,
@@ -679,7 +712,7 @@ local ok, err = xpcall(function()
     T.truthy(lateKill, "the two-second reread sees the list")
     T.eq(lateKill.killedAt, emptyAt, "a late list keeps the kill clock")
     T.eq(GetServerTime() == emptyAt, false, "the reread is not a new kill clock")
-    T.eq(merrit.KART.LC.State().encounter, ENC, "the reread does not open a session")
+    T.eq(merrit.KART.LC.State().encounter, ENC, "the late kill waits behind the open session")
     T.eq(#RaidSim.Sent(sim, "CL_OPENED"), 0, "the reread sends no open")
     T.eq(#RaidSim.Sent(sim, "CL_HELD"), 0, "the reread sends no hold before its own start")
 
@@ -692,8 +725,10 @@ local ok, err = xpcall(function()
         { lootListID = 1, itemHyperlink = lateItem.link },
         { lootListID = 2, itemHyperlink = okayItem.link },
     }
+    sim.prior.open()
     local nilAt = encounter(merrit, NILENC, 1)
     lateItem.cached = false
+    sim.prior.finish()
     T.eq(start(), true, "the unread session still opens")
     local lateKey = key(LATE, 1, NILENC, nilAt)
     local okayKey = key(OKAY, 1, NILENC, nilAt)
@@ -1116,23 +1151,9 @@ local ok, err = xpcall(function()
         if client.guid == SINJA then sinja = client end
     end
     sinja.member.guid = BENCH
-    T.eq(start(), false, "a start while the session is open does nothing")
-    T.eq(#merrit.KART.LCLoot.Queue(), 1, "the refused start leaves the queue")
-    local ended
-    refill()
-    RaidSim.As(merrit, function()
-        local cur = merrit.KART.LC.State()
-        ended = merrit.KART.LC.Broadcast({
-            kind = "CL_ENDED",
-            logNo = (cur.logNo or 0) + 1,
-            generation = cur.generation,
-            sessionId = cur.sessionId,
-        })
-    end)
-    T.eq(ended, true, "the distributor ends the session")
-    T.eq(merrit.KART.LC.State().closed, true, "the first session is closed")
-    T.eq(#merrit.KART.LCLoot.Queue(), 1, "ending does not start the next kill")
-    T.eq(start(), true, "a start after the end takes the next kill")
+    T.eq(sim.prior.finish(), true, "the distributor ends the session")
+    T.eq(merrit.KART.LC.State(firstId).closed, true, "the first session is closed")
+    T.eq(start(), true, "ending opens the next kill")
     T.eq(#merrit.KART.LCLoot.Queue(), 0, "the next kill leaves the queue")
     local second = merrit.KART.LC.State()
     T.eq(second.sessionId, "e" .. QB .. "t" .. qbAt, "the next session id is the second kill")
@@ -1368,16 +1389,6 @@ local ok, err = xpcall(function()
     T.eq(alric.KART.LC.diag.retried, retriedBefore, "opening the gate does not retry an answer")
 
     -- ===== A load from the previous session does not answer the next one -------------
-    refill()
-    RaidSim.As(merrit, function()
-        local cur = merrit.KART.LC.State()
-        merrit.KART.LC.Broadcast({
-            kind = "CL_ENDED",
-            logNo = (cur.logNo or 0) + 1,
-            generation = cur.generation,
-            sessionId = cur.sessionId,
-        })
-    end)
     local plateItem = KARTTEST.items[PLATE]
     plateItem.cached = true
     KARTTEST.encounterDrops[NEW] = {
@@ -1386,19 +1397,11 @@ local ok, err = xpcall(function()
     local newAt = encounter(merrit, NEW, 1)
     T.truthy(queued(NEW), "the cached plate is queued")
     plateItem.cached = false
+    sim.prior.finish()
     T.eq(start(), true, "the unread plate opens")
     local newKey = key(PLATE, 1, NEW, newAt)
     T.is_nil(answer(alric, newKey, ALRIC), "an unread plate has no pass yet")
-    refill()
-    RaidSim.As(merrit, function()
-        local cur = merrit.KART.LC.State()
-        merrit.KART.LC.Broadcast({
-            kind = "CL_ENDED",
-            logNo = (cur.logNo or 0) + 1,
-            generation = cur.generation,
-            sessionId = cur.sessionId,
-        })
-    end)
+    sim.prior.finish()
     KARTTEST.encounterDrops[RING] = {
         { lootListID = 1, itemHyperlink = okayItem.link },
     }
@@ -1445,6 +1448,7 @@ local ok, err = xpcall(function()
     KARTTEST.encounterDrops[reloadEnc] = {
         { lootListID = 1, itemHyperlink = plate.link },
     }
+    sim.prior.open()
     local reloadAt = encounter(merrit, reloadEnc, 1)
     local savedQueue = merrit.KART.LCLoot.Export()
     T.eq(#savedQueue, 1, "the kill is waiting before the reload")
@@ -1464,7 +1468,7 @@ local ok, err = xpcall(function()
         KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
     end)
     refill()
-    T.eq(#KARTTEST.timers, timersReload + 1, "load arms one read")
+    T.eq(#KARTTEST.timers, timersReload + 2, "load arms one read and one start")
     T.eq(#RaidSim.Sent(sim, "CL_GAP"), 0, "load sends no gap question")
     T.eq(#RaidSim.Sent(sim, "LC_ACTIVE"), 0, "load sends no LC_ACTIVE")
     local restored = merrit.KART.LCLoot.Export()
@@ -1482,6 +1486,7 @@ local ok, err = xpcall(function()
     KARTTEST.encounterDrops[scanEnc] = {
         { lootListID = 1, itemHyperlink = plate.link, winner = scanWinner },
     }
+    sim.prior.open()
     local scanAt = encounter(merrit, scanEnc, 1)
     scanWinner.playerGUID = BRAMOR
     KARTTEST.AdvanceTime(3)
@@ -1497,7 +1502,7 @@ local ok, err = xpcall(function()
     RaidSim.As(merrit, function()
         KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
     end)
-    refill()
+    sim.prior.finish()
     T.eq(start(), true, "the reloaded kill opens")
     local scanKey = key(PLATE, 1, scanEnc, scanAt)
     local scanHeld = merrit.KART.LCSession.Held(merrit.KART.LC.State(), scanKey)
@@ -1542,6 +1547,8 @@ local ok, err = xpcall(function()
     end)
     refill()
     T.is_nil(merrit.KART.LC.State(), "a week-old open session is not restored")
+    sim.prior.last = "e" .. weekEnc .. "t" .. weekAt
+    KARTTEST.AdvanceTime(3)
     T.eq(start(), true, "a fresh kill starts after the old session is gone")
     T.eq(merrit.KART.LC.State().sessionId, "e" .. weekEnc .. "t" .. weekAt,
         "the new session is the fresh kill")
@@ -1624,13 +1631,13 @@ local ok, err = xpcall(function()
         KARTTEST.encounterDrops[rangedEnc] = {
             { lootListID = 1, itemHyperlink = bow.link },
         }
-        encounter(merrit, rangedEnc, 1)
         local sawPrefix, sawPrio
         local origSend = merrit.AceComm.SendCommMessage
         merrit.AceComm.SendCommMessage = function(self, prefix, text, channel, target, prio, cb)
             if prefix == "KARTCLB" then sawPrefix, sawPrio = prefix, prio end
             return origSend(self, prefix, text, channel, target, prio, cb)
         end
+        encounter(merrit, rangedEnc, 1)
         T.eq(start(), true, "a ranged drop opens")
         merrit.AceComm.SendCommMessage = origSend
         T.eq(sawPrefix, "KARTCLB", "gear leaves on the bulk prefix")
@@ -1733,12 +1740,8 @@ local ok, err = xpcall(function()
         local echoAt = encounter(bramor, echoEnc, 1)
         KARTTEST.bags[0] = { plate.link }
         KARTTEST.bagTradeTime[plate.link] = 1200
-        local echoOk
-        refill()
-        RaidSim.As(bramor, function()
-            echoOk = bramor.KART.LCLoot.Start()
-        end)
-        T.eq(echoOk, true, "the leader opens when he is the distributor")
+        T.eq(bramor.KART.LC.State() and bramor.KART.LC.State().sessionId, sim.prior.last,
+            "the leader opens when he is the distributor")
         local echoKey = key(PLATE, 1, echoEnc, echoAt)
         local echoAtServer = GetServerTime()
         RaidSim.As(bramor, function()
@@ -1804,9 +1807,9 @@ local ok, err = xpcall(function()
         KARTTEST.encounterDrops[inlineEnc] = {
             { lootListID = 1, itemHyperlink = plate.link },
         }
-        encounter(merrit, inlineEnc, 1)
         local realEncode = merrit.KART.LC.Encode
         merrit.KART.LC.Encode = function() return "x" end
+        encounter(merrit, inlineEnc, 1)
         local inlineOk = start()
         merrit.KART.LC.Encode = realEncode
         T.eq(inlineOk, true, "a forced short encode still opens")
@@ -2047,6 +2050,7 @@ local ok, err = xpcall(function()
             KARTTEST.encounterDrops[keepEnc] = {
                 { lootListID = 1, itemHyperlink = plate.link },
             }
+            sim.prior.open()
             local keepAt = encounter(merrit, keepEnc, 1)
             local keepKey = key(PLATE, 1, keepEnc, keepAt)
             RaidSim.As(merrit, function()
@@ -2063,6 +2067,7 @@ local ok, err = xpcall(function()
             -- so the writer that was live goes back without a new publish.
             merrit.KART.LC.SetSheet({ distributor = MERRIT })
             merrit.env.KART_Settings.lcSheet.distributor = MERRIT
+            sim.prior.finish()
             T.eq(start(), true, "the reloaded kill opens")
             local kept = merrit.KART.LC.State()
             local keptDrop = kept and kept.drops and kept.drops[keepKey]
@@ -2180,7 +2185,6 @@ local ok, err = xpcall(function()
             { lootListID = 1, itemHyperlink = plate.link },
         }
         encounter(merrit, deafEnc, 1)
-        RaidSim.ClearLog(sim)
         T.eq(start(), true, "the registered clients still open")
         T.is_nil(bystander.KART.LC.State(), "a client who never registered applies no open")
         T.eq(sentBy("Sinja"), 0, "that client sends no council traffic")
@@ -2191,6 +2195,7 @@ local ok, err = xpcall(function()
         KARTTEST.encounterDrops[namedEnc] = {
             { lootListID = 1, itemHyperlink = plate.link },
         }
+        sim.prior.open()
         local namedAt = encounter(merrit, namedEnc, 1)
         KARTTEST.inventory[1] = plate.link
         KARTTEST.inventory[3] = shoulder
@@ -2212,6 +2217,7 @@ local ok, err = xpcall(function()
         merrit.KART.LC.SetSheet({ distributor = MERRIT })
         merrit.env.KART_Settings.lcSheet.distributor = MERRIT
         RaidSim.ClearLog(sim)
+        sim.prior.finish()
         T.eq(start(), true, "the restored writer can start")
         local namedKey = key(PLATE, 1, namedEnc, namedAt)
         local namedState = merrit.KART.LC.State()
@@ -2279,7 +2285,6 @@ local ok, err = xpcall(function()
         KARTTEST.encounterDrops[splitEnc] = {
             { lootListID = 1, itemHyperlink = plate.link },
         }
-        encounter(merrit, splitEnc, 1)
         local realEncode = merrit.KART.LC.Encode
         local encodes = 0
         merrit.KART.LC.Encode = function(...)
@@ -2288,6 +2293,7 @@ local ok, err = xpcall(function()
             return realEncode(...)
         end
         RaidSim.ClearLog(sim)
+        encounter(merrit, splitEnc, 1)
         local splitOk = start()
         merrit.KART.LC.Encode = realEncode
         T.eq(splitOk, true, "an open that does not fit in one chunk still starts")

@@ -1,0 +1,525 @@
+-- luacheck: globals print
+-- From the kill to the trade and the history, with nothing called by hand that
+-- the addon has to call itself: only game events, clicks and the clock. A council
+-- session opens by itself, and a waiting kill opens when the session before it ends.
+
+local F = dofile("tests/raid_fixture.lua")
+local RaidSim = F.RaidSim
+
+local BRAMOR = "Player-1096-0A1B2C3D"
+local HELM, RING, MOUNT = 249401, 249402, 249403
+
+local sim = F.NewRaid({
+    "LootCouncilSession.lua", "LootHistory.lua", "LootCouncilWindows.lua", "LootCouncilTrade.lua",
+    "LootCouncilComms.lua", "LootCouncilRelevance.lua", "LootCouncilLoot.lua", "LootCouncilVote.lua",
+    "LootCouncilPanel.lua", "LootCouncilTest.lua", "LootHistoryRC.lua",
+})
+local by = sim.byName
+
+local saved = {
+    print = print,
+    info = _G.GetTradePlayerItemInfo, click = _G.ClickTradeButton, cursor = _G.CursorHasItem,
+    frame = _G.TradeFrame, link = _G.GetTradePlayerItemLink,
+    pickup = _G.C_Container.PickupContainerItem,
+    bags = KARTTEST.bags, times = KARTTEST.bagTradeTime, partner = KARTTEST.tradePartnerUnit,
+    lockdown = C_ChatInfo.InChatMessagingLockdown, guild = KARTTEST.inGuildGroup,
+    instance = KARTTEST.instance and KARTTEST.instance.instanceType,
+}
+
+-- Every chat line, with the client that printed it.
+local lines = {}
+print = function(...)
+    local text = tostring((...))
+    if RaidSim.active and text:find("KART:", 1, true) then
+        lines[#lines + 1] = { who = RaidSim.active.name, text = text }
+        return
+    end
+    return saved.print(...)
+end
+
+local function said(who, part)
+    local n = 0
+    for i = 1, #lines do
+        if lines[i].who == who and lines[i].text:find(part, 1, true) then n = n + 1 end
+    end
+    return n
+end
+
+local filled, cursorLink = {}, nil
+local tradeFrame = { shown = false, IsShown = function(self) return self.shown end }
+_G.TradeFrame = tradeFrame
+_G.GetTradePlayerItemInfo = function(slot) return filled[slot] and "Item" or nil end
+_G.GetTradePlayerItemLink = function(slot) return filled[slot] end
+_G.CursorHasItem = function() return cursorLink ~= nil end
+_G.C_Container.PickupContainerItem = function(bag, slot)
+    cursorLink = (KARTTEST.bags[bag] or {})[slot]
+end
+_G.ClickTradeButton = function(slot)
+    filled[slot], cursorLink = cursorLink, nil
+    KARTTEST.FireEvent("TRADE_PLAYER_ITEM_CHANGED", slot)
+end
+
+local function restore()
+    print = saved.print
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_Settings.kartCouncilActive = false
+        RaidSim.As(client, function()
+            client.KART.LCTrade.Hide()
+            client.KART.LC.SyncBound()
+        end)
+        client.KART.LCLoot.Reset()
+    end
+    _G.GetTradePlayerItemInfo, _G.ClickTradeButton = saved.info, saved.click
+    _G.CursorHasItem, _G.TradeFrame = saved.cursor, saved.frame
+    _G.GetTradePlayerItemLink = saved.link
+    _G.C_Container.PickupContainerItem = saved.pickup
+    KARTTEST.bags, KARTTEST.bagTradeTime = saved.bags or {}, saved.times or {}
+    KARTTEST.tradePartnerUnit = saved.partner
+    KARTTEST.inGuildGroup = saved.guild
+    KARTTEST.SetGroupIsRaid(true)
+    if KARTTEST.instance then KARTTEST.instance.instanceType = saved.instance end
+    KARTTEST.encounterDrops, KARTTEST.rolls, KARTTEST.lootRolls = {}, {}, {}
+    C_ChatInfo.InChatMessagingLockdown = saved.lockdown
+end
+
+-- An event reaches every client, each as itself.
+local function everyone(event, ...)
+    local args = { ... }
+    for _, client in ipairs(sim.clients) do
+        RaidSim.As(client, function() KARTTEST.FireEvent(event, unpack(args)) end)
+    end
+end
+
+-- The addon messages the last step queued leave, and the windows settle.
+local function settle(seconds) KARTTEST.AdvanceTime(seconds or 1) end
+
+local function kill(enc, links, success)
+    local rows = {}
+    for i = 1, #links do rows[i] = { lootListID = i, itemHyperlink = links[i] } end
+    KARTTEST.encounterDrops[enc] = rows
+    local id = "e" .. enc .. "t" .. GetServerTime()
+    everyone("ENCOUNTER_END", enc, "Boss", 16, 20, success or 1)
+    return id
+end
+
+-- The roll on drop i ends: the game names its winner and tells every client.
+local function won(enc, i, guid)
+    KARTTEST.encounterDrops[enc][i].winner = { playerGUID = guid }
+    everyone("LOOT_HISTORY_UPDATE_DROP", enc, i)
+end
+
+local function state(client) return client.KART.LC.State() end
+
+local function current(client)
+    local st = state(client)
+    return st and not st.closed and st.sessionId or nil
+end
+
+local function onEveryClient(id, label)
+    for _, client in ipairs(sim.clients) do
+        T.eq(current(client), id, label .. ": session on " .. client.name)
+        RaidSim.As(client, function()
+            T.eq(client.KART.LCVote.IsShown() and true or false, id ~= nil,
+                label .. ": vote window on " .. client.name)
+        end)
+    end
+end
+
+local function click(client, find)
+    local ok
+    RaidSim.As(client, function() ok = KARTTEST.Click(find(client.KART)) end)
+    settle()
+    return ok
+end
+
+local function dropKey(client, itemID)
+    for key, drop in pairs(state(client).drops) do
+        if drop.itemID == itemID then return key end
+    end
+    return nil
+end
+
+-- A raider answers, a council member votes and awards. All of it through the buttons.
+local function decide(raider, council, itemID)
+    local key = dropKey(council, itemID)
+    for i = 1, 4 do
+        local text
+        RaidSim.As(raider, function()
+            local card = raider.KART.LCVote.Cards(state(raider))[i]
+            text = card and card.keys[1]
+        end)
+        if text == key then
+            T.eq(click(raider, function(K) return K.LCVote.AnswerButton(i, 2) end), true, "the answer button")
+        end
+    end
+    local row = state(council).answers[key] and state(council).answers[key][raider.guid]
+    T.eq(row and row.index, 2, "the answer reaches the council")
+    click(council, function(K) return K.LCPanel.DropButton(key) end)
+    click(council, function(K) return K.LCPanel.CandidateRow(raider.guid) end)
+    T.eq(click(council, function(K) return K.LCPanel.BallotButton() end), true, "the vote button")
+    T.truthy(state(by.Bramor).ballots[key] and state(by.Bramor).ballots[key][council.guid],
+        "the council vote reaches the lead")
+    T.eq(click(council, function(K) return K.LCPanel.AwardButton() end), true, "the award button")
+    local award = council.KART.LCSession.Award(state(council), key)
+    T.eq(award and award.winnerGUID, raider.guid, "the award names the raider")
+    return key
+end
+
+local function endClick(client)
+    return click(client, function(K) return K.LCPanel.EndButton() end)
+end
+
+local function rowStatus(client, key)
+    local out
+    RaidSim.As(client, function() out = client.KART.LCTrade.RowStatus(key) end)
+    return out
+end
+
+local function trade(lead, partner)
+    KARTTEST.tradePartnerUnit = partner.unit
+    tradeFrame.shown = true
+    RaidSim.As(lead, function() KARTTEST.FireEvent("TRADE_SHOW") end)
+    settle()
+    RaidSim.As(lead, function()
+        KARTTEST.FireEvent("TRADE_ACCEPT_UPDATE", 1, 1)
+        KARTTEST.FireEvent("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
+        KARTTEST.FireEvent("TRADE_CLOSED")
+    end)
+    filled, tradeFrame.shown = {}, false
+    settle()
+end
+
+-- The council events of the last step in wire order, without the free ones.
+local function wire()
+    local out = {}
+    for _, entry in ipairs(RaidSim.Sent(sim, "CL_")) do
+        local env = by.Bramor.KART.LC.Decode(entry.msg)
+        if env.kind == "CL_ENDED" or env.kind == "CL_OPENED" then
+            out[#out + 1] = env.kind .. " " .. env.body.sessionId
+        end
+    end
+    return table.concat(out, ", ")
+end
+
+local function rolls(link)
+    KARTTEST.lootRolls = {}
+    KARTTEST.rolls[902] = { link = link, canNeed = true, canGreed = true }
+    everyone("START_LOOT_ROLL", 902, 0, nil)
+    return #KARTTEST.lootRolls
+end
+
+local function waiting(client) return #client.KART.LCLoot.Queue() end
+
+-- The lead hands the pen on through the menu of the panel.
+local function handPen(name)
+    click(by.Bramor, function(K) return K.LCPanel.PenButton() end)
+    local ok
+    RaidSim.As(by.Bramor, function() ok = KARTTEST.ClickMenu(name) end)
+    settle()
+    return ok
+end
+
+local function reload(client)
+    RaidSim.As(client, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+        client.KART.LC.Reset()
+        client.KART.LCLoot.Reset()
+        KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", false, true)
+    end)
+end
+
+local function inHistory(client, key, winner)
+    local store = client.env.KART_LootHistory
+    for i = 1, #store do
+        if store[i].id == key then return store[i].winner == winner end
+    end
+    return false
+end
+
+-- A clean council raid: the lead's own sheet, sent to everyone.
+local function fresh()
+    lines = {}
+    KARTTEST.inGuildGroup = true
+    KARTTEST.SetGroupIsRaid(true)
+    KARTTEST.instance.instanceType = "raid"
+    KARTTEST.encounterDrops, KARTTEST.lootRolls = {}, {}
+    for _, client in ipairs(sim.clients) do
+        RaidSim.As(client, function()
+            client.KART.LC.Reset()
+            client.KART.LCLoot.Reset()
+            client.KART.LCVote.Hide()
+            client.KART.LCPanel.Hide()
+            client.KART.LCTrade.Hide()
+        end)
+        client.env.KART_Settings.rcCouncilMembers = "Corvin"
+        client.env.KART_Settings.lcAutoPass = true
+    end
+    local lead
+    for _, client in ipairs(sim.clients) do if client.member.leader then lead = client end end
+    RaidSim.As(lead, function()
+        T.eq(lead.KART.LC.PublishSheet({ council = true }), true, "the lead sends the sheet")
+    end)
+    settle(6)
+end
+
+local ok, err = xpcall(function()
+    local bramor, corvin, alric, sinja = by.Bramor, by.Corvin, by.Alric, by.Sinja
+    local function item(id, name, class, sub, loc)
+        return KARTTEST.AddItem({ id = id, name = name, classID = class, subclassID = sub,
+            bind = 1, equipLoc = loc, quality = 4, ilvl = 200 }).link
+    end
+    local helm = item(HELM, "Helm", 4, 1, "INVTYPE_HEAD")
+    local ring = item(RING, "Ring", 4, 0, "INVTYPE_FINGER")
+    local mount = item(MOUNT, "Mount", 15, 5, "")
+    KARTTEST.bagTradeTime = { [helm] = 3600, [ring] = 3600 }
+
+    -- ===== Two bosses, the second dies during the first session ==========================
+    fresh()
+    local heard = {}
+    alric.KART.LCWindows.Listen("probe", {
+        OnOpen = function() heard[#heard + 1] = "open" end,
+        OnEnd = function() heard[#heard + 1] = "end" end,
+    })
+    local one = kill(3301, { helm, mount })
+    KARTTEST.rolls[901] = { link = helm, canNeed = true, canGreed = true }
+    everyone("START_LOOT_ROLL", 901, 0, nil)
+    settle()
+    onEveryClient(one, "boss 1")
+    for _, client in ipairs(sim.clients) do
+        local kind
+        for _, roll in ipairs(KARTTEST.lootRolls) do if roll.by == client.unit then kind = roll.rollType end end
+        T.eq(kind, client == bramor and LOOT_ROLL_TYPE_NEED or LOOT_ROLL_TYPE_PASS, client.name .. " rolls")
+    end
+    won(3301, 1, BRAMOR)
+    KARTTEST.bags = { [0] = { helm } }
+    settle()
+    local keyOne = decide(alric, corvin, HELM)
+    T.eq(corvin.KART.LCSession.Held(state(corvin), keyOne).playerGUID, BRAMOR, "the raid knows who holds it")
+
+    local two = kill(3302, { ring })
+    settle()
+    T.eq(said("Bramor", "Der nächste Kill öffnet sich"), 1, "the lead hears that boss 2 waits")
+    onEveryClient(one, "boss 2 dies during session 1")
+    won(3302, 1, BRAMOR)
+    KARTTEST.bags = { [0] = { helm, ring } }
+    settle()
+
+    RaidSim.ClearLog(sim)
+    T.eq(endClick(bramor), true, "the lead ends session 1")
+    T.eq(wire(), "CL_ENDED " .. one .. ", CL_OPENED " .. two, "the end leaves before the next open")
+    onEveryClient(two, "boss 2")
+    T.eq(table.concat(heard, ","), "open,end,open", "the windows leave session 1 before they show session 2")
+    alric.KART.LCWindows.Listen("probe", {})
+    for _, client in ipairs(sim.clients) do
+        T.eq(client.KART.LC.State(one).closed, true, "session 1 is closed on " .. client.name)
+    end
+    local keyTwo = decide(sinja, corvin, RING)
+    T.eq(corvin.KART.LCSession.Held(state(corvin), keyTwo).playerGUID, BRAMOR, "and who holds the second")
+
+    local three = kill(3321, { helm })
+    settle()
+    T.eq(said("Bramor", "Der nächste Kill öffnet sich"), 2, "a new wait is told again")
+
+    T.eq(rowStatus(bramor, keyOne), "ready", "boss 1 still waits for its trade")
+    T.eq(rowStatus(bramor, keyTwo), "ready", "boss 2 waits for its trade")
+    trade(bramor, alric)
+    T.eq(rowStatus(bramor, keyOne), "handed", "boss 1 is handed over")
+    KARTTEST.bags = { [0] = { ring } }
+    trade(bramor, sinja)
+    T.eq(rowStatus(bramor, keyTwo), "handed", "boss 2 is handed over")
+    T.eq(endClick(bramor), true, "the lead ends session 2")
+    onEveryClient(three, "boss 3")
+    RaidSim.As(bramor, function()
+        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
+    end)
+    settle()
+    onEveryClient(nil, "after boss 3")
+    for _, client in ipairs(sim.clients) do
+        T.eq(inHistory(client, keyOne, "Alric"), true, "boss 1 is in the history of " .. client.name)
+        T.eq(inHistory(client, keyTwo, "Sinja"), true, "boss 2 is in the history of " .. client.name)
+    end
+
+    -- ===== The chat lock around a kill ==================================================
+    fresh()
+    local locked = true
+    C_ChatInfo.InChatMessagingLockdown = function() return locked end
+    local held = kill(3303, { helm })
+    settle()
+    T.eq(current(bramor), held, "the lead has the session under the lock")
+    T.is_nil(current(alric), "the raid does not yet")
+    locked = false
+    settle(3)
+    onEveryClient(held, "a lock that ends without an event")
+    local after = kill(3304, { ring })
+    settle()
+    locked = true
+    RaidSim.ClearLog(sim)
+    RaidSim.As(bramor, function()
+        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
+    end)
+    settle()
+    T.eq(current(alric), held, "the end waits out the next pull")
+    locked = false
+    everyone("ENCOUNTER_END", 3399, "Boss", 16, 20, 0)
+    settle()
+    T.eq(wire(), "CL_ENDED " .. held .. ", CL_OPENED " .. after, "the held end still leaves first")
+    onEveryClient(after, "the end of the pull")
+
+    -- An open and its own end in one burst leave the vote window closed.
+    fresh()
+    kill(3305, { helm })
+    RaidSim.As(bramor, function()
+        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
+    end)
+    settle()
+    onEveryClient(nil, "opened and ended at once")
+
+    -- ===== Kills that open nothing ======================================================
+    fresh()
+    kill(3306, { helm }, 0)
+    settle()
+    onEveryClient(nil, "a wipe")
+    kill(3307, { mount })
+    settle(30)
+    onEveryClient(nil, "a kill without council loot")
+
+    KARTTEST.SetGroupIsRaid(false)
+    kill(3308, { helm })
+    T.eq(rolls(helm), 0, "in a five-man nobody rolls for the raid leader")
+    settle()
+    KARTTEST.SetGroupIsRaid(true)
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(30)
+    onEveryClient(nil, "a five-man kill")
+    T.eq(waiting(bramor), 0, "a five-man kill does not wait either")
+
+    kill(3310, { mount })
+    KARTTEST.inGuildGroup = false
+    kill(3309, { helm })
+    -- The same boss again: the game still sends history for it.
+    kill(3310, { helm })
+    T.eq(rolls(helm), 0, "outside the guild nobody rolls for the raid leader")
+    everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3310)
+    KARTTEST.inGuildGroup = true
+    everyone("LOOT_HISTORY_UPDATE_ENCOUNTER", 3310)
+    settle(30)
+    onEveryClient(nil, "a kill outside the guild")
+    T.eq(waiting(bramor), 0, "a kill outside the guild does not wait either")
+    T.eq(said("Bramor", "Keine Council-Session für diesen Kill"), 1, "the lead hears why, once")
+    T.eq(said("Alric", "No council session"), 0, "and nobody else hears about it")
+
+    -- ===== A kill that waits, and the group changes =====================================
+    fresh()
+    kill(3311, { helm })
+    settle()
+    local second = kill(3312, { ring })
+    settle()
+    KARTTEST.inGuildGroup = false
+    decide(alric, corvin, HELM)
+    endClick(bramor)
+    T.is_nil(current(bramor), "inside a foreign raid the waiting kill stays closed")
+    T.eq(said("Bramor", "Ein Kill wartet auf seine Council-Session: diese Gruppe"), 1, "the lead hears why")
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(2)
+    T.eq(said("Bramor", "Ein Kill wartet"), 1, "a retry does not repeat it")
+    KARTTEST.SetGroupIsRaid(false)
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(2)
+    T.is_nil(current(bramor), "nor does it open in a five-man")
+    T.eq(said("Bramor", "Ein Kill wartet"), 2, "another reason is told")
+    KARTTEST.SetGroupIsRaid(true)
+    KARTTEST.instance.instanceType = "none"
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(2)
+    onEveryClient(second, "the raid is back together outside")
+
+    -- An officer's end opens the kill that waits on the lead's client.
+    fresh()
+    kill(3315, { helm })
+    settle()
+    local next_ = kill(3316, { ring })
+    settle()
+    decide(alric, corvin, HELM)
+    handPen("Corvin")
+    T.eq(endClick(corvin), true, "the officer ends the session")
+    onEveryClient(next_, "an officer's end")
+
+    -- ===== The raid lead changes while a kill waits =====================================
+    fresh()
+    kill(3317, { helm })
+    settle()
+    local kept = kill(3318, { ring })
+    settle()
+    decide(alric, corvin, HELM)
+    RaidSim.Promote(sim, "Merrit")
+    T.eq(endClick(bramor), true, "the old lead ends his session")
+    T.is_nil(current(alric), "the old lead cannot open the next one")
+    T.eq(said("Bramor", "der Raidlead ist Merrit"), 1, "he hears why")
+    T.eq(said("Bramor", "nicht aufgegangen"), 0, "and does not even try")
+
+    -- A solo test in between neither opens the kill nor says a word about it.
+    KARTTEST.solo[bramor.unit] = true
+    local before = #lines
+    RaidSim.As(bramor, function()
+        bramor.KART.LCTest.Command("test")
+        T.eq(bramor.KART.LCTest.Active(), true, "the solo test runs")
+        bramor.KART.LCTest.Command("stop")
+    end)
+    KARTTEST.solo[bramor.unit] = nil
+    T.eq(waiting(bramor), 1, "the kill still waits after the solo test")
+    for i = before + 1, #lines do
+        T.is_nil(lines[i].text:find("Kill wartet", 1, true), "the test says nothing about the kill")
+    end
+
+    RaidSim.Promote(sim, "Bramor")
+    everyone("PARTY_LEADER_CHANGED")
+    settle(2)
+    onEveryClient(kept, "the lead is back")
+
+    -- ===== The open itself fails =======================================================
+    fresh()
+    local broadcast = bramor.KART.LC.Broadcast
+    bramor.KART.LC.Broadcast = function() return false, "sheet" end
+    local again = kill(3322, { helm })
+    bramor.KART.LC.Broadcast = broadcast
+    T.eq(said("Bramor", "nicht aufgegangen (sheet)"), 1, "a failed open is told")
+    lines = {}
+    KARTTEST.guidBlackout[bramor.unit] = true
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(2)
+    KARTTEST.guidBlackout[bramor.unit] = nil
+    T.eq(#lines, 0, "a roster without a readable leader says nothing")
+    T.eq(waiting(bramor), 1, "and keeps the kill")
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(2)
+    onEveryClient(again, "the next roster event")
+
+    -- ===== A reload of the lead =========================================================
+    fresh()
+    local open = kill(3319, { helm })
+    settle()
+    local stored = kill(3320, { ring })
+    settle()
+    reload(bramor)
+    settle(4)
+    T.eq(current(bramor), open, "the open session is back and still in front")
+    T.eq(waiting(bramor), 1, "the kill still waits")
+    RaidSim.Promote(sim, "Merrit")
+    RaidSim.As(bramor, function()
+        bramor.KART.LCWindows.Open()
+        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
+    end)
+    settle()
+    RaidSim.Promote(sim, "Bramor")
+    reload(bramor)
+    T.is_nil(current(bramor), "the load itself opens nothing, the roster may be missing")
+    -- ChatThrottleLib sends slowly for five seconds after a loading screen.
+    settle(10)
+    onEveryClient(stored, "the reload opens the kill that waited")
+end, debug.traceback)
+restore()
+T.eq(ok, true, ok and "opening" or err)
