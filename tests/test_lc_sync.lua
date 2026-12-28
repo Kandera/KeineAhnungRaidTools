@@ -1187,9 +1187,9 @@ do
         RaidSim.As(client, function() n = #client.KART.LH.UnexportedEntries() end)
         return n
     end
-    local give = { winnerGUID = CORVIN, reason = REASON, holderGUID = BRAMOR, item = ITEM_TEXT,
+    local firstAward = { winnerGUID = CORVIN, reason = REASON, holderGUID = BRAMOR, item = ITEM_TEXT,
         awardedAt = GetServerTime() }
-    step("CL_GIVEN", 2, give)
+    step("CL_GIVEN", 2, firstAward)
     T.truthy(historyRow(bramor), "the award is shown")
     RaidSim.As(bramor, function() bramor.KART.LH.DeleteEntry(KEY) end)
     T.is_nil(historyRow(bramor), "a deleted row of the open session leaves the window")
@@ -1215,7 +1215,7 @@ do
     T.eq(waiting(bramor), 0, "a replayed award does not bring the deleted row back")
 
     step("CL_TAKEN_BACK", 4)
-    step("CL_GIVEN", 5, give)
+    step("CL_GIVEN", 5, firstAward)
     T.truthy(historyRow(bramor), "taken back and awarded again is shown")
     T.eq(waiting(bramor), 1, "and waits for the export")
     for _, client in ipairs(sim.clients) do

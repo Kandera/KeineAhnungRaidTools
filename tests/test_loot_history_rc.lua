@@ -91,7 +91,7 @@ local function BothHave(lead, other, want, label)
     T.eq(Rows(other), want, label .. ", also for a raider")
 end
 
-local sim, lead, other, ml, addon = Raid()
+local sim, lead, other, ml = Raid()
 
 -- Two bosses. Nothing looks at RC between them.
 ml:StartSession({ HELM, HELM })
@@ -122,6 +122,7 @@ for _, rows in ipairs({ saved, theirs }) do
     for _, row in ipairs(rows) do row.generation = 1 end
 end
 KARTTEST.AdvanceTime(300)
+local addon
 sim, lead, other, ml, addon = Raid()
 lead.env.KART_LootHistory, other.env.KART_LootHistory = saved, theirs
 T.eq(Award(sim, lead, ml, 1, "Dan"), false, "RC has nothing to re-award after a reload")
