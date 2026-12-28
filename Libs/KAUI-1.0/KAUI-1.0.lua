@@ -1396,7 +1396,11 @@ local function fitSliderBox(ns, s)
         local low, high = s:GetMinMaxValues()
         s.boxProbe:SetText(#tostring(low) > #tostring(high) and low or high)
     end
-    s.valueText:SetFont(font, fitLine(s.boxProbe, font, size, room), "")
+    local fit = fitLine(s.boxProbe, font, size, room)
+    -- This also runs from the box's own OnTextChanged. Whether SetFont raises that again is not
+    -- documented, so a font that already fits is left alone.
+    local nowFont, nowSize = s.valueText:GetFont()
+    if nowFont ~= font or math.abs((nowSize or 0) - fit) > 0.1 then s.valueText:SetFont(font, fit, "") end
 end
 
 -- Returns how far the slider reaches above and below its own top edge.

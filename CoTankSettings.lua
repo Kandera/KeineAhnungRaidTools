@@ -82,11 +82,15 @@ KART.CbCtPreviewSecrets.text:SetWidth(430)
 KART.CbCtPreviewSecrets.text:SetJustifyH("LEFT")
 -- The note and the switch stand on the bottom edge. The slot keeps its height: the card grows by
 -- what the two need beyond the default size.
+KART.CtPreviewCard = ctPreviewCard
 KART.UI:FlowCard(ctPreviewCard, { after = function(card, big)
     local up, over = 0, 0
     if big then
         over = math.max(0, (KART.CbCtPreviewSecrets.text:GetStringHeight() - 16) / 2)
-        up = math.max(0, 10 + KART.CtAuraEngineNote:GetStringHeight() + 4 + over - 32)
+        -- Hidden while the aura engine is there, which is the normal case.
+        local note = KART.CtAuraEngineNote
+        local noteHeight = note:IsShown() and note:GetStringHeight() + 4 or 0
+        up = math.max(0, 10 + noteHeight + over - 32)
     end
     KART.CbCtPreviewSecrets:ClearAllPoints()
     KART.CbCtPreviewSecrets:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12, 32 + up)

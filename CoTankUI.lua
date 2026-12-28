@@ -745,12 +745,15 @@ end
 function CT.RefreshAuraEngineNote()
     local fs = KART.CtAuraEngineNote
     if not fs then return end
+    local was = fs:IsShown()
     if CT.AuraEngineAvailable() then
         fs:Hide()
     else
         if fs.SetText then fs:SetText(CT.AuraEngineNoteText()) end
         fs:Show()
     end
+    -- The preview card keeps room for the note only while it shows.
+    if fs:IsShown() ~= was and KART.CtPreviewCard then KART.UI:ReflowCard(KART.CtPreviewCard) end
 end
 
 local function UseDummyStrips()

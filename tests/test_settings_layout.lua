@@ -210,6 +210,19 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
             T.eq(Moved(size), "", locale .. " at " .. size .. ": every control stands where it was built")
         end
     end
+    -- The aura note takes room only while it shows.
+    Style(20)
+    local note, engine = KART.CtAuraEngineNote, KART.CT.AuraEngineAvailable
+    local function CardWith(live)
+        KART.CT.AuraEngineAvailable = function() return live end
+        As(function() KART.CT.RefreshAuraEngineNote() end)
+        T.eq(note:IsShown(), not live, "the note follows the aura engine")
+        return KART.CtPreviewCard:GetHeight()
+    end
+    local with, without = CardWith(false), CardWith(true)
+    T.truthy(without < with, ("%s: a hidden aura note leaves no gap (%s < %s)"):format(locale, without, with))
+    KART.CT.AuraEngineAvailable = engine
+    As(function() KART.CT.RefreshAuraEngineNote() end)
     Style(12)
     T.eq(Moved(12), "", locale .. ": back at the default size the cards are as built")
 end
