@@ -37,16 +37,6 @@ local function IsPlayer(name)
     return Identity.IsResolvedKey(theirs) and theirs == mine
 end
 
-local function AwardLink(session)
-    local addon = RC.GetAddon()
-    if not addon or type(addon.GetLootTable) ~= "function" then return nil end
-    local ok, lt = pcall(addon.GetLootTable, addon)
-    if not ok or type(lt) ~= "table" then return nil end
-    local entry = lt[session]
-    if type(entry) ~= "table" then return nil end
-    return entry.link or entry.itemLink
-end
-
 -- uniqueId, player level and specID change between the loot-table link and the
 -- bag item that arrives in trade. Bonus ids (difficulty, variant) stay. Matching
 -- the full string never cleared a live trade; matching itemID alone would tick
@@ -68,16 +58,19 @@ local function SameItem(a, b)
 end
 
 -- RC counts sessions from 1 at every boss, so the number alone also names the untraded item of
--- the boss before. Its loot table is empty once the session has ended, and a re-award can still
--- come: then the item last awarded at that number is meant, and after a reload the newest row.
-local awardedLinks = {}
+-- the boss before. RC swaps its loot table for an empty one when the session ends, and a
+-- re-award can still come: keep the last filled one. After a reload the newest row has to do.
+local lastLoot
 
 local function AwardedItem(store, session)
-    local link = AwardLink(session) or awardedLinks[session]
-    if link then
-        awardedLinks[session] = link
-        return link
+    local addon = RC.GetAddon()
+    if addon and type(addon.GetLootTable) == "function" then
+        local ok, loot = pcall(addon.GetLootTable, addon)
+        if ok and type(loot) == "table" and next(loot) then lastLoot = loot end
     end
+    local entry = lastLoot and lastLoot[session]
+    local link = type(entry) == "table" and (entry.link or entry.itemLink)
+    if link then return link end
     for i = #store.items, 1, -1 do
         if store.items[i].session == session then return store.items[i].link end
     end

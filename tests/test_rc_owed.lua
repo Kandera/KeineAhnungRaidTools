@@ -200,6 +200,13 @@ do
     award(1, "Lead-TarrenMill")
     T.eq(owed(), LINK, "a late re-award between others leaves the older item owed")
 
+    -- "Award later": the first word about that drop comes after its session has ended.
+    KARTTEST.rcLootTable = { { link = HELM }, { link = LINK2 } }
+    award(2, "Ann-TarrenMill")
+    KARTTEST.rcLootTable = {}
+    award(1, "Ann-TarrenMill")
+    T.eq(owed(), LINK, "an item awarded only after the session leaves the older one owed")
+
     -- After a reload only the saved rows know the item. The newest one with the number is meant.
     ResetOwed()
     KARTTEST.rcLootTable = {}
