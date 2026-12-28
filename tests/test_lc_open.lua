@@ -144,7 +144,7 @@ end
 -- item is an item id, or the drop key when an item dropped more than once.
 local function decide(raider, council, item)
     local key = type(item) == "string" and item or dropKey(council, item)
-    for i = 1, 4 do
+    for i = 1, 6 do
         -- Two variants of one item share a card.
         local mine = false
         RaidSim.As(raider, function()
@@ -736,6 +736,87 @@ local function HalfGuild(helm)
     settle(8)
     T.eq(#bramor.KART.LCLoot.Queue() + (current(bramor) == kept and 1 or 0), 1, "a yes stays with its kill")
     guildmates(0)
+end
+
+-- The timing of real mythic kills: every roll starts in one second, 1 to 6 s after the
+-- kill, up to six at once with two equal items, and the bags fill about 2 s later.
+local function MythicKill(ring, helm)
+    local bramor, corvin = by.Bramor, by.Corvin
+    local function plate(id, slot)
+        return KARTTEST.AddItem({ id = id, name = "Item " .. id, classID = 4, subclassID = 1, equipLoc = slot,
+            bind = 1, quality = 4, ilvl = 200,
+            link = "|cffa335ee|Hitem:" .. id .. "::::::::80:268::14:8:11946,11964|h[Item " .. id .. "]|h|r" }).link
+    end
+    local links = { helm, plate(249411, "INVTYPE_WAIST"), ring, plate(249412, "INVTYPE_WRIST"), ring,
+        plate(249413, "INVTYPE_FEET") }
+    KARTTEST.bagTradeTime = {}
+    for _, link in ipairs(links) do KARTTEST.bagTradeTime[link] = 7200 end
+
+    for enc, delay in pairs({ [3429] = 1, [3492] = 6 }) do
+        local tag = "rolls " .. delay .. " s after the kill"
+        fresh()
+        carries(bramor)
+        KARTTEST.encounterDrops[enc] = {}
+        local id = "e" .. enc .. "t" .. GetServerTime()
+        everyone("ENCOUNTER_END", enc, "Boss", 16, 20, 1)
+        settle(delay)
+        for i, link in ipairs(links) do
+            KARTTEST.encounterDrops[enc][i] = { lootListKey = i, itemHyperlink = link }
+            KARTTEST.rolls[910 + i] = { link = link, canNeed = true, canGreed = true }
+            everyone("START_LOOT_ROLL", 910 + i, 60000, i)
+        end
+        settle(1)
+        local need, pass = 0, 0
+        for _, roll in ipairs(KARTTEST.lootRolls) do
+            if roll.rollType == LOOT_ROLL_TYPE_PASS then pass = pass + 1
+            elseif roll.by == bramor.unit then need = need + 1 end
+        end
+        T.eq(need, 6, tag .. ": the lead rolls on all six")
+        T.eq(pass, 24, tag .. ": everyone else passes on all six")
+        for i = 1, 6 do won(enc, i, BRAMOR) end
+        settle(2)
+        carries(bramor, unpack(links))
+        settle(3)
+        onEveryClient(id, tag)
+        -- The game lets one message a second through: twelve for six holders and their times.
+        settle(12)
+
+        local keys, receiver = {}, {}
+        for key, drop in pairs(state(corvin).drops) do
+            keys[#keys + 1] = key
+            local hold = corvin.KART.LCSession.Held(state(corvin), key)
+            T.eq(hold and hold.playerGUID, BRAMOR, tag .. ": the lead holds " .. drop.link)
+            T.eq(hold and type(hold.deadline), "number", tag .. ": with its trade time")
+        end
+        T.eq(#keys, 6, tag .. ": six drops")
+        table.sort(keys)
+        local raiders = { by.Alric, by.Sinja, by.Merrit }
+        for i, key in ipairs(keys) do
+            receiver[key] = raiders[(i - 1) % 3 + 1]
+            decide(receiver[key], corvin, key)
+        end
+        local left = { unpack(links) }
+        for _, raider in ipairs(raiders) do
+            local given = trade(bramor, raider)
+            T.eq(#given, 2, tag .. ": two items go to " .. raider.name)
+            for _, link in ipairs(given) do
+                for i = #left, 1, -1 do
+                    if left[i] == link then table.remove(left, i) break end
+                end
+            end
+            carries(bramor, unpack(left))
+        end
+        T.eq(#left, 0, tag .. ": nothing stays behind")
+        for _, key in ipairs(keys) do
+            T.eq(rowStatus(bramor, key), "handed", tag .. ": handed over")
+        end
+        T.eq(endClick(bramor), true, tag .. ": the lead ends it without a question")
+        onEveryClient(nil, tag .. ", ended")
+        for _, key in ipairs(keys) do
+            T.eq(inHistory(corvin, key, receiver[key].name), true, tag .. ": in the history")
+        end
+    end
+    KARTTEST.bagsOf = nil
 end
 
 -- /kart loot: the session for whatever has none, from the raid leader's bags.
@@ -1481,6 +1562,7 @@ local ok, err = xpcall(function()
     ListKeys(ring)
     HalfGuild(helm)
     BagLoot(ring, helm, mount)
+    MythicKill(ring, helm)
 end, debug.traceback)
 restore()
 T.eq(ok, true, ok and "opening" or err)
