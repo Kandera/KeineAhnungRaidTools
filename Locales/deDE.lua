@@ -600,7 +600,7 @@ KART.L_deDE = {
     -- Council-Pass. Eigener Wortlaut.
     LC_KILL_SKIPPED = "Keine Council-Session für diesen Kill: %s",
     LC_WAIT_SESSION = "Der nächste Kill öffnet sich, sobald die laufende Session beendet ist. Lead: %s",
-    LC_WAIT_LEAD = "Bei dir wartet ein Kill, aber der Raidlead ist %s. Er öffnet sich, wenn du den Raid wieder leitest.",
+    LC_WAIT_LEAD = "Bei dir wartet ein Kill, aber der Raidlead ist %s. Der Kill öffnet sich, wenn du den Raid wieder leitest.",
     LC_WAIT_GROUP = "Ein Kill wartet auf seine Council-Session: %s",
     LC_WAIT_FAILED = "Die Council-Session ist nicht aufgegangen (%s). KART versucht es nach dem nächsten Kill oder Gruppenwechsel wieder.",
     LC_PASS_SKIPPED = "Der Wurf bleibt liegen: %s",

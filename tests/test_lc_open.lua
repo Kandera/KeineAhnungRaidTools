@@ -527,7 +527,9 @@ local ok, err = xpcall(function()
 
     KARTTEST.SetGroupIsRaid(false)
     kill(3308, { helm })
+    KARTTEST.SetUnit("party1", bramor.member)
     T.eq(rolls(helm), 0, "in a five-man nobody rolls for the raid leader")
+    KARTTEST.SetUnit("party1", nil)
     settle()
     KARTTEST.SetGroupIsRaid(true)
     everyone("GROUP_ROSTER_UPDATE")
@@ -637,6 +639,21 @@ local ok, err = xpcall(function()
     settle(2)
     onEveryClient(second, "the raid is back together outside")
 
+    -- The guild answer turns while the kill waits, and nothing else changes.
+    fresh()
+    kill(3346, { helm })
+    settle(3)
+    local guildAgain = kill(3347, { ring })
+    settle(3)
+    KARTTEST.inGuildGroup = false
+    endAnyway(bramor)
+    settle(2)
+    T.is_nil(current(bramor), "the guild answer is a no when the kill may open")
+    KARTTEST.inGuildGroup = true
+    everyone("GUILD_PARTY_STATE_UPDATED", true)
+    settle(2)
+    onEveryClient(guildAgain, "the guild answer is back")
+
     -- ===== The writer leaves ============================================================
     fresh()
     local orphan = kill(3313, { helm })
@@ -698,7 +715,7 @@ local ok, err = xpcall(function()
     RaidSim.Promote(sim, "Merrit")
     T.eq(endClick(bramor), true, "the old lead ends his session")
     T.is_nil(current(alric), "the old lead cannot open the next one")
-    T.eq(said("Bramor", "der Raidlead ist Merrit"), 1, "he hears why")
+    T.eq(said("Bramor", "der Raidlead ist Merrit. Der Kill öffnet sich"), 1, "he hears why")
     T.eq(said("Bramor", "nicht aufgegangen"), 0, "and does not even try")
 
     -- A solo test in between neither opens the kill nor says a word about it.
@@ -711,6 +728,12 @@ local ok, err = xpcall(function()
         KARTTEST.Click(bramor.KART.LCPanel.PenButton())
         T.eq(KARTTEST.ClickMenu("KartRaider01"), true, "the test's raiders stay in the pen menu")
         T.eq(state(bramor).writer ~= bramor.guid, true, "and one of them can take the pen")
+        bramor.KART.LCTest.Command("stop")
+        bramor.KART.LCTest.Command("test")
+        bramor.KART.LCPanel.Show()
+        KARTTEST.Click(bramor.KART.LCPanel.EndButton())
+        KARTTEST.AcceptPopup("KART_LC_END_CONFIRM")
+        T.eq((state(bramor) or { closed = true }).closed, true, "the end button ends the test's session")
         bramor.KART.LCTest.Command("stop")
     end)
     KARTTEST.solo[bramor.unit] = nil
@@ -742,6 +765,24 @@ local ok, err = xpcall(function()
     everyone("GROUP_ROSTER_UPDATE")
     settle(2)
     onEveryClient(again, "the next roster event")
+
+    -- A name goes into the chat line as text, never as a code.
+    fresh()
+    local comms = bramor.KART.LC
+    local personName, leaderName = comms.PersonName, comms.LeaderName
+    comms.PersonName = function() return "Cor|cffvin" end
+    comms.LeaderName = function() return "Mer|cffrit" end
+    kill(3348, { helm })
+    settle(3)
+    kill(3349, { ring })
+    settle(3)
+    T.eq(said("Bramor", "Lead: Cor||cffvin"), 1, "the writer's name is escaped")
+    RaidSim.Promote(sim, "Merrit")
+    endAnyway(bramor)
+    settle()
+    T.eq(said("Bramor", "Raidlead ist Mer||cffrit."), 1, "the leader's name is escaped")
+    RaidSim.Promote(sim, "Bramor")
+    comms.PersonName, comms.LeaderName = personName, leaderName
 
     -- ===== A reload of the lead =========================================================
     fresh()

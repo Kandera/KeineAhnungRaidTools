@@ -10,9 +10,9 @@ local KAUtil = LibStub("KAUtil-1.0")
 local KASC = LibStub("KASC-1.0")
 
 -- The kill's drop list, the queue, and the Blizzard roll.
--- ENCOUNTER_END on a kill reads C_LootHistory. The distributor numbers council
--- drops, queues the kill and opens its session. A kill that finds a session
--- still open waits, and opens when that one ends.
+-- ENCOUNTER_END on a kill reads C_LootHistory until the list stands still. The
+-- distributor numbers council drops, queues the kill and opens its session. A kill
+-- that finds a session still open waits, and opens when that one ends.
 -- START_LOOT_ROLL never opens one and never writes a council answer.
 -- The item holder rolls Need, then Transmog, then Greed, and only in a
 -- guild raid instance. Transmog replaces the Greed button. The holder never Passes.
@@ -339,6 +339,11 @@ local function Stage(encounterID, killedAt, rows)
     LCLoot.Start()
 end
 
+-- A name is chat text. Its "|" must not start a code.
+local function Plain(name)
+    return (tostring(name):gsub("|", "||"))
+end
+
 -- The chat line of a refused start. key keeps a repeat of the same reason quiet.
 local function TellOnce(key, labelKey, ...)
     local label = KART.L and KART.L[labelKey]
@@ -629,8 +634,10 @@ local function OnEvent(_, event, ...)
         OnHistoryDrop(...)
     elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
         OnHistoryEncounter(...)
-    elseif event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LEADER_CHANGED" then
-        -- The writer of the open session left, or the lead came back.
+    elseif event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LEADER_CHANGED"
+        or event == "GUILD_PARTY_STATE_UPDATED" then
+        -- The writer of the open session left, the lead came back, or the server
+        -- answered whether this is a guild group.
         StartSoon(1)
     end
 end
@@ -638,10 +645,11 @@ end
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", OnEvent)
 
--- GROUP_ROSTER_UPDATE is Event.lua:669, PARTY_LEADER_CHANGED is Event.lua:1022.
+-- GROUP_ROSTER_UPDATE is Event.lua:669, GUILD_PARTY_STATE_UPDATED is Event.lua:688,
+-- PARTY_LEADER_CHANGED is Event.lua:1022.
 local LOOT_EVENTS = {
     "ENCOUNTER_START", "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL",
-    "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED",
+    "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED", "GUILD_PARTY_STATE_UPDATED",
 }
 -- Event.lua:914-915. RegisterEvent throws on a name this client does not know,
 -- so each new name is its own pcall. The events above stay plain.
@@ -752,14 +760,14 @@ end
 local function MayStart()
     local open = OpenSession()
     if open then
-        TellOnce("session", "LC_WAIT_SESSION", LC.PersonName(open.writer))
+        TellOnce("session", "LC_WAIT_SESSION", Plain(LC.PersonName(open.writer)))
         return false
     end
     if not IsInRaid() then
         TellOnce("raid", "LC_WAIT_GROUP", KART.L.LC_PASS_NOT_RAID)
         return false
     end
-    -- The kill passed NotCollected when it died. Outside an instance the raid
+    -- The kill was the guild raid's when it was read. Outside an instance the raid
     -- may still hand out what it already collected; inside one, this can be LFR.
     local why = IsInInstance() and NotCollected()
     if why then
@@ -769,7 +777,7 @@ local function MayStart()
     -- No readable leader is a roster that is still loading. Its event tries again.
     if not LC.Writer() then return false end
     if not AmWriter() then
-        TellOnce("lead", "LC_WAIT_LEAD", LC.LeaderName())
+        TellOnce("lead", "LC_WAIT_LEAD", Plain(LC.LeaderName()))
         return false
     end
     return true
