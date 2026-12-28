@@ -774,12 +774,15 @@ LCWindows.Listen("council", {
         local lc = KART.LC
         local state = lc and lc.State and lc.State()
         local me = UnitGUID("player")
-        local writer = type(state) == "table" and state.writer == me
-        local council = lc and lc.InSessionCouncil and lc.InSessionCouncil(me, state)
-        if writer or council then
+        -- The writer and the council. The allView rule adds the raid, read-only.
+        local panel = KART.LCPanel
+        if lc and lc.MayViewPanel and lc.MayViewPanel(state, me) then
             -- A saved minimize stays. Escape and the close button do not clear it.
-            local panel = KART.LCPanel
             if panel and panel.Show then panel.Show() end
+        elseif panel and panel.Hide and type(state) == "table" and state.sessionId then
+            -- A panel opened before the kill, or left from a session whose
+            -- rules showed it to the raid, does not show this one (Max, 2026-12-24).
+            panel.Hide()
         end
     end,
     OnEnd = function()

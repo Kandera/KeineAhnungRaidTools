@@ -2345,6 +2345,11 @@ local ok, err = xpcall(function()
         T.eq(dialog.hint:GetText(), "HINT-PROBE", "the export hint follows the locale")
         T.eq(frame.btnExport.text:GetText(), "EXPORT-PROBE", "the export button follows the locale")
         T.eq(frame.btnClear.text:GetText(), "CLEAR-PROBE", "the clear button follows the locale")
+        RaidSim.As(merrit, function()
+            KARTTEST.Click(frame.btnClear)
+            T.eq(merrit.env.StaticPopupDialogs["KART_LH_CLEAR_CONFIRM"].text, merrit.KART.LH.ClearQuestion(),
+                "the clear button asks the question of the active path")
+        end)
         pack.LH_EXPORT_HINT, pack.LH_BTN_EXPORT_JSON, pack.LH_BTN_CLEAR = hint, exportLabel, clearLabel
         RaidSim.As(merrit, function() merrit.KART.UI:ApplyLocaleRefreshers() end)
 

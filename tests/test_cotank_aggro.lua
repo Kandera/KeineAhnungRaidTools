@@ -289,6 +289,8 @@ for line in src:lines() do
 end
 src:close()
 local sawSecretCheck = false
+-- Restore the hook that ran before (luacov under KART_COVERAGE); LuaJIT has only one.
+local prevHook, prevMask, prevCount = debug.gethook()
 debug.sethook(function(event, lineNo)
     if event ~= "line" then return end
     local info = debug.getinfo(2, "S")
@@ -304,7 +306,7 @@ debug.sethook(function(event, lineNo)
     end
 end, "l")
 local ok, err = pcall(function() CT.RefreshAggro() end)
-debug.sethook()
+if prevHook then debug.sethook(prevHook, prevMask, prevCount) else debug.sethook() end
 T.truthy(ok, "secret isTanking is not compared: " .. tostring(err))
 T.truthy(sawSecretCheck, "the secret path checked issecretvalue before any compare")
 T.truthy(Shown(), "a secret boolean leaves the frame shown")

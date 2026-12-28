@@ -18,6 +18,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Ein Buff-Bericht wartet, bis der Chat offen ist.** Er geht einmal raus, wenn die Sperre endet. Das Fenster sagt, dass der Bericht nach dem Kampf gesendet wird. Flüstern aus dem Fenster warten ebenfalls, und es sagt, wie viele nach dem Kampf gesendet werden. Eine Spott-Ansage in der Sperre entfällt.
 - **Ein hängender Handel wird aufgeschrieben.** /kart probe trade off schaltet das ab.
 - **Scrollleisten der Council-Fenster lassen sich ziehen.**
+- **Das RC-Council wird nicht mehr geleert, solange noch keiner der Council-Namen in der Gruppe ist.** „An RC senden“ sagt das an.
 - **Escape und der Schließen-Knopf verstecken das Council-Fenster.** Sie lassen keine minimierte Leiste stehen. Der Minimieren-Knopf tut das weiter.
 - **Council-Text wächst mit der Schrift wieder.** Eine verengte Zeile wird neu gemessen und bleibt nicht bei „…“. Der Abstimm-Titel bleibt ganz, wenn Platz ist; die Test-Marke wird zuerst gekürzt.
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard (die Regler gibt es seit Juli nicht mehr).** Alte gespeicherte Werte gelten nicht mehr.
@@ -28,6 +29,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.
 - **Die Co-Tank-Vorschau kann geheime Lebenswerte zeigen.** Ein Schalter im Co-Tank-Tab wickelt die Beispielzeile ein.
 - **Das Council-Fenster öffnet die Loot-Historie.** Ein Historie-Knopf in der Fußleiste bleibt nach dem Session-Ende.
+- **Council-Mitglieder können die Antwort eines Raiders ändern.** Rechtsklick auf einen Kandidaten: Antwort ändern behält seine Notiz, und die Antwort zeigt, wer sie gesetzt hat.
+- **Council-Regeln auf dem Blatt.** Der Raidlead kann Vergaben im Raid-Chat ansagen, das Council-Fenster allen Raidern zeigen, alle abstimmen lassen und mehrere Stimmen pro Item erlauben. Alles standardmäßig aus.
+- **Ein erneuter Klick auf die eigene Stimme nimmt sie zurück.** Ohne die Regel „Fenster für alle“ öffnet /kart council das Council-Fenster nur für das Council.
+- **Vergeben als Entzaubern, Banking oder Nichts.** Dasselbe Rechtsklick-Menü vergibt oder korrigiert einen Drop mit diesem Grund statt der Antwort. Der Export markiert sie als Vergabegrund, und der Tooltip der letzten Gewinne lässt sie aus, wie bei RC.
 - **Antwortfenster im Council.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Escape lässt es offen, und wer nicht automatisch passt, sieht einen Hinweis.
 - **Council-Fenster.** Das Council-Fenster ist ein eigenes Fenster mit den Drops, den Kandidaten und dem Stift im Kopf. Eine Session mit offenen Drops fragt vor dem Ende.
 - **Handelsfenster im Loot-Council.** Die Items eines Gewinners stehen auf einer Karte, und ein Handel mit ihm legt sie von allein ins Fenster. Ohne offene Übergabe steht dort, dass es auf die Übergabe wartet.
@@ -37,6 +42,13 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Einstellungen haben einen eigenen Reiter.** Unter Notizen und über Einstellungen: der Council-Schalter, die Antwortknöpfe und die Trade-Erinnerung.
 
 ### Behoben
+- **Eine einzelne eingefügte Boss-Notiz lässt Einladen und Entfernen der anderen Bosse stehen.** Jede Zeile nimmt ihre Liste aus der NSRT-Notiz dieses Bosses. Ein Button, der nichts tun kann, ist ausgegraut.
+- **Ein Würfelwurf, dessen Item das Spiel nicht zeigt, wirft keinen Fehler mehr.** Das Loot-Council lässt diesen Wurf dir.
+- **Ein Drop, den das Spiel nicht zeigt, wird als im Loot-Council fehlend gemeldet, nicht als mitgezählt.**
+- **Verlauf leeren löscht die Loot-Historie auch auf dem KART-Weg bei allen im Raid.** Wer nicht da ist, behält seine, und gelöschte Vergaben der laufenden Session kommen nicht zurück.
+- **Eine lange Zeile im Changelog-Fenster bricht um, statt hinauszulaufen.**
+- **Ein Item, das du noch handeln musst, bleibt nach dem nächsten Boss und nach einem Reload im Council-Handelsfenster.** Es geht, wenn es übergeben oder zurückgenommen ist, oder vier Stunden nach seinem Kill. Rechtsklick: nicht handeln.
+- **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf bricht den Buff-Check nicht mehr ab.**
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.
 - **Dünne Trennlinien bleiben ein ganzer Pixel.**
 - **Ein Fensterzug endet, wenn die Maustaste losgelassen wird.**

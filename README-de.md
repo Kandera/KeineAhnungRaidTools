@@ -44,7 +44,7 @@ Fenster zur Raid-Vorbereitung:
 ### 6. NSRT Notes
 Nach einem Kill — und wenn der Lead den Raid betritt — lädt KART die nächste Northern-Sky-**Shared-Note** und sendet sie, damit Heiler nicht auf dem vorherigen Boss hängen bleiben.
 *   Geteilte Notizen auf dem **Notes**-Tab einfügen. **Notizen löschen** neben Import leert die NSRT-Shared-Library und das Paste-Feld.
-*   Die Liste startet in Encounter-Journal-Reihenfolge, danach Extra-Notizen. Ziehen zum Umsortieren (Zielzeile leuchtet), auslassen oder einen Boss anklicken, um dort zu starten. Ein Pull im normalen, heroischen oder mythischen Raid setzt den Start für den ganzen Raid auf diesen Boss, auch über einen angeklickten Boss. Ein ausgelassener Boss bleibt ausgelassen. Jede Zeile zeigt die Schwierigkeit. Außerhalb des Raids folgt sie der Raid-Einstellung der Gruppe, wenn die Normal, Heroisch oder Mythisch ist. Einladen und Entfernen tauschen den importierten Roster dieses Bosses.
+*   Die Liste startet in Encounter-Journal-Reihenfolge, danach Extra-Notizen. Ziehen zum Umsortieren (Zielzeile leuchtet), auslassen oder einen Boss anklicken, um dort zu starten. Ein Pull im normalen, heroischen oder mythischen Raid setzt den Start für den ganzen Raid auf diesen Boss, auch über einen angeklickten Boss. Ein ausgelassener Boss bleibt ausgelassen. Jede Zeile zeigt die Schwierigkeit. Außerhalb des Raids folgt sie der Raid-Einstellung der Gruppe, wenn die Normal, Heroisch oder Mythisch ist. Einladen und Entfernen tauschen den Roster dieses Bosses, gelesen aus der invitelist seiner NSRT-Notiz. Ein eingefügter einzelner Boss ersetzt nur diesen Boss; die anderen Notizen und Listen bleiben. Ein ausgegrauter Button heißt: Dieser Boss hat keine Liste.
 *   Ein **Notiz-Operator** (oft Caller von draußen) besitzt die Liste, wenn er in der Gruppe ist, Assistent ist und nicht veraltet. Nur der Raidlead setzt den Operatornamen. Der Lead sendet, wenn der Operator fehlt oder kein KART hat.
 *   **Teilen jetzt** wartet, solange der Raid im Kampf ist, auch wenn du draußen bist. In der Stadt gilt die veröffentlichte Schwierigkeit des Leads, kein lokales Raten. Die Statuszeile zeigt, wer senden würde.
 
@@ -55,23 +55,25 @@ Ein Knopf **Loot-Historie** unter der Statuszeile öffnet die Historie bei KART,
 
 Der Standardweg ist der RCLootCouncil-Begleiter. Der Raidlead kann das Blatt allein vorbereiten. Dabei geht nichts raus, und der raidweite Schalter bleibt, wie er war. Im Raid geht das gespeicherte Blatt raus, wenn dieser Lead es sendet, oder automatisch, sobald er den Raid leitet und jemand Neues dazukommt. Das automatische Senden ist eine persönliche Checkbox, standardmäßig an, und es läuft nicht in einer 5er-Gruppe. Es gibt kein Verteiler-Feld. Alle Council-Mitglieder können im Panel vergeben. Der Raidlead führt das Protokoll und kann den Stift im Panel weitergeben.
 
-Antwortknöpfe, die Transmog-Marke und die Council-Liste reisen mit dem Blatt. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
+Antwortknöpfe, die Transmog-Marke, die Council-Liste und vier Council-Regeln reisen mit dem Blatt. Die Regeln, alle standardmäßig aus: Vergaben im Raid-Chat ansagen (der Schreiber postet, auf Englisch), das Council-Fenster allen Raidern zeigen, alle Raider abstimmen lassen (vergeben bleibt beim Council) und mehrere Stimmen pro Item erlauben. Eine laufende Session behält die Regeln, mit denen sie begann. Council-Mitglieder müssen beim Senden in der Gruppe sein, damit ihre Charaktere aufgelöst werden. Council-Loot passen ist persönlich und standardmäßig an: alle außer dem Raidlead passen diese Items, und der Raidlead würfelt sie ein und sammelt sie. Wer ein Senden verpasst hat, behält den vorherigen Weg bis zum nächsten. Der Client des Raidleads sendet erneut, wenn jemand Neues beitritt.
 
 #### Council-Fenster
 Auf dem KART-Weg nutzt das Council drei Fenster.
 Das Antwortfenster zeigt jeden Drop mit den Antwortknöpfen, und Escape lässt es offen.
-Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende. Die Loot-Historie nutzt denselben Rahmen, minimiert auf einen Zähler und exportiert JSON in einem eigenen Dialog. Eine größere Schrift vergrößert Spalten, Knöpfe und Seitenzahl, ohne sie abzuschneiden, und zeigt Bonus Loot, Personal Loot auf Englisch oder Deutsch und einen leeren Grund als BonusLoot, PersoLoot und No Reason.
-Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ohne offene Übergabe steht dort, dass es wartet. Ein Rezept, das nicht gebunden ist, bleibt handelbar, und ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast. Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt, eine Zeile sperrt, wenn die Handelsfrist um ist, und das Panel-Icon folgt der Chatlink-Taste.
+Das Council-Fenster zeigt die Drops und die Kandidaten. Ein Historie-Knopf in der Fußleiste öffnet die Loot-Historie und bleibt nach dem Session-Ende. Die Loot-Historie nutzt denselben Rahmen, minimiert auf einen Zähler und exportiert JSON in einem eigenen Dialog. Eine größere Schrift vergrößert Spalten, Knöpfe und Seitenzahl, ohne sie abzuschneiden, und zeigt Bonus Loot, Personal Loot auf Englisch oder Deutsch und einen leeren Grund als BonusLoot, PersoLoot und No Reason. Leert der Raidleiter die Historie, ist sie bei allen im Raid weg; wer nicht da ist, behält seine.
+Mit Rechtsklick auf einen Kandidaten ändert ein Council-Mitglied dessen Antwort; die Notiz bleibt, und ein Stern mit Tooltip zeigt, wer sie gesetzt hat.
+Dasselbe Menü vergibt oder korrigiert einen Drop als Entzaubern, Banking oder Nichts, und Historie und Export zeigen statt der Antwort das englische Wort (Disenchant, Banking, Nothing).
+Das Handelsfenster gruppiert nach Gewinner, legt die Items auf dem KART-Pfad ins Blizzard-Fenster und schließt ein paar Sekunden nach der letzten Übergabe. Ein Item, das du noch nicht übergeben hast, bleibt nach dem nächsten Boss und nach einem Reload drin, bis vier Stunden nach seinem Kill; per Rechtsklick lässt du es ungehandelt. Ohne offene Übergabe steht dort, dass es wartet. Ein Rezept, das nicht gebunden ist, bleibt handelbar, und ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast. Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt, eine Zeile sperrt, wenn die Handelsfrist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 
 Auf dem RC-Weg **[RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil) installieren** für Session, Abstimmung, Trade-UI und Loot-Historie. **WowUtils** (Addon + Bridge) malt Sim-Spalten ins RC-Abstimmungsfenster. Der KART-Weg braucht RCLootCouncil nicht.
 
 KART ergänzt drei Hooks auf dem RC-Weg:
 
-*   **Council per Nickname:** Im Loot-Reiter trägt der Raidlead Council als NSRT-Nicknames (oder Charakternamen) ein. KART schreibt nur die GUIDs von Mitgliedern, deren aktueller Alt im Raid steht, in RCs Council-Liste.
+*   **Council per Nickname:** Im Loot-Reiter trägt der Raidlead Council als NSRT-Nicknames (oder Charakternamen) ein. KART schreibt nur die GUIDs von Mitgliedern, deren aktueller Alt im Raid steht, in RCs Council-Liste. Solange keiner der eingetragenen Namen in der Gruppe ist, bleibt RCs Liste, wie sie war.
 *   **Award-Weiterleitung:** Council klickt Award in RC; KART flüstert dem Raidlead, dessen Client RCs `Award()` aufruft, während der Lead weiter handelt.
 *   **Trade-Erinnerung für Gewinner:** Wenn du ein Item gewinnst, listet ein kleines Fenster, was dir noch zusteht, damit du zum Lead laufen kannst. Eine Zeile fällt weg, sobald du das Item im Trade wirklich bekommst. Der Lead nutzt weiter RCs Trade-UI. Schalter im Loot-Reiter (standardmäßig an); `/kart owed` öffnet die Liste erneut.
 
-In dieser Gilde ist KART raidpflichtig. Auf dem Standardweg brauchen die anderen weiterhin RCLootCouncil und WowUtils (Addon + Bridge). Die alte Desktop-App **KART Companion** ist eingestellt; das ist nicht die WowUtils-Bridge.
+In dieser Gilde ist KART raidpflichtig. Auf dem Standardweg brauchen die anderen weiterhin RCLootCouncil und WowUtils (Addon + Bridge). Die Desktop-App **KART Companion** nutzt nur der Maintainer privat, um die Loot-Historie mit WowUtils auszutauschen. Raider brauchen sie nicht, und sie ist nicht die WowUtils-Bridge.
 
 ### 8. Anpassung (Settings)
 *   Farben, Transparenz, Schriftarten. Fenster und Textfelder schließen oder abwählen mit ESC.
@@ -93,7 +95,7 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 *   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — Shared Notes (Notes-Tab) und Nicknames für Auto-Promote und die RC-Council-Liste. Charakternamen gelten, wenn kein Nickname da ist.
 *   **RCLootCouncil** — Loot Council auf dem Standardweg. Der KART-Weg braucht es nicht.
 *   **WowUtils-Addon** — Spalten im RC-Abstimmungsfenster.
-*   **WowUtils-Bridge** — WowUtils-Datenpipe (nicht die eingestellte KART-Companion-Tray-App).
+*   **WowUtils-Bridge** — WowUtils-Datenpipe (nicht die KART-Companion-Tray-App).
 
 ## Slash-Befehle
 

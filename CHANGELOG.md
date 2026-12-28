@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A buff report waits until chat is open.** It goes out once when the lock ends. The window says the report goes out after the fight. Whispers from that window wait too, and it says how many go out after the fight. A taunt callout during that lock is skipped.
 - **A stuck trade is written down.** /kart probe trade off stops that reading.
 - **Council window scrollbars can be dragged.**
+- **RC's council is no longer emptied while none of the council names is in the group yet.** Sync to RC says so.
 - **Escape and the close button hide the council panel.** They do not leave the minimized bar. The minimize button still does.
 - **Council text grows back when the font does.** A narrowed line is measured again and does not stay an ellipsis. The vote title stays whole when there is room; the test tag shortens first.
 - **Title size and window background are the standard again.** The sliders for them have been gone since July, and old saved values no longer apply.
@@ -28,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.
 - **The Co-Tank preview can show a secret health bar.** A switch on the Co-Tank tab wraps the sample.
 - **The council panel opens loot history.** A History button in the footer stays after the session ends.
+- **Council members can change a raider's answer.** Right-click a candidate: Change answer keeps the raider's note, and the answer shows who set it.
+- **Council rules on the sheet.** The raid leader can announce awards in raid chat, show the council window to all raiders, let all raiders vote, and allow several votes per item. All off by default.
+- **Click your own vote again to take it back.** Without the window-for-all rule, /kart council keeps the council window to the council.
+- **Award as Disenchant, Banking, or Nothing.** The same right-click menu gives or corrects a drop with that reason instead of the answer. The export marks these as award reasons, and the latest-wins tooltip skips them, as RC does.
 - **Council vote window.** Each drop is a card with the answer buttons. Escape leaves it open, and a raider who is not passing automatically sees a warning.
 - **Council panel.** The council panel is its own window, with the drops, the candidates, and the pen in the header. Ending a session that still has open drops asks first.
 - **Loot council trade window.** Items for one winner sit on one card, and a trade with that winner fills the Blizzard window on its own. With nothing to hand over, the window says it is waiting.
@@ -37,6 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot settings sit on their own tab.** Under Notes and above Settings: the council switch, the answer buttons, and the trade reminder.
 
 ### Fixed
+- **Pasting one boss's note keeps the other bosses' Invite and Remove.** Each row takes its list from that boss's NSRT note. A button that cannot act is greyed out.
+- **A loot roll whose item the game will not show no longer throws an error.** The loot council leaves that roll to you.
+- **A drop the game will not show is reported as missing from the loot council, not as counted.**
+- **Clearing the loot history empties it for everyone in the raid on the KART path too.** Raiders who are not there keep theirs, and cleared awards of the open session no longer come back.
+- **A long line in the changelog window wraps instead of running out of it.**
+- **An item you still have to trade stays on the council trade window after the next boss and after a reload.** It leaves when handed, taken back, or four hours after its kill. Right-click it to leave it untraded.
+- **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
 - **Co-Tank health text stays up in combat.** The bar color follows the health there too.
 - **Thin dividers stay one solid pixel.**
 - **A window drag ends when the mouse button comes up.**

@@ -1001,3 +1001,155 @@ T.eq(#ofKind("CL_GAP"), 0, "the ordered flush asks nothing")
 for _, client in ipairs(sim.clients) do
     T.eq(client.KART.LC.State("lock").logNo, 3, client.name .. " follows 2 then 3")
 end
+
+-- ===== The leader clears the history for everyone -------------------------------------
+
+do
+    local function clear(client)
+        local ok
+        refill()
+        RaidSim.As(client, function() ok = client.KART.LH.Clear() end)
+        drain()
+        return ok
+    end
+    local function rowsOf(client)
+        local n
+        RaidSim.As(client, function() n = #client.KART.LH.VisibleRows() end)
+        return n
+    end
+    local function given(logNo, dropKey, more)
+        local ev = {
+            kind = "CL_GIVEN", logNo = logNo, generation = 1, sessionId = "clear",
+            dropKey = dropKey, winnerGUID = CORVIN, holderGUID = BRAMOR, reason = REASON,
+            item = ITEM_TEXT, awardedBy = MERRIT,
+        }
+        for k, v in pairs(more or {}) do ev[k] = v end
+        return ev
+    end
+
+    local function bothDrops()
+        local ev = opened("clear", MERRIT, 1)
+        ev.drops = { { itemID = ITEM, copy = 1 }, { itemID = ITEM, copy = 2 } }
+        return ev
+    end
+
+    reset()
+    sheet(MERRIT)
+    flag(true)
+    for i, client in ipairs(sim.clients) do
+        client.env.KART_LootHistory = {}
+        -- Counters drift apart. One raider is far ahead of the leader.
+        client.env.KART_LootHistoryEpoch = i == 4 and 9 or i
+    end
+    T.eq(broadcast(merrit, bothDrops()), true, "the clear session opens")
+    T.eq(broadcast(merrit, given(2, KEY)), true, "the first drop is awarded")
+    for _, client in ipairs(sim.clients) do
+        T.eq(rowsOf(client), 1, client.name .. " has the award before the clear")
+    end
+
+    T.eq(clear(alric), false, "a raider cannot clear")
+    T.eq(rowsOf(bramor), 1, "the refused clear leaves the leader's row")
+    RaidSim.As(alric, function()
+        alric.KASC:Send("LH_EPOCH:2000000000", nil, nil, { guaranteed = true })
+    end)
+    drain()
+    T.eq(rowsOf(bramor), 1, "a clear sent by a raider is refused")
+    T.eq(rowsOf(corvin), 1, "a raider refuses it as well")
+
+    local before = GetServerTime()
+    T.eq(clear(bramor), true, "the leader clears")
+    local cut = bramor.env.KART_LootHistoryEpoch
+    T.truthy(cut >= before, "the clear is stamped with the server time")
+    for _, client in ipairs(sim.clients) do
+        T.eq(client.env.KART_LootHistoryEpoch, cut, client.name .. " stores the leader's stamp")
+        T.eq(#client.env.KART_LootHistory, 0, client.name .. " has an empty store")
+        T.eq(rowsOf(client), 0, client.name .. " does not show the award of the open session")
+    end
+
+    -- A gap reply after the clear brings the old award again.
+    local late = corvin.KART.LC.State("clear")
+    T.truthy(late, "the session is still open")
+    RaidSim.As(corvin, function()
+        corvin.KART.LC.Reset()
+        corvin.KART.LC.SetSheet({ distributor = MERRIT })
+    end)
+    inject(merrit, bothDrops(), MERRIT)
+    local old = {}
+    for k, v in pairs(merrit.KART.LCSession.After(merrit.KART.LC.State("clear"), 1)[1]) do old[k] = v end
+    old.sessionId = "clear"
+    inject(merrit, old, MERRIT)
+    T.truthy(corvin.KART.LCSession.Award(corvin.KART.LC.State("clear"), KEY), "the replay reaches the log")
+    T.eq(#corvin.env.KART_LootHistory, 0, "a replayed award from before the clear is not stored")
+    T.eq(rowsOf(corvin), 0, "and it is not shown")
+
+    -- A correction of a cleared award stays out as well.
+    broadcast(merrit, {
+        kind = "CL_CORRECTED", logNo = 3, generation = 1, sessionId = "clear",
+        dropKey = KEY, winnerGUID = ALRIC, reason = REASON,
+    })
+    T.eq(#bramor.env.KART_LootHistory, 0, "correcting a cleared award stores nothing")
+    T.eq(rowsOf(bramor), 0, "and it is not shown on the leader")
+
+    local logNo = (merrit.KART.LC.State("clear").logNo or 0) + 1
+    T.eq(broadcast(merrit, given(logNo, KEY2, { awardedAt = cut + 5 })), true, "a drop is awarded after the clear")
+    for _, client in ipairs(sim.clients) do
+        local row = historyId(client, KEY2)
+        T.truthy(row, client.name .. " shows the award made after the clear")
+        T.is_nil(historyId(client, KEY), client.name .. " still hides the cleared one")
+    end
+
+    -- Reload after the clear: the saved session still holds the cleared award.
+    local open = corvin.KART.LC.State("clear")
+    open.killedAt = GetServerTime()
+    RaidSim.As(corvin, function()
+        KARTTEST.FireEvent("PLAYER_LOGOUT")
+        corvin.KART.LC.Reset()
+        corvin.KART.LC.OnLogin()
+    end)
+    local loaded = corvin.KART.LC.State()
+    T.eq(loaded and loaded.sessionId, "clear", "the reload brings the session back")
+    T.truthy(corvin.KART.LCSession.Award(loaded, KEY), "with the cleared award in its log")
+    T.is_nil(historyId(corvin, KEY), "a reload does not bring the cleared award back")
+    T.truthy(historyId(corvin, KEY2), "the later award is still there after the reload")
+
+    -- Taken back and awarded again is a new award.
+    T.eq(broadcast(merrit, {
+        kind = "CL_TAKEN_BACK", logNo = logNo + 1, generation = 1, sessionId = "clear", dropKey = KEY,
+    }), true, "the cleared award is taken back")
+    T.eq(broadcast(merrit, given(logNo + 2, KEY, { awardedAt = cut + 6 })), true, "and awarded again")
+    T.truthy(historyId(bramor, KEY), "the new award of a cleared drop is logged")
+
+    -- The clear can arrive after an award that was made later: its send was
+    -- refused and repeated. The later award stays, the earlier one goes.
+    local late2 = cut + 100
+    corvin.env.KART_LootHistory = {
+        { id = KEY, epoch = cut, time = late2 - 1, item = ITEM_TEXT, winner = "Corvin", reason = REASON },
+        { id = KEY2, epoch = cut, time = late2 + 1, item = ITEM_TEXT, winner = "Corvin", reason = REASON },
+    }
+    refill()
+    RaidSim.As(bramor, function()
+        bramor.KASC:Send("LH_EPOCH:" .. late2, nil, nil, { guaranteed = true })
+    end)
+    drain()
+    local kept = corvin.env.KART_LootHistory
+    T.eq(#kept, 1, "a late clear removes only what is older than itself")
+    T.eq(kept[1] and kept[1].id, KEY2, "the award made after the clear stays")
+    T.eq(kept[1] and kept[1].epoch, late2, "and it moves to the new epoch, so it is still shown and synced")
+
+    -- The clear popup says what each path does.
+    RaidSim.As(bramor, function()
+        local LH, L = bramor.KART.LH, bramor.KART.L
+        local text = LH.ClearQuestion()
+        T.truthy(text:find(L.LH_CLEAR_CONFIRM_KART, 1, true), "the council path names the raiders who are here")
+        T.truthy(text:find("/reload", 1, true), "the question names the reload before an export")
+        bramor.env.KART_Settings.kartCouncilActive = false
+        text = LH.ClearQuestion()
+        T.truthy(text:find(L.LH_CLEAR_CONFIRM_TEXT, 1, true), "the RC path keeps its own text")
+        bramor.env.KART_Settings.kartCouncilActive = true
+    end)
+    for _, client in ipairs(sim.clients) do
+        client.env.KART_LootHistory = {}
+        client.env.KART_LootHistoryEpoch = 1
+    end
+    reset()
+end
