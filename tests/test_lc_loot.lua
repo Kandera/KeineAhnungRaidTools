@@ -1228,6 +1228,8 @@ local ok, err = xpcall(function()
         T.eq(#notices, saidMixed + 2, "a mixed kill prints one line for each kind")
         T.eq(notices[saidMixed + 1], "|cff00ff00KART:|r " .. string.format(
             merrit.KART.L.LC_UNCLEAR_DROPS, UNBOUND), "the counted line names only the numbered item")
+        T.eq(notices[saidMixed + 2], "|cff00ff00KART:|r " .. string.format(
+            merrit.KART.L.LC_UNREAD_DROPS or "no locale line %d", 1), "the second line reports the unreadable drop")
 
         -- Nothing readable: no kill is queued, and the line still says so.
         reset()
