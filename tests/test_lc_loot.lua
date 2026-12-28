@@ -59,7 +59,9 @@ print = function(...)
     if text:find("Leaving the roll up", 1, true)
         or text:find("Der Wurf bleibt liegen", 1, true)
         or text:find("Unclear drops were counted", 1, true)
-        or text:find("Unklare Drops wurden", 1, true) then
+        or text:find("Unklare Drops wurden", 1, true)
+        or text:find("missing from the council", 1, true)
+        or text:find("fehlen im Council", 1, true) then
         notices[#notices + 1] = text
         return
     end
@@ -1197,6 +1199,7 @@ local ok, err = xpcall(function()
             { lootListID = 1, itemHyperlink = plate.link },
             { lootListID = 2, itemHyperlink = hiddenLink },
         }
+        local saidHidden = #notices
         local hiddenOk, hiddenWhere = KARTTEST.NoBareSecretCompare({ ["@LootCouncilLoot.lua"] = true,
             ["@LootCouncilRelevance.lua"] = true }, function()
             encounter(merrit, SECRET_ENC, 1)
@@ -1206,6 +1209,34 @@ local ok, err = xpcall(function()
         local hiddenKill = queued(SECRET_ENC)
         T.truthy(hiddenKill, "the last read keeps the kill with a secret row")
         T.eq(hiddenKill and #hiddenKill.drops, 1, "only the readable plate is numbered")
+        T.eq(#notices, saidHidden + 1, "one line reports the unreadable drop")
+        T.eq(notices[#notices], "|cff00ff00KART:|r " .. string.format(
+            merrit.KART.L.LC_UNREAD_DROPS or "no locale line %d", 1),
+            "the line says the unreadable drop is missing, not counted")
+
+        -- Unknown bind and unreadable link in one kill: each gets its own line.
+        reset()
+        KARTTEST.encounterDrops[SECRET_ENC] = {
+            { lootListID = 1, itemHyperlink = unbound.link },
+            { lootListID = 2, itemHyperlink = hiddenLink },
+        }
+        local saidMixed = #notices
+        encounter(merrit, SECRET_ENC, 1)
+        KARTTEST.AdvanceTime(25)
+        local mixedKill = queued(SECRET_ENC)
+        T.eq(mixedKill and #mixedKill.drops, 1, "the unknown bind is numbered, the unreadable drop is not")
+        T.eq(#notices, saidMixed + 2, "a mixed kill prints one line for each kind")
+        T.eq(notices[saidMixed + 1], "|cff00ff00KART:|r " .. string.format(
+            merrit.KART.L.LC_UNCLEAR_DROPS, UNBOUND), "the counted line names only the numbered item")
+
+        -- Nothing readable: no kill is queued, and the line still says so.
+        reset()
+        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListID = 1, itemHyperlink = hiddenLink } }
+        local saidNone = #notices
+        encounter(merrit, SECRET_ENC, 1)
+        KARTTEST.AdvanceTime(25)
+        T.is_nil(queued(SECRET_ENC), "a kill with no readable drop is not queued")
+        T.eq(#notices, saidNone + 1, "a kill with no readable drop is still reported")
         KARTTEST.secretValues[hiddenLink] = nil
     end
 

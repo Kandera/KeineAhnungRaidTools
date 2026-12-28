@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Pasting one boss's note keeps the other bosses' Invite and Remove.** Each row takes its list from that boss's NSRT note. A button that cannot act is greyed out.
 - **A loot roll whose item the game will not show no longer throws an error.** The loot council leaves that roll to you.
+- **A drop the game will not show is reported as missing from the loot council**, not as counted.
 - **An item you still have to trade stays on the council trade window after the next boss and after a reload.** It leaves when handed, taken back, or four hours after its kill. Right-click it to leave it untraded.
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
 - **Co-Tank health text stays up in combat.** The bar color follows the health there too.

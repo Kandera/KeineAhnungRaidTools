@@ -207,6 +207,7 @@ KART.InGameChangelog = {
             "**The taunt alert follows the Co-Tank group and instance filters.** It stays off in arenas, battlegrounds, and outside a raid group unless you turn those filters off.",
             "**The loot council reads a winner when the loot history updates.** A timer keeps checking as well.",
             "**A loot roll whose item the game will not show no longer throws an error.** The loot council leaves that roll to you.",
+            "**A drop the game will not show is reported as missing from the loot council**, not as counted.",
             "**Thin dividers stay one solid pixel.**",
             "**A window drag ends when the mouse button comes up.**",
             "**An error in the RC companion reaches the error window.** The same error is shown once, and RC's own award call is left alone.",

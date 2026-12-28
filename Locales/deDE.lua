@@ -599,6 +599,7 @@ KART.L_deDE = {
     LC_PASS_NOT_INSTANCE = "du bist nicht in der Instanz des Halters",
     LC_PASS_HOLDER_UNKNOWN = "der Itemhalter ist nicht lesbar",
     LC_UNCLEAR_DROPS = "Unklare Drops wurden für diesen Kill mitgezählt: %s",
+    LC_UNREAD_DROPS = "Vom Spiel nicht gezeigte Drops, sie fehlen im Council für diesen Kill: %d",
 
     -- Council-Fenster. Der Pass-Index bleibt 1, bis das Blatt seine Buttons nennt.
     LC_VOTE_TITLE = "Council-Antwort",

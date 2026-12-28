@@ -90,8 +90,10 @@ end
 -- then council loot, and an item that is still unloaded is too, because there
 -- is no further read. Earlier reads return nil so the kill waits.
 -- A row that is known to be outside the council is left out and does not wait.
+-- A row whose link gives no item id cannot be numbered. It is counted in
+-- missing, so the chat line does not call it counted.
 local function Classify(raw, promote)
-    local rows, unclear = {}, {}
+    local rows, unclear, missing = {}, {}, 0
     for i = 1, #raw do
         local row = raw[i]
         local fate = Rel.RowFate(row and row.itemHyperlink)
@@ -99,12 +101,16 @@ local function Classify(raw, promote)
             rows[#rows + 1] = row
         elseif fate == "unbound" or fate == "unread" then
             if not promote then return nil end
-            rows[#rows + 1] = row
             local id = ItemID(row and row.itemHyperlink)
-            unclear[#unclear + 1] = tostring(id or "?")
+            if id then
+                rows[#rows + 1] = row
+                unclear[#unclear + 1] = tostring(id)
+            else
+                missing = missing + 1
+            end
         end
     end
-    return rows, unclear
+    return rows, unclear, missing
 end
 
 -- One row at a time. An unread row is skipped. It does not hide the others.
@@ -278,17 +284,24 @@ local function NoteUnclear(ids)
     print("|cff00ff00KART:|r " .. string.format(label, table.concat(ids, ", ")))
 end
 
+local function NoteMissing(count)
+    local label = KART.L and KART.L.LC_UNREAD_DROPS
+    if type(label) ~= "string" or count == 0 then return end
+    print("|cff00ff00KART:|r " .. string.format(label, count))
+end
+
 local function TryRead(encounterID, killedAt, attempt)
     chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
     local raw = ReadDrops(encounterID)
     if raw and #raw > 0 then
         local last = attempt + 1 >= READS
-        local rows, unclear = Classify(raw, last)
+        local rows, unclear, missing = Classify(raw, last)
         -- A known list is staged once, even when every row is outside the council.
         -- nil means a row is not loaded yet, so the same kill is read again.
         if rows then
-            if unclear and #unclear > 0 then NoteUnclear(unclear) end
+            NoteUnclear(unclear)
+            NoteMissing(missing)
             Stage(encounterID, killedAt, rows)
             return
         end
