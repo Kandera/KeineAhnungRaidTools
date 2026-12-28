@@ -1222,9 +1222,10 @@ local function OtherDrop(link, drops)
 end
 
 -- The order in which a drop's copy is looked for. "exact" is the drop's own link and can still
--- be traded. "other" is another variant of the item that can: nobody has compared the loot link
--- with the bag link in the client yet, and a copy no drop of the session matches is most likely
--- this one. "bound" is the own link that can no longer be traded, an old copy or a late one.
+-- be traded. "other" is another variant of the item that can: nobody has compared the link of the
+-- loot list with the bag link in the client yet (the roll link matches, by RC's log), and a copy
+-- no drop of the session matches is most likely this one. "bound" is the own link that can no
+-- longer be traded, an old copy or a late one. It is only shown, never traded.
 -- Several drops go through it pass by pass, so no drop takes the exact copy of another.
 LCLoot.BAG_PASSES = { "exact", "other", "bound" }
 
@@ -1287,6 +1288,14 @@ function LCLoot.ReportHeld()
     -- Without a hold in the log only the exact copy counts: another variant may be from
     -- anywhere. Two equal drops and one copy do not say which of them it is, so both wait.
     local used, found, short = {}, {}, {}
+    -- A copy of a drop he already holds is that drop, until he hands it over.
+    local me, gone = UnitGUID("player"), state.tradeHanded or {}
+    for key, drop in pairs(state.drops) do
+        local hold = LCSession.Held(state, key)
+        if hold and hold.playerGUID == me and not gone[key] then
+            LCLoot.FindBag(drop.itemID, drop.link, used, nil, "exact")
+        end
+    end
     for i = 1, #open do
         local drop = open[i]
         if not LCSession.Held(state, drop.key) then

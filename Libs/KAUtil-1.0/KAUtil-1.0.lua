@@ -206,7 +206,7 @@ local function SortedList(fields, at, count, width)
 end
 
 -- Bonus ids and modifiers have no order that means anything, so two links of one item may list
--- them differently. The live bonus list is one field with commas, the older one a field per id.
+-- them differently. The bonus list is a field per id (raid log, 12.1.7) or one field with commas (B127).
 local BONUS_COUNT = 14
 local function Ordered(s)
     local fields = {}
@@ -234,8 +234,9 @@ local function Neutralized(link)
     return Ordered((s:gsub(NEUTRALIZE, NEUTRALIZE_TO):gsub(":+$", "")))
 end
 
--- Whether two links are the same drop in the same variant, whatever the order of the lists. Comparing the full string never
--- matches a loot link with its bag copy. Comparing the itemID alone takes the wrong variant.
+-- Whether two links are the same drop in the same variant, whatever the order of the lists.
+-- Comparing the full string never matches a loot link with its bag copy. Comparing the itemID
+-- alone takes the wrong variant.
 function KAUtil.SameItem(a, b)
     if type(a) ~= "string" or type(b) ~= "string" then return false end
     if a == b then return true end

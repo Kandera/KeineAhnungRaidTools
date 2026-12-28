@@ -270,8 +270,7 @@ local ok, err = xpcall(function()
         trade.Show()
         local names = {}
         for _, row in ipairs(trade.RowTexts()) do names[#names + 1] = row.name end
-        -- The third is B2: nobody sent its hold, the holder found the copy in his bags.
-        T.eq(#names, 3, "the window paints the carried row and the current ones")
+        T.eq(#names, 2, "the window paints the carried row and the current one")
         T.eq(names[1] == names[2] and type(names[1]) == "string" and names[1]:find("Plate", 1, true) ~= nil, true,
             "the carried row paints its item name from its own link")
     end)

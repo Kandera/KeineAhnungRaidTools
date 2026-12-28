@@ -622,6 +622,37 @@ local function HandOver(ring, helm)
     for key in pairs(st.drops) do T.is_nil(held(alric, key), "one copy of two equal drops is no answer") end
     carries(bramor, plainBag, plainBag)
     for key in pairs(st.drops) do T.eq(holder(alric, key), BRAMOR, "both copies are") end
+
+    -- One of the two is known to be his, so his one copy is that one. The other roll still runs.
+    fresh()
+    carries(bramor)
+    kill(3417, { plain, plain })
+    settle(3)
+    won(3417, 1, BRAMOR)
+    settle(2)
+    local first, second
+    for key in pairs(state(alric).drops) do
+        if held(alric, key) then first = key else second = key end
+    end
+    carries(bramor, plainBag)
+    T.is_nil(held(alric, second), "the copy of a drop he holds is not the other drop")
+    -- That copy went to its winner. The next one in the bags is the other drop.
+    RaidSim.As(bramor, function() state(bramor).tradeHanded = { [first] = sinja.guid } end)
+    carries(bramor)
+    carries(bramor, plainBag)
+    T.eq(holder(alric, second), BRAMOR, "after the first is handed over, a copy is the second")
+
+    fresh()
+    carries(bramor)
+    kill(3418, { plain, plain })
+    settle(3)
+    won(3418, 1, BRAMOR)
+    carries(bramor, plainBag)
+    won(3418, 2, sinja.guid)
+    settle(2)
+    local holders = {}
+    for key in pairs(state(alric).drops) do holders[holder(alric, key) or "none"] = true end
+    T.deep_eq(holders, { [BRAMOR] = true, [sinja.guid] = true }, "each roll names its own holder")
     KARTTEST.bagsOf = nil
 end
 
