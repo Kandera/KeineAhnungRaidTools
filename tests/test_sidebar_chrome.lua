@@ -83,8 +83,8 @@ do
     local releaseAt = KART.InGameChangelog[1].version == "Unreleased" and 2 or 1
     T.truthy(#KART.InGameChangelog >= releaseAt + 1, "changelog covers the current release and a prior version")
     T.eq(KART.InGameChangelog[releaseAt].version, "5.0.0", "current release block is 5.0.0")
-    T.truthy(KART.InGameChangelog[releaseAt].entries[1]:find("/kart council test", 1, true),
-        "in-game 5.0.0 list starts with the solo test commands")
+    T.truthy(KART.InGameChangelog[releaseAt].entries[1]:find("KART loot council", 1, true),
+        "in-game 5.0.0 list starts with the loot council")
     local releaseBlob = table.concat(KART.InGameChangelog[releaseAt].entries, "\n")
     T.truthy(releaseBlob:find("Title size", 1, true),
         "the title-size line stays in the 5.0.0 list")
