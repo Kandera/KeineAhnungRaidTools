@@ -183,14 +183,21 @@ rlBar:EnableMouse(true)
 rlBar:RegisterForDrag("LeftButton")
 if rlBar.SetToplevel then rlBar:SetToplevel(true) end
 
+-- The secure buttons on the bar make moving it protected: in combat both the start and the
+-- stop are blocked. So a drag does not start there, and the start of combat ends a running
+-- one (KART.EndRaidleadBarDrag). Otherwise the bar would follow the cursor until combat ends.
 rlBar:SetScript("OnDragStart", function(self)
+    if InCombatLockdown() then return end
     if not KART_Settings.lockRaidleadBar or KART.IsEditModeActive() then
+        self._kartMoving = true
         self:StartMoving()
         if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
     end
 end) -- KART_Settings ist eine SavedVariable und daher global zugänglich
 rlBar:SetScript("OnDragStop", function(self)
     if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+    if not self._kartMoving then return end
+    self._kartMoving = nil
     self:StopMovingOrSizing()
     local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
     KART_Settings.rlBarPoint = point
@@ -198,6 +205,11 @@ rlBar:SetScript("OnDragStop", function(self)
     KART_Settings.rlBarX = xOfs
     KART_Settings.rlBarY = yOfs
 end)
+
+-- Core calls this on PLAYER_REGEN_DISABLED, which comes before the lockdown.
+function KART.EndRaidleadBarDrag()
+    if rlBar._kartMoving then rlBar:GetScript("OnDragStop")(rlBar) end
+end
 
 KART.UI:SetPixelBackdrop(rlBar, {
     bgFile = "Interface\\ChatFrame\\ChatFrameBackground",

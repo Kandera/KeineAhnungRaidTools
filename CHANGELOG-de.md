@@ -51,6 +51,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.** Die Balkenfarbe folgt dort dem Leben.
 - **Dünne Trennlinien bleiben ein ganzer Pixel.**
 - **Ein Fensterzug endet, wenn die Maustaste losgelassen wird.**
+- **Die Raidlead-Leiste im Kampf zu ziehen löst keine blockierte Aktion mehr aus.** Ein Zug an der Leiste oder der Co-Tank-Zeile endet, wenn der Kampf beginnt.
 - **Ein BoE-Rezept bleibt handelbar.** Das Handelsfenster sperrt es nicht mehr, nur weil die Handelsfrist fehlt. Ein Chatlink-Klick folgt der Taste, die du dafür gelegt hast.
 - **Ein bis zum Anlegen kontogebundenes Item bleibt gesperrt.** Die Handelszeile sperrt, wenn die Frist um ist, und das Panel-Icon folgt der Chatlink-Taste.
 - **Das Handelsfenster hält 16 px Abstand, bis du es ziehst.** Beim Wachsen bleibt der Abstand.

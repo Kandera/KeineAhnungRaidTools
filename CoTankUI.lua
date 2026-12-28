@@ -442,12 +442,15 @@ function CT.EnsureRow()
         local ct = CtSettings()
         local editMode = KART.IsEditModeActive and KART.IsEditModeActive()
         if ct and (not ct.locked or editMode) and not InCombatLockdown() then
+            self._kartMoving = true
             self:StartMoving()
             if KART.UI and KART.UI.WatchDrag then KART.UI:WatchDrag(self) end
         end
     end)
     row:SetScript("OnDragStop", function(self)
         if KART.UI and KART.UI.EndDragWatch then KART.UI:EndDragWatch(self) end
+        if not self._kartMoving then return end
+        self._kartMoving = nil
         self:StopMovingOrSizing()
         local point, _, relativePoint, xOfs, yOfs = self:GetPoint()
         local s = KART_Settings
@@ -468,6 +471,13 @@ function CT.EnsureRow()
         KART.RegisterEditModeFrame(row, "EDIT_MODE_LABEL_COTANK")
     end
     return row
+end
+
+-- The row is a secure button, so its move has to end before the lockdown. Core calls this
+-- on PLAYER_REGEN_DISABLED, like KART.EndRaidleadBarDrag.
+function CT.EndRowDrag()
+    local row = CT.row
+    if row and row._kartMoving then row:GetScript("OnDragStop")(row) end
 end
 
 function CT.EnsurePreviewRow()

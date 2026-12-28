@@ -383,6 +383,8 @@ local function OnReadyCheckConfirm(event, arg1, arg2)
 end
 
 local function OnRegenDisabled()
+    if KART.EndRaidleadBarDrag then KART.EndRaidleadBarDrag() end
+    if KART.CT and KART.CT.EndRowDrag then KART.CT.EndRowDrag() end
     if KART.SetEditModeActive then KART.SetEditModeActive(false) end
     if KART.RCDialog then KART.RCDialog:Hide() end
     if KART.BuffCheckFrame and KART.BuffCheckFrame:IsShown() then

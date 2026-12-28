@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Co-Tank health text stays up in combat.** The bar color follows the health there too.
 - **Thin dividers stay one solid pixel.**
 - **A window drag ends when the mouse button comes up.**
+- **Dragging the raidlead bar in combat no longer causes a blocked action.** A drag of the bar or the Co-Tank row ends when combat starts.
 - **A BoE recipe stays tradable.** The trade window no longer locks it for a missing trade-time line. A chat-link click follows the key you bound.
 - **A warbound item stays locked.** The trade row locks when its window ends, and the panel icon follows the chat-link key.
 - **The trade window keeps a 16px gap until you drag it.** Growing the window leaves that gap in place.
