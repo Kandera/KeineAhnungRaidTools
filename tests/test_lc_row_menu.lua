@@ -693,7 +693,7 @@ local ok, err = xpcall(function()
         end)
     end
     for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
-    local locked = openPlain("row-menu-locked", AT + 3, 3, HASH)
+    local locked = openPlain("row-menu-locked", GetServerTime(), 3, HASH)
     press(sinja, 1, 2)
     RaidSim.ClearLog(sim)
     lock(true)
@@ -711,6 +711,22 @@ local ok, err = xpcall(function()
     wake(sinja, "PLAYER_REGEN_ENABLED")
     T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 1, "the next fight does not send it again")
 
+    -- A reload during the fight keeps the answer and still sends it once.
+    lock(true)
+    press(sinja, 2, 4)
+    RaidSim.As(sinja, function()
+        sinja.KART.LCSession.Write(sinja.KART.LC.State(), nil)
+        sinja.KART.LC.Reset()
+        sinja.KART.LC.Load()
+        sinja.KART.LC.SetSheet({ distributor = MERRIT })
+    end)
+    lock(false)
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    wake(sinja, "PLAYER_REGEN_ENABLED")
+    late = answerOn(alric, locked[2], SINJA)
+    T.eq(late and late.index, 4, "an answer from before the reload reaches the council")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 2, "and is sent once")
+
     -- The session ends before Sinja's chat opens.
     lock(true)
     press(sinja, 3, 2)
@@ -725,7 +741,7 @@ local ok, err = xpcall(function()
     end)
     T.eq(sinja.KART.LC.State().closed, true, "the session is closed for Sinja")
     wake(sinja, "PLAYER_REGEN_ENABLED")
-    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 1, "a closed session gets no late answer")
+    T.eq(#RaidSim.Sent(sim, "CL_ANSWER"), 2, "a closed session gets no late answer")
 
     for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
     -- Most fights end without a session.

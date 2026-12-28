@@ -34,6 +34,7 @@ local ASK_PAUSE = 5
 local RETRY_AFTER = { 0.5, 1.5, 4 }
 
 -- Last write wins. Not ordered, not retried, and not held across a restriction.
+-- An own answer under a restriction leaves later from its row (LC.SendFree).
 local FREE = { CL_ANSWER = true, CL_BALLOT = true, CL_GEAR = true }
 
 -- CL_REPORT and CL_ASK are not ordered and not stored. A failure does not
