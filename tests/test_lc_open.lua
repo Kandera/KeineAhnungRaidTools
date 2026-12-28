@@ -351,23 +351,59 @@ local ok, err = xpcall(function()
     C_ChatInfo.InChatMessagingLockdown = function() return locked end
     local held = kill(3303, { helm })
     settle(3)
-    T.eq(current(bramor), held, "the lead has the session under the lock")
-    T.is_nil(current(alric), "the raid does not yet")
+    T.is_nil(current(bramor), "nothing opens under the lock")
+    T.eq(waiting(bramor), 1, "the kill waits")
+    everyone("GROUP_ROSTER_UPDATE")
+    everyone("PARTY_LEADER_CHANGED")
+    settle(1.5)
+    local armed = #KARTTEST.timers
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(1.5)
+    T.eq(#KARTTEST.timers <= armed, true, "every way to the lock shares one retry")
+    settle(4)
+    T.is_nil(current(bramor), "a long lock keeps it waiting")
     locked = false
     settle(3)
     onEveryClient(held, "a lock that ends without an event")
+    -- The lead ends session 1 during the next pull.
     local after = kill(3304, { ring })
     settle(3)
     locked = true
     RaidSim.ClearLog(sim)
     endAnyway(bramor)
-    settle()
+    settle(5)
     T.eq(current(alric), held, "the end waits out the next pull")
+    T.is_nil(current(bramor), "and the next kill with it")
     locked = false
-    everyone("ENCOUNTER_END", 3399, "Boss", 16, 20, 0)
-    settle()
+    settle(3)
     T.eq(wire(), "CL_ENDED " .. held .. ", CL_OPENED " .. after, "the held end still leaves first")
-    onEveryClient(after, "the end of the pull")
+    onEveryClient(after, "the end of the pull, without an event")
+
+    -- The lead reloads before the lock ends.
+    fresh()
+    locked = true
+    local relocked = kill(3344, { helm })
+    settle(3)
+    reload(bramor)
+    settle(6)
+    T.is_nil(current(alric), "still locked after the reload")
+    locked = false
+    settle(10)
+    onEveryClient(relocked, "the kill outlives a reload under the lock")
+
+    -- The council goes off and on while the retry waits.
+    fresh()
+    locked = true
+    local switched = kill(3345, { helm })
+    settle(2)
+    bramor.env.KART_Settings.kartCouncilActive = false
+    settle(3)
+    bramor.env.KART_Settings.kartCouncilActive = true
+    everyone("GROUP_ROSTER_UPDATE")
+    settle(2)
+    locked = false
+    settle(3)
+    T.eq(current(bramor), switched, "the retry is not lost with the switch")
 
     -- An open and its own end in one burst leave the vote window closed.
     fresh()

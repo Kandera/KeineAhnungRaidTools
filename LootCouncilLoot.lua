@@ -54,6 +54,8 @@ local foreign = {}
 local atPull = {}
 -- Why a waiting kill did not open. Each reason is told once, until one opens.
 local waitTold = {}
+-- The retry under the chat lock is running.
+local lockTimer = false
 -- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
 local chained = {}
 -- Kills whose missing-drops line is already in chat. A kill that queues nothing
@@ -773,14 +775,20 @@ local function MayStart()
     return true
 end
 
--- A session opened under the chat lock waits in Comms. The lock can end without
--- an event Comms hears, and then only a click would send it.
-local function SendWhenOpen()
-    if not KASC.CommsRestricted() then
-        LC.OnClick()
-        return
-    end
-    After(2, SendWhenOpen)
+-- A session opened under the chat lock is lost to the raid when the leader
+-- reloads before the lock ends, so the kill stays in the saved queue until then.
+-- The lock can end without an event, so one timer asks again.
+local function Locked()
+    if not KASC.CommsRestricted() then return false end
+    if lockTimer then return true end
+    lockTimer = true
+    local token = epoch
+    C_Timer.After(2, function()
+        if token ~= epoch then return end
+        lockTimer = false
+        LCLoot.Start()
+    end)
+    return true
 end
 
 -- Opens the oldest living kill. Every way to a session comes through here: a
@@ -793,7 +801,7 @@ function LCLoot.Start()
     local test = KART.LCTest
     if test and test.Active and test.Active() then return false end
     Prune()
-    if #queue == 0 or not MayStart() then return false end
+    if #queue == 0 or not MayStart() or Locked() then return false end
     local kill = table.remove(queue, 1)
     openKill = kill
     local drops = {}
@@ -817,7 +825,6 @@ function LCLoot.Start()
         return false
     end
     waitTold = {}
-    if KASC.CommsRestricted() then After(2, SendWhenOpen) end
     if not inline then
         local state = LC.State()
         LC.Broadcast({
@@ -845,6 +852,7 @@ function LCLoot.Reset()
     chained = {}
     missingTold = {}
     waitTold = {}
+    lockTimer = false
     gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end

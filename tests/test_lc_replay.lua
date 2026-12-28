@@ -283,21 +283,20 @@ local ok, err = xpcall(function()
                 RaidSim.ClearLog(sim)
             end
             local when = encounter(boss)
-            T.eq(#leader.KART.LCLoot.Queue(), 0, boss.name .. " does not wait")
             if first then
-                T.eq(opened(boss, when), true, boss.name .. " opens while comms are held")
-                T.eq(#sim.log, 0, "the open does not leave while comms are held")
-                T.is_nil(peer.KART.LC.State(), "a peer has no session while comms are held")
-                T.truthy(leader.KART.LC.State(), "the leader has the session while comms are held")
+                T.eq(#leader.KART.LCLoot.Queue(), 1, boss.name .. " waits while comms are held")
+                T.is_nil(leader.KART.LC.State(), "no session opens while comms are held")
+                T.eq(#sim.log, 0, "nothing leaves while comms are held")
                 refill()
                 RaidSim.As(leader, function()
                     leader.KASC:OnRestrictionChanged(1, 0)
                 end)
+                KARTTEST.AdvanceTime(2)
                 firstId = leader.KART.LC.State().sessionId
                 first = false
-            else
-                T.eq(opened(boss, when), true, boss.name .. " opens")
             end
+            T.eq(#leader.KART.LCLoot.Queue(), 0, boss.name .. " does not wait")
+            T.eq(opened(boss, when), true, boss.name .. " opens")
             local state = leader.KART.LC.State()
             T.eq(state.sessionId, "e" .. boss.id .. "t" .. when, boss.name .. " session id")
             T.eq(nkeys(state.drops), #boss.rolls, boss.name .. " drop count")
