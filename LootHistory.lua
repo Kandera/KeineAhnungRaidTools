@@ -75,6 +75,14 @@ function LH.EnsureStore()
     return KART_LootHistory, epoch
 end
 
+-- A clear stores its server time as the epoch. An award from before it stays
+-- out, also when the session log or a gap reply brings it again. The first
+-- epoch is 1, and no award time is that low.
+function LH.BeforeClear(at)
+    local _, epoch = LH.EnsureStore()
+    return type(at) == "number" and at > 0 and at <= epoch
+end
+
 function LH.EncodeRow(row)
     row = row or {}
     local color = row.color or {}
@@ -189,6 +197,10 @@ local function AwardFields(state, dropKey)
     return at or 0, item
 end
 
+function LH.AwardCleared(state, dropKey)
+    return LH.BeforeClear((AwardFields(state, dropKey)))
+end
+
 local function KeepWinner(row, want)
     local winner = row.winner or ""
     if not want then return true end
@@ -214,8 +226,17 @@ local function ShownPlayer(guid)
     return ShownName(guid)
 end
 
+-- Disenchant, Banking and Nothing are award reasons, numbered like RC's.
+-- The stored row (NoteAward, NoteCorrected) carries the same two fields.
+local function AwardReasonId(reason)
+    local lc = KART.LC
+    if lc and lc.AwardReasonId then return lc.AwardReasonId(reason) end
+    return nil
+end
+
 local function LiveRow(epoch, key, drop, award, state)
     local at, item = AwardFields(state, key)
+    local reasonId = AwardReasonId(award.reason)
     return {
         id = key,
         epoch = epoch,
@@ -224,6 +245,8 @@ local function LiveRow(epoch, key, drop, award, state)
         winner = ShownName(award.winnerGUID),
         player = ShownPlayer(award.winnerGUID),
         reason = award.reason or "",
+        isAwardReason = reasonId and true or nil,
+        responseID = reasonId,
     }
 end
 
@@ -238,7 +261,7 @@ local function CouncilRows(filter)
     if session and session.Award and type(state) == "table" and type(state.drops) == "table" then
         for key, drop in pairs(state.drops) do
             local award = session.Award(state, key)
-            if award then
+            if award and not LH.AwardCleared(state, key) then
                 seen[key] = true
                 local row = LiveRow(epoch, key, drop, award, state)
                 if KeepWinner(row, want) then out[#out + 1] = row end
@@ -302,7 +325,9 @@ function LH.RecentFor(name, limit)
     limit = limit or 5
     local pool = {}
     for _, e in ipairs(KART_LootHistory) do
-        if LH.SameWinner(e.winner, name) and not IsBonusEntry(e)
+        -- An award reason (Disenchant, Banking, ...) is not a win. RC's own
+        -- latest-awards list skips it the same way (core.lua GetLootDBStatistics).
+        if LH.SameWinner(e.winner, name) and not IsBonusEntry(e) and not e.isAwardReason
             and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
             pool[#pool + 1] = e
         end
@@ -906,9 +931,17 @@ function LH.GetUniqueReasons()
     return list
 end
 
+-- On the RC path a raider who was away is cleared by the next sync. The
+-- council path has no such sync, so its text promises only who is here.
+function LH.ClearQuestion()
+    local L = KART.L
+    return (CouncilOn() and L.LH_CLEAR_CONFIRM_KART or L.LH_CLEAR_CONFIRM_TEXT)
+        .. "\n\n" .. L.LH_CLEAR_RELOAD_FIRST
+end
+
 if KART.UI then
     KART.UI:RegisterStaticPopup("KART_LH_CLEAR_CONFIRM", {
-        text = "Really clear loot history?", -- overwritten with KART.L.LH_CLEAR_CONFIRM_TEXT before show
+        text = "Really clear loot history?", -- overwritten with LH.ClearQuestion() before show
         button1 = YES,
         button2 = NO,
         OnAccept = function()
@@ -1198,7 +1231,7 @@ function LH.CreateWindow()
     btnClear:SetSize(140, 24)
     btnClear:SetPoint("BOTTOMRIGHT", -10, 8)
     btnClear:SetScript("OnClick", function()
-        StaticPopupDialogs["KART_LH_CLEAR_CONFIRM"].text = KART.L.LH_CLEAR_CONFIRM_TEXT
+        StaticPopupDialogs["KART_LH_CLEAR_CONFIRM"].text = LH.ClearQuestion()
         StaticPopup_Show("KART_LH_CLEAR_CONFIRM")
     end)
 

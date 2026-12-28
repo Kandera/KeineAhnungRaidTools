@@ -156,6 +156,53 @@ if loadOk then
         "ADDON_LOADED for KART applies the language on the way through the load")
     local scale = env.KART.MainFrame and env.KART.MainFrame:GetScale()
     T.eq(scale, 1.1, "ADDON_LOADED runs through to UpdateStyles")
+
+    -- READY_CHECK is SecretInChatMessagingLockdown: in a running key or boss the
+    -- initiator is secret. The stub string cannot throw on :match, so the secret
+    -- one must stay "waiting", and the buff check must still open.
+    KARTTEST.SetParty({ { name = "Alric" }, { name = "Bramor" }, { name = "Me" } })
+    local shown = 0
+    local realShow = env.KART.ShowBuffCheck
+    env.KART.ShowBuffCheck = function() shown = shown + 1 end
+    env.KART_Settings.showBuffCheck = true
+    env.KART_Settings.bcModuleEnabled = true
+    local secretInitiator = "Alric-TarrenMill"
+    KARTTEST.secretValues[secretInitiator] = true
+    local rcOk, rcErr = pcall(KARTTEST.FireEvent, "READY_CHECK", secretInitiator, 35)
+    KARTTEST.secretValues[secretInitiator] = nil
+    T.eq(rcOk, true, "READY_CHECK with a secret initiator fires without error: " .. tostring(rcErr))
+    T.eq(env.KART.ReadyCheckStatus.Alric, "waiting", "a secret initiator is not read")
+    T.eq(env.KART.ReadyCheckStatus.Bramor, "waiting", "the rest of the group is seeded")
+    T.eq(shown, 1, "the buff check still opens on a secret initiator")
+    -- Control: a readable initiator is ready, so the test above cannot pass by the
+    -- line simply being gone.
+    KARTTEST.FireEvent("READY_CHECK", "Alric-TarrenMill", 35)
+    T.eq(env.KART.ReadyCheckStatus.Alric, "ready", "a readable initiator counts as ready")
+    T.eq(shown, 2, "and the buff check opens again")
+    -- UnitName is SecretWhenUnitIdentityRestricted: a secret group name is no key.
+    KARTTEST.secretValues.Bramor = true
+    local seedOk, seedErr = pcall(KARTTEST.FireEvent, "READY_CHECK", "Me", 35)
+    KARTTEST.secretValues.Bramor = nil
+    T.eq(seedOk, true, "READY_CHECK with a secret group name fires without error: " .. tostring(seedErr))
+    T.is_nil(env.KART.ReadyCheckStatus.Bramor, "a secret group name is not seeded")
+    T.eq(env.KART.ReadyCheckStatus.Alric, "waiting", "the readable names are seeded")
+    T.eq(shown, 3, "and the buff check opens")
+    -- The same for a confirmation from a unit whose name is secret.
+    local bramorUnit
+    for _, u in ipairs({ "party1", "party2", "party3", "party4" }) do
+        if UnitName(u) == "Bramor" then bramorUnit = u end
+    end
+    T.truthy(bramorUnit, "Bramor has a party token")
+    KARTTEST.secretValues.Bramor = true
+    local confOk, confErr = pcall(KARTTEST.FireEvent, "READY_CHECK_CONFIRM", bramorUnit, 1)
+    KARTTEST.secretValues.Bramor = nil
+    T.eq(confOk, true, "READY_CHECK_CONFIRM from a secret name fires without error: " .. tostring(confErr))
+    T.is_nil(env.KART.ReadyCheckStatus.Bramor, "a secret name's confirmation is not recorded")
+    KARTTEST.FireEvent("READY_CHECK_CONFIRM", bramorUnit, 1)
+    T.eq(env.KART.ReadyCheckStatus.Bramor, "ready", "a readable confirmation is recorded")
+    env.KART.ShowBuffCheck = realShow
+    env.KART_Settings.showBuffCheck = nil
+    env.KART_Settings.bcModuleEnabled = nil
 end
 
 KARTTEST.frameOwner = ownerBefore

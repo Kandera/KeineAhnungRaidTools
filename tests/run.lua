@@ -259,12 +259,16 @@ dofile("tests/test_lc_sync.lua")
 dofile("tests/test_lc_comms.lua")
 dofile("tests/test_lc_loot.lua")
 dofile("tests/test_lc_ui.lua")
+dofile("tests/test_lc_row_menu.lua")
+dofile("tests/test_lc_sheet_rules.lua")
 dofile("tests/test_lc_geometry.lua")
 dofile("tests/test_lc_trade.lua")
+dofile("tests/test_lc_trade_carry.lua")
 dofile("tests/test_lc_switch.lua")
 dofile("tests/test_lc_replay.lua")
 dofile("tests/test_lc_testkit.lua")
 dofile("tests/test_kernpfad.lua")
+dofile("tests/test_nilload.lua")
 
 
 

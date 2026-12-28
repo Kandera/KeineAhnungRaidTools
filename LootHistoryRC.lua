@@ -1,7 +1,8 @@
 -- RC capture and the LH_* sync for the loot history.
 -- The store, the filter, the window, and the JSON export stay in LootHistory.lua.
 -- This file loads after that one. Off means off: while the KART council is the
--- loot path, these listeners return and do not write the log.
+-- loot path, these listeners return and do not write the log. The leader's
+-- clear is the exception: it empties the history on both paths.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 local LH = KART.LH
@@ -129,7 +130,7 @@ function LH.Flush()
     local row = {
         id = NewId(),
         epoch = epoch,
-        time = time(),
+        time = GetServerTime(),
         item = pending.item or "",
         winner = pending.winner or "",
         reason = pending.reason or "",
@@ -194,7 +195,7 @@ function LH.OnHistorySend(history, winner, session)
     local row = {
         id = NewId(),
         epoch = epoch,
-        time = time(),
+        time = GetServerTime(),
         item = item,
         winner = winner or "",
         reason = history.response or "",
@@ -361,16 +362,31 @@ function LH.AcceptRepl(payload, ctx)
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
 end
 
+-- Drops what the clear covers. A clear can arrive after an award that was made
+-- later, so a row younger than the clear moves to the new epoch. An epoch that
+-- is still an old count has no time to compare, and everything below it goes.
+local FIRST_TIME_EPOCH = 1000000000
+local function DropBelow(epoch)
+    KART_LootHistoryEpoch = epoch
+    for i = #KART_LootHistory, 1, -1 do
+        local row = KART_LootHistory[i]
+        if (row.epoch or 1) < epoch then
+            if epoch >= FIRST_TIME_EPOCH and (row.time or 0) > epoch then
+                row.epoch = epoch
+            else
+                table.remove(KART_LootHistory, i)
+            end
+        end
+    end
+end
+
+-- Runs on both paths. Only the leader's word counts.
 function LH.AcceptEpoch(payload, ctx)
-    if not RCActive() then return end
     local epoch = tonumber(payload)
     if not epoch or not SenderIsLeader(ctx) then return end
     local _, mine = LH.EnsureStore()
     if epoch <= mine then return end
-    KART_LootHistoryEpoch = epoch
-    for i = #KART_LootHistory, 1, -1 do
-        if (KART_LootHistory[i].epoch or 1) < epoch then table.remove(KART_LootHistory, i) end
-    end
+    DropBelow(epoch)
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
 end
 
@@ -389,24 +405,24 @@ function LH.AcceptDelete(payload, ctx)
     LH.Forget(id)
 end
 
+-- The new epoch is the server time, not a count. Counts drift apart between
+-- clients, and one that is ahead would refuse the clear. Rows carry the server
+-- time too: a computer clock that runs ahead would put them after the clear.
+-- The leader's own store is emptied outright, because nothing here is late.
 function LH.Clear()
     if not KART.UnitLeads("player") then return false end
     local _, epoch = LH.EnsureStore()
-    local nextEpoch = epoch + 1
+    local nextEpoch = math.max(epoch + 1, GetServerTime())
     KART_LootHistoryEpoch = nextEpoch
-    for i = #KART_LootHistory, 1, -1 do
-        if (KART_LootHistory[i].epoch or 1) < nextEpoch then table.remove(KART_LootHistory, i) end
-    end
-    if RCActive() then
-        KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
-    end
+    wipe(KART_LootHistory)
+    KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
     if LH.historyWindow and LH.historyWindow:IsShown() and LH.Refresh then LH.Refresh() end
     return true
 end
 
 function LH.CatchUpRows(sinceTime)
     local _, epoch = LH.EnsureStore()
-    local now = time()
+    local now = GetServerTime()
     local rows = {}
     sinceTime = sinceTime or 0
     for _, row in ipairs(KART_LootHistory) do

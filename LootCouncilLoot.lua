@@ -47,6 +47,9 @@ local rolledByMe = {}
 local reading
 -- A kill whose ENCOUNTER_END read chain still has a reread scheduled.
 local chained = {}
+-- Kills whose missing-drops line is already in chat. A kill that queues nothing
+-- is read again on every history event.
+local missingTold = {}
 -- Set only when CL_GEAR actually left this client. A restricted open still
 -- stores the snapshot locally and leaves this false, so the next click can send it.
 local gearWired = {}
@@ -65,8 +68,10 @@ local function AmWriter()
     return LC.Writer and LC.Writer() == UnitGUID("player")
 end
 
+-- A secret link reads as no item, so no string call runs on it.
 local function ItemID(link)
-    if type(link) ~= "string" then return nil end
+    link = KAUtil.ReadableString(link)
+    if not link then return nil end
     return tonumber(link:match("item:(%d+)"))
 end
 
@@ -88,8 +93,10 @@ end
 -- then council loot, and an item that is still unloaded is too, because there
 -- is no further read. Earlier reads return nil so the kill waits.
 -- A row that is known to be outside the council is left out and does not wait.
+-- A row whose link gives no item id cannot be numbered. It is counted in
+-- missing, so the chat line does not call it counted.
 local function Classify(raw, promote)
-    local rows, unclear = {}, {}
+    local rows, unclear, missing = {}, {}, 0
     for i = 1, #raw do
         local row = raw[i]
         local fate = Rel.RowFate(row and row.itemHyperlink)
@@ -97,12 +104,16 @@ local function Classify(raw, promote)
             rows[#rows + 1] = row
         elseif fate == "unbound" or fate == "unread" then
             if not promote then return nil end
-            rows[#rows + 1] = row
             local id = ItemID(row and row.itemHyperlink)
-            unclear[#unclear + 1] = tostring(id or "?")
+            if id then
+                rows[#rows + 1] = row
+                unclear[#unclear + 1] = tostring(id)
+            else
+                missing = missing + 1
+            end
         end
     end
-    return rows, unclear
+    return rows, unclear, missing
 end
 
 -- One row at a time. An unread row is skipped. It does not hide the others.
@@ -276,17 +287,25 @@ local function NoteUnclear(ids)
     print("|cff00ff00KART:|r " .. string.format(label, table.concat(ids, ", ")))
 end
 
+local function NoteMissing(killKey, count)
+    local label = KART.L and KART.L.LC_UNREAD_DROPS
+    if type(label) ~= "string" or count == 0 or missingTold[killKey] then return end
+    missingTold[killKey] = true
+    print("|cff00ff00KART:|r " .. string.format(label, count))
+end
+
 local function TryRead(encounterID, killedAt, attempt)
     chained[KillKey(encounterID, killedAt)] = nil
     if not CouncilOn() or not AmWriter() then return end
     local raw = ReadDrops(encounterID)
     if raw and #raw > 0 then
         local last = attempt + 1 >= READS
-        local rows, unclear = Classify(raw, last)
+        local rows, unclear, missing = Classify(raw, last)
         -- A known list is staged once, even when every row is outside the council.
         -- nil means a row is not loaded yet, so the same kill is read again.
         if rows then
-            if unclear and #unclear > 0 then NoteUnclear(unclear) end
+            NoteUnclear(unclear)
+            NoteMissing(KillKey(encounterID, killedAt), missing)
             Stage(encounterID, killedAt, rows)
             return
         end
@@ -319,7 +338,7 @@ end
 local function HolderToken(holderGUID)
     if type(holderGUID) ~= "string" or holderGUID == "" then return nil end
     local token = UnitTokenFromGUID(holderGUID)
-    if token == nil or KAUtil.IsSecret(token) then return nil end
+    if KAUtil.IsSecret(token) or token == nil then return nil end
     return token
 end
 
@@ -371,7 +390,7 @@ end
 -- and writes nothing. false leaves the window alone.
 function LCLoot.Decide(rollID)
     if not CouncilOn() then return end
-    local link = GetLootRollItemLink(rollID)
+    local link = Rel.RollLink(rollID)
     local could = Rel.CouncilLink(link)
     if could == nil then
         local itemID = ItemID(link)
@@ -428,7 +447,7 @@ local function OnConfirm(rollID, rollType)
     if mine.roll ~= LOOT_ROLL_TYPE_NEED and mine.roll ~= LOOT_ROLL_TYPE_GREED
         and mine.roll ~= ROLL_TRANSMOG then return end
     if rollType ~= mine.roll then return end
-    if type(mine.link) ~= "string" or GetLootRollItemLink(rollID) ~= mine.link then return end
+    if type(mine.link) ~= "string" or Rel.RollLink(rollID) ~= mine.link then return end
     rolledByMe[rollID] = nil
     -- ConfirmLootRoll is Wiki.lua:3567. pcall is Core/Lua/basic.lua:179.
     pcall(ConfirmLootRoll, rollID, rollType)
@@ -670,6 +689,7 @@ function LCLoot.Reset()
     rolledByMe = {}
     reading = nil
     chained = {}
+    missingTold = {}
     gearWired = {}
     if Rel.Reset then Rel.Reset() end
 end

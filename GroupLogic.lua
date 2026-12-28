@@ -46,8 +46,8 @@ end
 KART.inviteAutoReplyAt = KART.inviteAutoReplyAt or {}
 
 function KART.MaybeInviteAutoReply(sender, reasonKey, event, ...)
-    if not sender or sender == "" then return end
     if KAUtil.IsSecret(sender) then return end
+    if not sender or sender == "" then return end
     local now = GetTime()
     local debounceKey = KAUtil.CaseFold(sender)
     local last = KART.inviteAutoReplyAt[debounceKey]
@@ -84,6 +84,9 @@ function KART.HandleChatInvite(msg, sender, event, ...) -- luacheck: ignore 561
     -- here rather than inside KAUtil.CaseFold is deliberate: the message is used again as a table
     -- key below, and an unreadable message is not a missing keyword but a question we cannot ask.
     if KAUtil.IsSecret(msg) then return end
+    -- The sender is secret-capable too (ChatInfoDocumentation.lua.annotated.lua:2474, playerName).
+    -- A secret name is neither invited nor answered.
+    if KAUtil.IsSecret(sender) then return end
     local message = KAUtil.TrimString(KAUtil.CaseFold(msg))
 
     if not KART.InviteKeywordsTable[message] then return end

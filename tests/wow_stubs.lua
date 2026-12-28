@@ -1027,9 +1027,24 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- A button's enabled state is real for the same reason as alpha above: the export dialog's
     -- mark button disables itself when there is nothing to mark, and "is it disabled" has to be
     -- answerable, or a test asking the question measures the always-truthy catch-all instead.
+    -- A state change runs OnEnable / OnDisable, script then hooks, as the client does
+    -- (UIButtonTemplate.lua:104 overrides "OnDisable"). KAUI greys a disabled label there.
     local enabled = true
-    function f:Enable() enabled = true end
-    function f:Disable() enabled = false end
+    local function fireState(scriptType)
+        local h = f:GetScript(scriptType)
+        if h then h(f) end
+        for _, hook in ipairs(f:GetScriptHooks(scriptType) or {}) do hook(f) end
+    end
+    function f:Enable()
+        if enabled then return end
+        enabled = true
+        fireState("OnEnable")
+    end
+    function f:Disable()
+        if not enabled then return end
+        enabled = false
+        fireState("OnDisable")
+    end
     function f:IsEnabled() return enabled end
     -- Frame:LockHighlight is Frame.lua:338, UnlockHighlight is :547,
     -- IsHighlightLocked is :288. The catch-all would answer every one of
@@ -1169,6 +1184,7 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
     -- that still wraps.
     local wordWrap = true
     function f:SetWordWrap(on) wordWrap = on and true or false end
+    function f:CanWordWrap() return wordWrap ~= false end
     function f:GetWordWrap() return wordWrap end
     -- FontString:SetMaxLines is FontString.lua:190. GetMaxLines is
     -- FontString.lua:79. The catch-all would return the frame, so a
@@ -2145,6 +2161,61 @@ KARTTEST.secretValues = {}
 function _G.issecretvalue(value)
     return KARTTEST.secretValues[value] == true
 end
+
+-- Equality on a secret throws in the client. Lua 5.1 never calls __eq against nil or
+-- across types, so a line hook stands in: it fails when a line in a watched source
+-- compares a local that holds a secret with nil or "" and the same line has not asked
+-- IsSecret first. watched is a set of chunk names ("@File.lua"). Returns ok, where.
+do
+    local sources = {}
+    local function SourceLines(source)
+        if sources[source] then return sources[source] end
+        local lines = {}
+        local handle = assert(io.open(source:sub(2), "r"))
+        for line in handle:lines() do lines[#lines + 1] = line end
+        handle:close()
+        sources[source] = lines
+        return lines
+    end
+    local function LocalValue(level, name)
+        local i = 1
+        local found, value = false, nil
+        while true do
+            local n, v = debug.getlocal(level, i)
+            if not n then break end
+            if n == name then found, value = true, v end
+            i = i + 1
+        end
+        return found, value
+    end
+    local COMPARES = {
+        "()([%a_][%w_]*)%s*[=~]=%s*nil",
+        '()([%a_][%w_]*)%s*[=~]=%s*""',
+    }
+    function KARTTEST.NoBareSecretCompare(watched, fn)
+        local bad
+        -- LuaJIT keeps one global hook. Put back whatever ran before (luacov under
+        -- KART_COVERAGE), or every later test file loses its line coverage.
+        local prevHook, prevMask, prevCount = debug.gethook()
+        debug.sethook(function(_, lineNo)
+            local info = debug.getinfo(2, "S")
+            if bad or not info or not watched[info.source] then return end
+            local line = SourceLines(info.source)[lineNo] or ""
+            for _, pattern in ipairs(COMPARES) do
+                for at, name in line:gmatch(pattern) do
+                    local found, value = LocalValue(3, name)
+                    local asked = line:find("IsSecret(" .. name .. ")", 1, true)
+                    if found and KARTTEST.secretValues[value] and not (asked and asked < at) then
+                        bad = info.source .. ":" .. lineNo
+                    end
+                end
+            end
+        end, "l")
+        local ok, err = pcall(fn)
+        if prevHook then debug.sethook(prevHook, prevMask, prevCount) else debug.sethook() end
+        return ok and bad == nil, bad or err
+    end
+end
 -- WoW exposes Lua's os.date under this name. The loot-history export formats every row's date and
 -- time through it, which is why that whole path had never run here before 2026-08-01.
 _G.date = os.date
@@ -2558,10 +2629,14 @@ local function NewMenuNode()
         table.insert(self.entries, entry)
         return entry
     end
+    -- The entry keeps isSelected and data, so a test can ask which radio the game would mark.
     function node:CreateRadio(text, isSelected, setSelected, data)
-        return self:CreateButton(text, function()
+        local entry = self:CreateButton(text, function()
             if setSelected then setSelected(data) end
         end)
+        entry.radio, entry.data = true, data
+        function entry.IsSelected() return isSelected and isSelected(data) and true or false end
+        return entry
     end
     return node
 end
@@ -2603,6 +2678,10 @@ function KARTTEST.ClickMenu(label)
     if not entry or entry.disabled then return false end
     if entry.fn then entry.fn() end
     return true
+end
+-- The entry itself, submenus included, so a test can read a submenu or a radio mark.
+function KARTTEST.MenuEntry(label)
+    return FindMenuEntry(KARTTEST.lastMenu, label)
 end
 -- The labels of the most recent menu's top-level buttons, titles excluded.
 function KARTTEST.MenuLabels()

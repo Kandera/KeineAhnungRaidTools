@@ -674,6 +674,18 @@ function nsProto.CreateModernButton(ns, parent, text, tooltipText)
         self:SetBackdropColor(0.1, 0.1, 0.1, 0.9)
         GameTooltip:Hide()
     end)
+    -- The backdrop does not grey itself out, so a disabled button looked live (Notes
+    -- Invite/Remove). Grey the label. A toggle chip repaints its own on/off colour.
+    b:HookScript("OnDisable", function(self)
+        self.text:SetTextColor(0.4, 0.4, 0.4)
+    end)
+    b:HookScript("OnEnable", function(self)
+        if self.PaintChip and self.chipOn ~= nil then
+            self:PaintChip(self.chipOn)
+        else
+            self.text:SetTextColor(1, 1, 1)
+        end
+    end)
     return b
 end
 

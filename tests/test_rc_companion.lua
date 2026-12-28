@@ -49,6 +49,80 @@ T.deep_eq(RCLootCouncil.db.profile.council, { "Player-1-BBBB" },
     "only nicks whose current alt is in the raid are pushed")
 T.eq(KARTTEST.rcCouncilSent, 1, "lead sends RC council after a push")
 
+-- A leader who reloads in a raid binds at file load, before ADDON_LOADED creates
+-- KART_Settings (BugSack 2026-12-14: RCCompanion ResolvedCouncilGUIDs indexed nil).
+do
+    local settings = _G.KART_Settings
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    local wrap, wraps = RC.SyncAwardWrap, 0
+    RC.SyncAwardWrap = function(...) wraps = wraps + 1 return wrap(...) end
+    _G.KART_Settings = nil
+    local ok, err = pcall(function()
+        RC.PushCouncilToRC()
+        RC.OnRosterUpdate()
+    end)
+    _G.KART_Settings = settings
+    RC.SyncAwardWrap = wrap
+    T.eq(wraps, 0, "a roster pass before ADDON_LOADED hooks nothing in RC")
+    T.truthy(ok, "a leader's council push before ADDON_LOADED does not error: " .. tostring(err))
+    T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" }, "and leaves RC's council alone")
+    T.eq(KARTTEST.rcCouncilSent, 0, "and sends no council")
+end
+
+-- Names in the field but none in the group yet (the roster right after a reload).
+-- RC keeps its council until a pass resolves someone. An empty field still clears it.
+do
+    local field = KART_Settings.rcCouncilMembers
+    KART_Settings.rcCouncilMembers = "Bobby"
+    KARTTEST.SetRaid({
+        { name = "Lead", guid = "Player-1-AAAA", nickname = "Lead", leader = true },
+    })
+    KARTTEST.activeUnit = "raid1"
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    RC.PushCouncilToRC()
+    T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" },
+        "a push that resolves none of the field's names leaves RC's council alone")
+    T.eq(KARTTEST.rcCouncilSent, 0, "and sends no council")
+    local printed = {}
+    local realPrint = _G.print
+    _G.print = function(msg) printed[#printed + 1] = msg end
+    local forced = RC.ForcePushCouncil()
+    _G.print = realPrint
+    T.eq(forced, false, "the sync button reports that no name is in the group")
+    T.truthy(printed[1] and printed[1]:find("No council name is in the group", 1, true),
+        "and says so: " .. tostring(printed[1]))
+    T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" }, "and leaves RC's council alone")
+    T.eq(KARTTEST.rcCouncilSent, 0, "and sends no council")
+
+    KARTTEST.SetRaid({
+        { name = "Lead", guid = "Player-1-AAAA", nickname = "Lead", leader = true },
+        { name = "Bob",  guid = "Player-1-BBBB", nickname = "Bobby" },
+    })
+    KARTTEST.activeUnit = "raid1"
+    RC.PushCouncilToRC()
+    T.deep_eq(RCLootCouncil.db.profile.council, { "Player-1-BBBB" },
+        "the next pass that resolves a name writes RC's council")
+    T.eq(KARTTEST.rcCouncilSent, 1, "and sends it")
+
+    KART_Settings.rcCouncilMembers = ""
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    RC.PushCouncilToRC()
+    T.deep_eq(RCLootCouncil.db.profile.council, {}, "an empty field clears RC's council")
+    T.eq(KARTTEST.rcCouncilSent, 1, "and sends the empty council")
+    RCLootCouncil.db.profile.council = { "keep-me" }
+    KARTTEST.rcCouncilSent = 0
+    _G.print = function() end
+    forced = RC.ForcePushCouncil()
+    _G.print = realPrint
+    T.eq(forced, true, "the sync button clears RC's council from an empty field")
+    T.deep_eq(RCLootCouncil.db.profile.council, {}, "and RC's council is empty")
+    T.eq(KARTTEST.rcCouncilSent, 1, "and it is sent")
+    KART_Settings.rcCouncilMembers = field
+end
+
 -- Non-lead must not write.
 RCLootCouncil.db.profile.council = { "keep-me" }
 KARTTEST.rcCouncilSent = 0

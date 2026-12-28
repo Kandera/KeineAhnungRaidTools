@@ -443,19 +443,75 @@ local function TakeAnswer(state, ev, council)
     return true
 end
 
-local function TakeBallot(state, ev, council)
+-- A raid is forty people. A longer set is not a ballot.
+local MAX_PICKS = 40
+
+-- picks is the voter's whole set for the drop: empty takes every vote back,
+-- and a later set replaces an earlier one that was lost. A plain array of
+-- raid GUIDs; a repeat counts once. nil means the set does not read.
+local function PickList(state, picks)
+    if type(picks) ~= "table" then return nil end
+    local n = #picks
+    if n > MAX_PICKS then return nil end
+    local count = 0
+    for _ in pairs(picks) do count = count + 1 end
+    if count ~= n then return nil end
+    local list, seen = {}, {}
+    for i = 1, n do
+        local guid = Guid(picks[i])
+        if not guid or not state.raid or not state.raid[guid] then return nil end
+        if not seen[guid] then
+            seen[guid] = true
+            list[#list + 1] = guid
+        end
+    end
+    return list
+end
+
+-- cleared is the take-back of every vote. It is its own flag because an empty
+-- picks table may not survive the CBOR round trip. With it, picks is absent
+-- or an empty table, and there is no candidate.
+local function ClearedBallot(ev)
+    if ev.candidate ~= nil then return nil end
+    if ev.picks ~= nil and (type(ev.picks) ~= "table" or next(ev.picks) ~= nil) then return nil end
+    return {}
+end
+
+-- The candidate, or the pick list. Neither when the ballot does not read.
+local function BallotChoice(state, ev, rules)
+    if ev.cleared ~= nil then
+        if ev.cleared ~= true then return nil end
+        return nil, ClearedBallot(ev)
+    end
+    if ev.picks == nil then
+        local candidate = Guid(ev.candidate)
+        if not candidate or not state.raid or not state.raid[candidate] then return nil end
+        return candidate, nil
+    end
+    if ev.candidate ~= nil then return nil end
+    local list = PickList(state, ev.picks)
+    if not list then return nil end
+    if #list > 1 and not (type(rules) == "table" and rules.multiVote == true) then return nil end
+    return nil, list
+end
+
+-- One candidate travels as candidate, the shape every ballot had before the
+-- rules. Zero or several travel as picks. Several need the multiVote rule.
+-- allVote lets anyone the open event listed vote; otherwise the council list.
+local function TakeBallot(state, ev, council, rules)
     local dropKey = Guid(ev.dropKey)
     local senderGUID = Guid(ev.senderGUID)
     local senderNo = SenderNo(ev)
     if not dropKey or not state.drops[dropKey] or not senderGUID or not senderNo then
         return false, "bad"
     end
-    local candidate = Guid(ev.candidate)
-    if not candidate then return false, "bad" end
-    if not state.raid or not state.raid[candidate] then return false, "bad" end
+    local candidate, list = BallotChoice(state, ev, rules)
+    if not candidate and not list then return false, "bad" end
     -- The row is the sender's own ballot. The candidate may be someone else.
     if ev.playerGUID ~= nil and ev.playerGUID ~= senderGUID then return false, "self" end
-    if not InCouncil(council, senderGUID) then return false, "foreign" end
+    local anyone = type(rules) == "table" and rules.allVote == true
+        and state.raid and state.raid[senderGUID] == true
+    if not anyone and not InCouncil(council, senderGUID) then return false, "foreign" end
     local byDrop = state.ballots[dropKey]
     local row = byDrop and byDrop[senderGUID]
     if row and row.senderNo >= senderNo then return false, "old" end
@@ -463,8 +519,36 @@ local function TakeBallot(state, ev, council)
         byDrop = {}
         state.ballots[dropKey] = byDrop
     end
-    byDrop[senderGUID] = { candidate = candidate, senderNo = senderNo }
+    if list then
+        byDrop[senderGUID] = { picks = list, senderNo = senderNo }
+    else
+        byDrop[senderGUID] = { candidate = candidate, senderNo = senderNo }
+    end
     return true
+end
+
+-- The candidates one ballot row names, as a fresh list.
+function LCSession.BallotPicks(row)
+    local out = {}
+    if type(row) ~= "table" then return out end
+    if type(row.picks) == "table" then
+        for i = 1, #row.picks do
+            if Guid(row.picks[i]) then out[#out + 1] = row.picks[i] end
+        end
+    elseif Guid(row.candidate) then
+        out[1] = row.candidate
+    end
+    return out
+end
+
+function LCSession.BallotHas(row, guid)
+    if type(row) ~= "table" or not Guid(guid) then return false end
+    if row.candidate == guid then return true end
+    if type(row.picks) ~= "table" then return false end
+    for i = 1, #row.picks do
+        if row.picks[i] == guid then return true end
+    end
+    return false
 end
 
 local function TakeGear(state, ev)
@@ -485,13 +569,14 @@ local function TakeGear(state, ev)
     return true
 end
 
-function LCSession.TakeLoose(state, ev, council)
+-- rules is the session's rule set (LC.RulesFromHash). nil is every rule off.
+function LCSession.TakeLoose(state, ev, council, rules)
     if type(state) ~= "table" or type(ev) ~= "table" or type(ev.kind) ~= "string" then
         return false, "bad"
     end
     if not state.sessionId then return false, "bad" end
     if ev.kind == "CL_ANSWER" then return TakeAnswer(state, ev, council) end
-    if ev.kind == "CL_BALLOT" then return TakeBallot(state, ev, council) end
+    if ev.kind == "CL_BALLOT" then return TakeBallot(state, ev, council, rules) end
     if ev.kind == "CL_GEAR" then return TakeGear(state, ev) end
     return false, "bad"
 end
@@ -500,6 +585,8 @@ end
 -- KART_LCSession is account-wide. The character GUID is the key inside it.
 -- The global stays nil until the client fills it, so nothing here reads it at load.
 -- Schema 1 is the first shape. Load leaves an unknown shape where it is.
+-- carry is an additive field of schema 1: a reader without it ignores it, and
+-- Load keeps only entries that pass CarryEntry.
 
 local SCHEMA = 1
 -- Four hours is the trade window (Max, 2026-12-08). Three hours is the queue
@@ -508,6 +595,12 @@ local TRADE = 14400
 local QUEUE_TTL = 3 * 3600
 
 LCSession.diag = { abandoned = 0 }
+
+-- A held copy is tradable until four hours after its own kill.
+function LCSession.TradeOpen(killedAt, now)
+    if type(killedAt) ~= "number" or type(now) ~= "number" then return false end
+    return now < killedAt + TRADE
+end
 
 local function CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
@@ -577,7 +670,41 @@ local function FreshQueue(queue, now)
     return out
 end
 
-function LCSession.Write(state, queue)
+-- One untraded award from an earlier session. Only what the trade path reads.
+local function CarryEntry(entry, now)
+    if type(entry) ~= "table" then return nil end
+    if not Guid(entry.dropKey) or not Guid(entry.sessionId) then return nil end
+    if not Guid(entry.winnerGUID) or not Guid(entry.holderGUID) then return nil end
+    if type(entry.itemID) ~= "number" then return nil end
+    if not LCSession.TradeOpen(entry.killedAt, now) then return nil end
+    return {
+        dropKey = entry.dropKey,
+        sessionId = entry.sessionId,
+        killedAt = entry.killedAt,
+        itemID = entry.itemID,
+        link = Guid(entry.link),
+        winnerGUID = entry.winnerGUID,
+        holderGUID = entry.holderGUID,
+        deadline = type(entry.deadline) == "number" and entry.deadline or nil,
+    }
+end
+
+-- A handed entry is not stored, and neither is one of the stored session.
+local function FreshCarry(carry, now, skipId)
+    if type(carry) ~= "table" then return nil end
+    local out = {}
+    for i = 1, #carry do
+        local entry = carry[i]
+        if type(entry) == "table" and entry.handed ~= true and entry.sessionId ~= skipId then
+            local kept = CarryEntry(entry, now)
+            if kept then out[#out + 1] = kept end
+        end
+    end
+    if #out == 0 then return nil end
+    return out
+end
+
+function LCSession.Write(state, queue, carry)
     tooDeep = false
     if not CouncilOn() then return end
     -- A running test must not be stored. The parked session is not the test,
@@ -592,7 +719,9 @@ function LCSession.Write(state, queue)
     if isTest then state = nil end
     local guid = PlayerGUID()
     if not guid then return end
-    if not HasSession(state) and not HasQueue(queue) then
+    local skipId = HasSession(state) and state.sessionId or nil
+    local carryCopy = FreshCarry(carry, GetServerTime(), skipId)
+    if not HasSession(state) and not HasQueue(queue) and not carryCopy then
         if active or isTest then return end
         LCSession.Forget()
         return
@@ -608,6 +737,7 @@ function LCSession.Write(state, queue)
     saved.byGuid[guid] = {
         session = sessionCopy,
         queue = queueCopy,
+        carry = carryCopy,
     }
 end
 
@@ -629,9 +759,10 @@ function LCSession.Load()
     local now = GetServerTime()
     session = FreshSession(session, now)
     queue = FreshQueue(queue, now)
-    if not session and not queue then
+    local carry = FreshCarry(row.carry, now, session and session.sessionId)
+    if not session and not queue and not carry then
         LCSession.Forget()
         return nil
     end
-    return session, queue
+    return session, queue, carry
 end

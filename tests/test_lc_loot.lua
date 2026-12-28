@@ -59,7 +59,9 @@ print = function(...)
     if text:find("Leaving the roll up", 1, true)
         or text:find("Der Wurf bleibt liegen", 1, true)
         or text:find("Unclear drops were counted", 1, true)
-        or text:find("Unklare Drops wurden", 1, true) then
+        or text:find("Unklare Drops wurden", 1, true)
+        or text:find("missing from the council", 1, true)
+        or text:find("fehlen im Council", 1, true) then
         notices[#notices + 1] = text
         return
     end
@@ -411,6 +413,27 @@ local ok, err = xpcall(function()
     T.eq(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderMount), false, "a mount is not council loot")
     T.eq(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderBoe), false, "a boe is not council loot")
     T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderNil), "a missing link is unknown")
+    -- A council plate whose link the client keeps secret. Its own string, so
+    -- only this link is marked. Read openly it would be taken.
+    local secretLink = "|cffa335ee|Hitem:" .. PLATE .. "::::::::80:268::14:1:9999:::::|h[Plate]|h|r"
+    KARTTEST.secretValues[secretLink] = true
+    local holderSecret = arm(rollId(), secretLink, true, true)
+    local holderThrows = arm(rollId(), plate.link, true, true)
+    local holderConfirm = arm(rollId(), plate.link, true, true)
+    local rollWatch = { ["@LootCouncilRelevance.lua"] = true, ["@LootCouncilLoot.lua"] = true }
+    local secretOk, secretWhere = KARTTEST.NoBareSecretCompare(rollWatch, function()
+        T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderSecret), "a secret link is unknown")
+        T.eq(merrit.KART.LCRelevance.RowFate(secretLink), "unread", "a secret link is not read")
+        T.is_nil(merrit.KART.LCRelevance.RollLink(holderSecret), "the roll link reads a secret as no link")
+    end)
+    T.eq(secretOk, true, "a secret roll link is never compared bare (" .. tostring(secretWhere) .. ")")
+    local realLink = _G.GetLootRollItemLink
+    local throwsFor = { [holderThrows] = true }
+    _G.GetLootRollItemLink = function(id)
+        if throwsFor[id] then error("roll link refused") end
+        return realLink(id)
+    end
+    T.is_nil(merrit.KART.LCRelevance.CouncilCouldTakeRoll(holderThrows), "a link that throws is unknown")
 
     local savedClasses = ITEM_CLASSES_ALLOWED
     _G.ITEM_CLASSES_ALLOWED = "Classes: %1$s"
@@ -469,6 +492,23 @@ local ok, err = xpcall(function()
     quiet(held, "the holder leaves a boe on the window")
     roll(bramor, holderNil)
     quiet(held, "the holder does not roll an unknown item")
+    local rolledOk, rolledWhere = KARTTEST.NoBareSecretCompare(rollWatch, function()
+        roll(bramor, holderSecret)
+    end)
+    T.eq(rolledOk, true, "rolling a secret link compares nothing bare (" .. tostring(rolledWhere) .. ")")
+    quiet(held, "the holder leaves a secret link on the window")
+    roll(bramor, holderThrows)
+    quiet(held, "the holder leaves a link that throws on the window")
+    roll(bramor, holderConfirm)
+    expect(holderConfirm, LOOT_ROLL_TYPE_NEED, bramor.unit, "the holder needs before the link turns unreadable")
+    local confirmsBefore = #KARTTEST.confirmedRolls
+    throwsFor[holderConfirm] = true
+    RaidSim.As(bramor, function()
+        KARTTEST.FireEvent("CONFIRM_LOOT_ROLL", holderConfirm, LOOT_ROLL_TYPE_NEED, "")
+    end)
+    T.eq(#KARTTEST.confirmedRolls, confirmsBefore, "a confirm whose link throws is left to the player")
+    _G.GetLootRollItemLink = realLink
+    KARTTEST.secretValues[secretLink] = nil
 
     roll(merrit, merritPlate)
     expect(merritPlate, LOOT_ROLL_TYPE_PASS, merrit.unit, "the distributor passes")
@@ -560,7 +600,11 @@ local ok, err = xpcall(function()
         if KARTTEST.secretValues[unit] then secretHits.position = secretHits.position + 1 end
         return realPosition(unit)
     end
-    noRoll("a secret holder token is not passed for", function() end)
+    -- The token is a plain stub string, so == nil cannot throw here. The line hook
+    -- holds HolderToken to asking IsSecret before it compares.
+    local compareOk, compareAt = KARTTEST.NoBareSecretCompare({ ["@LootCouncilLoot.lua"] = true },
+        function() noRoll("a secret holder token is not passed for", function() end) end)
+    T.truthy(compareOk, "HolderToken asks IsSecret before nil: " .. tostring(compareAt))
     T.eq(secretHits.connected, 0, "a secret token is not passed to UnitIsConnected")
     T.eq(secretHits.position, 0, "a secret token is not passed to UnitPosition")
     _G.UnitTokenFromGUID = realToken
@@ -1144,6 +1188,69 @@ local ok, err = xpcall(function()
         merrit.KART.L.LC_UNCLEAR_DROPS, UNBOUND),
         "the line names the unclear item")
     T.eq(unclearKill.killedAt, unclearAt, "the last read keeps the kill clock")
+
+    -- ===== A secret history link is never read -----------------------------------------
+    do
+        reset()
+        local SECRET_ENC = 3389
+        local hiddenLink = "|cffa335ee|Hitem:" .. PLATE .. "::::::::80:268::14:1:8888:::::|h[Plate]|h|r"
+        KARTTEST.secretValues[hiddenLink] = true
+        KARTTEST.encounterDrops[SECRET_ENC] = {
+            { lootListID = 1, itemHyperlink = plate.link },
+            { lootListID = 2, itemHyperlink = hiddenLink },
+        }
+        local saidHidden = #notices
+        local hiddenOk, hiddenWhere = KARTTEST.NoBareSecretCompare({ ["@LootCouncilLoot.lua"] = true,
+            ["@LootCouncilRelevance.lua"] = true }, function()
+            encounter(merrit, SECRET_ENC, 1)
+            KARTTEST.AdvanceTime(25)
+        end)
+        T.eq(hiddenOk, true, "a secret history link is never compared bare (" .. tostring(hiddenWhere) .. ")")
+        local hiddenKill = queued(SECRET_ENC)
+        T.truthy(hiddenKill, "the last read keeps the kill with a secret row")
+        T.eq(hiddenKill and #hiddenKill.drops, 1, "only the readable plate is numbered")
+        T.eq(#notices, saidHidden + 1, "one line reports the unreadable drop")
+        T.eq(notices[#notices], "|cff00ff00KART:|r " .. string.format(
+            merrit.KART.L.LC_UNREAD_DROPS or "no locale line %d", 1),
+            "the line says the unreadable drop is missing, not counted")
+
+        -- Unknown bind and unreadable link in one kill: each gets its own line.
+        reset()
+        KARTTEST.encounterDrops[SECRET_ENC] = {
+            { lootListID = 1, itemHyperlink = unbound.link },
+            { lootListID = 2, itemHyperlink = hiddenLink },
+        }
+        local saidMixed = #notices
+        encounter(merrit, SECRET_ENC, 1)
+        KARTTEST.AdvanceTime(25)
+        local mixedKill = queued(SECRET_ENC)
+        T.eq(mixedKill and #mixedKill.drops, 1, "the unknown bind is numbered, the unreadable drop is not")
+        T.eq(#notices, saidMixed + 2, "a mixed kill prints one line for each kind")
+        T.eq(notices[saidMixed + 1], "|cff00ff00KART:|r " .. string.format(
+            merrit.KART.L.LC_UNCLEAR_DROPS, UNBOUND), "the counted line names only the numbered item")
+        T.eq(notices[saidMixed + 2], "|cff00ff00KART:|r " .. string.format(
+            merrit.KART.L.LC_UNREAD_DROPS or "no locale line %d", 1), "the second line reports the unreadable drop")
+
+        -- Nothing readable: no kill is queued, and the line still says so.
+        reset()
+        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListID = 1, itemHyperlink = hiddenLink } }
+        local saidNone = #notices
+        encounter(merrit, SECRET_ENC, 1)
+        KARTTEST.AdvanceTime(25)
+        T.is_nil(queued(SECRET_ENC), "a kill with no readable drop is not queued")
+        T.eq(#notices, saidNone + 1, "a kill with no readable drop is still reported")
+        -- A later history event reads the kill again. It does not repeat the line.
+        for _ = 1, 2 do
+            RaidSim.As(merrit, function() KARTTEST.FireEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", SECRET_ENC) end)
+            KARTTEST.AdvanceTime(26)
+        end
+        T.eq(#notices, saidNone + 1, "later history events do not repeat the line")
+        KARTTEST.encounterDrops[SECRET_ENC] = { { lootListID = 1, itemHyperlink = plate.link } }
+        RaidSim.As(merrit, function() KARTTEST.FireEvent("LOOT_HISTORY_UPDATE_ENCOUNTER", SECRET_ENC) end)
+        KARTTEST.AdvanceTime(1)
+        T.truthy(queued(SECRET_ENC), "a drop that becomes readable still queues the kill")
+        KARTTEST.secretValues[hiddenLink] = nil
+    end
 
     -- ===== A nil row does not block another winner ------------------------------------
     reset()

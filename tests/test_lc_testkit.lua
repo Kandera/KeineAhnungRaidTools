@@ -953,6 +953,26 @@ local ok, err = xpcall(function()
     KARTTEST.solo[bramor.unit] = true
     slash("council test trade")
     T.eq(bramor.KART.LC.State().test, true, "the trade view is the test")
+    T.eq(#bramor.KART.LCTrade.CarryExport(), 0, "a test start does not carry the parked session")
+    -- An older carried row is not listed during a test, and is not read
+    -- against the test copies.
+    local testCopy = bramor.KART.LCTest.Copies()[1]
+    local testLink = testCopy and testCopy.link
+    RaidSim.As(bramor, function()
+        local trade = bramor.KART.LCTrade
+        trade.CarryInstall({ {
+            dropKey = "carried-under-test", sessionId = "older", killedAt = GetServerTime(),
+            itemID = tonumber(tostring(testLink):match("item:(%d+)")) or 1, link = testLink,
+            winnerGUID = other, holderGUID = bramor.guid,
+        } })
+        local listed = false
+        for _, row in ipairs(trade.Shown().trade) do
+            if row.dropKey == "carried-under-test" then listed = true end
+        end
+        T.eq(listed, false, "a test lists no carried row")
+        T.is_nil(trade.RowStatus("carried-under-test"), "a carried row is not ready against the test copies")
+        trade.CarryInstall(nil)
+    end)
     local testSession = bramor.KART.LC.State().sessionId
     RaidSim.As(bramor, function()
         KARTTEST.FireEvent("PLAYER_LOGOUT")
@@ -961,6 +981,7 @@ local ok, err = xpcall(function()
     T.eq(type(parked) == "table" and parked.session and parked.session.sessionId, realId,
         "logout during a test saves the parked session")
     T.is_nil(parked.session.test, "logout does not save the test mark")
+    T.is_nil(parked.carry, "logout during a test saves no carried rows")
     T.eq(parked.session.sessionId == testSession, false, "logout does not save the test session")
     bramor.KART.LC.Reset()
     RaidSim.As(bramor, function()
@@ -983,6 +1004,9 @@ local ok, err = xpcall(function()
     local tradeRows = bramor.KART.LCTrade.Rows(back, bramor.guid)
     T.eq(#tradeRows.trade, 1, "the real trade line is back")
     T.eq(tradeRows.trade[1].winnerGUID, other, "the trade line is not a placeholder")
+    RaidSim.As(bramor, function()
+        T.eq(#bramor.KART.LCTrade.Shown().trade, 1, "the real trade line is listed once after the test")
+    end)
     T.eq(#KARTTEST.lootRolls, rollsBefore, "the test kit has not rolled yet")
 
     bramor.KART.LC.Reset()

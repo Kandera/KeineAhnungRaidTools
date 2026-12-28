@@ -144,6 +144,66 @@ do
     T.eq(WU.IndexForEncounter(3379, "Mythic"), nil, "and the old encounter is gone")
 end
 
+-- Notes paste merges: NSRT keeps the notes a paste does not mention, so the
+-- library does too. A one-boss paste replaces that boss only (all its groups).
+do
+    FreshImportState()
+    WU.ReplaceImportedText(Block(3470, "Mythic", "Nekzali", "A-Realm")
+        .. Block(3429, "Mythic", "Altar", "B-Realm")
+        .. Block(3492, "Mythic", "Ulatek", "C-Realm")
+        .. Block(3492, "Mythic", "Ulatek", "D-Realm"))
+    T.eq(#WU.bosses, 4, "an evening paste with two Ulatek groups")
+    local n, status = WU.MergeImportedText(Block(3492, "Mythic", "Ulatek", "E-Realm F-Realm"))
+    T.eq(status, "ok", "a one-boss paste merges")
+    T.eq(n, 3, "merge reports the whole library")
+    T.truthy(WU.IndexForEncounter(3470, "Mythic"), "Nekzali keeps its list")
+    T.truthy(WU.IndexForEncounter(3429, "Mythic"), "Altar keeps its list")
+    local u = WU.bosses[WU.IndexForEncounter(3492, "Mythic")]
+    T.eq(u and #u.players, 2, "Ulatek is the new paste")
+    T.eq(u and u.name, "Ulatek", "both old Ulatek groups are gone")
+    local saved = env.KART_Settings.wuImportText or ""
+    T.eq(saved:find("D-Realm", 1, true), nil, "the saved paste drops the replaced boss")
+    T.eq(saved:find("A-Realm", 1, true) ~= nil, true, "and keeps the others")
+    WU.MergeImportedText(Block(3492, "Heroic", "Ulatek", "G-Realm"))
+    T.truthy(WU.IndexForEncounter(3492, "Mythic"), "another difficulty is another boss")
+    T.truthy(WU.IndexForEncounter(3492, "Heroic"), "and is added")
+end
+
+-- A Notes row invite marks that boss for the tonight strip.
+do
+    FreshImportState()
+    WU.ReplaceImportedText(Block(3470, "Mythic", "Nekzali", "A-Realm")
+        .. Block(3492, "Mythic", "Ulatek", "B-Realm"))
+    WU.activeBossIdx = nil
+    local savedInvite, got = KART.InviteNameList, nil
+    KART.InviteNameList = function(players) got = players end
+    WU.InviteRoster({ encounterID = 3492, difficulty = "Mythic", name = "Ulatek", players = { "B-Realm" } })
+    KART.InviteNameList = savedInvite
+    T.eq(got and got[1], "B-Realm", "a row invite sends the row's roster")
+    T.eq(WU.activeBossIdx, WU.IndexForEncounter(3492, "Mythic"), "the strip follows the invited row")
+end
+
+-- One NSRT note body as a roster.
+do
+    local body = "EncounterID:3492;Difficulty:Mythic;Name:Ulatek\n"
+        .. "time:0;ph:1;tag:A;spellid:1;\ninvitelist:A-Realm, ,B-Realm\n"
+    local r = WU.RosterFromText(body, 3492, "Mythic")
+    T.eq(r and #r.players, 2, "comma list, empty slot dropped")
+    T.eq(r and r.name, "Ulatek", "roster carries the note's name")
+    T.is_nil(WU.RosterFromText(body, 3492, "Heroic"), "wrong difficulty is no roster")
+    local tail = WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\n"
+        .. "invitelist:A-Realm,B-Realm,C-Realm\ntime:0;text:x;\n", 3492, "Mythic")
+    T.eq(tail and tail.players[3], "C-Realm", "the list ends at its line, not at the next ';'")
+    local semi = WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\n"
+        .. "invitelist:A-Realm;B-Realm;C-Realm\n", 3492, "Mythic")
+    T.eq(semi and #semi.players, 3, "semicolons separate like NSRT's own reader")
+    local spaced = WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\n"
+        .. "invitelist:A-Realm B-Realm;\ntime:0;\n", 3492, "Mythic")
+    T.eq(spaced and #spaced.players, 2, "a space list with a trailing ';' stays two names")
+    T.is_nil(WU.RosterFromText("EncounterID:3492;Difficulty:Mythic;Name:U\ntime:0;\n", 3492, "Mythic"),
+        "a note without invitelist is no roster")
+end
+
 do
     local n = Parse(
         "EncounterID:3379;Difficulty:Mythic;Name:Nymrissa\n"

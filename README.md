@@ -44,7 +44,7 @@ Raid-readiness window:
 ### 6. NSRT Notes
 After a kill — and when the lead zones into the raid — KART loads and shares the next Northern Sky **shared** note so healers are not stuck on the previous boss.
 *   Paste imported shared notes on the **Notes** tab. **Delete notes** next to Import clears the NSRT shared library and the paste box.
-*   The list is Encounter Journal order, then extra notes. Drag to reorder (drop target highlights), skip, or click a boss to start there. A Normal, Heroic or Mythic raid pull moves the start to that boss for the whole raid, also over a boss someone clicked. A skipped boss stays skipped. Each row shows difficulty. Outside the raid that difficulty follows the group's raid setting when it is Normal, Heroic or Mythic. Invite and Remove swap that boss's imported roster.
+*   The list is Encounter Journal order, then extra notes. Drag to reorder (drop target highlights), skip, or click a boss to start there. A Normal, Heroic or Mythic raid pull moves the start to that boss for the whole raid, also over a boss someone clicked. A skipped boss stays skipped. Each row shows difficulty. Outside the raid that difficulty follows the group's raid setting when it is Normal, Heroic or Mythic. Invite and Remove swap that boss's roster, read from its NSRT note's invitelist. Pasting one boss replaces only that boss; the other notes and lists stay. A greyed-out button means that boss has no list.
 *   A designated **note operator** (often calling from town) owns the list when they are in the group, assistant, and not stale. Only the raid leader sets the operator name. The lead sends if the operator is missing or has no KART.
 *   **Share now** waits while the raid is in combat, including when you are outside. In town, share uses the lead's published difficulty, not a local guess. The status line shows who would send.
 
@@ -55,23 +55,25 @@ A **Loot history** button under the status line opens the history on KART, on RC
 
 The default path is the RCLootCouncil companion. The raid leader can prepare the sheet while solo. Nothing is sent, and the raid-wide switch stays as it was. In a raid the saved sheet goes out when that leader sends it, or automatically when they lead the raid and someone new arrives. That automatic send is a personal checkbox, on by default, and it does not run in a 5-player group. There is no distributor name box. All council members can award from the panel. The raid leader keeps the record and can hand the pen on from the panel.
 
-Answer buttons, the transmog mark, and the council list travel with the sheet. Council members have to be in the group when the sheet is sent, so their characters can be resolved. Passing council loot is personal and on by default: everyone except the raid leader passes those items, and the raid leader rolls and collects them. A raider who missed a send keeps the previous path until the next one. The raid leader's client sends again when someone new joins.
+Answer buttons, the transmog mark, the council list, and four council rules travel with the sheet. The rules, all off by default: announce awards in raid chat (the writer posts, in English), show the council window to all raiders, let all raiders vote (awarding stays with the council), and allow several votes per item. A running session keeps the rules it started with. Council members have to be in the group when the sheet is sent, so their characters can be resolved. Passing council loot is personal and on by default: everyone except the raid leader passes those items, and the raid leader rolls and collects them. A raider who missed a send keeps the previous path until the next one. The raid leader's client sends again when someone new joins.
 
 #### Council windows
 On the KART path the council uses three windows.
 The vote window lists each drop with the answer buttons, and Escape leaves it open.
-The council panel lists the drops and the candidates. Escape and the close button hide it. The minimize button is what leaves the bar. Council text grows back when the font does, and a vote title stays whole when the row has room. A History button in the footer opens the loot history and stays after the session ends.
-The trade window groups items by winner, fills the Blizzard trade on the KART path, and closes a few seconds after the last handoff. With nothing to hand over it says it is waiting. A recipe that is not bound stays tradable, and a chat-link click follows the key you bound. A warbound item stays locked, a row locks when its trade window ends, and the panel icon follows the chat-link key.
+The council panel lists the drops and the candidates. Escape and the close button hide it. The minimize button is what leaves the bar. Council text grows back when the font does, and a vote title stays whole when the row has room. A History button in the footer opens the loot history and stays after the session ends. When the raid leader clears the history, it is emptied for everyone in the raid; raiders who are not there keep theirs.
+A right-click on a candidate lets a council member change that raider's answer; the raider's note stays, and a star with a tooltip shows who set it.
+The same menu awards or corrects a drop as Disenchant, Banking, or Nothing, and history and export show that word instead of the answer.
+The trade window groups items by winner, fills the Blizzard trade on the KART path, and closes a few seconds after the last handoff. An item you have not handed yet stays on it after the next boss and after a reload, until four hours after its kill; right-click it to leave it untraded. With nothing to hand over it says it is waiting. A recipe that is not bound stays tradable, and a chat-link click follows the key you bound. A warbound item stays locked, a row locks when its trade window ends, and the panel icon follows the chat-link key.
 
 On the RC path, **install [RCLootCouncil](https://www.curseforge.com/wow/addons/rclootcouncil)** for session, voting, trade UI and loot history. **WowUtils** (addon + Bridge) paints sim columns on RC's voting frame. The KART path does not need RCLootCouncil.
 
 KART adds three hooks on the RC path:
 
-*   **Council by nickname:** On the Loot tab, the raid leader lists council as NSRT nicknames (or character names). KART pushes only GUIDs of members whose current alt is in the raid into RC's council list.
+*   **Council by nickname:** On the Loot tab, the raid leader lists council as NSRT nicknames (or character names). KART pushes only GUIDs of members whose current alt is in the raid into RC's council list. While none of the listed names is in the group, RC's list stays as it was.
 *   **Award relay:** Council clicks Award in RC; KART whispers the raid leader, whose client calls RC's `Award()` so the lead can keep trading.
 *   **Winner trade reminder:** When you win an item, a small window lists what you are owed so you can walk to the lead. A row drops when you actually receive that item in trade. The lead still uses RC's Trade UI. Toggle on the Loot tab (on by default); `/kart owed` reopens it.
 
-This guild runs KART as a raid requirement. On the default path, other raiders still need RCLootCouncil and WowUtils (addon + Bridge). The old desktop **KART Companion** tray app is discontinued; it is not the WowUtils Bridge.
+This guild runs KART as a raid requirement. On the default path, other raiders still need RCLootCouncil and WowUtils (addon + Bridge). The desktop **KART Companion** tray app is used privately by the maintainer only, to exchange the loot history with WowUtils. Raiders do not need it, and it is not the WowUtils Bridge.
 
 ### 8. Customization (Settings)
 *   Colors, transparency, fonts. Windows and text fields close or deselect with ESC.
@@ -93,7 +95,7 @@ The same folder loads there as **KART Forever**. What differs:
 *   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — shared notes (Notes tab) and nicknames for auto-promote and the RC council list. Character names still work when a nickname is absent.
 *   **RCLootCouncil** — loot council on the default path. The KART path does not need it.
 *   **WowUtils addon** — RC voting-frame columns.
-*   **WowUtils Bridge** — WowUtils' data pipe (not the discontinued KART Companion tray app).
+*   **WowUtils Bridge** — WowUtils' data pipe (not the KART Companion tray app).
 
 ## Slash Commands
 

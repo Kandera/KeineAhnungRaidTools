@@ -258,8 +258,35 @@ T.eq(#KART_LootHistory, 0, "rows from a lower epoch are deleted")
 T.eq(LH.Checksum(), 0, "deleted ids leave the checksum")
 
 KARTTEST.activeUnit = "raid1"
+local clearedFrom = GetServerTime()
 T.eq(LH.Clear(), true, "the leader can clear")
-T.eq(KART_LootHistoryEpoch, 3, "clear bumps the epoch by one")
+T.truthy(KART_LootHistoryEpoch >= clearedFrom, "clear stores the server time as the epoch")
+local firstClear = KART_LootHistoryEpoch
+LH.Clear()
+T.truthy(KART_LootHistoryEpoch > firstClear, "a second clear in the same second still counts up")
+
+-- A computer clock that runs ahead must not carry a fresh award over the clear.
+do
+    local realTime = _G.time
+    local server = GetServerTime
+    local serverNow = server()
+    _G.GetServerTime = function() return serverNow end
+    _G.time = function(...) return select("#", ...) > 0 and realTime(...) or serverNow + 600 end
+    _G.KART_LootHistory = {}
+    _G.KART_LootHistoryEpoch = 1
+    LH.OnHistorySend({ lootWon = "item:77", boss = "Boss" }, "Ann", nil)
+    T.eq(#KART_LootHistory, 1, "the award is logged")
+    T.eq(KART_LootHistory[1].time, serverNow, "with the server time")
+    LH.OnAwardSuccess(1, "Bob", "normal", "item:78", "Mainspec")
+    KARTTEST.AdvanceTime(0)
+    T.eq(#KART_LootHistory, 2, "the second award is logged")
+    T.eq(KART_LootHistory[2].time, serverNow, "with the server time as well")
+    -- A row an assistant logged with a clock that is ahead.
+    LH.Put({ id = "ahead", epoch = 1, time = serverNow + 600, item = "item:79", winner = "Cat" })
+    LH.Clear()
+    T.eq(#KART_LootHistory, 0, "the leader's own clear keeps nothing")
+    _G.time, _G.GetServerTime = realTime, server
+end
 
 -- Catch-up --------------------------------------------------------------------------------
 KARTTEST.SetRaid({
@@ -491,10 +518,13 @@ _G.KART_LootHistory = {
     { id = "bonus", epoch = 1, time = 1787097600 + 70, dateStr = "2026/09/03",
       item = "|Hitem:9|h[Bonus]|h", winner = "Ann-TarrenMill", reason = "Bonus Loot",
       responseID = "BONUSROLL" },
+    { id = "banked", epoch = 1, time = 1787097600 + 80, dateStr = "2026/09/04",
+      item = "|Hitem:7|h[Banked]|h", winner = "Ann-TarrenMill", reason = "Banking",
+      responseID = 2, isAwardReason = true },
 }
 _G.KART_LootHistoryEpoch = 1
 local recent = LH.RecentFor("Ann", 5)
-T.eq(#recent, 1, "recent awards skip the cutoff and bonus loot")
+T.eq(#recent, 1, "recent awards skip the cutoff, bonus loot, and award reasons like Banking")
 T.eq(recent[1].reason, "Offspec", "the kept award is the newer one")
 local winners = LH.WinnersOf("|cffa335ee|Hitem:9:::::::::|h[New]|h")
 T.eq(winners["Ann-TarrenMill"] and winners["Ann-TarrenMill"][1].response, "Offspec",
