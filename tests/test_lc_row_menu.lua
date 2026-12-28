@@ -628,6 +628,51 @@ local ok, err = xpcall(function()
     T.eq(click(alric, "Greed"), true, "the council member picks Greed")
     T.eq(answerOn(merrit, customKey, SINJA).index, 3, "Greed is answer 3")
 
+    -- ===== Pipes in a note and a button text -------------------------------------------
+    -- Both are typed by a player. A single pipe starts an escape code in the client.
+    local function openPlain(id, at, count, sheetHash)
+        local list, ids = {}, {}
+        for i = 1, count do
+            list[i] = { itemID = ITEMS[i], copy = 1 }
+            ids[i] = bramor.KART.LCSession.DropKey(ITEMS[i], 1, ENC, at)
+        end
+        refill()
+        RaidSim.As(merrit, function()
+            T.eq(merrit.KART.LC.Broadcast({
+                kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = id,
+                encounter = ENC, killedAt = at, drops = list,
+                raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA },
+                writer = MERRIT, sheetHash = sheetHash,
+            }), true, id .. " opens")
+        end)
+        return ids
+    end
+    for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
+    local piped = openPlain("row-menu-pipe", AT + 2, 1, "1:" .. MERRIT .. ":Ne|cffed,Greed::" .. ALRIC)
+    T.eq(answer(sinja, piped[1], 2, 1, "a|cffff0000b"), true, "Sinja writes a note with a pipe")
+    RaidSim.As(merrit, function()
+        T.eq(merrit.KART.LC.AskAward(piped[1], SINJA), true, "the piped answer is awarded")
+    end)
+    RaidSim.As(alric, function()
+        local panel = alric.KART.LCPanel
+        panel.Show()
+        panel.Select(piped[1])
+        panel.Refresh()
+        local row = panel.CandidateRow(SINJA)
+        local savedAdd = GameTooltip.AddLine
+        local tip = {}
+        GameTooltip.AddLine = function(_, ...) tip = { ... } end
+        for _, hook in ipairs(row:GetScriptHooks("OnEnter")) do hook(row) end
+        GameTooltip.AddLine = savedAdd
+        T.eq(tip[1], "a||cffff0000b", "the note tooltip escapes the pipe")
+        T.eq(tip[2], 1, "the note tooltip stays white")
+        T.eq(tip[5], true, "the note tooltip still wraps")
+        T.eq(panel.Window().dropHeadStatus.text:GetText(),
+            string.format(alric.KART.L.LC_PANEL_AWARDED_WHY, "Sinja", "Ne||cffed"),
+            "the awarded badge escapes the pipe")
+        panel.Hide()
+    end)
+
     T.eq(os.clock() - started < 5, true, "the row menu block stays under five seconds")
 end, debug.traceback)
 restore()
