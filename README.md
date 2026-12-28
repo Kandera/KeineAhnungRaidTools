@@ -73,7 +73,7 @@ KART adds three hooks on the RC path:
 *   **Award relay:** Council clicks Award in RC; KART whispers the raid leader, whose client calls RC's `Award()` so the lead can keep trading.
 *   **Winner trade reminder:** When you win an item, a small window lists what you are owed so you can walk to the lead. A row drops when you actually receive that item in trade. The lead still uses RC's Trade UI. Toggle on the Loot tab (on by default); `/kart owed` reopens it.
 
-This guild runs KART as a raid requirement. On the default path, other raiders still need RCLootCouncil and WowUtils (addon + Bridge). The old desktop **KART Companion** tray app is discontinued; it is not the WowUtils Bridge.
+This guild runs KART as a raid requirement. On the default path, other raiders still need RCLootCouncil and WowUtils (addon + Bridge). The desktop **KART Companion** tray app is used privately by the maintainer only, to exchange the loot history with WowUtils. Raiders do not need it, and it is not the WowUtils Bridge.
 
 ### 8. Customization (Settings)
 *   Colors, transparency, fonts. Windows and text fields close or deselect with ESC.
@@ -95,7 +95,7 @@ The same folder loads there as **KART Forever**. What differs:
 *   **[Northern Sky Raid Tools](https://github.com/Reloe/NorthernSkyRaidTools)** — shared notes (Notes tab) and nicknames for auto-promote and the RC council list. Character names still work when a nickname is absent.
 *   **RCLootCouncil** — loot council on the default path. The KART path does not need it.
 *   **WowUtils addon** — RC voting-frame columns.
-*   **WowUtils Bridge** — WowUtils' data pipe (not the discontinued KART Companion tray app).
+*   **WowUtils Bridge** — WowUtils' data pipe (not the KART Companion tray app).
 
 ## Slash Commands
 
