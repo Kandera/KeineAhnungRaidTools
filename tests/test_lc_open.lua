@@ -95,7 +95,7 @@ local function settle(seconds) KARTTEST.AdvanceTime(seconds or 1) end
 
 local function kill(enc, links, success)
     local rows = {}
-    for i = 1, #links do rows[i] = { lootListID = i, itemHyperlink = links[i] } end
+    for i = 1, #links do rows[i] = { lootListKey = i, itemHyperlink = links[i] } end
     KARTTEST.encounterDrops[enc] = rows
     local id = "e" .. enc .. "t" .. GetServerTime()
     everyone("ENCOUNTER_END", enc, "Boss", 16, 20, success or 1)
@@ -656,6 +656,38 @@ local function HandOver(ring, helm)
     KARTTEST.bagsOf = nil
 end
 
+-- Two equal drops keep their own winners when the list is sorted anew.
+local function ListKeys(ring)
+    local bramor, sinja = by.Bramor, by.Sinja
+    -- The rows of both reads, and whose the first copy is after the second.
+    local function firstHolder(enc, old, new)
+        fresh()
+        kill(enc, { ring, ring })
+        KARTTEST.encounterDrops[enc] = old
+        settle(3)
+        KARTTEST.encounterDrops[enc] = new
+        everyone("LOOT_HISTORY_UPDATE_DROP", enc, 7)
+        settle()
+        local st, out = state(bramor), {}
+        for _, drop in pairs(st.drops) do
+            local hold = bramor.KART.LCSession.Held(st, drop.key)
+            out[drop.copy] = hold and hold.playerGUID or "none"
+        end
+        return out
+    end
+    local function row(field, id, guid)
+        return { itemHyperlink = ring, [field] = id, winner = guid and { playerGUID = guid } }
+    end
+    for i, field in ipairs({ "lootListKey", "lootListID" }) do
+        T.deep_eq(firstHolder(3430 + i, { row(field, 7), row(field, 8) },
+            { row(field, 8, sinja.guid), row(field, 7, BRAMOR) }),
+            { BRAMOR, sinja.guid }, field .. " names the copy")
+    end
+    T.deep_eq(firstHolder(3433, { row("lootListKey", 7), row("lootListKey", 7) },
+        { row("lootListKey", 7, BRAMOR), row("lootListKey", 7, sinja.guid) }),
+        { BRAMOR, sinja.guid }, "two copies with one key are told apart by their order")
+end
+
 local ok, err = xpcall(function()
     local bramor, corvin, alric, sinja = by.Bramor, by.Corvin, by.Alric, by.Sinja
     local function item(id, name, class, sub, loc)
@@ -809,8 +841,8 @@ local ok, err = xpcall(function()
     settle()
     local late = kill(3324, {})
     onEveryClient(nil, "two kills without a list yet")
-    KARTTEST.encounterDrops[3323] = { { lootListID = 1, itemHyperlink = helm } }
-    KARTTEST.encounterDrops[3324] = { { lootListID = 1, itemHyperlink = ring } }
+    KARTTEST.encounterDrops[3323] = { { lootListKey = 1, itemHyperlink = helm } }
+    KARTTEST.encounterDrops[3324] = { { lootListKey = 1, itemHyperlink = ring } }
     settle(9)
     onEveryClient(early, "the first of two quick kills")
     T.eq(waiting(bramor), 1, "the second one waits")
@@ -822,7 +854,7 @@ local ok, err = xpcall(function()
     local function rows(...)
         local out = {}
         for i = 1, select("#", ...) do
-            out[i] = { lootListID = i, itemHyperlink = (select(i, ...)) }
+            out[i] = { lootListKey = i, itemHyperlink = (select(i, ...)) }
         end
         return out
     end
@@ -849,7 +881,7 @@ local ok, err = xpcall(function()
     local restless = kill(3341, {})
     local grown = {}
     for i = 1, 26 do
-        grown[i] = { lootListID = i, itemHyperlink = i % 6 == 0 and helm or mount }
+        grown[i] = { lootListKey = i, itemHyperlink = i % 6 == 0 and helm or mount }
         KARTTEST.encounterDrops[3341] = grown
         settle(1)
     end
@@ -871,7 +903,7 @@ local ok, err = xpcall(function()
     started(5)
     settle(6)
     T.is_nil(current(bramor), "the earlier kill's list opens nothing")
-    KARTTEST.encounterDrops[3342] = { { lootListID = 3, itemHyperlink = helm }, { lootListID = 4, itemHyperlink = ring } }
+    KARTTEST.encounterDrops[3342] = { { lootListKey = 3, itemHyperlink = helm }, { lootListKey = 4, itemHyperlink = ring } }
     settle(8)
     onEveryClient(again_, "the new list")
     T.eq(drops(), 2, "with the new drops")
@@ -879,17 +911,17 @@ local ok, err = xpcall(function()
     settle()
     -- Old rows beside new ones, and an id that is used again.
     KARTTEST.encounterDrops[3342] = {
-        { lootListID = 3, itemHyperlink = helm, startTime = 10 },
-        { lootListID = 4, itemHyperlink = ring, startTime = 10 },
-        { lootListID = 5, itemHyperlink = ring, startTime = 10 },
+        { lootListKey = 3, itemHyperlink = helm, startTime = 10 },
+        { lootListKey = 4, itemHyperlink = ring, startTime = 10 },
+        { lootListKey = 5, itemHyperlink = ring, startTime = 10 },
     }
     everyone("ENCOUNTER_START", 3342, "Boss", 16, 20)
     kill(3342, {})
     KARTTEST.encounterDrops[3342] = {
-        { lootListID = 3, itemHyperlink = helm, startTime = 10 },
-        { lootListID = 4, itemHyperlink = helm, startTime = 10 },
-        { lootListID = 5, itemHyperlink = ring, startTime = 99 },
-        { lootListID = 6, itemHyperlink = helm, startTime = 99 },
+        { lootListKey = 3, itemHyperlink = helm, startTime = 10 },
+        { lootListKey = 4, itemHyperlink = helm, startTime = 10 },
+        { lootListKey = 5, itemHyperlink = ring, startTime = 99 },
+        { lootListKey = 6, itemHyperlink = helm, startTime = 99 },
     }
     settle(8)
     T.eq(drops(), 3, "only the row that is the same in every field stays out")
@@ -901,8 +933,8 @@ local ok, err = xpcall(function()
     -- A row that cannot be told apart counts as new: no id, no start, a start of 0, a secret start.
     local SECRET_START = 777001
     KARTTEST.secretValues[SECRET_START] = true
-    for i, blank in ipairs({ { startTime = 5 }, { lootListID = 1 }, { lootListID = 1, startTime = 0 },
-        { lootListID = 1, startTime = SECRET_START } }) do
+    for i, blank in ipairs({ { startTime = 5 }, { lootListKey = 1 }, { lootListKey = 1, startTime = 0 },
+        { lootListKey = 1, startTime = SECRET_START } }) do
         fresh()
         local enc = 3352 + i
         blank.itemHyperlink = helm
@@ -980,7 +1012,7 @@ local ok, err = xpcall(function()
     T.eq(waiting(bramor), 0, "and it does not wait")
     -- And a yes at the kill is enough, whatever the next answer is.
     fresh()
-    local list = { { lootListID = 1, itemHyperlink = helm } }
+    local list = { { lootListKey = 1, itemHyperlink = helm } }
     kill(3332, {})
     KARTTEST.inGuildGroup = false
     KARTTEST.encounterDrops[3332] = list
@@ -1271,6 +1303,7 @@ local ok, err = xpcall(function()
     T.truthy(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, RING)), "and it hears its winner")
 
     HandOver(ring, helm)
+    ListKeys(ring)
 end, debug.traceback)
 restore()
 T.eq(ok, true, ok and "opening" or err)

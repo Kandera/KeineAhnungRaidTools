@@ -2076,24 +2076,13 @@ function _G.StaticPopup_Hide(which, data)
     KARTTEST.popupHides[#KARTTEST.popupHides + 1] = { which = which, data = data }
 end
 
--- Encounter loot history. Missing key is nil, same as an API that has no row yet.
+-- Encounter loot history. A row's number is lootListKey (12.1; lootListID before). Missing key is nil, same as an API that has no row yet.
 KARTTEST.encounterDrops = KARTTEST.encounterDrops or {}
 _G.C_LootHistory = _G.C_LootHistory or {}
 function _G.C_LootHistory.GetSortedDropsForEncounter(encounterID)
     local all = KARTTEST.encounterDrops
     if type(all) ~= "table" then return nil end
     return all[encounterID]
-end
-
--- One row of the same list. LootHistoryDocumentation.lua:22-26.
-function _G.C_LootHistory.GetSortedInfoForDrop(encounterID, lootListID)
-    local all = KARTTEST.encounterDrops
-    local drops = type(all) == "table" and all[encounterID] or nil
-    if type(drops) ~= "table" then return nil end
-    for i = 1, #drops do
-        if drops[i].lootListID == lootListID then return drops[i] end
-    end
-    return nil
 end
 
 function KARTTEST.CacheItem(id)

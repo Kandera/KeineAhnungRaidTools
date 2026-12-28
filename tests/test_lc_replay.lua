@@ -271,7 +271,7 @@ local ok, err = xpcall(function()
             local rows = {}
             for r = 1, #boss.rolls do
                 local roll = boss.rolls[r]
-                rows[r] = { lootListID = roll.id, itemHyperlink = roll.link }
+                rows[r] = { lootListKey = roll.id, itemHyperlink = roll.link }
                 rollAll(roll)
             end
             KARTTEST.encounterDrops[boss.id] = rows

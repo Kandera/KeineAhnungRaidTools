@@ -20,8 +20,7 @@ local KASC = LibStub("KASC-1.0")
 -- the reason, once per kill.
 -- No visible frame. The listener registers only while the switch is on.
 -- While it is off there is no roll, no council event, and no timer.
--- LOOT_HISTORY_UPDATE_DROP reads that one drop as soon as it arrives.
--- LOOT_HISTORY_UPDATE_ENCOUNTER reads the kill's list the same way.
+-- LOOT_HISTORY_UPDATE_DROP and _ENCOUNTER read the kill's list as soon as they arrive.
 -- The raid leader reads for a kill that waits. For the open session its writer reads,
 -- who can be an officer, or the raid leader from before a lead change.
 -- The one who rolled for the raid also reports the copies in his own bags, for a roll
@@ -115,12 +114,19 @@ local function ReadDrops(encounterID)
     return drops
 end
 
+-- The game's number of a drop in the list. 12.1 renamed lootListID to lootListKey.
+-- KART's own field keeps the old name, in a session and on the wire.
+local function ListID(row)
+    if not row then return nil end
+    return PlainNumber(row.lootListKey) or PlainNumber(row.lootListID)
+end
+
 -- The same drop has the same id, item and roll start. The start is only compared
 -- for equality: its unit is not documented (LootHistoryDocumentation.lua:159).
 -- nil when one of them cannot be read. Such a row always counts as new, because
 -- nobody says that an id is never used again for a later kill.
 local function RowID(row)
-    local id = row and PlainNumber(row.lootListID)
+    local id = ListID(row)
     local item = row and ItemID(row.itemHyperlink)
     local start = row and PlainNumber(row.startTime)
     if not id or not item or not start or start == 0 then return nil end
@@ -189,15 +195,20 @@ local function KnownRows(raw)
     return rows
 end
 
+-- A list id two rows share tells neither apart, so both go by item and copy.
 local function Numbered(rows, encounterID, killedAt)
-    local seen, drops = {}, {}
+    local seen, drops, uses = {}, {}, {}
+    for i = 1, #rows do
+        local id = ListID(rows[i])
+        if id then uses[id] = (uses[id] or 0) + 1 end
+    end
     for i = 1, #rows do
         local itemID = ItemID(rows[i].itemHyperlink)
         if itemID then
             seen[itemID] = (seen[itemID] or 0) + 1
             local key = LCSession.DropKey(itemID, seen[itemID], encounterID, killedAt)
             if key then
-                local listID = rows[i].lootListID
+                local listID = ListID(rows[i])
                 local link = rows[i].itemHyperlink
                 if type(link) ~= "string" or link == "" then link = nil end
                 drops[#drops + 1] = {
@@ -205,7 +216,7 @@ local function Numbered(rows, encounterID, killedAt)
                     itemID = itemID,
                     copy = seen[itemID],
                     playerGUID = WinnerGUID(rows[i]),
-                    lootListID = type(listID) == "number" and listID or nil,
+                    lootListID = uses[listID] == 1 and listID or nil,
                     link = link,
                 }
             end
@@ -606,18 +617,6 @@ local function RereadOpen()
     end
 end
 
--- GetSortedInfoForDrop returns one EncounterLootDropInfo, the same shape as
--- one row of GetSortedDropsForEncounter (LootHistoryDocumentation.lua:22-26).
--- haveApi is false when this client has no such function. A throw or a nil
--- row still means the function was there.
-local function ReadOneDrop(encounterID, lootListID)
-    local api = C_LootHistory and C_LootHistory.GetSortedInfoForDrop
-    if type(api) ~= "function" then return nil, false end
-    local ok, row = pcall(api, encounterID, lootListID)
-    if not ok or type(row) ~= "table" then return nil, true end
-    return row, true
-end
-
 -- An event on a kill that is not staged yet. While the ENCOUNTER_END chain
 -- still rereads, the event does nothing: only the chain stages, so a list
 -- that is still growing is not staged half. A chain that already ended is
@@ -628,29 +627,9 @@ local function ReadUnstaged(encounterID, killedAt)
     if reading and reading.killedAt == killedAt and not reading.staged then TryRead(reading, 0) end
 end
 
-local function OnHistoryDrop(encounterID, lootListID)
-    if not AmWriter() then return end
-    encounterID = PlainNumber(encounterID)
-    lootListID = PlainNumber(lootListID)
-    if not encounterID or not lootListID then return end
-    local killedAt = KilledAtFor(encounterID)
-    if not killedAt then return end
-    local kill = FindKill(encounterID, killedAt)
-    if not kill then
-        ReadUnstaged(encounterID, killedAt)
-        kill = FindKill(encounterID, killedAt)
-    end
-    if not kill then return end
-    local row, haveApi = ReadOneDrop(encounterID, lootListID)
-    local known = row and KnownRows({ row }) or {}
-    if #known > 0 then
-        FillWinners(kill, Numbered(known, encounterID, killedAt))
-    elseif not haveApi then
-        Rescan(encounterID, killedAt)
-    end
-end
-
-local function OnHistoryEncounter(encounterID)
+-- Both list events. The one for a single drop reads the whole list too: one row
+-- alone does not say which copy of an item it is.
+local function OnHistory(encounterID)
     if not AmWriter() then return end
     encounterID = PlainNumber(encounterID)
     if not encounterID then return end
@@ -689,11 +668,8 @@ local function OnEvent(_, event, ...)
         OnConfirm(...)
     elseif event == "CANCEL_LOOT_ROLL" then
         OnCancel(...)
-    elseif event == "LOOT_HISTORY_UPDATE_DROP" then
-        OnHistoryDrop(...)
-        ReadForOpen(...)
-    elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
-        OnHistoryEncounter(...)
+    elseif event == "LOOT_HISTORY_UPDATE_DROP" or event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+        OnHistory(...)
         ReadForOpen(...)
     elseif event == "BAG_UPDATE_DELAYED" then
         LCLoot.ReportSoon()
