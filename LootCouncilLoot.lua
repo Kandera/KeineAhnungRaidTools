@@ -42,6 +42,7 @@ local WINDOW_CAP = 300
 -- The button passes its id to RollOnLoot (GroupLootFrame.xml:7). The transmog
 -- button's id is 4 (GroupLootFrame.xml:413). Disenchant stays 3 and is not used.
 local ROLL_TRANSMOG = 4
+local ROLL_DELAY = 0.05
 
 local queue = {}
 local openKill
@@ -552,7 +553,9 @@ local function OnRoll(rollID, rollTime)
         if delay > WINDOW_CAP then delay = WINDOW_CAP end
         After(delay, function() Rescan(enc, at) end)
     end
-    LCLoot.Decide(rollID)
+    -- Not inside the event: Blizzard's roll frame may hear it after KART, and a
+    -- frame that opens for a roll that is already over would stay up.
+    After(ROLL_DELAY, function() LCLoot.Decide(rollID) end)
 end
 
 -- Need, Greed, or Transmog that this client rolled on this same link. The

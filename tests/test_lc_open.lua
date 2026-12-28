@@ -230,6 +230,8 @@ local function rolls(link)
     KARTTEST.lootRolls = {}
     KARTTEST.rolls[902] = { link = link, canNeed = true, canGreed = true }
     everyone("START_LOOT_ROLL", 902, 0, nil)
+    T.eq(#KARTTEST.lootRolls, 0, "no roll inside the event, Blizzard's frame comes first")
+    settle(0.05)
     return #KARTTEST.lootRolls
 end
 
@@ -237,6 +239,7 @@ end
 local function rollTimers()
     local before = #KARTTEST.timers
     RaidSim.As(by.Bramor, function() KARTTEST.FireEvent("START_LOOT_ROLL", 903, 60000, nil) end)
+    settle(0.05)
     return #KARTTEST.timers - before
 end
 

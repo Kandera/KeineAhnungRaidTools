@@ -239,6 +239,7 @@ local function roll(client, id)
     RaidSim.As(client, function()
         KARTTEST.FireEvent("START_LOOT_ROLL", id, 0, nil)
     end)
+    KARTTEST.AdvanceTime(0.05)
 end
 
 local function arm(id, link, canNeed, canGreed)
@@ -1257,6 +1258,7 @@ local ok, err = xpcall(function()
             KARTTEST.FireEvent("START_LOOT_ROLL", id, 60000, nil)
         end)
     end
+    KARTTEST.AdvanceTime(0.05)
     T.eq(#KARTTEST.timers, timersBefore + 1, "six drops arm one window read")
     local due = 0
     for i = 1, #KARTTEST.timers do

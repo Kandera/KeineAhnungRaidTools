@@ -164,6 +164,7 @@ local function rollAll(roll)
         RaidSim.As(client, function()
             KARTTEST.FireEvent("START_LOOT_ROLL", roll.id, 0, nil)
         end)
+        KARTTEST.AdvanceTime(0.05)
         local want = LOOT_ROLL_TYPE_PASS
         if client == leader then want = roll.roll end
         expect[#expect + 1] = want
