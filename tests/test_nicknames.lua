@@ -253,6 +253,39 @@ local ok, err = xpcall(function()
     T.eq(lead.lcSheet.own, true, "a full sheet comes back as the first lead's own")
     T.eq(lead.lcSheet.transmog, 3, "with its transmog mark")
 
+    -- Each field on its own decides whose sheet it is.
+    local function forward(field, value)
+        local spec = {
+            council = true, own = false, keepCouncil = true, rules = 13, transmog = 3,
+            buttons = { "One", "Two", "Three" }, councilList = { ALRIC, SINJA },
+        }
+        RaidSim.Promote(sim, "Bramor")
+        RaidSim.As(bramor, function()
+            spec.own = true
+            bramor.KART.LC.PublishSheet(spec)
+            spec.own = false
+        end)
+        wait(2)
+        RaidSim.Promote(sim, "Merrit")
+        if field then spec[field] = value end
+        RaidSim.As(merrit, function() merrit.KART.LC.PublishSheet(spec) end)
+        wait(2)
+        return lead.lcSheet.own
+    end
+    T.eq(forward(), true, "an unchanged sheet stays the first lead's")
+    T.eq(forward("rules", 5), false, "a changed rule does not")
+    T.eq(forward("transmog", 2), false, "a changed transmog mark does not")
+    T.eq(forward("buttons", { "One", "Two", "Four" }), false, "a changed button does not")
+    T.eq(forward("councilList", { ALRIC }), false, "a changed council does not")
+    T.eq(forward("council", false), false, "a changed path does not")
+
+    -- A damaged saved row is replaced by the next sheet, not an error.
+    lead.lcSheet = { council = true, own = true, councilList = { 5 }, buttons = { {} } }
+    RaidSim.As(merrit, function() merrit.KART.LC.PublishSheet({ council = true, own = true }) end)
+    wait(2)
+    T.eq(lead.lcSheet.own, false, "a damaged row takes the next sheet")
+    T.is_nil(lead.lcSheet.buttons, "and is gone")
+
     -- One changed field and it is the new lead's sheet, dropped with the raid.
     RaidSim.As(bramor, function() bramor.KART.LC.ConsiderAutoSend() end)
     RaidSim.As(merrit, function()

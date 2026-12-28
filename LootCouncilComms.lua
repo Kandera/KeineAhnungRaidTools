@@ -1924,9 +1924,10 @@ end
 -- A new lead forwards the stored sheet, so the client that wrote it hears its own
 -- text back. It stays that client's sheet: it still adds a late council name, and
 -- it survives the end of the raid. One changed field makes it the new lead's.
+-- The live sheet is compared, not the saved row: a damaged row must not raise here.
 local function IsOwnEcho(spec)
     local saved = type(KART_Settings) == "table" and KART_Settings.lcSheet or nil
-    return type(saved) == "table" and saved.own == true and SheetPayload(saved) == SheetPayload(spec)
+    return type(saved) == "table" and saved.own == true and SheetPayload(sheet) == SheetPayload(spec)
 end
 
 local function OnSheet(payload, ctx)
