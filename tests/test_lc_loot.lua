@@ -347,6 +347,10 @@ function sim.prior.tooltip()
         return { lines = { { type = Enum.TooltipDataLineType.EquipSlot, leftText = "Ranged" } } }
     end
     T.eq(usable(bramor, bow), true, "a line without the field stays open")
+    C_TooltipInfo.GetItemByID = function()
+        return { lines = { { type = 0, leftText = "Classes: Priest", usable = false } } }
+    end
+    T.eq(usable(alric, bare), true, "only a requirement line can be the class line")
     C_TooltipInfo.GetItemByID = function() return nil end
     T.eq(usable(bramor, bow), true, "no tooltip stays open")
     C_TooltipInfo.GetItemByID = realTip
