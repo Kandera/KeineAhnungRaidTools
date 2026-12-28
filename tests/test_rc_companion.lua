@@ -269,6 +269,48 @@ T.eq(type(seenTarget), "string",
     "whisper target is a name string, not RC's Player table")
 T.eq(seenTarget, "Lead-TarrenMill", "Player.name is the whisper target")
 
+-- Council names its RC answers freely. What the council client sends is what the lead reads.
+do
+    local sentAward
+    function KASC:Send(msg) sentAward = msg end
+    RC.RequestAward(3, "Ann-TarrenMill", "BiS: 2pc: tank")
+    KASC.Send = origSend
+    KARTTEST.activeUnit = "raid1"
+    RCLootCouncil.isMasterLooter = true
+    KARTTEST.rcAwards = {}
+    RC.HandleAwardRequest(sentAward:match("^RC_AWARD:(.*)$"), { sender = "Bob-TarrenMill", channel = "WHISPER" })
+    T.eq(#KARTTEST.rcAwards, 1, "an answer with a colon is still awarded")
+    T.eq(KARTTEST.rcAwards[1].session, 3, "at its session")
+    T.eq(KARTTEST.rcAwards[1].winner, "Ann-TarrenMill", "to the player who was clicked")
+    T.eq(KARTTEST.rcAwards[1].response, "BiS: 2pc: tank", "with the whole answer")
+end
+
+-- RC's "Award later" calls Award with the session alone: the master looter keeps the item for now.
+do
+    local prevPrint, printed = print, {}
+    print = function(text) printed[#printed + 1] = text end
+    local prevL = KART.L
+    KART.L = nil
+    KARTTEST.activeUnit = "raid2"
+    RCLootCouncil.isMasterLooter, RCLootCouncil.isCouncil = false, true
+    RC.SyncAwardWrap()
+    KARTTEST.rcAwards = {}
+    local sentBefore = KASC.diag.sentByToken.RC_AWARD or 0
+    local laterOk = pcall(function() RCLootCouncilML:Award(1) end)
+    local lines = #printed
+    KARTTEST.activeUnit = "raid1"
+    RCLootCouncil.isMasterLooter, RCLootCouncil.isCouncil = true, false
+    RC.SyncAwardWrap()
+    RCLootCouncilML:Award(1)
+    print, KART.L = prevPrint, prevL
+    T.eq(laterOk, true, "Award later on a council client raises no error")
+    T.eq((KASC.diag.sentByToken.RC_AWARD or 0) - sentBefore, 0, "it sends the lead nothing")
+    T.eq(lines, 1, "it says so in one line")
+    T.eq(#KARTTEST.rcAwards, 1, "Award later on the master looter goes to RC")
+    T.is_nil(KARTTEST.rcAwards[1].winner, "and stays without a winner")
+    RCLootCouncil.isMasterLooter = false
+end
+
 KARTTEST.activeUnit = awardPrevActive
 KARTTEST.RestoreRoster(awardSnap)
 

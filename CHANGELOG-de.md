@@ -38,6 +38,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Jeder Fehler einmal.
 
 ### Behoben
+- **Die Loot-History verliert keine Zeilen mehr.** Eine Vergabe über RCLootCouncil konnte im ganzen Raid eine ältere Zeile löschen. Schon verlorene Zeilen kommen nicht zurück.
+- **Vergaben aus dem Testmodus von RCLootCouncil bleiben aus der Loot-History.**
+- **Die Handelserinnerung behält ein Item vom letzten Boss.** Der Loot des nächsten Bosses konnte es vor dem Handel entfernen.
+- **Eine Council-Vergabe mit Doppelpunkt im Antworttext erreicht den richtigen Spieler.**
+- **„Später vergeben“ durch ein Council-Mitglied wirft keinen Fehler mehr.** Das kann nur der Plündermeister, und KART sagt es.
 - **Ein Northern-Sky-Nickname, der spät ankommt, zählt trotzdem.** Auto-Promote übernimmt ihn, und die Council-Liste auch, wenn KART das Blatt automatisch sendet.
 - **Die Notiz eines Bosses einzufügen lässt Einladen und Entfernen der anderen Bosse stehen.** Ein Knopf ohne Wirkung ist ausgegraut.
 - **Das RC-Council wird nicht mehr geleert, solange noch keiner der Namen in der Gruppe ist.**
