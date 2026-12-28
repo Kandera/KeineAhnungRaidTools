@@ -308,7 +308,7 @@ local function LotNumber(state, dropKey, guid)
 end
 
 -- GetServerTime is SystemTimeDocumentation.lua:14. The clock is the same
--- h:mm / m:ss the trade window uses. No deadline says the person holds it.
+-- text the trade window uses. No deadline says the person holds it.
 local function HoldText(state, dropKey, guid)
     if not LCSession or not LCSession.Held then return "" end
     local held = LCSession.Held(state, dropKey)

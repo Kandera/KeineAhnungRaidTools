@@ -268,7 +268,7 @@ local function clockText(seconds)
     local left = math.floor(seconds)
     if left < 0 then return nil end
     if left >= 3600 then
-        return string.format("%d:%02d", math.floor(left / 3600), math.floor((left % 3600) / 60))
+        return string.format("%dh %02dm", math.floor(left / 3600), math.floor((left % 3600) / 60))
     end
     return string.format("%d:%02d", math.floor(left / 60), left % 60)
 end
@@ -1283,7 +1283,7 @@ local ok, err = xpcall(function()
     lines = tradeRows(bramor)
     T.eq(lines[2].clock, clockText(
         merrit.KART.LCSession.Held(merrit.KART.LC.State(), keyB).deadline - GetServerTime()),
-        "four hours renders as h:mm")
+        "four hours renders as hours and minutes")
     RaidSim.As(bramor, function()
         local first = bramor.KART.LCTrade.RowTexts()[1]
         first = first and first.clock

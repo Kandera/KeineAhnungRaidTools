@@ -619,6 +619,11 @@ local function checkTrade(client, drops, scale, content, expectHint)
             if card.kind == "trade" then
                 T.eq(row.clock:IsShown(), true, tag .. " shows the clock")
                 T.eq(row.clock:GetJustifyH(), "RIGHT", tag .. " aligns the clock to the right")
+                T.truthy(row.clock:GetText():find("^%dh %d%dm$"), tag .. " shows hours and minutes")
+                T.eq(row.clock:GetUnboundedStringWidth() <= row.clock:GetWidth() + SLOP, true,
+                    tag .. " does not cut the clock")
+                T.eq(row.name:GetRight() - row.name:GetLeft() >= 100, true,
+                    tag .. " leaves room for the item name")
                 T.eq(row.status:IsShown(), true, tag .. " shows the status")
                 local clockRight = row.clock:GetRight()
                 local statusLeft = row.status:GetLeft()

@@ -807,9 +807,9 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LCTrade.IsShown(), true, "the trade view opens the trade window")
     T.eq(bramor.KART.LCVote.IsShown(), false, "the trade view leaves the vote window closed")
     for i, row in ipairs(rows.trade) do
-        T.eq(row.deadline and row.deadline - GetServerTime(), 7200, "test line " .. i .. " has its trade time")
+        T.eq(row.deadline and row.deadline - GetServerTime(), 14400, "test line " .. i .. " has its trade time")
     end
-    T.eq(bramor.KART.LCTrade.RowTexts()[1].clock, "2:00", "and the window shows it running")
+    T.eq(bramor.KART.LCTrade.RowTexts()[1].clock, "4h 00m", "and the window shows it running")
     KARTTEST.AdvanceTime(1)
     T.eq(#sim.log, 0, "the trade view sends nothing")
     T.eq(historyCount(), stored, "a test award is not stored")

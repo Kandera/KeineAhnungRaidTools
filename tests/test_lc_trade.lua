@@ -697,7 +697,12 @@ local ok, err = xpcall(function()
         T.eq(row and row.status, bramor.KART.L.LC_TRADE_READY,
             "a test copy says it is ready")
         local _, _, expires = bramor.KART.LCTrade.Spot(keyOf(1))
-        T.eq(expires, GetServerTime() + 7200, "a test copy uses the fixed trade window")
+        T.eq(expires, GetServerTime() + 14400, "a test copy uses the fixed trade window")
+        -- 1:59 read as two minutes. Hours and minutes carry their unit.
+        local left = bramor.KART.LCTrade.FormatLeft
+        T.eq(left(7199), "1h 59m", "an hour and more names its units")
+        T.eq(left(3600), "1h 00m", "a full hour")
+        T.eq(left(3599), "59:59", "under an hour is minutes and seconds")
     end)
     asBramor(function()
         bramor.KART.LCTrade.Hide()
