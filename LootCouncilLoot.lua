@@ -22,6 +22,10 @@ local KASC = LibStub("KASC-1.0")
 -- While it is off there is no roll, no council event, and no timer.
 -- LOOT_HISTORY_UPDATE_DROP reads that one drop as soon as it arrives.
 -- LOOT_HISTORY_UPDATE_ENCOUNTER reads the kill's list the same way.
+-- The raid leader reads for a kill that waits. For the open session its writer reads,
+-- who can be an officer, or the raid leader from before a lead change.
+-- The one who rolled for the raid also reports the copies in his own bags, for a roll
+-- result nobody read and for the trade time that only his bags know.
 -- An event only reads earlier. The timers below always run as the net.
 -- Waiting kills are saved with the session on logout. A reload arms one
 -- three-second read when a winner is still missing, and only for the distributor,
@@ -64,6 +68,10 @@ local missingTold = {}
 -- Set only when CL_GEAR actually left this client. A restricted open still
 -- stores the snapshot locally and leaves this false, so the next click can send it.
 local gearWired = {}
+-- The drops this client has reported, by drop key.
+local reported = {}
+-- The report behind the last session, bag or chat event is still to come.
+local reportTimer = false
 
 local function CouncilOn()
     return KART_Settings and KART_Settings.kartCouncilActive == true
@@ -556,6 +564,48 @@ local function OnCancel(rollID)
     rolledByMe[rollID] = nil
 end
 
+-- Session drops have no playerGUID. The winner is the held record in the log.
+local function SessionUnread()
+    local state = LC.State()
+    if not state or state.closed or not state.sessionId then return false end
+    if type(state.drops) ~= "table" then return false end
+    for key, drop in pairs(state.drops) do
+        if type(key) == "string" and type(drop) == "table" and not LCSession.Held(state, key) then
+            return true
+        end
+    end
+    return false
+end
+
+-- The open session's writer reads from the log. He may have no kill of his own: after
+-- a reload openKill is nil, and an officer with the pen never had one.
+-- lootListID wins, the same rule as FillWinners. The hold keeps the key
+-- stored on the session. A missing id falls back to that key.
+local function RereadOpen()
+    if not SessionUnread() then return end
+    local state = LC.State()
+    if state.writer ~= UnitGUID("player") then return end
+    if type(state.encounter) ~= "number" or type(state.killedAt) ~= "number" then return end
+    -- The boss died again since, so the list is the later kill's.
+    local latest = lastKill[state.encounter]
+    if latest and latest.killedAt ~= state.killedAt then return end
+    local raw = ReadDrops(state.encounter)
+    if not raw or #raw == 0 then return end
+    local fresh = Numbered(KnownRows(raw), state.encounter, state.killedAt)
+    for key, have in pairs(state.drops) do
+        if type(key) == "string" and type(have) == "table" and not LCSession.Held(state, key) then
+            local probe = have
+            if type(have.key) ~= "string" then
+                probe = { key = key, lootListID = have.lootListID }
+            end
+            local match = MatchDrop(probe, fresh)
+            if match and match.playerGUID then
+                EmitHeld({ key = key, playerGUID = match.playerGUID })
+            end
+        end
+    end
+end
+
 -- GetSortedInfoForDrop returns one EncounterLootDropInfo, the same shape as
 -- one row of GetSortedDropsForEncounter (LootHistoryDocumentation.lua:22-26).
 -- haveApi is false when this client has no such function. A throw or a nil
@@ -613,6 +663,11 @@ local function OnHistoryEncounter(encounterID)
     ReadUnstaged(encounterID, killedAt)
 end
 
+-- A list event. Its boss does not matter: the read is of the open session's list.
+local function ReadForOpen(encounterID)
+    if PlainNumber(encounterID) then RereadOpen() end
+end
+
 local function StartSoon(delay)
     if #queue == 0 then return end
     After(delay, function() LCLoot.Start() end)
@@ -636,8 +691,12 @@ local function OnEvent(_, event, ...)
         OnCancel(...)
     elseif event == "LOOT_HISTORY_UPDATE_DROP" then
         OnHistoryDrop(...)
+        ReadForOpen(...)
     elseif event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
         OnHistoryEncounter(...)
+        ReadForOpen(...)
+    elseif event == "BAG_UPDATE_DELAYED" then
+        LCLoot.ReportSoon()
     elseif event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LEADER_CHANGED"
         or event == "GUILD_PARTY_STATE_UPDATED" then
         -- The writer of the open session left, the lead came back, or the server
@@ -650,10 +709,11 @@ local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", OnEvent)
 
 -- GROUP_ROSTER_UPDATE is Event.lua:669, GUILD_PARTY_STATE_UPDATED is Event.lua:688,
--- PARTY_LEADER_CHANGED is Event.lua:1022.
+-- PARTY_LEADER_CHANGED is Event.lua:1022, BAG_UPDATE_DELAYED is Event.lua:141.
 local LOOT_EVENTS = {
     "ENCOUNTER_START", "ENCOUNTER_END", "START_LOOT_ROLL", "CONFIRM_LOOT_ROLL", "CANCEL_LOOT_ROLL",
     "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED", "GUILD_PARTY_STATE_UPDATED",
+    "BAG_UPDATE_DELAYED",
 }
 -- Event.lua:914-915. RegisterEvent throws on a name this client does not know,
 -- so each new name is its own pcall. The events above stay plain.
@@ -846,6 +906,8 @@ function LCLoot.Start()
         })
     end
     for i = 1, #kill.drops do EmitHeld(kill.drops[i]) end
+    -- A roll that ended while someone else led the raid is only in the list.
+    RereadOpen()
     return true
 end
 
@@ -863,6 +925,7 @@ function LCLoot.Reset()
     missingTold = {}
     waitTold = {}
     gearWired = {}
+    reported = {}
     if Rel.Reset then Rel.Reset() end
 end
 
@@ -932,64 +995,46 @@ local function MissingWinner(kill)
     return false
 end
 
--- Session drops have no playerGUID. The winner is the held record in the log.
-local function SessionUnread()
+-- The drops this client can still tell the writer about, in a fixed order. Only the one
+-- who rolled for the raid is asked: the raid leader who opened the session, or the one now.
+local function Unreported()
+    local out = {}
     local state = LC.State()
-    if not state or state.closed or not state.sessionId then return false end
-    if type(state.drops) ~= "table" then return false end
+    if not CouncilOn() or not state or state.closed or not state.sessionId or state.test then return out end
+    local me = UnitGUID("player")
+    local first = state.log[1]
+    if not UnitIsGroupLeader("player") and not (first and first.writer == me) then return out end
     for key, drop in pairs(state.drops) do
-        if type(key) == "string" and type(drop) == "table" and not LCSession.Held(state, key) then
-            return true
+        local hold = LCSession.Held(state, key)
+        if not reported[key] and (not hold or hold.playerGUID == me and not hold.deadline) then
+            out[#out + 1] = drop
         end
     end
-    return false
-end
-
--- After a reload openKill is nil, and FindKill only sees the queue.
--- lootListID wins, the same rule as FillWinners. The hold keeps the key
--- stored on the session. A missing id falls back to that key.
-local function RereadOpen()
-    local state = LC.State()
-    if not state or state.closed or not state.sessionId then return end
-    if type(state.encounter) ~= "number" or type(state.killedAt) ~= "number" then return end
-    if type(state.drops) ~= "table" then return end
-    local raw = ReadDrops(state.encounter)
-    if not raw or #raw == 0 then return end
-    local fresh = Numbered(KnownRows(raw), state.encounter, state.killedAt)
-    for key, have in pairs(state.drops) do
-        if type(key) == "string" and type(have) == "table" and not LCSession.Held(state, key) then
-            local probe = have
-            if type(have.key) ~= "string" then
-                probe = { key = key, lootListID = have.lootListID }
-            end
-            local match = MatchDrop(probe, fresh)
-            if match and match.playerGUID then
-                EmitHeld({ key = key, playerGUID = match.playerGUID })
-            end
-        end
-    end
+    table.sort(out, function(a, b) return a.key < b.key end)
+    return out
 end
 
 -- One timer for every kill that still has no winner. Not the {3, 8, 20} series.
 -- LC.Load calls this after the session and the queue are both in place.
+-- The bags are read after the same pause, and by whoever holds the copies.
 -- A waiting kill opens after the same pause: at login the roster is not in yet.
 function LCLoot.ArmReloadRead()
     StartSoon(3)
-    if not CouncilOn() or not AmWriter() then return end
-    local waiting = false
+    if not CouncilOn() then return end
+    local waiting = #Unreported() > 0
     for i = 1, #queue do
-        if MissingWinner(queue[i]) then
-            waiting = true
-            break
-        end
+        waiting = waiting or AmWriter() and MissingWinner(queue[i])
     end
-    if not waiting and not SessionUnread() then return end
+    local state = LC.State()
+    local mine = state and state.writer == UnitGUID("player") and SessionUnread()
+    if not waiting and not mine then return end
     After(3, function()
         for i = 1, #queue do
             local kill = queue[i]
             if MissingWinner(kill) then Rescan(kill.encounterID, kill.killedAt) end
         end
-        if SessionUnread() then RereadOpen() end
+        RereadOpen()
+        LCLoot.ReportHeld()
     end)
 end
 
@@ -1215,24 +1260,66 @@ function LCLoot.FindBag(itemID, want, used, drops, pass)
     return nil
 end
 
--- The holder reports the copy in their own bags. Confirming a roll does not
--- send this. History still writes the first hold when it already knows a winner.
+-- The holder reports the copy in their own bags, with its trade time. Confirming a roll
+-- does not send this. History still writes the first hold when it already knows a winner.
+-- A copy that cannot be traded is an old one and says nothing about this drop.
 function LCLoot.ReportSelf(dropKey)
     if not CouncilOn() or not LC.SendReport then return false end
     local state = LC.State()
     local drop = state and state.drops and state.drops[dropKey]
     if type(drop) ~= "table" or type(drop.itemID) ~= "number" then return false end
-    local clock
-    local bag, slot = LCLoot.FindBag(drop.itemID, drop.link)
-    local trade = KART.LCTrade
-    if bag and trade and trade.TradeReading then
-        clock = trade.TradeReading(bag, slot)
-    end
+    local bag, slot = LCLoot.FindBag(drop.itemID, drop.link, nil, state.drops)
+    if not bag or not Tradable(bag, slot) then return false end
     return LC.SendReport({
         dropKey = dropKey,
         playerGUID = UnitGUID("player"),
-        reading = clock,
+        reading = KART.LCTrade.TradeReading(bag, slot),
     })
 end
+
+-- Sends what the log does not know yet about the copies in the own bags. It runs when a
+-- session opens, a hold arrives, the bags change, the chat lock ends and once after a
+-- reload. Every drop is sent once; under the chat lock nothing is.
+function LCLoot.ReportHeld()
+    local open = Unreported()
+    if #open == 0 then return end
+    local state = LC.State()
+    -- Without a hold in the log only the exact copy counts: another variant may be from
+    -- anywhere. Two equal drops and one copy do not say which of them it is, so both wait.
+    local used, found, short = {}, {}, {}
+    for i = 1, #open do
+        local drop = open[i]
+        if not LCSession.Held(state, drop.key) then
+            found[i] = LCLoot.FindBag(drop.itemID, drop.link, used, nil, "exact") ~= nil
+            if not found[i] then short[#short + 1] = drop end
+        end
+    end
+    for i = 1, #open do
+        local drop = open[i]
+        if found[i] == nil or found[i] and not OtherDrop(drop.link, short) then
+            if LCLoot.ReportSelf(drop.key) then reported[drop.key] = true end
+        end
+    end
+end
+
+-- One second later, so items and list events that arrive together are one report, and
+-- the loot list, which names the winner of each copy, is read first.
+function LCLoot.ReportSoon()
+    if reportTimer or #Unreported() == 0 then return end
+    reportTimer = true
+    C_Timer.After(1, function()
+        reportTimer = false
+        LCLoot.ReportHeld()
+    end)
+end
+
+-- Comms calls this after an ordered event is applied and sent.
+function LCLoot.OnOrdered(kind)
+    if kind == "CL_WRITER" then RereadOpen() end
+    if kind == "CL_OPENED" or kind == "CL_HELD" then LCLoot.ReportSoon() end
+end
+
+-- The bags do not change again just because the chat opens.
+KASC:WhenChatOpens(function() LCLoot.ReportSoon() end)
 
 if LC.SyncBound then LC.SyncBound() end

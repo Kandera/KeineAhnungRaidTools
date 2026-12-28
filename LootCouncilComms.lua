@@ -698,6 +698,7 @@ end
 local function NoteSession(ev, ok, reason)
     if not ok or reason == "dup" then return end
     if type(ev) ~= "table" then return end
+    if KART.LCLoot and KART.LCLoot.OnOrdered then KART.LCLoot.OnOrdered(ev.kind) end
     -- Here and not in ApplyOrdered: the end has to be on the wire before the
     -- open that follows it. Only the client with the waiting kill opens one.
     if ev.kind == "CL_ENDED" then
@@ -2237,6 +2238,12 @@ function LC.SendReport(ev)
     if ev.playerGUID ~= me or not Guid(ev.dropKey) then return false end
     ev.kind = "CL_REPORT"
     if KASC.CommsRestricted() then return false end
+    -- The writer does not whisper to himself over the raid channel.
+    local state = currentId and sessions[currentId]
+    if state and state.writer == me then
+        OnReport({ body = ev }, me)
+        return true
+    end
     return SendRaw("CL_REPORT", ev, me, nil, nil, nil)
 end
 
