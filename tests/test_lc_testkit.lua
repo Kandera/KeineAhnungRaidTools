@@ -393,7 +393,7 @@ local ok, err = xpcall(function()
     local function namesCommands(text)
         return type(text) == "string"
             and text:find("/kart council test [n]", 1, true) ~= nil
-            and text:find("/kart council test vote|panel|trade|history", 1, true) ~= nil
+            and text:find("/kart council test vote||panel||trade||history", 1, true) ~= nil
             and text:find("/kart council stop", 1, true) ~= nil
     end
     T.eq(namesCommands(bramor.KART.L_enUS.HELP_COUNCIL_TEST), true,
@@ -448,7 +448,7 @@ local ok, err = xpcall(function()
     local state = bramor.KART.LC.State()
     T.truthy(saw("Testsession offen (4 Items)."), "the start line names four items")
     T.truthy(saw("/kart council test [n]"), "the start line names the counted test")
-    T.truthy(saw("/kart council test vote|panel|trade|history"), "the start line names one window")
+    T.truthy(saw("/kart council test vote||panel||trade||history"), "the start line names one window")
     T.truthy(saw("/kart council stop"), "the start line names stop")
     T.eq(#(KARTTEST.sent or {}), sentAtOpen, "the test open sends no addon message")
     local mine = state.loadouts[bramor.guid]
