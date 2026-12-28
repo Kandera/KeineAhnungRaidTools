@@ -331,7 +331,7 @@ function Carry.Read(state)
     local kept = {}
     for i = 1, #carry do
         local entry = carry[i]
-        if entry.sessionId ~= id and entry.handed ~= true
+        if entry.sessionId ~= id and entry.handed ~= entry.winnerGUID
             and LCSession.TradeOpen(entry.killedAt, now) then
             kept[#kept + 1] = entry
         end
@@ -343,7 +343,7 @@ function Carry.Read(state)
         for i = 1, #rows do
             local row = rows[i]
             local drop = state.drops and state.drops[row.dropKey]
-            if done[row.dropKey] ~= true and skipped[row.dropKey] ~= true
+            if done[row.dropKey] ~= row.winnerGUID and skipped[row.dropKey] ~= true
                 and type(drop) == "table" and type(drop.itemID) == "number" then
                 kept[#kept + 1] = {
                     dropKey = row.dropKey,
@@ -379,7 +379,7 @@ function LCTrade.CarryExport()
     local out = {}
     for i = 1, #carry do
         local entry = carry[i]
-        if entry.handed ~= true then
+        if entry.handed ~= entry.winnerGUID then
             local copy = {}
             for k, v in pairs(entry) do copy[k] = v end
             out[#out + 1] = copy
@@ -571,44 +571,45 @@ local function HoldSnap()
     end)
 end
 
--- The drop key already carries the copy. Only that key is stored, so a
--- reload can skip a copy that already left in a trade.
+-- Who received the copy, by drop key. Not a plain mark: a correction, or a trade
+-- with the wrong person, leaves the current winner still waiting for the item.
 local function AdoptHanded(state)
     local saved = type(state) == "table" and state.tradeHanded or nil
     local out = {}
     if type(saved) ~= "table" then return out end
-    for key, on in pairs(saved) do
-        if on == true and type(key) == "string" and key ~= "" then out[key] = true end
+    for key, guid in pairs(saved) do
+        if type(guid) == "string" and type(key) == "string" and key ~= "" then out[key] = guid end
     end
     return out
 end
 
-local function Handed(key)
-    if handed[key] then return true end
-    local entry = Carry.Entry(key)
-    return entry ~= nil and entry.handed == true
+local function Handed(row)
+    if not row.winnerGUID then return false end
+    if handed[row.dropKey] == row.winnerGUID then return true end
+    local entry = Carry.Entry(row.dropKey)
+    return entry ~= nil and entry.handed == row.winnerGUID
 end
 
 -- A carried row keeps the mark on its entry and on its own session, when
 -- that is still in memory. The current session's set is not its set.
-local function RememberHanded(key)
-    if type(key) ~= "string" or key == "" then return end
+local function RememberHanded(key, receiver)
+    if type(key) ~= "string" or key == "" or not receiver then return end
     local entry = Carry.Entry(key)
     local state = State()
     if entry and not (type(state) == "table" and state.sessionId == entry.sessionId) then
-        entry.handed = true
+        entry.handed = receiver
         local lc = KART.LC
         local own = lc and lc.State and lc.State(entry.sessionId)
         if RealSession(own) then
             if type(own.tradeHanded) ~= "table" then own.tradeHanded = {} end
-            own.tradeHanded[key] = true
+            own.tradeHanded[key] = receiver
         end
         return
     end
-    handed[key] = true
+    handed[key] = receiver
     if type(state) ~= "table" or state.test == true then return end
     if type(state.tradeHanded) ~= "table" then state.tradeHanded = {} end
-    state.tradeHanded[key] = true
+    state.tradeHanded[key] = receiver
 end
 
 -- Bag slot and the tooltip's trade window, from the last full walk.
@@ -643,7 +644,7 @@ end
 local function HasHanded()
     if next(handed) ~= nil then return true end
     for i = 1, #carry do
-        if carry[i].handed == true then return true end
+        if carry[i].handed then return true end
     end
     return false
 end
@@ -741,7 +742,7 @@ local function ClassifyTrade(state, rows)
     spots = {}
     for i = 1, #rows do
         local row = rows[i]
-        if Handed(row.dropKey) then
+        if Handed(row) then
             out[row.dropKey] = { kind = "handed" }
         elseif Placed(row.dropKey) then
             out[row.dropKey] = { kind = "trading" }
@@ -772,7 +773,7 @@ function LCTrade.OpenCount()
     local rows = MyRows(state)
     local n = #rows.notHeld
     for i = 1, #rows.trade do
-        if not Handed(rows.trade[i].dropKey) then n = n + 1 end
+        if not Handed(rows.trade[i]) then n = n + 1 end
     end
     return n
 end
@@ -2241,7 +2242,7 @@ local function OpenFor(state, partner)
     local n = 0
     for i = 1, #rows do
         local row = rows[i]
-        if row.winnerGUID == partner and not Handed(row.dropKey) then n = n + 1 end
+        if row.winnerGUID == partner and not Handed(row) then n = n + 1 end
     end
     return n
 end
@@ -2480,7 +2481,7 @@ local function ClaimRow(state, rows, link, claimed, partner, noted, other)
     local matches = {}
     for i = 1, #rows do
         local row = rows[i]
-        if not Handed(row.dropKey) and not claimed[row.dropKey] then
+        if not Handed(row) and not claimed[row.dropKey] then
             local fits
             if other then
                 fits = partner and OtherVariant(state, row, link)
@@ -2537,7 +2538,7 @@ local function FinishTrade()
             if row then
                 links[i] = false
                 claimed[row.dropKey] = true
-                RememberHanded(row.dropKey)
+                RememberHanded(row.dropKey, partner or row.winnerGUID)
                 marked = marked + 1
             end
         end
