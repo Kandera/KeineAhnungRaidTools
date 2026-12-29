@@ -2082,8 +2082,7 @@ local function AlignHead(label, btn, align, width)
     label:SetWidth(width - 8)
 end
 
-local function Build()
-    if frame then return end
+local function BuildHeader(ui)
     frame = CreateFrame("Frame", "KART_LCPanel", UIParent, "BackdropTemplate")
     frame:SetSize(840, 560)
     frame.minimized = Settings().lcPanelMin and true or false
@@ -2114,7 +2113,6 @@ local function Build()
     if closeBtn then
         closeBtn:SetScript("OnClick", OnCloseClick)
     end
-    local ui = UI()
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(body) end
     body:Hide()
@@ -2127,6 +2125,9 @@ local function Build()
     penBadge = LCWindows.CreateBadge(frame)
     penBtn:Hide()
     penBadge:Hide()
+end
+
+local function BuildDropList(ui)
     dropRail = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     PaintBackdrop(dropRail, 0.06, 0.06, 0.07, 0.90)
     dropRailTitle = dropRail:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2150,6 +2151,9 @@ local function Build()
         ui:RegisterLabel(dropHeadMeta)
     end
     dropHeadStatus = LCWindows.CreateBadge(dropHead)
+end
+
+local function BuildTable(ui)
     tableCard = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     PaintBackdrop(tableCard, 0.06, 0.06, 0.07, 0.90)
     tableHead = CreateFrame("Frame", nil, tableCard, "BackdropTemplate")
@@ -2170,6 +2174,9 @@ local function Build()
         headByKey[col.key] = btn
     end
     tableScroll, scrollChild = MakeScroll(tableCard, "KART_LCPanelScroll")
+end
+
+local function BuildFooter(ui)
     actionDiv = frame:CreateTexture(nil, "ARTWORK")
     actionDiv:SetColorTexture(0.20, 0.20, 0.24, 1)
     hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2218,6 +2225,15 @@ local function Build()
             self:SetBackdropBorderColor(0, 0, 0, 1)
         end
     end)
+end
+
+local function Build()
+    if frame then return end
+    local ui = UI()
+    BuildHeader(ui)
+    BuildDropList(ui)
+    BuildTable(ui)
+    BuildFooter(ui)
     frame.dropRail = dropRail
     frame.dropHead = dropHead
     frame.dropHeadStatus = dropHeadStatus
