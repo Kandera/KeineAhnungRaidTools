@@ -226,6 +226,10 @@ do
     KARTTEST.uiScale = 768 / 1080
     local frame = CreateFrame("Frame", nil, UIParent)
     local line = ns:CreateHeaderLine(frame, -12)
+    local r, g, b, a = line:GetColorTexture()
+    local ar, ag, ab = ns:AccentColor()
+    T.eq(table.concat({ r or -1, g or -1, b or -1, a or -1 }, " "), table.concat({ ar, ag, ab, 0.6 }, " "),
+        "a window built later has its header line in the accent color at once")
     T.eq(line:GetSnapToPixelGrid(), false, "a header line does not snap to the pixel grid")
     T.eq(line:GetTexelSnappingBias(), 0, "a header line clears the texel bias")
     ApproxEq(line:GetHeight(), 1, "a matching scale keeps the header line at 1")
