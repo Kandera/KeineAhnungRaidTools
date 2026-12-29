@@ -850,7 +850,7 @@ local function Metrics()
 end
 
 local function Minimized()
-    return KART_Settings ~= nil and KART_Settings.lcTradeMin == true
+    return LCWindows.Minimized(tradeFrame)
 end
 
 function LCTrade.Minimized()
@@ -1398,6 +1398,7 @@ local function PlaceHeaderButtons(frame, headerH)
     local minBtn = frame.minBtn
     minBtn.text:SetText(Minimized() and "+" or "–")
     minBtn.tooltipText = TradeText(Minimized() and "LC_TIP_RESTORE" or "LC_TIP_MIN")
+    frame.close.tooltipText = TradeText(LCWindows.CloseKeepsBar(frame) and "LC_TIP_MIN" or "BTN_CLOSE")
     LCWindows.PlaceHeaderButtons(frame, headerH)
 end
 
@@ -1634,7 +1635,6 @@ end
 
 local function EnsureChrome(ui)
     tradeTitle = tradeFrame.title
-    tradeFrame.close:SetScript("OnClick", function() LCTrade.Hide() end)
     tradeFrame.countBadge = LCWindows.CreateBadge(tradeFrame)
     tradeFrame.progressBadge = tradeFrame.countBadge
     local note = tradeFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -1673,6 +1673,7 @@ function Build()
     tradeFrame._lcWidth = 460
     tradeFrame._lcDesign = true
     tradeFrame._lcRelayout = function() LCTrade.Layout(LCTrade.token or 0) end
+    tradeFrame._lcPending = function() return LCTrade.OpenCount() > 0 end
     LCWindows.Dress(tradeFrame, { titleKey = "LC_TRADE_TITLE", escape = true })
     HookLife()
     EnsureChrome(KART.UI)
@@ -1681,6 +1682,7 @@ end
 
 function Reveal()
     Build()
+    tradeFrame._lcBar = nil
     if tradeFrame:GetNumPoints() == 0 then LCWindows.PlaceDefault(tradeFrame) end
     LCTrade.Refresh()
     tradeFrame:Show()

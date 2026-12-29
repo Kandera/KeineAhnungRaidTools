@@ -117,8 +117,8 @@ local function FitGlyph(btn)
 end
 
 -- Minimized is the saved key. Escape and the close button do not write it.
--- Only the minimize button does. _lcBar is the bar that × leaves on the vote
--- window while an answer is missing. It is not saved and ends with the next Show.
+-- Only the minimize button does. _lcBar is the bar that × leaves while the
+-- window has something left to do. It is not saved and ends with the next Show.
 function LCWindows.Minimized(frame)
     if not frame then return false end
     if frame._lcBar then return true end
@@ -143,6 +143,31 @@ function LCWindows.SetMinimized(frame, on)
         btn.tooltipText = Text(on and "LC_TIP_RESTORE" or "LC_TIP_MIN")
     end
     if frame._lcRelayout then frame._lcRelayout() end
+end
+
+-- The rule for × on every council window. _lcPending says whether something is
+-- left to do. _lcBarStays is the vote window: its bar has no close until then.
+function LCWindows.CloseKeepsBar(frame)
+    if not frame._lcPending or not frame._lcPending() then return false end
+    return frame._lcBarStays == true or not LCWindows.Minimized(frame)
+end
+
+function LCWindows.Close(frame)
+    if not LCWindows.CloseKeepsBar(frame) then
+        frame._lcBar = nil
+        frame:Hide()
+    elseif not LCWindows.Minimized(frame) then
+        frame._lcBar = true
+        frame._lcRelayout()
+    end
+end
+
+-- The bar that × left goes once nothing is left to do. A saved bar stays.
+local function DropDoneBars()
+    for i = 1, #tracked do
+        local frame = tracked[i]
+        if frame._lcBar and not frame._lcPending() then LCWindows.Close(frame) end
+    end
 end
 
 -- A minimized bar drops its name from UISpecialFrames on the next frame, so
@@ -296,7 +321,7 @@ local function CloseButton(window, x, y)
     if not ui or not ui.CreateHeaderIconButton then return nil end
     local btn = window.close
     if not btn then
-        btn = ui:CreateHeaderIconButton(window, "×", function() window:Hide() end)
+        btn = ui:CreateHeaderIconButton(window, "×", function() LCWindows.Close(window) end)
         window.close = btn
         window.closeBtn = btn
         btn._lcKind = "button"
@@ -805,6 +830,7 @@ LCWindows.Listen("council", {
         if KART.LCVote and KART.LCVote.Hide then KART.LCVote.Hide() end
     end,
     RefreshShown = function()
+        DropDoneBars()
         local function kick(mod)
             if mod and mod.IsShown and mod.IsShown() and mod.Refresh then mod.Refresh() end
         end

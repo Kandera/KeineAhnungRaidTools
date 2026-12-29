@@ -721,6 +721,15 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(4)
     T.eq(bramor.KART.LCTrade.IsShown(), true,
         "a test trade window stays open past three seconds")
+    RaidSim.As(bramor, function()
+        local window = bramor.KART.LCTrade.Frame()
+        window.close:Click()
+        T.eq(window:IsShown() and bramor.KART.LCWindows.Minimized(window), true,
+            "× leaves the trade bar in a test too")
+        window.close:Click()
+        T.eq(window:IsShown(), false, "× on the bar closes it in a test too")
+        bramor.KART.LCTrade.Show()
+    end)
     bagsSame("an open test")
 
     stop()

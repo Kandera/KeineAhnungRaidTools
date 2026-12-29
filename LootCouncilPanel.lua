@@ -8,10 +8,10 @@
 -- council member's by the same ask. A ballot stays on that list.
 -- End asks first when a drop is still open. Neither button starts a
 -- takeover timer, and neither one changes who holds the items.
--- Escape and the close button hide the panel. They do not leave the bar,
--- and they do not write lcPanelMin. Only the minimize button does. A hide
--- while UIParent is hidden is the same hide. The vote window is separate:
--- its close still minimizes while an answer is missing.
+-- Escape hides the panel and leaves no bar. The close button leaves the bar
+-- for the writer and the council while a drop is not awarded. Neither writes
+-- lcPanelMin. Only the minimize button does. A hide while UIParent is hidden
+-- is a plain hide.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -194,6 +194,13 @@ local function OpenDropCount(state)
         if not AwardOf(state, keys[i]) then n = n + 1 end
     end
     return n
+end
+
+-- What the close button asks. A looker-on has nothing left to do here.
+local function DropsPending()
+    local state = State()
+    if type(state) ~= "table" or state.closed then return false end
+    return (AmWriter(state) or InCouncil(state)) and OpenDropCount(state) > 0
 end
 
 -- ===== Text columns =====
@@ -1809,7 +1816,7 @@ local function PlaceHeader(m)
     if minBtn.text then minBtn.text:SetText(frame.minimized and "+" or "–") end
     minBtn.tooltipText = Text(frame.minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
     if closeBtn then
-        closeBtn.tooltipText = Text("BTN_CLOSE")
+        closeBtn.tooltipText = Text(LCWindows.CloseKeepsBar(frame) and "LC_TIP_MIN" or "BTN_CLOSE")
     end
     FitBadge(progressBadge, m)
     FitBadge(penBadge, m)
@@ -2061,15 +2068,6 @@ local function ToggleSort(key)
     Panel.Refresh()
 end
 
--- Escape hides through UISpecialFrames. The close button hides too.
--- Neither leaves the bar, and neither writes lcPanelMin. Only the
--- minimize button saves that. A hide while UIParent is hidden is the
--- same hide: no bar, no saved flag.
-local function OnCloseClick()
-    if not frame or not frame:IsShown() then return end
-    frame:Hide()
-end
-
 local function AlignHead(label, btn, align, width)
     label:ClearAllPoints()
     if align == "RIGHT" then
@@ -2095,6 +2093,7 @@ local function BuildHeader(ui)
     frame._lcWidth = 840
     frame._lcDesign = true
     frame._lcRelayout = function() Panel.Layout(Panel.token or 0) end
+    frame._lcPending = DropsPending
     LCWindows.Dress(frame, {
         titleKey = "LC_PANEL_TITLE",
         posKey = "lcPanelPos",
@@ -2110,9 +2109,6 @@ local function BuildHeader(ui)
     minBtn = frame.minBtn
     headerLine = frame.headerLine
     Clip(title)
-    if closeBtn then
-        closeBtn:SetScript("OnClick", OnCloseClick)
-    end
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(body) end
     body:Hide()
@@ -2326,6 +2322,7 @@ end
 
 function Panel.Show()
     Build()
+    frame._lcBar = nil
     LCWindows.PlaceDefault(frame)
     Panel.Refresh()
     frame:Show()

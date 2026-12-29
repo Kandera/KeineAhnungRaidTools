@@ -779,19 +779,7 @@ local function SyncGlyph(minimized)
     local closeBtn = frame.close
     if not closeBtn then return end
     if closeBtn.text then LCWindows.FitText(closeBtn.text, 16) end
-    -- × minimizes while an answer is missing. It closes once the list is
-    -- done or the session has ended. The panel and the trade window keep
-    -- the shared close button.
-    closeBtn.tooltipText = Text(OwesAnswer() and "LC_TIP_VOTE_MIN" or "LC_TIP_VOTE_CLOSE")
-end
-
-local function OnVoteClose()
-    if OwesAnswer() then
-        frame._lcBar = true
-        Vote.Refresh()
-        return
-    end
-    if frame then frame:Hide() end
+    closeBtn.tooltipText = Text(LCWindows.CloseKeepsBar(frame) and "LC_TIP_VOTE_MIN" or "LC_TIP_VOTE_CLOSE")
 end
 
 local function PlaceHeader(m, minimized, state, shown)
@@ -999,8 +987,9 @@ local function Build()
     frame._lcWidth = 460
     frame._lcDesign = true
     frame._lcRelayout = function() Vote.Layout(Vote.token or 0) end
+    frame._lcPending = OwesAnswer
+    frame._lcBarStays = true
     LCWindows.Dress(frame, { titleKey = "LC_VOTE_TITLE" })
-    if frame.close then frame.close:SetScript("OnClick", OnVoteClose) end
     frame.testTag = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.testTag._lcKind = "text"
     if frame.testTag.SetFont then frame.testTag:SetFont("Fonts\\FRIZQT__.TTF", 10, "") end
