@@ -12,7 +12,7 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- and nothing here flips kartCouncilActive or registers a prefix.
 
 local ENC = 3470
-local DEFAULT_N = 4
+local DEFAULT_N = 5
 local MAX_N = 8
 local driving = false
 local opening = false
@@ -32,6 +32,7 @@ local DROPS = {
     { id = 268235, link = "|cnIQ4:|Hitem:268235::::::::90:250::6:4:42:13662:13335:12849::::::|h[Vestment of the Awakening]|h|r" },
     { id = 268208, link = "|cnIQ4:|Hitem:268208::::::::90:250::6:3:6652:13335:12849::::::|h[Strongblood's Ceremonial Cleaver]|h|r" },
     { id = 268216, link = "|cnIQ4:|Hitem:268216::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Cursed Reliquary Cincture]|h|r" },
+    { id = 270909, link = "|cnIQ4:|Hitem:270909::::::::90:250::6:2:13707:13335:1:28:7359:::::|h[Slumbering Coil Curio]|h|r" },
 }
 
 -- Head and chest are tier slots. The cleaver fills both weapon slots.
@@ -43,6 +44,13 @@ local WORN = {
     [DROPS[4].id] = { slots = { 6 } },
 }
 
+-- Real pieces of one set, so the curio completes the 2-set of the first
+-- placeholder and the 4-set of the second.
+local TIER = {
+    { [3] = 271526 },
+    { [3] = 271526, [7] = 271527, [10] = 271529 },
+}
+
 -- Fixed stand-in classes. A live raider still comes from UnitClass.
 local RAIDERS = {
     { name = "KartRaider01", guid = "Player-1096-0C0A7E01", class = "DEATHKNIGHT" },
@@ -52,6 +60,9 @@ local RAIDERS = {
     { name = "KartRaider05", guid = "Player-1096-0C0A7E05", class = "ROGUE" },
     { name = "KartRaider06", guid = "Player-1096-0C0A7E06", class = "SHAMAN" },
 }
+
+-- The labels WowUtils ships, by priority.
+local WISHES = { "Best in Slot", "Major Upgrade", "Sidegrade", "Catalyst Only", "Do not want" }
 
 -- The player plus the first three placeholders. The other three only answer.
 local COUNCIL_N = 3
@@ -101,9 +112,51 @@ function Test.ClassFile(guid)
     return nil
 end
 
+-- Made-up WowUtils data for a placeholder, in the shape of its two getters. The
+-- first one also has a note and a sim. nil for everyone else and without a test.
+function Test.Wishes(guid)
+    if not driving then return nil end
+    for i = 1, #RAIDERS do
+        if RAIDERS[i].guid == guid then
+            local list, sims = {}, nil
+            for d = 1, #DROPS do
+                local rank = (i + d - 2) % (#WISHES + 1) + 1
+                if WISHES[rank] then
+                    list[#list + 1] = {
+                        itemId = DROPS[d].id, difficultyId = 16,
+                        priority = WISHES[rank], priorityId = rank,
+                        note = i == 1 and "Kart " .. d or nil,
+                    }
+                end
+            end
+            if i == 1 then
+                local entry = { gain = 2500, difficultyId = 16 }
+                sims = { specs = { [250] = { test = {
+                    baseline = 100000, simmedAt = GetServerTime() - 3 * 86400,
+                    items = { [DROPS[1].id] = { entry } },
+                } } } }
+            end
+            return { wishlist = list, droptimizers = sims or {} }
+        end
+    end
+    return nil
+end
+
 function Test.PreviewRows()
     if not driving or type(preview) ~= "table" then return nil end
     return preview
+end
+
+-- The first preview row has candidates, in the shape LootCouncilCandidates.lua stores.
+function Test.Candidates(id)
+    if id ~= "kart-preview-1" then return nil end
+    return table.concat({
+        "2",
+        "KartRaider01", "DEATHKNIGHT", "BIS", "Kart 1", "3", "2", WISHES[1],
+        "KartRaider02", "MAGE", "BIS", "", "1", "1", WISHES[2],
+        "KartRaider03", "PRIEST", "Upgrade", "Kart 3", "4", "0", "",
+        "KartRaider04", "PALADIN", "Transmog", "", "", "0", WISHES[5],
+    }, "\t")
 end
 
 function Test.Payloads()
@@ -317,9 +370,16 @@ local function AddWorn(gear, tier, drop)
     end
 end
 
-local function GearBody(guid, state)
+local function GearBody(person, guid, state)
     local gear, tier = {}, {}
     for _, drop in pairs(state.drops or {}) do AddWorn(gear, tier, drop) end
+    if TIER[person] then
+        -- Not the player's own pieces: another class set would hide the hint.
+        tier = {}
+        for slot, id in pairs(TIER[person]) do
+            tier[slot] = "item:" .. id .. "::::::::90:250::6:2:13335:12849"
+        end
+    end
     return {
         kind = "CL_GEAR",
         playerGUID = guid,
@@ -367,7 +427,7 @@ local function FillPeople(state)
     local jobs = {}
     for i = 1, #RAIDERS do
         local guid = RAIDERS[i].guid
-        local gear = GearBody(guid, state)
+        local gear = GearBody(i, guid, state)
         jobs[#jobs + 1] = function() Inject("CL_GEAR", gear, guid) end
         for d = 1, #keys do
             if i ~= #RAIDERS or d ~= #keys then

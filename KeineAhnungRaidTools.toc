@@ -8,7 +8,7 @@
 ## Author: Kandera
 ## Version: 5.0.0
 ## IconTexture: Interface\AddOns\KeineAhnungRaidTools\KAimg.png
-## SavedVariables: KART_Settings, KART_Profiles, KART_PlayerCache, KART_LootHistory, KART_LootHistoryEpoch, KART_LootHistoryDeleted, KART_LCSession, KART_Probe
+## SavedVariables: KART_Settings, KART_Profiles, KART_PlayerCache, KART_LootHistory, KART_LootHistoryEpoch, KART_LootHistoryDeleted, KART_LCCandidates, KART_LCSession, KART_Probe
 ## SavedVariablesPerCharacter: KART_RCOwed
 ## OptionalDeps: NorthernSkyRaidTools, RCLootCouncil, wowutils, BigWigs, DBM-Core
 ## X-Curse-Project-ID: 1603461
@@ -65,7 +65,10 @@ LootCouncilRelevance.lua [AllowLoadGameType standard]
 LootCouncilLoot.lua [AllowLoadGameType standard]
 LootCouncilBags.lua [AllowLoadGameType standard]
 LootCouncilVote.lua [AllowLoadGameType standard]
+LootCouncilTier.lua [AllowLoadGameType standard]
+LootCouncilWishlist.lua [AllowLoadGameType standard]
 LootCouncilPanel.lua [AllowLoadGameType standard]
+LootCouncilCandidates.lua [AllowLoadGameType standard]
 LootCouncilProbe.lua [AllowLoadGameType standard]
 TradeProbe.lua [AllowLoadGameType standard]
 LootCouncilTest.lua [AllowLoadGameType standard]

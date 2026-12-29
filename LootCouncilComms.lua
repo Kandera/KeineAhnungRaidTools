@@ -612,7 +612,7 @@ local function NoteTaken(ev)
     -- The delete was about this award. The next one for the drop is a new award.
     KART.LH.DeletedIds()[id] = nil
     for i = #store, 1, -1 do
-        if store[i].id == id then table.remove(store, i) end
+        if store[i].id == id then KART.LH.RemoveAt(i) end
     end
 end
 
@@ -626,8 +626,12 @@ local function NoteLog(ev)
     elseif ev.kind == "CL_CORRECTED" then NoteCorrected(ev)
     elseif ev.kind == "CL_TAKEN_BACK" then NoteTaken(ev)
     else return end
+    -- The event is not on the wire yet. An error in here must not keep it off.
+    if KART.LCCandidates then
+        KAUtil.CallReported(KART.LCCandidates.Note, sessions[ev.sessionId], ev.dropKey)
+    end
     local LH = KART.LH
-    if LH and LH.RelayoutSoon then LH.RelayoutSoon() end
+    if LH and LH.RelayoutSoon then KAUtil.CallReported(LH.RelayoutSoon) end
 end
 
 local function NoteCaught(state)

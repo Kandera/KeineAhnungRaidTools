@@ -136,6 +136,7 @@ local function Boot(client)
     client.env.KART_LootHistory = {}
     client.env.KART_LootHistoryEpoch = 1
     client.env.KART_LootHistoryDeleted = {}
+    client.env.KART_LCCandidates = {}
     -- Account session, per client. A nil here would fall through to _G.
     client.env.KART_LCSession = { schemaVersion = 1, byGuid = {} }
     -- Blizzard's dialog registry is a global table, and every client registers its own handlers

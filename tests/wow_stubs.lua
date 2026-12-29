@@ -1944,7 +1944,7 @@ _G.C_Item = {
         if not it or it.cached == false then return nil end
         local link, ilvl = variantFor(it, v)
         return it.name, link, it.quality, ilvl, nil, nil, nil, nil, it.equipLoc,
-               nil, nil, it.classID, it.subclassID, it.bind
+               nil, nil, it.classID, it.subclassID, it.bind, nil, it.setID
     end,
     GetItemInfoInstant = function(v)
         local it = itemOf(v)
@@ -1956,6 +1956,8 @@ _G.C_Item = {
         end
         return it.id, nil, nil, it.equipLoc, nil, it.classID, it.subclassID
     end,
+    -- ItemDocumentation.lua:146.
+    DoesItemExistByID = function(v) return itemOf(v) ~= nil end,
     GetItemIconByID = function(v)
         local it = itemOf(v)
         return it and ("Interface\\Icons\\" .. it.name) or nil
@@ -2302,6 +2304,8 @@ KARTTEST.modifiers = {}
 function _G.IsShiftKeyDown() return KARTTEST.modifiers.shift or false end
 function _G.IsControlKeyDown() return KARTTEST.modifiers.ctrl or false end
 function _G.IsAltKeyDown() return KARTTEST.modifiers.alt or false end
+-- IsModifierKeyDown is InputDocumentation.lua:61.
+function _G.IsModifierKeyDown() return IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() end
 function _G.PlaySound(id)
     KARTTEST.sounds = KARTTEST.sounds or {}
     KARTTEST.sounds[#KARTTEST.sounds + 1] = id

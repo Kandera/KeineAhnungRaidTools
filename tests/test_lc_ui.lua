@@ -28,6 +28,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilTrade.lua",
     "LootCouncilLoot.lua",
     "LootCouncilVote.lua",
+    "LootCouncilTier.lua",
     "LootCouncilPanel.lua",
     "LootHistoryRC.lua",
 })
@@ -2560,6 +2561,11 @@ local ok, err = xpcall(function()
         local keptLoc = KARTTEST.equipLocs[HEAD]
         KARTTEST.inventory[1] = HELM
         KARTTEST.equipLocs[HEAD] = "INVTYPE_HEAD"
+        -- Only a piece of a set counts in the tier column. No armor type, so nobody passes.
+        for id, link in pairs({ [HEAD] = HELM, [HEAD + 1] = ALT }) do
+            KARTTEST.AddItem({ id = id, name = "Helm", link = link, classID = 4, subclassID = 0,
+                equipLoc = "INVTYPE_HEAD", bind = 1, quality = 4, ilvl = 200, setID = 1980 })
+        end
         reset()
         refill()
         for _, client in ipairs(sim.clients) do
@@ -2812,6 +2818,7 @@ local ok, err = xpcall(function()
         T.eq(merrit.KART.LCPanel.IsShown(), false, "the close hides the panel after the session ends")
         KARTTEST.inventory[1] = keptHelm
         KARTTEST.equipLocs[HEAD] = keptLoc
+        KARTTEST.items[HEAD], KARTTEST.items[HEAD + 1] = nil, nil
         for _, client in ipairs(sim.clients) do
             client.env.KART_Settings.lcPanelMin = false
         end

@@ -196,7 +196,7 @@ KART.InGameChangelog = {
         version = "5.0.0",
         entries = {
             "**KART loot council as an alternative to RCLootCouncil.** The Loot tab shows KART, RC, or OFF. The raid leader prepares the sheet alone and sends it in the raid. After a boss kill in a guild raid the session opens by itself. /kart loot opens one from the raid leader's bags.",
-            "**Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing.",
+            "**Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing. With WowUtils it shows each wish. Completed 2-sets and 4-sets stand out.",
             "**Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning.",
             "**Council trade window.** A trade with the winner fills the Blizzard window. An item you still have to hand over stays there for four hours, also after a reload.",
             "**Council rules on the sheet.** Announce awards in raid chat, show the window to all raiders, let all raiders vote, allow several votes per item. All off by default.",
@@ -208,7 +208,7 @@ KART.InGameChangelog = {
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on. Place it in Edit Mode.",
             "**The Co-Tank preview can show a secret health bar.**",
             "**The buff check shows how many raiders are without flask or food.** The number stands beside the title.",
-            "**Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason.",
+            "**Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason. On the KART path a click on a row shows the lead and the council all candidates.",
             "**The break window closes when a pull starts.** It plays a sound at the end, and a reload keeps the time that is left.",
             "**A raid pull moves the note list to that boss for the whole raid.** Normal, Heroic and Mythic only. A skipped boss stays skipped.",
             "**Outside the raid, the note list uses the group's raid difficulty.**",

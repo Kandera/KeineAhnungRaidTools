@@ -46,10 +46,12 @@ local PIXEL = {
     edgeFile = "Interface\\Buttons\\WHITE8X8",
     edgeSize = 1,
 }
--- 118+96+98+112+46+34+42+46 = 592. The hidden hold column is not in that sum.
+-- 118+96+98+112+46+34+42+46 = 592. The hidden hold column is not in that sum,
+-- nor is the wish: with it the table and the window are wishW wider.
 local COLS = {
     { key = "name", w = 118, align = "LEFT", sort = true, label = "LC_COL_NAME" },
     { key = "answer", w = 96, align = "LEFT", sort = true, label = "LC_COL_ANSWER" },
+    { key = "wish", w = 100, align = "LEFT", sort = true, label = "LC_COL_WISH" },
     { key = "note", w = 98, align = "LEFT", sort = false, label = "LC_COL_NOTE" },
     { key = "gear", w = 112, align = "LEFT", sort = true, label = "LC_COL_GEAR" },
     { key = "tier", w = 46, align = "CENTER", sort = true, label = "LC_COL_TIER" },
@@ -58,15 +60,22 @@ local COLS = {
     { key = "mine", w = 46, align = "CENTER", sort = false, label = "LC_COL_MINE" },
 }
 local COL_W, COL_X = {}, {}
-do
+local wishW = 0
+
+-- Refresh decides whether the wish column shows. Layout only reads the result.
+local function SetWishColumn(on)
     local x = 0
     for i = 1, #COLS do
         local col = COLS[i]
         COL_W[col.key] = col.w
         COL_X[col.key] = x
-        x = x + col.w
+        if col.key ~= "wish" or on then x = x + col.w end
     end
+    wishW = on and COL_W.wish or 0
+    if not on and sortKey == "wish" then sortKey, sortDir = "answer", 1 end
 end
+SetWishColumn(false)
+
 -- math.floor is Core/Lua/math.lua:134. Six pixels is one harness character.
 local NOTE_CAP = math.floor(COL_W.note / 6)
 
@@ -293,14 +302,24 @@ local function GearLinks(state, dropKey, guid)
 end
 
 local function TierNumber(state, guid)
-    local load = state and state.loadouts and state.loadouts[guid]
-    local tier = type(load) == "table" and load.tier or nil
-    if type(tier) ~= "table" then return nil end
+    local pieces = KART.LCTier.Pieces(state, guid)
+    if not pieces then return nil end
     local n = 0
-    for _, link in pairs(tier) do
-        if type(link) == "string" and link ~= "" then n = n + 1 end
-    end
+    for _ in pairs(pieces) do n = n + 1 end
     return n
+end
+
+-- What a candidate's row shows, for the loot history. The answer is escaped, the note is not.
+function Panel.Facts(state, dropKey, guid)
+    local by = state.answers and state.answers[dropKey]
+    local row = by and by[guid] or {}
+    return {
+        index = row.index,
+        answer = AnswerWord(state, row.index),
+        note = row.note,
+        tier = TierNumber(state, guid),
+        votes = #VoteNames(state, dropKey, guid),
+    }
 end
 
 -- Waiting is 900. Pass is 1000 and stays last. A real answer keeps its index.
@@ -314,11 +333,21 @@ local function AnswerRank(state, dropKey, guid)
     return index
 end
 
+-- nil while the column is off.
+local function WishOf(state, dropKey, guid)
+    if wishW == 0 then return nil end
+    return KART.LCWishlist.Find(state, dropKey, guid)
+end
+
 local function SortValue(state, dropKey, guid)
     if sortKey == "name" then return Person(guid) end
     if sortKey == "vote" then return #VoteNames(state, dropKey, guid) end
     if sortKey == "lot" then return LotNumber(state, dropKey, guid) or -1 end
     if sortKey == "tier" then return TierNumber(state, guid) or -1 end
+    if sortKey == "wish" then
+        local wish = WishOf(state, dropKey, guid)
+        return wish and wish.rank or 100
+    end
     if sortKey == "gear" then
         local links = GearLinks(state, dropKey, guid)
         local worst
@@ -669,7 +698,7 @@ end
 
 local function Metrics()
     local m = LCWindows.Metrics()
-    m.panelW = 840
+    m.panelW = 840 + wishW
     m.panelH = (m.headerH >= 40) and 600 or 560
     local minW = LCWindows.MinWidth(frame, m)
     if type(minW) ~= "number" or minW < 1 then
@@ -695,6 +724,16 @@ local function AnswerColor(index)
     end
     if index == 1 then return 0.48, 0.50, 0.54 end
     return 0.42, 0.44, 0.48
+end
+
+-- The answer colors for the first three wishes, red for "Do not want".
+local function WishColor(rank)
+    if rank == 5 then
+        local red = KART.DANGER or { 0.85, 0.30, 0.30 }
+        return red[1], red[2], red[3]
+    end
+    if rank and rank <= 3 then return AnswerColor(rank + 1) end
+    return 0.68, 0.72, 0.78
 end
 
 -- ===== Widgets =====
@@ -873,6 +912,7 @@ local function BindTip(btn, fs, key)
     hit:SetScript("OnMouseUp", function(_, button)
         if btn.Click then btn:Click(button) end
     end)
+    fs.tipHit = hit
 end
 
 local function BindColumns(btn)
@@ -888,7 +928,7 @@ local function BindColumns(btn)
             fs:SetPoint("LEFT", btn, "LEFT", COL_X[col.key] + 4, 0)
             if ui and ui.RegisterLabel then ui:RegisterLabel(fs) end
             if col.key == "name" or col.key == "tier" or col.key == "vote"
-                or col.key == "answer" then
+                or col.key == "answer" or col.key == "wish" then
                 BindTip(btn, fs, col.key)
             end
             cols[col.key] = fs
@@ -981,17 +1021,20 @@ local function NameLines(state, dropKey, guid)
     return lines
 end
 
-local function TierLines(state, guid)
-    local load = state and state.loadouts and state.loadouts[guid]
-    local tier = type(load) == "table" and load.tier or nil
+local function TierLines(state, guid, completes)
+    local tier = KART.LCTier.Pieces(state, guid) or {}
     local lines = {}
+    if completes then
+        local r, g, b = AnswerColor(3)
+        lines[1] = { text = string.format(Text("LC_TIER_COMPLETES"), completes), r = r, g = g, b = b }
+    end
     for i = 1, #TIER_TIP do
         local row = TIER_TIP[i]
         local label = _G[row.token]
         if type(label) ~= "string" or label == "" then label = row.token end
-        local link = type(tier) == "table" and tier[row.slot] or nil
+        local link = tier[row.slot]
         local shown = Text("LC_DASH")
-        if type(link) == "string" and link ~= "" then
+        if link then
             local ilvl = KAUtil.ItemLevel(link)
             shown = ilvl and (tostring(ilvl)) or link
         end
@@ -1000,11 +1043,52 @@ local function TierLines(state, guid)
     return lines
 end
 
+-- The label in full, the note, and the sim gain with its age.
+local function WishLines(wish)
+    if not wish then return nil end
+    local lines = {}
+    if wish.label then
+        local r, g, b = WishColor(wish.rank)
+        lines[1] = { text = wish.label:gsub("|", "||"), r = r, g = g, b = b }
+    end
+    if wish.note and wish.note ~= "" then lines[#lines + 1] = (wish.note:gsub("|", "||")) end
+    if wish.gain then
+        local days = type(wish.simmedAt) == "number" and math.floor((GetServerTime() - wish.simmedAt) / 86400)
+        if days and days >= 0 then
+            lines[#lines + 1] = string.format(Text("LC_WISH_SIM_AGE"), wish.gain, days)
+        else
+            lines[#lines + 1] = string.format(Text("LC_WISH_SIM"), wish.gain)
+        end
+    end
+    return lines
+end
+
+local function PaintWish(btn, state, dropKey, guid)
+    local wish = WishOf(state, dropKey, guid)
+    local cell = btn.cols.wish
+    cell:SetText(wish and wish.label and (wish.label:gsub("|", "||")) or "")
+    cell:SetTextColor(WishColor(wish and wish.rank))
+    return wish
+end
+
+-- "3/5", or "3>4" in green when the drop completes the 4-set. The 38 px hold
+-- three characters at the largest font.
+local function PaintTier(btn, state, dropKey, guid)
+    local cell = btn.cols.tier
+    local completes = KART.LCTier.Completes(state, dropKey, guid)
+    if completes then
+        cell:SetText((completes - 1) .. ">" .. completes)
+        cell:SetTextColor(AnswerColor(3))
+    else
+        local tier = TierNumber(state, guid)
+        cell:SetText(tier and (tostring(tier) .. "/5") or Text("LC_DASH"))
+        cell:SetTextColor(0.62, 0.64, 0.68)
+    end
+    return completes
+end
+
 local function PaintFacts(btn, state, dropKey, guid)
     local cols = btn.cols
-    local tier = TierNumber(state, guid)
-    cols.tier:SetText(tier and (tostring(tier) .. "/5") or Text("LC_DASH"))
-    cols.tier:SetTextColor(0.62, 0.64, 0.68)
     local lot = LotNumber(state, dropKey, guid)
     cols.lot:SetText(lot and tostring(lot) or "")
     cols.lot:SetTextColor(0.62, 0.64, 0.68)
@@ -1064,18 +1148,21 @@ local function PaintRow(btn, state, dropKey, guid)
     cols.answer:SetText(word)
     local ar, ag, ab = AnswerColor(index)
     cols.answer:SetTextColor(ar, ag, ab)
+    local wish = PaintWish(btn, state, dropKey, guid)
     local note = CutNote(raw)
     if note == "" then note = Text("LC_DASH") end
     cols.note:SetText(note)
     PaintGear(btn, GearLinks(state, dropKey, guid))
+    local completes = PaintTier(btn, state, dropKey, guid)
     PaintFacts(btn, state, dropKey, guid)
     PaintMine(btn, state, dropKey, guid)
     local names = cols.vote.names
     btn.tipLines = {
         name = NameLines(state, dropKey, guid),
-        tier = TierLines(state, guid),
+        tier = TierLines(state, guid, completes),
         vote = (type(names) == "table" and #names > 0) and names or nil,
         answer = setBy and { string.format(Text("LC_PANEL_ANSWER_BY"), Person(setBy)) } or nil,
+        wish = WishLines(wish),
     }
 end
 
@@ -1724,10 +1811,17 @@ local function FitRow(btn, m)
     for i = 1, #COLS do
         local col = COLS[i]
         local fs = cols[col.key]
-        if fs then fs:SetSize(col.w - 8, m.lineH) end
+        if fs then
+            fs:SetSize(col.w - 8, m.lineH)
+            Anchor(fs, "LEFT", btn, "LEFT", COL_X[col.key] + 4, 0)
+        end
     end
+    -- The hit frame takes the mouse, so it goes with the text.
+    cols.wish:SetShown(wishW > 0)
+    cols.wish.tipHit:SetShown(wishW > 0)
     local chip = btn.mine
     if chip then
+        Anchor(chip, "LEFT", btn, "LEFT", COL_X.mine + 5, 0)
         local sh = 12
         if chip.text and chip.text.GetStringHeight then sh = chip.text:GetStringHeight() end
         local h = math.max(20, sh + 6)
@@ -1744,12 +1838,12 @@ local function RelayoutRows(m)
         if btn:IsShown() then
             n = n + 1
             Anchor(btn, "TOPLEFT", scrollChild, "TOPLEFT", 0, -(n - 1) * m.rowH)
-            btn:SetSize(592, m.rowH)
+            btn:SetSize(592 + wishW, m.rowH)
             if btn.bar then btn.bar:SetHeight(m.rowH) end
             FitRow(btn, m)
         end
     end
-    scrollChild:SetWidth(592)
+    scrollChild:SetWidth(592 + wishW)
     local content = n * m.rowH
     if content < 1 then content = 1 end
     tableScroll:UpdateScrollVisibility(content)
@@ -1932,14 +2026,13 @@ local function PlaceActions(m)
 end
 
 local function PlaceColumns(m)
-    local x = 8
     for i = 1, #COLS do
         local col = COLS[i]
         local btn = headByKey[col.key]
-        Anchor(btn, "TOPLEFT", tableHead, "TOPLEFT", x, 0)
+        Anchor(btn, "TOPLEFT", tableHead, "TOPLEFT", 8 + COL_X[col.key], 0)
         btn:SetSize(col.w, m.tableHeadH)
-        x = x + col.w
     end
+    headByKey.wish:SetShown(wishW > 0)
 end
 
 local function PlaceDropHead(m)
@@ -1948,7 +2041,7 @@ local function PlaceDropHead(m)
     dropHeadIcon:SetSize(36, 36)
     Anchor(dropHeadStatus, "RIGHT", dropHead, "RIGHT", -10, 0)
     local statusW = dropHeadStatus:IsShown() and (dropHeadStatus:GetWidth() or 0) or 0
-    local nameW = 618 - 10 - 36 - 10 - statusW - 20
+    local nameW = 618 + wishW - 10 - 36 - 10 - statusW - 20
     if nameW < 1 then nameW = 1 end
     dropHeadName:SetSize(nameW, m.lineH)
     Anchor(dropHeadName, "TOPLEFT", dropHeadIcon, "TOPRIGHT", 10, -2)
@@ -2000,17 +2093,17 @@ local function PlaceNormal(m)
     Anchor(dropScroll, "TOPLEFT", dropRail, "TOPLEFT", 4, -titleH)
     dropScroll:SetSize(180, math.max(railH - titleH - 4, 1))
     Anchor(dropHead, "TOPLEFT", dropRail, "TOPRIGHT", 10, 0)
-    dropHead:SetSize(618, m.dropHeadH)
+    dropHead:SetSize(618 + wishW, m.dropHeadH)
     PlaceDropHead(m)
     local tableH = railH - m.dropHeadH - 8
     if tableH < 1 then tableH = 1 end
     Anchor(tableCard, "TOPLEFT", dropHead, "BOTTOMLEFT", 0, -8)
-    tableCard:SetSize(618, tableH)
+    tableCard:SetSize(618 + wishW, tableH)
     Anchor(tableHead, "TOPLEFT", tableCard, "TOPLEFT", 0, 0)
-    tableHead:SetSize(618, m.tableHeadH)
+    tableHead:SetSize(618 + wishW, m.tableHeadH)
     PlaceColumns(m)
     Anchor(tableScroll, "TOPLEFT", tableCard, "TOPLEFT", 8, -m.tableHeadH)
-    tableScroll:SetSize(606, math.max(tableH - m.tableHeadH - 4, 1))
+    tableScroll:SetSize(606 + wishW, math.max(tableH - m.tableHeadH - 4, 1))
     PlaceActions(m)
     PlaceHint(m)
     LCWindows.SetEscape(frame, true)
@@ -2256,6 +2349,7 @@ function Panel.Refresh()
     frame.minimized = LCWindows.Minimized(frame)
     local state = State()
     EnsurePick(state)
+    SetWishColumn(KART.LCWishlist and KART.LCWishlist.Any(state))
     if body then body:SetText(BodyLine(state)) end
     local keys = PaintDrops(state)
     dropRailTitle:SetText(string.format(Text("LC_PANEL_DROPS"), #keys))

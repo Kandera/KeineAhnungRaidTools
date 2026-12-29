@@ -9,6 +9,7 @@ local VESTMENT = 268235
 local CINCTURE = 268216
 local CLEAVER = 268208
 local SKULL = 268229
+local CURIO = 270909
 local HELM = "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r"
 local BELT = "|cnIQ4:|Hitem:211999::::::::90:250::1:1:1::::::|h[Spare Belt]|h|r"
 local RAIDER = "Player-1096-0C0A7E01"
@@ -24,6 +25,8 @@ local FILES = {
     "LootCouncilLoot.lua",
     "LootCouncilBags.lua",
     "LootCouncilVote.lua",
+    "LootCouncilTier.lua",
+    "LootCouncilWishlist.lua",
     "LootCouncilPanel.lua",
     "LootCouncilProbe.lua",
     "LootCouncilTest.lua",
@@ -63,13 +66,19 @@ local function saw(fragment)
 end
 
 local function seed()
-    local function add(id, name, classID, subclassID, equipLoc, link)
+    local function add(id, name, classID, subclassID, equipLoc, link, setID)
         KARTTEST.AddItem({
             id = id, name = name, link = link, classID = classID, subclassID = subclassID,
-            equipLoc = equipLoc, bind = 1, quality = 4, ilvl = 200,
+            equipLoc = equipLoc, bind = 1, quality = 4, ilvl = 200, setID = setID,
         })
     end
-    add(SKULL, "Skullguard of the Risen Sacrifice", 4, 4, "INVTYPE_HEAD", HELM)
+    add(CURIO, "Slumbering Coil Curio", 15, 0, "",
+        "|cnIQ4:|Hitem:270909::::::::90:250::6:2:13707:13335:1:28:7359:::::|h[Slumbering Coil Curio]|h|r")
+    -- Three pieces of one real set.
+    add(271526, "Shoulders", 4, 2, "INVTYPE_SHOULDER", "item:271526", 2057)
+    add(271527, "Legs", 4, 2, "INVTYPE_LEGS", "item:271527", 2057)
+    add(271529, "Gloves", 4, 2, "INVTYPE_HAND", "item:271529", 2057)
+    add(SKULL, "Skullguard of the Risen Sacrifice", 4, 4, "INVTYPE_HEAD", HELM, 1980)
     add(VESTMENT, "Vestment of the Awakening", 4, 1, "INVTYPE_ROBE",
         "|cnIQ4:|Hitem:268235::::::::90:250::6:4:42:13662:13335:12849::::::|h[Vestment of the Awakening]|h|r")
     add(CLEAVER, "Strongblood's Ceremonial Cleaver", 2, 1, "INVTYPE_WEAPON",
@@ -189,6 +198,7 @@ local savedWaist
 local function restore()
     release()
     _G.GetLocale = realLocale
+    if bramor then bramor.env.WowUtilsAPI = nil end
     if bramor and bramor.KART and bramor.KART.RC and realAward then
         bramor.KART.RC.RequestAward = realAward
     end
@@ -446,7 +456,7 @@ local ok, err = xpcall(function()
     release()
     KARTTEST.AdvanceTime(0.3)
     local state = bramor.KART.LC.State()
-    T.truthy(saw("Testsession offen (4 Items)."), "the start line names four items")
+    T.truthy(saw("Testsession offen (5 Items)."), "the start line names five items")
     T.truthy(saw("/kart council test [n]"), "the start line names the counted test")
     T.truthy(saw("/kart council test vote||panel||trade||history"), "the start line names one window")
     T.truthy(saw("/kart council stop"), "the start line names stop")
@@ -477,7 +487,7 @@ local ok, err = xpcall(function()
     T.eq(bramor.KART.LCVote.IsShown(), true, "the vote window opens")
     T.eq(bramor.KART.LCPanel.IsShown(), true, "the panel opens")
     T.eq(bramor.KART.LCTrade.IsShown(), false, "the trade window stays closed")
-    T.eq(nkeys(state.drops), 4, "four drops are open")
+    T.eq(nkeys(state.drops), 5, "five drops are open")
     T.eq(answerOf(state, VESTMENT, bramor.guid).index, 1, "cloth is an automatic pass")
     T.is_nil(answerOf(state, CINCTURE, bramor.guid), "plate the player can wear stays open")
     T.eq(#bramor.KART.LCTest.Payloads() > 0, true, "the loopback saw a payload")
@@ -494,6 +504,40 @@ local ok, err = xpcall(function()
         if not (rows and rows[LAST]) then waiting = waiting + 1 end
     end
     T.eq(waiting, 1, "one placeholder leaves one drop waiting")
+    RaidSim.As(bramor, function()
+        local panel, L = bramor.KART.LCPanel, bramor.KART.L
+        local second = "Player-1096-0C0A7E02"
+        local function tier(guid)
+            local row = panel.CandidateRow(guid)
+            return row.cols.tier, row.tipLines.tier
+        end
+        local function green(cell)
+            local r, g, b = cell:GetTextColor()
+            return r == 0.35 and g == 0.78 and b == 0.50
+        end
+        panel.Select(dropKey(state, SKULL))
+        panel.Refresh()
+        local cell, tip = tier(RAIDER)
+        T.eq(cell:GetText(), "1/5", "another drop shows the number of pieces")
+        T.eq(green(cell), false, "in the usual color")
+        T.eq(#tip, 5, "with the five slots in the tooltip")
+        panel.Select(dropKey(state, CURIO))
+        panel.Refresh()
+        cell, tip = tier(RAIDER)
+        T.eq(cell:GetText(), "1>2", "the curio completes the 2-set of the first placeholder")
+        T.eq(green(cell), true, "the cell stands out")
+        T.eq(#tip, 6, "the tooltip has one more line")
+        T.eq(tip[1].text, string.format(L.LC_TIER_COMPLETES, 2), "which says so")
+        cell, tip = tier(second)
+        T.eq(cell:GetText(), "3>4", "and the 4-set of the second one")
+        T.eq(tip[1].text, "Macht das 4er-Set voll", "in the player's language")
+        T.eq(tier(LAST):GetText(), "0/5", "who wears no set piece has none")
+        panel.HeaderButton("tier"):Click()
+        local one, two = panel.CandidateRow(RAIDER), panel.CandidateRow(second)
+        T.eq(two:GetTop() > one:GetTop() and one:GetTop() > panel.CandidateRow(LAST):GetTop(), true,
+            "the column still sorts by the number of pieces")
+        panel.HeaderButton("answer"):Click()
+    end)
     local PLACE = {
         ["Player-1096-0C0A7E01"] = "DEATHKNIGHT",
         ["Player-1096-0C0A7E02"] = "MAGE",
@@ -649,7 +693,7 @@ local ok, err = xpcall(function()
     capture()
     slash("council test")
     release()
-    T.truthy(saw("Testsession offen (4 Items)."), "a running test is replaced")
+    T.truthy(saw("Testsession offen (5 Items)."), "a running test is replaced")
     T.eq(saw("Eine echte Session läuft."), false, "a running test is not a real session")
     T.eq(bramor.KART.LC.State().sessionId == sessionId, false, "the replacement is a new session")
     T.is_nil(bramor.KART.LC.State(sessionId), "the replaced test session is gone")
@@ -682,7 +726,7 @@ local ok, err = xpcall(function()
     T.truthy(saw("Schalter aus"), "the status line names the switch")
     T.truthy(saw("Test an"), "the status line names the test")
     T.truthy(saw("Session offen"), "the status line names the session")
-    T.truthy(saw("0 von 4 vergeben"), "nothing is awarded yet")
+    T.truthy(saw("0 von 5 vergeben"), "nothing is awarded yet")
 
     state = bramor.KART.LC.State()
     local awardKeys = {}
@@ -719,14 +763,14 @@ local ok, err = xpcall(function()
     end)
     state = bramor.KART.LC.State()
     local awardedRows = bramor.KART.LCTrade.Rows(state, bramor.guid)
-    T.eq(#awardedRows.trade, 4, "four panel awards are four trade lines")
-    T.eq(bramor.KART.LCTrade.IsShown(), true, "the trade window shows the four lines")
-    T.eq(openCount, 4, "the trade window counts four open lines")
-    T.eq(readyLines, 4, "each planted copy is ready to trade")
+    T.eq(#awardedRows.trade, 5, "five panel awards are five trade lines")
+    T.eq(bramor.KART.LCTrade.IsShown(), true, "the trade window shows the five lines")
+    T.eq(openCount, 5, "the trade window counts five open lines")
+    T.eq(readyLines, 5, "each planted copy is ready to trade")
     T.eq(bramor.KART.L.LC_TRADE_READY, "Bereit", "the ready status says Bereit")
     T.eq(bramor.KART.L.LC_VOTE_TITLE, "Loot", "the vote window is titled Loot in German too")
-    T.eq(shownLines, 4, "the trade window paints four lines")
-    T.eq(paintedReady, 4, "each painted row names its item and says Bereit")
+    T.eq(shownLines, 5, "the trade window paints five lines")
+    T.eq(paintedReady, 5, "each painted row names its item and says Bereit")
     T.eq(bramor.KART.LCTrade.IsShown(), true,
         "an award to a placeholder opens the trade window")
     local handoff = false
@@ -781,7 +825,7 @@ local ok, err = xpcall(function()
     capture()
     slash("council test")
     release()
-    T.truthy(saw("Testsession offen (4 Items)."), "an ended test does not block the next one")
+    T.truthy(saw("Testsession offen (5 Items)."), "an ended test does not block the next one")
     T.eq(saw("Eine echte Session läuft."), false, "an ended test is not called a real session")
     T.eq(bramor.KART.LC.State().closed, false, "the new test is open")
     T.eq(bramor.KART.LC.State().sessionId == endedId, false, "the new test is a new session")
@@ -1227,7 +1271,7 @@ local ok, err = xpcall(function()
         KARTTEST.AdvanceTime(1)
         local picked = bramor.KART.LC.State()
         T.eq(picked and picked.test, true, "the button opens a test session")
-        T.eq(nkeys(picked.drops), 3, "with what stayed chosen")
+        T.eq(nkeys(picked.drops), 4, "with what stayed chosen")
         T.is_nil(dropKey(picked, CLEAVER), "and without the deselected item")
         local hold = bramor.KART.LCSession.Held(picked, next(picked.drops))
         T.eq(hold and type(hold.deadline), "number", "an item nobody won yet has its trade time too")
@@ -1237,6 +1281,67 @@ local ok, err = xpcall(function()
         stop()
     end
     pick()
+
+    -- ===== The wish column in a test: placeholders are made up, the player is real =======
+    local function wishes()
+        local panel, me = bramor.KART.LCPanel, bramor.guid
+        local function start()
+            capture()
+            slash("council test")
+            release()
+            RaidSim.As(bramor, function()
+                panel.Select(dropKey(bramor.KART.LC.State(), SKULL))
+                panel.Refresh()
+            end)
+        end
+        local function cell(guid) return panel.CandidateRow(guid).cols.wish:GetText() end
+        start()
+        T.eq(panel.Window():GetWidth(), 940, "a test shows the wish column without WowUtils")
+        T.eq(cell(RAIDER), "Best in Slot", "the first placeholder has a wish")
+        local tip = panel.CandidateRow(RAIDER).tipLines.wish
+        T.eq(tip[2], "Kart 1", "with a note in the tooltip")
+        T.eq(tip[3], string.format(bramor.KART.L.LC_WISH_SIM_AGE, 2.5, 3), "and a sim with its age")
+        T.eq(cell(LAST), "", "the last one has none for this drop")
+        T.eq(cell(me), "", "the player has none without WowUtils")
+
+        -- The player's own head and chest are lent to the other placeholders.
+        KARTTEST.AddItem({ id = 271440, name = "Own chest", classID = 4, subclassID = 4,
+            equipLoc = "INVTYPE_CHEST", bind = 1, quality = 4, ilvl = 200, setID = 2055 })
+        local head, chest = KARTTEST.inventory[1], KARTTEST.inventory[5]
+        KARTTEST.inventory[1] = HELM
+        KARTTEST.inventory[5] = KARTTEST.items[271440].link
+        start()
+        KARTTEST.AdvanceTime(8)
+        RaidSim.As(bramor, function()
+            panel.Select(dropKey(bramor.KART.LC.State(), CURIO))
+            panel.Refresh()
+        end)
+        T.eq(panel.CandidateRow(RAIDER).cols.tier:GetText(), "1>2", "the player's own tier does not hide the hint")
+        T.truthy(bramor.KART.LC.State().loadouts[me].tier[1], "the player also wears an older helm")
+        T.eq(panel.CandidateRow(me).cols.tier:GetText(), "1/5", "which is no piece of the newer set")
+        KARTTEST.inventory[1], KARTTEST.inventory[5] = head, chest
+
+        local guids = {}
+        bramor.env.WowUtilsAPI = {
+            GetWishlist = function(guid)
+                guids[#guids + 1] = guid
+                return { a = { itemId = SKULL, difficultyId = 16, priorityId = 2, priority = "Mine" } }
+            end,
+            GetDroptimizers = function(guid)
+                guids[#guids + 1] = guid
+                return nil
+            end,
+        }
+        start()
+        T.eq(cell(me), "Mine", "the player's own wish is the real one")
+        T.eq(cell(RAIDER), "Best in Slot", "the placeholder stays made up")
+        T.eq(table.concat(guids, " "), me .. " " .. me, "WowUtils is asked for the player only")
+        stop()
+        bramor.env.WowUtilsAPI = nil
+        T.eq(bramor.KART.LCWishlist.Any({ sessionId = "real", raid = { [RAIDER] = true } }), false,
+            "after the test nothing made up is left")
+    end
+    wishes()
 end, debug.traceback)
 
 restore()

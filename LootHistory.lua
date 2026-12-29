@@ -76,6 +76,19 @@ function LH.EnsureStore()
     return KART_LootHistory, epoch
 end
 
+-- Who else answered for an item, by the row's id. Its own saved table: the
+-- Companion reads KART_LootHistory out of the file, so the rows stay as they are.
+function LH.CandidateStore()
+    if type(KART_LCCandidates) ~= "table" then KART_LCCandidates = {} end
+    return KART_LCCandidates
+end
+
+-- Every row leaves the history through here, and its candidates go with it.
+function LH.RemoveAt(i)
+    local row = table.remove(KART_LootHistory, i)
+    if row and row.id then LH.CandidateStore()[row.id] = nil end
+end
+
 -- A clear stores its server time as the epoch. An award from before it stays
 -- out, also when the session log or a gap reply brings it again. The first
 -- epoch is 1, and no award time is that low.
@@ -143,7 +156,7 @@ local function Trim()
             local t = KART_LootHistory[i].time or 0
             if t < oldestTime then oldest, oldestTime = i, t end
         end
-        table.remove(KART_LootHistory, oldest)
+        LH.RemoveAt(oldest)
     end
 end
 
@@ -506,7 +519,7 @@ function LH.Forget(id)
     LH.DeletedIds()[id] = true
     LH.EnsureStore()
     for i = #KART_LootHistory, 1, -1 do
-        if KART_LootHistory[i].id == id then table.remove(KART_LootHistory, i) end
+        if KART_LootHistory[i].id == id then LH.RemoveAt(i) end
     end
     if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
@@ -2616,6 +2629,9 @@ function LH.CreateWindow()
     f.emptyLabel:Hide()
     ui:RegisterLabel(f.emptyLabel, "LH_EMPTY")
     BuildFooter(f, ui)
+    f:HookScript("OnHide", function()
+        if KART.LCCandidates then KART.LCCandidates.Hide() end
+    end)
     LH.historyWindow = f
     windows.PlaceDefault(f)
     if windows.Minimized(f) then
@@ -2674,23 +2690,44 @@ local function ShowHistoryPageControls(f, totalPages)
     end
 end
 
+-- A plain click on a row opens its candidates, if it has any. A click with a
+-- modifier stays the item's.
+local function OpenCandidates(row, button)
+    if button ~= "LeftButton" or IsModifierKeyDown() then return end
+    KART.LCCandidates.Show(row.entryId, row.itemLink)
+end
+
+-- under is true when the tooltip already shows the item or the note.
+local function CandidateTip(row, owner, under)
+    if not row.hasCandidates then return end
+    if under then
+        GameTooltip:AddLine(KART.L.LH_TIP_CANDIDATES, KART.UI:AccentColor())
+    else
+        GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+        GameTooltip:SetText(KART.L.LH_TIP_CANDIDATES, KART.UI:AccentColor())
+    end
+    GameTooltip:Show()
+end
+
 local function BindItemHit(row)
     row.itemHit = CreateFrame("Frame", nil, row)
     row.itemHit:EnableMouse(true)
     row.itemHit:SetScript("OnEnter", function(self)
         local link = self:GetParent().itemLink
-        if not KAUtil.IsRealItemLink(link) then return end
+        if not KAUtil.IsRealItemLink(link) then return CandidateTip(row, self) end
         if GameTooltip_SuppressAutomaticCompareItem then
             GameTooltip_SuppressAutomaticCompareItem(GameTooltip)
         end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetHyperlink(link)
+        CandidateTip(row, self, true)
         GameTooltip:Show()
         if TooltipComparisonManager then TooltipComparisonManager:Clear(GameTooltip) end
     end)
     row.itemHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- A modified click follows the player's chat-link, dress-up and expand keys.
-    row.itemHit:SetScript("OnMouseUp", function(self)
+    row.itemHit:SetScript("OnMouseUp", function(self, button)
+        OpenCandidates(row, button)
         local link = self:GetParent().itemLink
         if not KAUtil.IsRealItemLink(link) then return end
         local windows = KART.LCWindows
@@ -2705,12 +2742,14 @@ local function BindNoteHit(row)
     row.noteHit:EnableMouse(true)
     row.noteHit:SetScript("OnEnter", function(self)
         local note = self:GetParent().note
-        if type(note) ~= "string" or note == "" then return end
+        if type(note) ~= "string" or note == "" then return CandidateTip(row, self) end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(EscapePipes(note), 1, 1, 1, 1, true)
+        CandidateTip(row, self, true)
         GameTooltip:Show()
     end)
     row.noteHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    row.noteHit:SetScript("OnMouseUp", function(_, button) OpenCandidates(row, button) end)
 end
 
 local function BindDelete(row)
@@ -2791,6 +2830,9 @@ local function CreateHistoryRow(f)
     BindItemHit(row)
     BindNoteHit(row)
     BindDelete(row)
+    row:SetScript("OnMouseUp", OpenCandidates)
+    row:SetScript("OnEnter", function(self) CandidateTip(self, self) end)
+    row:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return row
 end
 
@@ -2890,6 +2932,17 @@ local function PaintReasonCell(row, e, colors)
     end
 end
 
+-- The date in the accent color marks a row whose candidates are known. Any other
+-- row takes no mouse, as before.
+local function PaintCandidateMark(row, e)
+    local candidates = KART.LCCandidates
+    row.hasCandidates = candidates and candidates.Has(e.id) or false
+    row:EnableMouse(row.hasCandidates)
+    local r, g, b = 1, 1, 1
+    if row.hasCandidates then r, g, b = KART.UI:AccentColor() end
+    row.dateText:SetTextColor(r, g, b)
+end
+
 local function PaintRowPlace(row, i, f)
     local stride = f._lcRowH or 26
     row:ClearAllPoints()
@@ -2912,6 +2965,7 @@ local function PaintHistoryRow(row, e, i, f)
     if cr then nr, ng, nb = cr, cg, cb end
     row.playerText:SetText(EscapePipes(e.winner))
     row.playerText:SetTextColor(nr, ng, nb)
+    PaintCandidateMark(row, e)
     PaintItemCell(row, e)
     local diffName = LH.DifficultyDisplay(e)
     row.difficultyText:SetText((diffName and diffName ~= "") and diffName or "—")
@@ -2992,6 +3046,7 @@ function LH.Refresh()
         PaintFilters(f)
         SyncHistoryScroll(f, shown)
     end
+    if KART.LCCandidates then KART.LCCandidates.Refresh() end
 end
 
 function LH.Toggle()

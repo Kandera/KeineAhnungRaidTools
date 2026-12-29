@@ -137,7 +137,7 @@ function LH.Flush()
     for i = #KART_LootHistory, 1, -1 do
         if earlier and KART_LootHistory[i].id == earlier then
             replaced = earlier
-            table.remove(KART_LootHistory, i)
+            LH.RemoveAt(i)
             break
         end
     end
@@ -371,7 +371,7 @@ function LH.AcceptRepl(payload, ctx)
     LH.EnsureStore()
     for i = #KART_LootHistory, 1, -1 do
         if KART_LootHistory[i].id == oldId then
-            table.remove(KART_LootHistory, i)
+            LH.RemoveAt(i)
             break
         end
     end
@@ -391,7 +391,7 @@ local function DropBelow(epoch)
             if epoch >= FIRST_TIME_EPOCH and (row.time or 0) > epoch then
                 row.epoch = epoch
             else
-                table.remove(KART_LootHistory, i)
+                LH.RemoveAt(i)
             end
         end
     end
@@ -431,7 +431,7 @@ function LH.Clear()
     local _, epoch = LH.EnsureStore()
     local nextEpoch = math.max(epoch + 1, GetServerTime())
     KART_LootHistoryEpoch = nextEpoch
-    wipe(KART_LootHistory)
+    for i = #KART_LootHistory, 1, -1 do LH.RemoveAt(i) end
     KASC:Send("LH_EPOCH:" .. nextEpoch, nil, nil, { guaranteed = true })
     if LH.RelayoutIfShown then LH.RelayoutIfShown() end
     return true
