@@ -150,8 +150,9 @@ local ok, err = xpcall(function()
     T.is_nil(KARTTEST.pendingItemLoads[999999], "and is not asked for")
 
     -- ===== A wish for a finished piece on a token =======
-    local wishes = {}
-    alric.env.WowUtilsAPI = { GetWishlist = function() return wishes end }
+    local wishes, sims = {}, nil
+    alric.env.WowUtilsAPI = { GetWishlist = function() return wishes end,
+        GetDroptimizers = function() return sims end }
     local seq = 0
     local function wished(drop, ...)
         seq, wishes = seq + 1, {}
@@ -165,11 +166,25 @@ local ok, err = xpcall(function()
             RaidSim.As(alric, function() hit = alric.KART.LCWishlist.Find(state, "d", WHO) end)
             return hit and hit.label
         end
-        return ask(), ask
+        return ask(), ask, state.answers.d[WHO]
     end
     T.eq(wished(CURIO, WISHED_HEAD), "P1", "a wish for the head counts for the curio")
     T.eq(wished(HEAD_TOKEN, SHOULDER, WISHED_HEAD), "P2", "a token takes the wish for its own slot")
     T.eq(wished(CURIO, WISHED_HEAD, CURIO), "P2", "a wish for the token itself goes first")
+    local before, repeated, answer = wished(HEAD_TOKEN, WISHED_HEAD)
+    answer.index = 1
+    T.eq(before, "P1", "a token of another class group is known by the pass")
+    T.is_nil(repeated(), "so the wish goes away with it")
+    before, repeated, answer = wished(HEAD_TOKEN, HEAD_TOKEN)
+    answer.index = 1
+    T.eq(repeated(), before, "a wish for the drop itself stays after a pass")
+    sims = { specs = { { { items = { [WISHED_HEAD] = {
+        { difficultyId = 16, sourceItem = { itemId = HEAD_TOKEN } },
+    } } } } } }
+    before, repeated, answer = wished(HEAD_TOKEN, WISHED_HEAD)
+    answer.index = 1
+    T.eq(repeated(), before, "so does one whose sim names this token")
+    sims = nil
     T.is_nil(wished(CURIO, OLD[1]), "last season's piece does not come from this token")
     T.is_nil(wished(CURIO, PLAIN), "nor does a plain helm")
     T.is_nil(wished(PLAIN, WISHED_HEAD), "a plain drop is no token")

@@ -94,11 +94,14 @@ local function Read(candidate, itemID, difficulty)
     for _, wish in pairs(candidate.wishes) do
         local id = Tab(wish).itemId
         local fromToken = Tier.FromToken(id, itemID)
-        if fromToken then pieces[id] = true end
+        if fromToken and not pieces[id] then pieces[id] = "slot" end
         if fromToken == nil then open = true end
     end
     local wish, rank = BestWish(candidate.wishes, { [itemID] = true }, difficulty)
-    if not wish then wish, rank = BestWish(candidate.wishes, pieces, difficulty) end
+    if not wish then
+        wish, rank = BestWish(candidate.wishes, pieces, difficulty)
+        hit.bySlot = wish and pieces[wish.itemId] == "slot"
+    end
     if wish then
         hit.label, hit.rank, hit.note = wish.priority, rank, KAUtil.ReadableString(wish.note)
     end
@@ -139,5 +142,9 @@ function Wishlist.Find(state, dropKey, guid)
         hit, open = Read(Candidate(guid), drop.itemID, difficulty)
         if not open then found[dropKey][guid] = hit end
     end
+    -- A token serves only some classes, and the others pass by themselves. Their
+    -- wish for that slot is not for this token.
+    local answer = Tab(Tab(Tab(state.answers)[dropKey])[guid])
+    if hit and hit.bySlot and answer.index == 1 then return nil end
     return hit or nil
 end
