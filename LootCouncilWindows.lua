@@ -659,12 +659,17 @@ function LCWindows.QualityColor(link, r, g, b)
     return r, g, b
 end
 
--- The class color of a raider, or the caller's own color. A test raider has no unit.
-function LCWindows.ClassColor(guid, r, g, b)
+-- The class token of a raider, nil when unknown. A test raider has no unit.
+function LCWindows.ClassFile(guid)
     local unit = KASC.Identity.FindUnitForKey(guid)
     local token = unit and select(2, UnitClass(unit))
     if not token and KART.LCTest then token = KART.LCTest.ClassFile(guid) end
-    local cr, cg, cb = KAUtil.ClassColor(token)
+    return token
+end
+
+-- The class color of a raider, or the caller's own color.
+function LCWindows.ClassColor(guid, r, g, b)
+    local cr, cg, cb = KAUtil.ClassColor(LCWindows.ClassFile(guid))
     if cr then return cr, cg, cb end
     return r, g, b
 end

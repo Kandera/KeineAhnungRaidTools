@@ -147,6 +147,18 @@ function Test.PreviewRows()
     return preview
 end
 
+-- The first preview row has candidates, in the shape LootCouncilCandidates.lua stores.
+function Test.Candidates(id)
+    if id ~= "kart-preview-1" then return nil end
+    return table.concat({
+        "2",
+        "KartRaider01", "DEATHKNIGHT", "BIS", "Kart 1", "3", "2", WISHES[1],
+        "KartRaider02", "MAGE", "BIS", "", "1", "1", WISHES[2],
+        "KartRaider03", "PRIEST", "Upgrade", "Kart 3", "4", "0", "",
+        "KartRaider04", "PALADIN", "Transmog", "", "", "0", WISHES[5],
+    }, "\t")
+end
+
 function Test.Payloads()
     return payloads
 end

@@ -2304,6 +2304,8 @@ KARTTEST.modifiers = {}
 function _G.IsShiftKeyDown() return KARTTEST.modifiers.shift or false end
 function _G.IsControlKeyDown() return KARTTEST.modifiers.ctrl or false end
 function _G.IsAltKeyDown() return KARTTEST.modifiers.alt or false end
+-- IsModifierKeyDown is InputDocumentation.lua:61.
+function _G.IsModifierKeyDown() return IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() end
 function _G.PlaySound(id)
     KARTTEST.sounds = KARTTEST.sounds or {}
     KARTTEST.sounds[#KARTTEST.sounds + 1] = id

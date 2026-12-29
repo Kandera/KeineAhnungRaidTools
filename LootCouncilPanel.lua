@@ -309,6 +309,19 @@ local function TierNumber(state, guid)
     return n
 end
 
+-- What a candidate's row shows, for the loot history. The answer is escaped, the note is not.
+function Panel.Facts(state, dropKey, guid)
+    local by = state.answers and state.answers[dropKey]
+    local row = by and by[guid] or {}
+    return {
+        index = row.index,
+        answer = AnswerWord(state, row.index),
+        note = row.note,
+        tier = TierNumber(state, guid),
+        votes = #VoteNames(state, dropKey, guid),
+    }
+end
+
 -- Waiting is 900. Pass is 1000 and stays last. A real answer keeps its index.
 local function AnswerRank(state, dropKey, guid)
     local answers = state and state.answers and state.answers[dropKey]
