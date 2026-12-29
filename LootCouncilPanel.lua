@@ -1816,7 +1816,7 @@ local function RelayoutRows(m)
             FitRow(btn, m)
         end
     end
-    scrollChild:SetWidth(592)
+    scrollChild:SetWidth(592 + wishW)
     local content = n * m.rowH
     if content < 1 then content = 1 end
     tableScroll:UpdateScrollVisibility(content)
