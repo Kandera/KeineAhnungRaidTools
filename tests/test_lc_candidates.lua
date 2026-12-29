@@ -164,8 +164,6 @@ local ok, err = xpcall(function()
     bramor.env.KART_LCCandidates = saved
     local toc = assert(io.open("KeineAhnungRaidTools.toc")):read("*a")
     T.truthy(toc:find("## SavedVariables:[^\n]*KART_LCCandidates"), "the table is saved")
-    -- The Companion looks for the line "KART_LootHistory = {".
-    T.is_nil(("KART_LCCandidates"):find("KART_LootHistory", 1, true), "its name is not taken for the history")
 
     -- ===== They follow their row =====
     ask(key(1), SINJA, "correct")
@@ -212,6 +210,22 @@ local ok, err = xpcall(function()
     drain()
     T.eq(count(bramor), 0, "a clear empties the leader's")
     T.eq(count(alric), 0, "and everyone else's")
+
+    -- ===== Nothing here may stop an award =====
+    open("cand-odd")
+    free(merrit, { kind = "CL_ANSWER", dropKey = key(1), index = "2", senderNo = 2 })
+    ask(key(1), CORVIN)
+    T.eq(names(bramor, key(1)), "Corvin Sinja", "an answer that is no number is left out")
+    local find, handler, traded = bramor.KART.LCWishlist.Find, _G.geterrorhandler, bramor.KART.LCTrade.OnAward
+    local errors, awards = 0, 0
+    bramor.KART.LCWishlist.Find = function() error("broken wish") end
+    bramor.KART.LCTrade.OnAward = function(ev) awards = awards + 1 return traded(ev) end
+    _G.geterrorhandler = function() return function() errors = errors + 1 end end
+    pcall(ask, key(2), CORVIN)
+    bramor.KART.LCWishlist.Find, bramor.KART.LCTrade.OnAward, _G.geterrorhandler = find, traded, handler
+    T.eq(#sinja.env.KART_LootHistory, 2, "an error in here does not keep the award from the raid")
+    T.eq(awards > 0, true, "nor from the lead's trade window")
+    T.eq(errors, 1, "and reaches the error window")
 
     -- ===== The window =====
     open("cand-3")

@@ -33,7 +33,9 @@ local function Sorted(state, dropKey, winner)
     local list, passed = {}, 0
     for guid in pairs(state.raid) do
         local facts = LCPanel.Facts(state, dropKey, guid)
-        if guid == winner or facts.index and facts.index ~= 1 then
+        -- The index comes from the raider's client. As in the panel, only a number counts.
+        local answered = type(facts.index) == "number" and facts.index > 1
+        if guid == winner or answered then
             facts.guid, facts.name = guid, LC.PersonName(guid)
             facts.rank = guid == winner and 0 or facts.index
             list[#list + 1] = facts

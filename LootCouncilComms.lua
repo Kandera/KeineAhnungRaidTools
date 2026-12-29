@@ -626,7 +626,10 @@ local function NoteLog(ev)
     elseif ev.kind == "CL_CORRECTED" then NoteCorrected(ev)
     elseif ev.kind == "CL_TAKEN_BACK" then NoteTaken(ev)
     else return end
-    if KART.LCCandidates then KART.LCCandidates.Note(sessions[ev.sessionId], ev.dropKey) end
+    -- The event is not on the wire yet. An error in here must not keep it off.
+    if KART.LCCandidates then
+        KAUtil.CallReported(KART.LCCandidates.Note, sessions[ev.sessionId], ev.dropKey)
+    end
     local LH = KART.LH
     if LH and LH.RelayoutSoon then LH.RelayoutSoon() end
 end
