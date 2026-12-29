@@ -268,6 +268,7 @@ local function FillOpen(state, ev)
     state.writer = ev.writer
     state.generation = IsInteger(ev.generation) and ev.generation or 1
     state.closed = false
+    state.place = type(ev.place) == "table" and ev.place or nil
     state.drops = {}
     state.raid = {}
     for i = 1, #ev.drops do

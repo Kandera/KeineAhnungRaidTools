@@ -1492,7 +1492,8 @@ local function wishColumn()
     }, { [CORVIN] = { a = {
         baseline = 1000, simmedAt = GetServerTime() - 3 * 86400 - 60,
         items = { [249301] = { { gain = 25, difficultyId = 16 } } },
-    } }, [ALRIC] = { a = { items = { [249301] = { { gainPercent = -1, difficultyId = 16 } } } } } })
+    } }, [ALRIC] = { a = { items = { [249301] = { { gainPercent = -1, difficultyId = 16 } } } } },
+        [MERRIT] = { a = { items = { [249301] = { { gainPercent = 1.53, difficultyId = 16 } } } } } })
     window = open(6)
     T.eq(window:GetWidth(), 940, "with a wish the panel grows by the column")
     local small = { vote = panel.HeaderButton("vote").label:GetWidth(), rail = window.dropScroll:GetWidth(),
@@ -1551,7 +1552,7 @@ local function wishColumn()
     T.eq(cell(ALRIC):GetText(), "Sidegrade", "the cell shows the label")
     T.eq(cell(CORVIN):GetText(), "Best in Slot for ||cffff0000everything", "a label cannot color the panel")
     T.eq(cell(BRAMOR):GetText(), "", "a heroic wish is not shown on a mythic drop")
-    T.eq(cell(MERRIT):GetText(), "", "no wish is an empty cell")
+    T.eq(cell(MERRIT):GetText(), "+1.5%", "a sim without a wish shows its gain")
     local r, g, b = cell(SINJA):GetTextColor()
     local red = alric.KART.DANGER
     T.eq(r == red[1] and g == red[2] and b == red[3], true, "Do not want is red")
@@ -1563,10 +1564,10 @@ local function wishColumn()
     T.eq(tip[1].text, "Best in Slot for ||cffff0000everything", "the tooltip has the full label")
     T.eq(tip[2], "a||b", "the note")
     T.eq(tip[3], string.format(L.LC_WISH_SIM_AGE, 2.5, 3), "and the sim gain with its age")
-    T.is_nil(panel.CandidateRow(MERRIT).tipLines.wish, "no wish has no tooltip")
+    T.is_nil(panel.CandidateRow(BRAMOR).tipLines.wish, "no wish has no tooltip")
 
     RaidSim.As(alric, function() panel.HeaderButton("wish"):Click() end)
-    T.eq(order(), "Corvin Alric Sinja Bramor Merrit", "the wish sorts by priority, no wish last")
+    T.eq(order(), "Corvin Alric Sinja Merrit Bramor", "the wish sorts by priority, then the sims, nothing last")
 
     for _ = 1, 3 do RaidSim.As(alric, function() panel.Refresh() end) end
     T.eq(calls[CORVIN], 1, "a repaint does not ask WowUtils again")

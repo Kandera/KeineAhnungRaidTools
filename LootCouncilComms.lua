@@ -527,15 +527,48 @@ local function FixedNumber(reason)
     return nil
 end
 
--- History rows built from the live log use the same number as the stored row.
-function LC.AwardReasonId(reason)
-    return FixedNumber(reason)
-end
-
 function LC.AwardReasons()
     local out = {}
     for i = 1, #FIXED_ORDER do out[i] = FIXED_ORDER[i] end
     return out
+end
+
+-- The part of a history row that a correction replaces.
+local WINNER_FIELDS = {
+    "winner", "player", "class", "reason", "isAwardReason", "responseID", "votes", "note",
+}
+
+-- winner is the name on screen, player the full name for the export and RCLootCouncil.
+local function WinnerPart(state, id, guid, reason)
+    local panel, windows = KART.LCPanel, KART.LCWindows
+    local facts = state and panel and panel.Facts and panel.Facts(state, id, guid) or {}
+    local number = FixedNumber(reason)
+    return {
+        winner = LC.PersonName(guid),
+        player = LC.ExportName(guid),
+        class = windows and windows.ClassFile and windows.ClassFile(guid) or nil,
+        reason = reason or "",
+        isAwardReason = number and true or nil,
+        responseID = number,
+        votes = facts.votes,
+        note = type(facts.note) == "string" and facts.note ~= "" and facts.note or nil,
+    }
+end
+
+-- The same fields as a row from RCLootCouncil, so window and export need no second way.
+local function HistoryRow(state, id, epoch, at, item, winner)
+    local row = winner
+    local award = state and LCSession.Award(state, id)
+    local place = state and state.place or {}
+    row.id, row.epoch, row.time, row.item = id, epoch, at, item
+    row.boss = KAUtil.ReadableString(place.boss)
+    row.instance = KAUtil.ReadableString(place.instance)
+    row.difficulty = KAUtil.ReadableString(place.difficulty) or ""
+    row.instanceID = type(place.instanceID) == "number" and place.instanceID or nil
+    row.difficultyID = type(place.difficultyID) == "number" and place.difficultyID or nil
+    row.owner = award and Guid(award.holderGUID) and LC.ExportName(award.holderGUID) or row.player
+    row.exported = false
+    return row
 end
 
 local function NoteAward(ev)
@@ -545,18 +578,9 @@ local function NoteAward(ev)
     -- A gap reply can bring the award again after its row was deleted by hand.
     if LH.IsDeleted(ev.dropKey) then return end
     local _, epoch = LH.EnsureStore()
-    LH.Put({
-        id = ev.dropKey,
-        epoch = epoch,
-        time = ev.awardedAt,
-        item = ev.item or "",
-        winner = LC.PersonName(ev.winnerGUID),
-        player = LC.ExportName(ev.winnerGUID),
-        reason = ev.reason or "",
-        isAwardReason = FixedNumber(ev.reason) and true or nil,
-        responseID = FixedNumber(ev.reason),
-        exported = false,
-    })
+    local state = sessions[ev.sessionId]
+    LH.Put(HistoryRow(state, ev.dropKey, epoch, ev.awardedAt, ev.item or "",
+        WinnerPart(state, ev.dropKey, ev.winnerGUID, ev.reason)))
 end
 
 -- A correction rewrites the stored row. A later session reads the store, so
@@ -569,17 +593,11 @@ local function NoteCorrected(ev)
     if not id or not award or not Guid(award.winnerGUID) then return end
     local store, epoch = HistoryStore()
     if not store then return end
-    local winner = LC.PersonName(award.winnerGUID)
-    local player = LC.ExportName(award.winnerGUID)
-    local reason = award.reason or ""
+    local winner = WinnerPart(state, id, award.winnerGUID, award.reason)
     local at = StoreAt(store, id)
     if at then
         local row = store[at]
-        row.winner = winner
-        row.player = player
-        row.reason = reason
-        row.isAwardReason = FixedNumber(reason) and true or nil
-        row.responseID = FixedNumber(reason)
+        for _, field in ipairs(WINNER_FIELDS) do row[field] = winner[field] end
         row.exported = false
         return
     end
@@ -589,18 +607,7 @@ local function NoteCorrected(ev)
     if not LH or not LH.Put or LH.AwardCleared(state, id) or LH.IsDeleted(id) then return end
     local drop = state.drops and state.drops[id]
     local item = type(drop) == "table" and type(drop.link) == "string" and drop.link or ""
-    LH.Put({
-        id = id,
-        epoch = epoch,
-        time = GetServerTime(),
-        item = item,
-        winner = winner,
-        player = player,
-        reason = reason,
-        isAwardReason = FixedNumber(reason) and true or nil,
-        responseID = FixedNumber(reason),
-        exported = false,
-    })
+    LH.Put(HistoryRow(state, id, epoch, GetServerTime(), item, winner))
 end
 
 -- A take-back leaves no row. Window, getters, JSON and the export bookkeeping
@@ -2310,19 +2317,21 @@ function LC.AdoptSaved()
     RefreshSheetCard()
 end
 
+-- True when a session or items to hand over came back.
 function LC.Load()
     LC.AdoptSaved()
     if not FlagOn() then return end
     local state, waiting, carry = LCSession.Load()
     local trade = KART.LCTrade
     if trade and trade.CarryInstall then trade.CarryInstall(carry) end
-    if state == nil and waiting == nil then return end
+    if state == nil and waiting == nil then return carry ~= nil end
     if type(state) == "table" and type(state.sessionId) == "string" and state.sessionId ~= "" then
         Adopt(state)
     end
     local loot = KART.LCLoot
     if loot and loot.Install then loot.Install(waiting) end
     if loot and loot.ArmReloadRead then loot.ArmReloadRead() end
+    return state ~= nil or carry ~= nil
 end
 
 function LC.OnLogin()
@@ -2344,7 +2353,12 @@ local function OnFrameEvent(_, event, isInitialLogin, isReloadingUi)
         Persist()
         return
     end
-    if isInitialLogin or isReloadingUi then LC.Load() end
+    if not (isInitialLogin or isReloadingUi) then return end
+    if not LC.Load() then return end
+    -- The group is not there yet on the loading screen itself.
+    C_Timer.After(2, function()
+        if KART.LCWindows and KART.LCWindows.Reopen then KART.LCWindows.Reopen() end
+    end)
 end
 
 -- Created at load so the harness stamps this client's frame owner. Events

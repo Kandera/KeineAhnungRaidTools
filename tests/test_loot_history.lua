@@ -516,6 +516,22 @@ _G.KART_LootHistoryEpoch = 1
 local recent = LH.RecentFor("Ann", 5)
 T.eq(#recent, 1, "recent awards skip the cutoff, bonus loot, and award reasons like Banking")
 T.eq(recent[1].reason, "Offspec", "the kept award is the newer one")
+-- A council row names the nickname, and the character beside it.
+table.insert(_G.KART_LootHistory, { id = "k9c1e3204t1787097690", epoch = 1, time = 1787097600 + 90,
+    item = "|Hitem:9|h[New]|h", winner = "Nia", player = "Ann-TarrenMill", reason = "Offspec" })
+T.eq(#LH.RecentFor("Ann-TarrenMill", 5), 2, "a council award counts for the character behind the nickname")
+T.is_nil(LH.WinnersOf("|Hitem:9|h[New]|h")["Nia"], "RCLootCouncil gets no nickname to look up")
+do
+    local both
+    for _, person in ipairs(LH.GetUniquePlayers()) do
+        T.truthy(person.label ~= "Ann-TarrenMill", "the character is not a second person in the filter")
+        if person.label == "Nia" then both = person.ids end
+    end
+    T.truthy(both and both["Nia"] and both["Ann-TarrenMill"], "one entry finds the rows of both paths")
+end
+T.truthy(LH.BuildRCLootCouncilJSON({ KART_LootHistory[#KART_LootHistory] })
+    :find('"id":"1787097690-901"', 1, true), "a council row is exported with an id of RC's form")
+table.remove(_G.KART_LootHistory)
 local winners = LH.WinnersOf("|cffa335ee|Hitem:9:::::::::|h[New]|h")
 T.eq(winners["Ann-TarrenMill"] and winners["Ann-TarrenMill"][1].response, "Offspec",
     "winners of an item come from KART, matched by item id")

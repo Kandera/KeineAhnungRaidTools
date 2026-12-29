@@ -128,6 +128,16 @@ function Wishlist.Any(state)
     return false
 end
 
+-- The cell: the label, or the sim gain of a candidate who only has sims.
+function Wishlist.Short(wish)
+    return wish.label and (wish.label:gsub("|", "||")) or string.format("%+.1f%%", wish.gain)
+end
+
+-- Sims sort behind every wish, the best gain first, and before no data at 100.
+function Wishlist.SortRank(wish)
+    return wish.rank or 99 - math.max(-0.9, math.min(wish.gain / 100, 5))
+end
+
 -- { label, rank, note, gain, simmedAt } at the drop's own difficulty, or nil.
 function Wishlist.Find(state, dropKey, guid)
     if KAUtil.IsSecret(guid) or not guid or not Enter(state) then return nil end

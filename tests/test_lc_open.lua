@@ -307,6 +307,93 @@ local function variant(link, bonus, inBag)
     return link
 end
 
+-- What the history and the export say about an award, and which windows a reload and a
+-- finished trade leave.
+local function AfterAward(ring, helm)
+    local bramor, corvin, sinja, merrit = by.Bramor, by.Corvin, by.Sinja, by.Merrit
+    local function shown(client, module)
+        local out
+        RaidSim.As(client, function() out = client.KART[module].IsShown() and true or false end)
+        return out
+    end
+    local function row(client, key)
+        for _, entry in ipairs(client.env.KART_LootHistory) do if entry.id == key then return entry end end
+    end
+    local function away(client)
+        reload(client)
+        RaidSim.As(client, function()
+            for _, module in ipairs({ "LCVote", "LCPanel", "LCTrade" }) do client.KART[module].Hide() end
+        end)
+        settle(5)
+    end
+    KARTTEST.bagTradeTime = { [ring] = 3600, [helm] = 3600 }
+    fresh()
+    KARTTEST.bagsOf = {}
+    kill(3450, { ring, helm })
+    settle(3)
+    won(3450, 1, BRAMOR)
+    won(3450, 2, BRAMOR)
+    settle(2)
+
+    away(merrit)
+    T.eq(shown(merrit, "LCVote"), true, "a reload with an open answer brings the vote window back")
+    T.eq(shown(merrit, "LCPanel"), false, "but no council window to a raider")
+    T.eq(shown(merrit, "LCTrade"), false, "and no trade window without an award")
+    away(corvin)
+    T.eq(shown(corvin, "LCPanel"), true, "the council gets its window back")
+
+    local ringKey = decide(sinja, corvin, RING)
+    local helmKey = decide(sinja, corvin, HELM)
+    for _, client in ipairs({ bramor, sinja, corvin }) do
+        local entry = row(client, ringKey)
+        T.eq(entry.boss, "Boss", "the row names the boss on " .. client.name)
+        T.eq(entry.difficultyID, 16, "and the difficulty")
+        T.eq(entry.instance, KARTTEST.instance.name, "and the raid")
+        T.truthy(entry.class, "and the winner's class")
+        T.truthy(entry.owner:find("^Bramor%-"), "and who held the item, with the realm")
+        T.eq(entry.votes, 1, "and the council's votes")
+    end
+
+    carries(bramor, ring, helm)
+    away(bramor)
+    T.eq(shown(bramor, "LCTrade"), true, "the lead still has something to hand over after a reload")
+    T.eq(shown(sinja, "LCTrade"), true, "the winner is told where the items are")
+
+    -- Sinja's own client sees the trade end. First only the ring arrives.
+    local function receive(...)
+        KARTTEST.tradePartnerUnit = bramor.unit
+        tradeFrame.shown = true
+        RaidSim.As(sinja, function() KARTTEST.FireEvent("TRADE_SHOW") end)
+        RaidSim.As(sinja, function()
+            KARTTEST.FireEvent("TRADE_ACCEPT_UPDATE", 1, 1)
+            KARTTEST.FireEvent("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
+            KARTTEST.FireEvent("TRADE_CLOSED")
+        end)
+        tradeFrame.shown = false
+        carries(sinja, ...)
+        settle(5)
+    end
+    receive(ring)
+    T.eq(shown(sinja, "LCTrade"), true, "one of two items came, the winner's window stays")
+    receive(ring, helm)
+    T.eq(shown(sinja, "LCTrade"), false, "everything came, the winner's window closes by itself")
+    away(sinja)
+    T.eq(shown(sinja, "LCTrade"), false, "and a reload does not bring it back")
+    T.eq(shown(sinja, "LCVote"), false, "nor the vote window once everything is answered")
+
+    -- The winner leaves. The full name was stored with the award.
+    local name = row(bramor, helmKey).player
+    T.truthy(name:find("^Sinja%-"), "the stored name has the realm")
+    KARTTEST.guidBlackout = KARTTEST.guidBlackout or {}
+    KARTTEST.guidBlackout[sinja.unit] = true
+    RaidSim.As(bramor, function()
+        for _, entry in ipairs(bramor.KART.LH.VisibleRows()) do
+            if entry.id == helmKey then T.eq(entry.player, name, "the export keeps the name of a raider who left") end
+        end
+    end)
+    KARTTEST.guidBlackout[sinja.unit] = nil
+end
+
 local function HandOver(ring, helm)
     local bramor, corvin, alric, sinja, merrit = by.Bramor, by.Corvin, by.Alric, by.Sinja, by.Merrit
     local function held(client, key) return client.KART.LCSession.Held(state(client), key) end
@@ -1586,6 +1673,7 @@ local ok, err = xpcall(function()
     settle()
     T.truthy(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, RING)), "and it hears its winner")
 
+    AfterAward(ring, helm)
     HandOver(ring, helm)
     ListKeys(ring)
     HalfGuild(helm)

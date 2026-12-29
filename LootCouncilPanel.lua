@@ -345,7 +345,7 @@ local function SortValue(state, dropKey, guid)
     if sortKey == "tier" then return TierNumber(state, guid) or -1 end
     if sortKey == "wish" then
         local wish = WishOf(state, dropKey, guid)
-        return wish and wish.rank or 100
+        return wish and KART.LCWishlist.SortRank(wish) or 100
     end
     if sortKey == "gear" then
         local links = GearLinks(state, dropKey, guid)
@@ -1073,7 +1073,7 @@ end
 local function PaintWish(btn, state, dropKey, guid)
     local wish = WishOf(state, dropKey, guid)
     local cell = btn.cols.wish
-    cell:SetText(wish and wish.label and (wish.label:gsub("|", "||")) or "")
+    cell:SetText(wish and KART.LCWishlist.Short(wish) or "")
     cell:SetTextColor(WishColor(wish and wish.rank))
     return wish
 end
