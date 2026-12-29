@@ -3214,6 +3214,16 @@ local ok, err = xpcall(function()
         closePanel(merrit)
         T.eq(panelIs(merrit), "closed", "× closes the panel after the end, open drop or not")
 
+        -- The lead still has to end the session, so the lead's bar stays until then.
+        reset()
+        refill()
+        openEsc("ui-panel-x-lead")
+        closePanel(merrit)
+        writer("CL_GIVEN", next(merrit.KART.LC.State().drops))
+        T.eq(panelIs(merrit), "bar", "the lead's bar stays after the last award")
+        writer("CL_ENDED")
+        T.eq(panelIs(merrit), "closed", "the end takes the lead's bar away")
+
         reset()
         refill()
         openEsc("ui-panel-x-over")

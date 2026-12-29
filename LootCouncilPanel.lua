@@ -9,9 +9,9 @@
 -- End asks first when a drop is still open. Neither button starts a
 -- takeover timer, and neither one changes who holds the items.
 -- Escape hides the panel and leaves no bar. The close button leaves the bar
--- for the writer and the council while a drop is not awarded. Neither writes
--- lcPanelMin. Only the minimize button does. A hide while UIParent is hidden
--- is a plain hide.
+-- for the writer until the session ends, and for the council while a drop is
+-- not awarded. Neither writes lcPanelMin. Only the minimize button does. A
+-- hide while UIParent is hidden is a plain hide.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -196,11 +196,12 @@ local function OpenDropCount(state)
     return n
 end
 
--- What the close button asks. A looker-on has nothing left to do here.
+-- What the close button asks. The writer still has to end the session after the
+-- last award. A looker-on has nothing left to do here.
 local function DropsPending()
     local state = State()
     if type(state) ~= "table" or state.closed then return false end
-    return (AmWriter(state) or InCouncil(state)) and OpenDropCount(state) > 0
+    return AmWriter(state) or InCouncil(state) and OpenDropCount(state) > 0
 end
 
 -- ===== Text columns =====

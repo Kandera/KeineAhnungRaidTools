@@ -1683,6 +1683,8 @@ end
 function Reveal()
     Build()
     tradeFrame._lcBar = nil
+    local state = State()
+    tradeFrame._lcSession = state and state.sessionId
     if tradeFrame:GetNumPoints() == 0 then LCWindows.PlaceDefault(tradeFrame) end
     LCTrade.Refresh()
     tradeFrame:Show()
@@ -1786,7 +1788,8 @@ function LCTrade.OnAward(ev)
     NoteSession(state)
     if not TradeOn(state) or not AwardOpens(ev) then return end
     CancelClose()
-    if LCTrade.IsShown() then
+    -- A bar that × left in an earlier session opens again with the first award.
+    if LCTrade.IsShown() and tradeFrame._lcSession == state.sessionId then
         LCTrade.Refresh()
     else
         Reveal()
