@@ -655,6 +655,27 @@ local ok, err = xpcall(function()
     T.is_nil(bramor.KART.LC.State(sessionId), "the replaced test session is gone")
     T.eq(bramor.KART.LCTest.Driving(), true, "the replacement is driving")
 
+    -- × in a test follows the live rule: one bar per window, the vote bar stays.
+    KARTTEST.AdvanceTime(0.3)
+    RaidSim.As(bramor, function()
+        local windows = bramor.KART.LCWindows
+        local vote, panel = bramor.KART.LCVote.Window(), bramor.KART.LCPanel.Window()
+        T.eq(vote:IsShown() and panel:IsShown(), true, "the test shows both windows")
+        vote.close:Click()
+        panel.close:Click()
+        T.eq(vote:IsShown() and windows.Minimized(vote), true, "× leaves the vote bar in a test")
+        T.eq(panel:IsShown() and windows.Minimized(panel), true, "× leaves the panel bar in a test")
+        vote.close:Click()
+        panel.close:Click()
+        T.eq(vote:IsShown(), true, "the vote bar stays in a test")
+        T.eq(panel:IsShown(), false, "× on the bar closes the panel in a test")
+        bramor.env.SlashCmdList.KART("council")
+        T.eq(panel:IsShown(), true, "the slash opens the panel in a test")
+        T.eq(windows.Minimized(vote) or windows.Minimized(panel), false,
+            "the slash opens both windows full in a test")
+        bramor.KART.LCTrade.Hide()
+    end)
+
     capture()
     slash("council status")
     release()
