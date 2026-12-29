@@ -11,7 +11,6 @@ local Vote = KART.LCVote
 local LC = KART.LC
 local LCSession = KART.LCSession
 local KAUtil = LibStub("KAUtil-1.0")
-KART.LCWindows = KART.LCWindows or {}
 local LCWindows = KART.LCWindows
 
 local frame
