@@ -1466,6 +1466,10 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             end
             return fs:SetText(string.format(fmt, ...))
         end
+        -- FontString:GetFont answers the path, the height and the flags.
+        function fs.GetFont()
+            return fs._font, fs._fontSize or 12, ""
+        end
         -- GetStringHeight is FontString.lua:111. The drawn line is the font size plus 2.
         function fs.GetStringHeight()
             if not fs._font and not fs._fontObject then
