@@ -15,16 +15,15 @@ local CONTEXT = "item:" .. ("[^:]*:"):rep(11) .. "(%d+)"
 
 -- One session at a time. Each candidate is asked for once, also when WowUtils
 -- has nothing: every getter returns a deep copy.
-local session, people, found, any
+local session, people, found
 
 local function Tab(value)
     return type(value) == "table" and value or {}
 end
 
 local function Ask(getter, guid)
-    local fn = Tab(WowUtilsAPI)[getter]
-    if type(fn) ~= "function" then return nil end
-    local ok, data = pcall(fn, guid)
+    -- pcall also takes a getter that is missing.
+    local ok, data = pcall(Tab(WowUtilsAPI)[getter], guid)
     return ok and data or nil
 end
 
@@ -99,7 +98,7 @@ end
 local function Enter(state)
     if type(state) ~= "table" or type(state.sessionId) ~= "string" then return false end
     if session ~= state.sessionId then
-        session, people, found, any = state.sessionId, {}, {}, nil
+        session, people, found = state.sessionId, {}, {}
     end
     return true
 end
@@ -107,16 +106,13 @@ end
 -- Whether WowUtils holds anything for a candidate of this session.
 function Wishlist.Any(state)
     if not Enter(state) then return false end
-    if any == nil then
-        any = false
-        for guid in pairs(Tab(state.raid)) do
-            if not KAUtil.IsSecret(guid) then
-                local candidate = Candidate(guid)
-                if next(candidate.wishes) or candidate.sims[1] then any = true end
-            end
+    for guid in pairs(Tab(state.raid)) do
+        if not KAUtil.IsSecret(guid) then
+            local candidate = Candidate(guid)
+            if next(candidate.wishes) or candidate.sims[1] then return true end
         end
     end
-    return any
+    return false
 end
 
 -- { label, rank, note, gain, simmedAt } at the drop's own difficulty, or nil.

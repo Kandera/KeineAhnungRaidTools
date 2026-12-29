@@ -1256,7 +1256,9 @@ local ok, err = xpcall(function()
         start()
         T.eq(panel.Window():GetWidth(), 940, "a test shows the wish column without WowUtils")
         T.eq(cell(RAIDER), "Best in Slot", "the first placeholder has a wish")
-        T.eq(#panel.CandidateRow(RAIDER).tipLines.wish, 3, "with a note and a sim in the tooltip")
+        local tip = panel.CandidateRow(RAIDER).tipLines.wish
+        T.eq(tip[2], "Kart 1", "with a note in the tooltip")
+        T.eq(tip[3], string.format(bramor.KART.L.LC_WISH_SIM_AGE, 2.5, 3), "and a sim with its age")
         T.eq(cell(LAST), "", "the last one has none for this drop")
         T.eq(cell(me), "", "the player has none without WowUtils")
 
@@ -1266,12 +1268,15 @@ local ok, err = xpcall(function()
                 guids[#guids + 1] = guid
                 return { a = { itemId = SKULL, difficultyId = 16, priorityId = 2, priority = "Mine" } }
             end,
-            GetDroptimizers = function() return nil end,
+            GetDroptimizers = function(guid)
+                guids[#guids + 1] = guid
+                return nil
+            end,
         }
         start()
         T.eq(cell(me), "Mine", "the player's own wish is the real one")
         T.eq(cell(RAIDER), "Best in Slot", "the placeholder stays made up")
-        T.eq(table.concat(guids, " "), me, "WowUtils is asked for the player only")
+        T.eq(table.concat(guids, " "), me .. " " .. me, "WowUtils is asked for the player only")
         stop()
         bramor.env.WowUtilsAPI = nil
         T.eq(bramor.KART.LCWishlist.Any({ sessionId = "real", raid = { [RAIDER] = true } }), false,

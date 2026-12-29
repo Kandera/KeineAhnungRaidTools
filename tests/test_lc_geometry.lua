@@ -1393,14 +1393,16 @@ local function wishLookup()
         a = { baseline = 1000, simmedAt = 77, items = {
             [271438] = { piece({ itemId = 270909 }, 10), piece({ itemId = 270909 }, 25) },
             [271439] = { piece({ itemId = 600, catalyst = true }, 90) },
+            [271440] = { piece({ itemId = 270909 }, 5) }, [271441] = { piece({ itemId = 270909 }, 5) },
             [500] = { { gain = 10, difficultyId = 16 }, { gain = 900, difficultyId = 15 } },
         } },
         b = { simmedAt = 88, items = { [500] = { { gainPercent = 3.5, difficultyId = 16 } } } },
         c = { baseline = 0, items = { [501] = { { gain = 5, difficultyId = 16 } } } },
     } }
-    wowUtils({ [ALRIC] = { wish(271438, 16, 1, "Best in Slot"), wish(271439, 16, 1, "Best in Slot") } }, sims)
+    wowUtils({ [ALRIC] = { wish(271440, 16, 2, "Major Upgrade"), wish(271438, 16, 1, "Best in Slot"),
+        wish(271441, 16, 3, "Sidegrade"), wish(271439, 16, 1, "Best in Slot") } }, sims)
     hit = ask(270909, token)
-    T.eq(hit.label, "Best in Slot", "a wish for a piece of the token counts")
+    T.eq(hit.label, "Best in Slot", "the highest wish for a piece of the token counts")
     T.eq(hit.gain, 2.5, "with the best sim of the token, gain by baseline")
     T.is_nil(ask(600, link(600, 6)), "a catalyst source is not a token")
     hit = ask(500, link(500, 6))
@@ -1505,6 +1507,20 @@ local function wishColumn()
             T.eq(cols.answer:GetRight() <= cols.wish:GetLeft(), true, tag .. " follows the answer")
             T.eq(cols.wish:GetRight() <= cols.note:GetLeft(), true, tag .. " stays clear of the note")
             checkColumns(panel.CandidateRow(CORVIN), tag)
+            -- The right edges keep the insets they have without the column.
+            local right = window:GetRight()
+            local function inset(widget, want, what)
+                T.eq(math.abs(right - widget:GetRight() - want) <= SLOP, true, tag .. " widens " .. what)
+            end
+            inset(window.dropHead, 12, "the drop head")
+            inset(window.tableCard, 12, "the table")
+            inset(panel.HeaderButton("name"):GetParent(), 12, "the header row")
+            inset(window.tableScroll, 16, "the scroll area")
+            for _, item in ipairs(items) do
+                if item.kind == "text" and item.frame:GetParent() == window.dropHead then
+                    inset(item.frame, right - window.dropHeadStatus:GetLeft() + 10, "the item name")
+                end
+            end
         end
     end
     -- A 1365 wide screen has no room for 940 beside the vote window. The
