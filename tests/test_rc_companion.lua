@@ -180,13 +180,13 @@ KARTTEST.SetRaid({
 })
 
 local ctx = { sender = "Bob-TarrenMill", channel = "WHISPER" }
-RC.HandleAwardRequest("1:Ann-TarrenMill:1", ctx)
+RC.HandleAwardRequest("1:Ann-TarrenMill:0:1", ctx)
 T.eq(#KARTTEST.rcAwards, 1, "ML client calls RC Award once")
 T.eq(KARTTEST.rcAwards[1].session, 1, "session is forwarded")
 T.eq(KARTTEST.rcAwards[1].winner, "Ann-TarrenMill", "winner name is forwarded")
 
 KARTTEST.rcAwards = {}
-RC.HandleAwardRequest("1:Ann-TarrenMill:Mainspec", ctx)
+RC.HandleAwardRequest("1:Ann-TarrenMill:0:Mainspec", ctx)
 T.eq(#KARTTEST.rcAwards, 1, "ML client accepts response text")
 T.eq(KARTTEST.rcAwards[1].response, "Mainspec", "response text is forwarded not tonumber")
 T.eq(#KARTTEST.rcAwards[1].extra, 0, "without a session item the relay does not invent a history callback")
@@ -206,7 +206,7 @@ RCLootCouncil.GetActiveModule = function(_, name)
         end,
     }
 end
-RC.HandleAwardRequest("1:Ann-TarrenMill:Upgrade", ctx)
+RC.HandleAwardRequest("1:Ann-TarrenMill:0:Upgrade", ctx)
 T.eq(#KARTTEST.rcAwards, 1, "a session award is still one Award call")
 T.eq(KARTTEST.rcAwards[1].response, "Upgrade", "the announced response stays the relay text")
 T.eq(KARTTEST.rcAwards[1].extra[1], nil, "relay does not pass an award reason")
@@ -222,7 +222,7 @@ local secretBoss = "HiddenBoss"
 KARTTEST.secretValues[secretBoss] = true
 RCLootCouncilML.lootTable[1].boss = secretBoss
 KARTTEST.rcAwards = {}
-RC.HandleAwardRequest("1:Ann-TarrenMill:Upgrade", ctx)
+RC.HandleAwardRequest("1:Ann-TarrenMill:0:Upgrade", ctx)
 T.eq(#KARTTEST.rcAwards, 1, "a secret boss still relays the award")
 T.is_nil(KARTTEST.rcAwards[1].extra[3].boss, "a secret boss is left out of the history callback")
 T.eq(RCLootCouncilML.lootTable[1].boss, secretBoss, "the relay does not rewrite RC's loot table")
@@ -230,9 +230,44 @@ KARTTEST.secretValues[secretBoss] = nil
 
 RCLootCouncilML.lootTable[1].boss = 7
 KARTTEST.rcAwards = {}
-RC.HandleAwardRequest("1:Ann-TarrenMill:Upgrade", ctx)
+RC.HandleAwardRequest("1:Ann-TarrenMill:0:Upgrade", ctx)
 T.is_nil(KARTTEST.rcAwards[1].extra[3].boss, "a non-string boss is left out of the history callback")
 T.eq(RCLootCouncilML.lootTable[1].boss, 7, "a number boss stays on RC's loot table")
+
+-- "Award for ..." of a council member. The lead's own entry is used, not the sender's.
+do
+    local own = { { text = "Disenchant", log = true, sort = 401 }, { text = "Bank", log = true, sort = 402 } }
+    RCLootCouncil.db.profile.awardReasons = own
+    local function relayed(payload)
+        KARTTEST.rcAwards = {}
+        RC.HandleAwardRequest(payload, ctx)
+        return KARTTEST.rcAwards[1]
+    end
+    local got = relayed("1:Ann-TarrenMill:1:Disenchant")
+    T.eq(got.extra[1], own[1], "the award carries the lead's reason")
+    T.eq(got.extra[3].reason, own[1], "and so does the history")
+    T.eq(relayed("1:Ann-TarrenMill:1:Bank").extra[1], own[2], "the text decides before the place")
+    T.eq(relayed("1:Ann-TarrenMill:2:Banking").extra[1], own[2], "a text the lead does not have falls back to the place")
+    T.is_nil(relayed("1:Ann-TarrenMill:9:Unknown"), "a reason nobody knows awards nothing")
+    T.is_nil(relayed("1:Ann-TarrenMill:0:Upgrade").extra[1], "a normal award has no reason")
+
+    -- RC ends its session a second after the last award and keeps the list as the old one.
+    RCLootCouncilML.oldLootTable, RCLootCouncilML.lootTable = RCLootCouncilML.lootTable, {}
+    local late = relayed("1:Ann-TarrenMill:0:Upgrade")
+    T.eq(late.extra[3] and late.extra[3].link, "item:9", "a correction after RC's session end reaches the history")
+    T.eq(#RCLootCouncilML.lootTable, 0, "KART leaves RC's list alone")
+    RCLootCouncilML.lootTable, RCLootCouncilML.oldLootTable = RCLootCouncilML.oldLootTable, nil
+
+    local sent
+    local realSend = LibStub("KASC-1.0").Send
+    LibStub("KASC-1.0").Send = function(_, msg) sent = msg end
+    RCLootCouncil.isMasterLooter = false
+    RC.RequestAward(1, "Ann-TarrenMill", "Pass", own[2], function() end, {})
+    LibStub("KASC-1.0").Send = realSend
+    RCLootCouncil.isMasterLooter = true
+    T.eq(sent, "RC_AWARD:1:Ann-TarrenMill:2:Bank", "a council member sends the reason, not the raider's answer")
+    RCLootCouncil.db.profile.awardReasons = nil
+end
 
 RCLootCouncil.GetActiveModule = prevModule
 RCLootCouncilML.lootTable = nil
@@ -240,7 +275,7 @@ RCLootCouncilML.AwardPopupOnClickYesCallback = nil
 
 KARTTEST.rcAwards = {}
 ctx.sender = "Eve-TarrenMill"
-RC.HandleAwardRequest("1:Ann-TarrenMill:1", ctx)
+RC.HandleAwardRequest("1:Ann-TarrenMill:0:1", ctx)
 T.eq(#KARTTEST.rcAwards, 0, "non-council whisper is ignored")
 
 RCLootCouncil.isMasterLooter = false
@@ -393,7 +428,7 @@ RCLootCouncilML.Award(RCLootCouncilML, 2, "Bob-TarrenMill", "Mainspec", "reason"
 KASC.Send = origSend
 T.eq((KASC.diag.sentByToken.RC_AWARD or 0) - beforeRelay, 1,
     "council non-ML Award wrap relays via RequestAward")
-T.eq(relayPayload, "RC_AWARD:2:Bob-TarrenMill:Mainspec",
+T.eq(relayPayload, "RC_AWARD:2:Bob-TarrenMill:0:Mainspec",
     "council relay whisper carries response text")
 
 KARTTEST.rcAwards = {}
@@ -464,6 +499,15 @@ KARTTEST.rcCouncilSent = 0
 RCLootCouncil.db.profile.council = { "keep-me" }
 KARTTEST.activeUnit = "raid2"
 T.eq(RC.ForcePushCouncil(), false, "non-lead force-push refuses")
+do
+    local realPrint, said = _G.print, nil
+    KART_Settings.kartCouncilActive = true
+    _G.print = function(msg) said = msg end
+    T.eq(RC.ForcePushCouncil(), false, "with KART's council on there is nothing to sync")
+    _G.print = realPrint
+    KART_Settings.kartCouncilActive = false
+    T.truthy(said and said:find("Send the sheet", 1, true), "and KART names the button that sends the names")
+end
 T.deep_eq(RCLootCouncil.db.profile.council, { "keep-me" }, "non-lead force-push does not write RC")
 T.eq(KARTTEST.rcCouncilSent, 0, "non-lead force-push does not SendCouncil")
 
@@ -572,12 +616,12 @@ local requestOk = pcall(RC.RequestAward, 1, "Ann-TarrenMill", 1)
 T.eq(requestOk, false, "RequestAward leaves RC's Award unwrapped")
 RCLootCouncilML.lootTable = { [1] = { link = "item:1" } }
 RCLootCouncilML.AwardPopupOnClickYesCallback = function() end
-local loggedOk = pcall(RC.HandleAwardRequest, "1:Ann-TarrenMill:1",
+local loggedOk = pcall(RC.HandleAwardRequest, "1:Ann-TarrenMill:0:1",
     { sender = "Bob-TarrenMill", channel = "WHISPER" })
 T.eq(loggedOk, false, "the logged Award stays unwrapped")
 RCLootCouncilML.AwardPopupOnClickYesCallback = nil
 RCLootCouncilML.lootTable = nil
-local awardOk = pcall(RC.HandleAwardRequest, "1:Ann-TarrenMill:1",
+local awardOk = pcall(RC.HandleAwardRequest, "1:Ann-TarrenMill:0:1",
     { sender = "Bob-TarrenMill", channel = "WHISPER" })
 T.eq(awardOk, false, "RC's own Award error is not wrapped")
 RCLootCouncilML.Award = savedAward
@@ -719,7 +763,7 @@ T.eq(RC.IsActive(), true, "the RC companion stays on until the council switch is
 KART_Settings.kartCouncilActive = true
 T.eq(RC.IsActive(), false, "kartCouncilActive turns the RC companion off")
 KARTTEST.rcAwards = {}
-RC.HandleAwardRequest("1:Ann-TarrenMill:1", { sender = "Bob-TarrenMill", channel = "WHISPER" })
+RC.HandleAwardRequest("1:Ann-TarrenMill:0:1", { sender = "Bob-TarrenMill", channel = "WHISPER" })
 T.eq(#KARTTEST.rcAwards, 0, "an inactive companion does not call RC Award")
 local awardBefore = KASC.diag.sentByToken.RC_AWARD or 0
 RC.RequestAward(1, "Ann-TarrenMill", 1)

@@ -232,6 +232,7 @@ KART.L_enUS = {
     RC_BTN_SYNC_COUNCIL = "Sync to RC",
     RC_DESC_SYNC_COUNCIL = "Pushes the nickname list into RCLootCouncil now. Use this if the council did not update after you took lead or turned RC on.",
     RC_SYNC_COUNCIL_DONE = "|cff00ff00KART:|r Council synced: %d of %d names.",
+    RC_SYNC_KART_ON = "|cffff0000KART:|r KART's loot council is on. The names go out with \"Send the sheet\".",
     RC_SYNC_NOT_LEAD = "|cffff0000KART:|r Only the raid leader can sync the council to RCLootCouncil.",
     RC_SYNC_NOT_LOADED = "|cffff0000KART:|r RCLootCouncil is not loaded — cannot sync the council.",
     RC_SYNC_NONE_IN_GROUP = "|cffff0000KART:|r No council name is in the group. RC's council stays as it was.",

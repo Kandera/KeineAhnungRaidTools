@@ -42,6 +42,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Vergaben aus dem Testmodus von RCLootCouncil bleiben aus der Loot-History.**
 - **Die Handelserinnerung behält ein Item vom letzten Boss.** Der Loot des nächsten Bosses konnte es vor dem Handel entfernen.
 - **Eine Council-Vergabe mit Doppelpunkt im Antworttext erreicht den richtigen Spieler.**
+- **Vergibt ein Council-Mitglied als Entzaubern oder Banking, bleibt der Grund erhalten.** Auch eine Korrektur nach dem Ende der RCLootCouncil-Session steht jetzt in dessen Historie.
 - **„Später vergeben“ durch ein Council-Mitglied wirft keinen Fehler mehr.** Das kann nur der Plündermeister, und KART sagt es.
 - **Ein Northern-Sky-Nickname, der spät ankommt, zählt trotzdem.** Auto-Promote übernimmt ihn, und die Council-Liste auch, wenn KART das Blatt automatisch sendet.
 - **Die Notiz eines Bosses einzufügen lässt Einladen und Entfernen der anderen Bosse stehen.** Ein Knopf ohne Wirkung ist ausgegraut.

@@ -264,6 +264,7 @@ local function Layout(rows, passed)
     frame.scroll:ClearAllPoints()
     frame.scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -listTop)
     frame.scroll:SetSize(rowW + m.scrollTrackW, viewH)
+    LCWindows.TopFor(frame.scroll, shownId)
     frame.scroll:UpdateScrollVisibility(listH)
     for i = 1, math.max(#rows, #lines) do
         local line = Line(i)

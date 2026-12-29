@@ -931,6 +931,7 @@ function Vote.Layout(token)
     bottom = ApplyHeight(m, contentH, footerH, true)
     PlaceScroll(m, bottom)
     if frame.scroll and frame.scroll.UpdateScrollVisibility then
+        LCWindows.TopFor(frame.scroll, state and state.sessionId)
         frame.scroll:UpdateScrollVisibility(contentH)
     end
 end

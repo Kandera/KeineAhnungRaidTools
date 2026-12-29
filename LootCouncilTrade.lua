@@ -231,6 +231,8 @@ local activeTrade
 local slotSnap, snapPartner, snapTimer = {}, nil, nil
 local acceptLocked, acceptSnap, acceptPartner = false, nil, nil
 local slotsLive = false
+-- Bag slots a received item is not looked for in: full before the trade, or already counted.
+local bagsBefore = {}
 local tradeToken, cursorOwned = 0, false
 local stagger, closeTimer = {}, nil
 
@@ -717,9 +719,10 @@ local function KnownDrops(state)
 end
 
 -- The bag slot of every row, by drop key. Each pass runs over all rows before the next one.
-local function LocateAll(state, rows)
+local function LocateAll(state, rows, used)
     local loot = KART.LCLoot
-    local used, found = {}, {}
+    local found = {}
+    used = used or {}
     if not loot or not loot.FindBag then return found end
     local drops = KnownDrops(state)
     for p = 1, #loot.BAG_PASSES do
@@ -797,20 +800,25 @@ function LCTrade.OpenCount()
 end
 
 -- Something is still to be handed over, or to come from the holder.
-function LCTrade.Waiting()
+local function WaitingCount()
     local state = State()
     NoteSession(state)
-    local owed = MyRows(state).owed
+    local owed, n = MyRows(state).owed, LCTrade.OpenCount()
     for i = 1, #owed do
-        if not Handed(owed[i]) then return true end
+        if not Handed(owed[i]) then n = n + 1 end
     end
-    return LCTrade.OpenCount() > 0
+    return n
+end
+
+function LCTrade.Waiting()
+    return WaitingCount() > 0
 end
 
 -- Nothing left to hand over. An item still to come holds up only a player who gave none away.
+-- A take-back or a correction can leave a window without any row.
 local function Finished()
     if LCTrade.OpenCount() > 0 then return false end
-    return GaveAway() or next(handed) ~= nil and not LCTrade.Waiting()
+    return GaveAway() or not LCTrade.Waiting()
 end
 
 function LCTrade.RowStatus(dropKey)
@@ -1433,7 +1441,7 @@ local function CountPaint()
         local r, g, b = RGB(KART.SUCCESS, 0.4)
         return TradeText("LC_TRADE_DONE"), r, g, b
     end
-    return Format("LC_TRADE_OPEN", 0), 0.62, 0.64, 0.68
+    return Format("LC_TRADE_OPEN", WaitingCount()), 0.62, 0.64, 0.68
 end
 
 local function PlaceCountBadge(frame, m)
@@ -1694,7 +1702,7 @@ function Build()
     tradeFrame._lcWidth = 460
     tradeFrame._lcDesign = true
     tradeFrame._lcRelayout = function() LCTrade.Layout(LCTrade.token or 0) end
-    tradeFrame._lcPending = function() return LCTrade.OpenCount() > 0 end
+    tradeFrame._lcPending = function() return not Finished() end
     LCWindows.Dress(tradeFrame, { titleKey = "LC_TRADE_TITLE", escape = true })
     HookLife()
     EnsureChrome(KART.UI)
@@ -1984,10 +1992,20 @@ local function BeginInsert(partner, queue, slots, n)
     end
 end
 
+local function NoteBags()
+    bagsBefore = {}
+    for bag = 0, 4 do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            bagsBefore[bag * 1000 + slot] = ReadBagLink(bag, slot) and true or nil
+        end
+    end
+end
+
 local function OnTradeShow()
     ClearSnap()
     slotsLive = true
     if not FlagOn() then return end
+    NoteBags()
     local state = State()
     NoteSession(state)
     -- A carried row needs no live session, only that no test is running.
@@ -2151,7 +2169,7 @@ local function NoteReceived(holder)
         if owed[i].holderGUID == holder and not Handed(owed[i]) then open[#open + 1] = owed[i] end
     end
     if #open == 0 then return end
-    for key in pairs(LocateAll(state, open)) do RememberHanded(key, UnitGUID("player")) end
+    for key in pairs(LocateAll(state, open, bagsBefore)) do RememberHanded(key, UnitGUID("player")) end
     ShownRefresh()
     LCTrade.Consider()
 end

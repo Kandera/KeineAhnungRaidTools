@@ -521,6 +521,29 @@ table.insert(_G.KART_LootHistory, { id = "k9c1e3204t1787097690", epoch = 1, time
     item = "|Hitem:9|h[New]|h", winner = "Nia", player = "Ann-TarrenMill", reason = "Offspec" })
 T.eq(LH.DecodeRow(LH.EncodeRow(KART_LootHistory[#KART_LootHistory])).player, "Ann-TarrenMill",
     "the sync sends the character name along")
+T.eq(LH.RecentFor("Ann-TarrenMill", 5)[1].dateStr, date("%Y/%m/%d", 1787097690), "a council award has its date")
+T.truthy(LH.BuildRCLootCouncilJSON({ KART_LootHistory[#KART_LootHistory] })
+    :find('"time":"' .. date("%H:%M:%S", 1787097690) .. '"', 1, true), "and the export its local time")
+LH.filters.search = "ann-tarr"
+T.eq(LH.FilteredEntries()[1].winner, "Nia", "the search finds a nickname by the character")
+LH.filters.search = ""
+do
+    -- Two characters of one person: the RC rows are newer, the council rows name both.
+    local kept = _G.KART_LootHistory
+    _G.KART_LootHistory = {
+        { id = "a", time = 1787097600 + 4, item = "x", winner = "Main-Realm", reason = "BiS" },
+        { id = "b", time = 1787097600 + 3, item = "x", winner = "Alt-Realm", reason = "BiS" },
+        { id = "c", time = 1787097600 + 2, item = "x", winner = "Max", player = "Main-Realm", reason = "BiS" },
+        { id = "d", time = 1787097600 + 1, item = "x", winner = "Max", player = "Alt-Realm", reason = "BiS" },
+    }
+    local people = LH.GetUniquePlayers()
+    T.eq(#people, 1, "both characters are one person in the filter")
+    T.eq(people[1].label, "Max", "under the nickname")
+    LH.filters.playerIds = people[1].ids
+    T.eq(#LH.FilteredEntries(), 4, "and the filter shows all of their rows")
+    LH.filters.playerIds = nil
+    _G.KART_LootHistory = kept
+end
 T.eq(#LH.RecentFor("Ann-TarrenMill", 5), 2, "a council award counts for the character behind the nickname")
 T.is_nil(LH.WinnersOf("|Hitem:9|h[New]|h")["Nia"], "RCLootCouncil gets no nickname to look up")
 do
