@@ -1487,7 +1487,7 @@ local function wishColumn()
     }, { [CORVIN] = { a = {
         baseline = 1000, simmedAt = GetServerTime() - 3 * 86400 - 60,
         items = { [249301] = { { gain = 25, difficultyId = 16 } } },
-    } } })
+    } }, [ALRIC] = { a = { items = { [249301] = { { gainPercent = -1, difficultyId = 16 } } } } } })
     window = open(6)
     T.eq(window:GetWidth(), 940, "with a wish the panel grows by the column")
     T.eq(panel.HeaderButton("wish").label:GetText(), L.LC_COL_WISH, "the column has its header")
@@ -1541,6 +1541,10 @@ local function wishColumn()
     local r, g, b = cell(SINJA):GetTextColor()
     local red = alric.KART.DANGER
     T.eq(r == red[1] and g == red[2] and b == red[3], true, "Do not want is red")
+    r, g, b = cell(ALRIC):GetTextColor()
+    T.eq(r == 0.90 and g == 0.70 and b == 0.20, true, "the third priority has the color of the third answer")
+    T.eq(panel.CandidateRow(ALRIC).tipLines.wish[2], string.format(L.LC_WISH_SIM, -1),
+        "a sim without a time has no age")
     local tip = panel.CandidateRow(CORVIN).tipLines.wish
     T.eq(tip[1].text, "Best in Slot for ||cffff0000everything", "the tooltip has the full label")
     T.eq(tip[2], "a||b", "the note")
