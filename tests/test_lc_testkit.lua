@@ -24,6 +24,7 @@ local FILES = {
     "LootCouncilLoot.lua",
     "LootCouncilBags.lua",
     "LootCouncilVote.lua",
+    "LootCouncilWishlist.lua",
     "LootCouncilPanel.lua",
     "LootCouncilProbe.lua",
     "LootCouncilTest.lua",
@@ -189,6 +190,7 @@ local savedWaist
 local function restore()
     release()
     _G.GetLocale = realLocale
+    if bramor then bramor.env.WowUtilsAPI = nil end
     if bramor and bramor.KART and bramor.KART.RC and realAward then
         bramor.KART.RC.RequestAward = realAward
     end
@@ -1237,6 +1239,45 @@ local ok, err = xpcall(function()
         stop()
     end
     pick()
+
+    -- ===== The wish column in a test: placeholders are made up, the player is real =======
+    local function wishes()
+        local panel, me = bramor.KART.LCPanel, bramor.guid
+        local function start()
+            capture()
+            slash("council test")
+            release()
+            RaidSim.As(bramor, function()
+                panel.Select(dropKey(bramor.KART.LC.State(), SKULL))
+                panel.Refresh()
+            end)
+        end
+        local function cell(guid) return panel.CandidateRow(guid).cols.wish:GetText() end
+        start()
+        T.eq(panel.Window():GetWidth(), 940, "a test shows the wish column without WowUtils")
+        T.eq(cell(RAIDER), "Best in Slot", "the first placeholder has a wish")
+        T.eq(#panel.CandidateRow(RAIDER).tipLines.wish, 3, "with a note and a sim in the tooltip")
+        T.eq(cell(LAST), "", "the last one has none for this drop")
+        T.eq(cell(me), "", "the player has none without WowUtils")
+
+        local guids = {}
+        bramor.env.WowUtilsAPI = {
+            GetWishlist = function(guid)
+                guids[#guids + 1] = guid
+                return { a = { itemId = SKULL, difficultyId = 16, priorityId = 2, priority = "Mine" } }
+            end,
+            GetDroptimizers = function() return nil end,
+        }
+        start()
+        T.eq(cell(me), "Mine", "the player's own wish is the real one")
+        T.eq(cell(RAIDER), "Best in Slot", "the placeholder stays made up")
+        T.eq(table.concat(guids, " "), me, "WowUtils is asked for the player only")
+        stop()
+        bramor.env.WowUtilsAPI = nil
+        T.eq(bramor.KART.LCWishlist.Any({ sessionId = "real", raid = { [RAIDER] = true } }), false,
+            "after the test nothing made up is left")
+    end
+    wishes()
 end, debug.traceback)
 
 restore()

@@ -53,6 +53,9 @@ local RAIDERS = {
     { name = "KartRaider06", guid = "Player-1096-0C0A7E06", class = "SHAMAN" },
 }
 
+-- The labels WowUtils ships, by priority.
+local WISHES = { "Best in Slot", "Major Upgrade", "Sidegrade", "Catalyst Only", "Do not want" }
+
 -- The player plus the first three placeholders. The other three only answer.
 local COUNCIL_N = 3
 
@@ -97,6 +100,36 @@ function Test.ClassFile(guid)
     for i = 1, #RAIDERS do
         local row = RAIDERS[i]
         if row.guid == guid then return row.class end
+    end
+    return nil
+end
+
+-- Made-up WowUtils data for a placeholder, in the shape of its two getters. The
+-- first one also has a note and a sim. nil for everyone else and without a test.
+function Test.Wishes(guid)
+    if not driving then return nil end
+    for i = 1, #RAIDERS do
+        if RAIDERS[i].guid == guid then
+            local list, sims = {}, nil
+            for d = 1, #DROPS do
+                local rank = (i + d - 2) % (#WISHES + 1) + 1
+                if WISHES[rank] then
+                    list[#list + 1] = {
+                        itemId = DROPS[d].id, difficultyId = 16,
+                        priority = WISHES[rank], priorityId = rank,
+                        note = i == 1 and "Kart " .. d or nil,
+                    }
+                end
+            end
+            if i == 1 then
+                local entry = { gain = 2500, difficultyId = 16 }
+                sims = { specs = { [250] = { test = {
+                    baseline = 100000, simmedAt = GetServerTime() - 3 * 86400,
+                    items = { [DROPS[1].id] = { entry } },
+                } } } }
+            end
+            return { wishlist = list, droptimizers = sims or {} }
+        end
     end
     return nil
 end
