@@ -354,8 +354,11 @@ local function AfterAward(ring, helm)
         T.eq(entry.votes, 1, "and the council's votes")
     end
 
+    away(corvin)
+    T.eq(shown(corvin, "LCPanel"), false, "nothing is left for the council, so its window stays away")
     carries(bramor, ring, helm)
     away(bramor)
+    T.eq(shown(bramor, "LCPanel"), true, "the lead still has to end the session")
     T.eq(shown(bramor, "LCTrade"), true, "the lead still has something to hand over after a reload")
     T.eq(shown(sinja, "LCTrade"), true, "the winner is told where the items are")
 

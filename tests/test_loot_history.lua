@@ -519,6 +519,8 @@ T.eq(recent[1].reason, "Offspec", "the kept award is the newer one")
 -- A council row names the nickname, and the character beside it.
 table.insert(_G.KART_LootHistory, { id = "k9c1e3204t1787097690", epoch = 1, time = 1787097600 + 90,
     item = "|Hitem:9|h[New]|h", winner = "Nia", player = "Ann-TarrenMill", reason = "Offspec" })
+T.eq(LH.DecodeRow(LH.EncodeRow(KART_LootHistory[#KART_LootHistory])).player, "Ann-TarrenMill",
+    "the sync sends the character name along")
 T.eq(#LH.RecentFor("Ann-TarrenMill", 5), 2, "a council award counts for the character behind the nickname")
 T.is_nil(LH.WinnersOf("|Hitem:9|h[New]|h")["Nia"], "RCLootCouncil gets no nickname to look up")
 do

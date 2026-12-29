@@ -541,7 +541,9 @@ local WINNER_FIELDS = {
 -- winner is the name on screen, player the full name for the export and RCLootCouncil.
 local function WinnerPart(state, id, guid, reason)
     local panel, windows = KART.LCPanel, KART.LCWindows
-    local facts = state and panel and panel.Facts and panel.Facts(state, id, guid) or {}
+    -- The award is not on the wire yet. An error in here must not keep it off.
+    local ok, facts = KAUtil.CallReported(state and panel and panel.Facts, state, id, guid)
+    if not ok then facts = {} end
     local number = FixedNumber(reason)
     return {
         winner = LC.PersonName(guid),

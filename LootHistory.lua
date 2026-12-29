@@ -111,6 +111,8 @@ function LH.EncodeRow(row)
         local v = values[i]
         parts[i] = v == nil and "" or tostring(v)
     end
+    -- Only a council row has it. A row from RCLootCouncil keeps its old form.
+    if row.player then parts[#parts + 1] = row.player end
     return table.concat(parts, SEP)
 end
 
@@ -146,6 +148,7 @@ function LH.DecodeRow(payload)
         dateStr = EmptyToNil(parts[24]),
         timeStr = EmptyToNil(parts[25]),
         instanceLabel = EmptyToNil(parts[26]),
+        player = EmptyToNil(parts[27]),
     }
 end
 

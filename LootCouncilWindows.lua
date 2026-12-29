@@ -819,11 +819,8 @@ function LCWindows.Reopen()
     local lc, test = KART.LC, KART.LCTest
     if not (lc and lc.ViewOn and lc.ViewOn()) or test and test.Active and test.Active() then return end
     local vote, panel, trade = KART.LCVote, KART.LCPanel, KART.LCTrade
-    local state = lc.State()
     if vote and vote.OwesAnswer and vote.OwesAnswer() then vote.Show() end
-    if panel and panel.Show and state and not state.closed and lc.MayViewPanel(state, UnitGUID("player")) then
-        panel.Show()
-    end
+    if panel and panel.Pending and panel.Pending() then panel.Show() end
     if trade and trade.Waiting and trade.Waiting() then trade.Show() end
 end
 

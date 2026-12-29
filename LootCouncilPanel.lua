@@ -212,6 +212,8 @@ local function DropsPending()
     return AmWriter(state) or InCouncil(state) and OpenDropCount(state) > 0
 end
 
+Panel.Pending = DropsPending
+
 -- ===== Text columns =====
 
 -- The session's answer texts, as the vote window shows them.

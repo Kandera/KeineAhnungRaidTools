@@ -2142,7 +2142,7 @@ local function ClaimRow(state, rows, link, claimed, partner, noted, other)
 end
 
 -- The winner's side of a finished trade. The partner's trade slots are not read: that can
--- block the trade (RCOwed.lua). The item is in the own bags a moment later.
+-- block the trade (RCOwed.lua). The item is in the own bags a moment later, so this looks twice.
 local function NoteReceived(holder)
     local state = State()
     if not SessionLive(state) then return end
@@ -2189,7 +2189,11 @@ local function FinishTrade()
     ClearStagger()
     ShownRefresh()
     if marked > 0 and LCTrade.OpenCount() == 0 then ArmClose() end
-    if partner then C_Timer.After(1, function() NoteReceived(partner) end) end
+    if partner then
+        for _, delay in ipairs({ 1, 4 }) do
+            C_Timer.After(delay, function() NoteReceived(partner) end)
+        end
+    end
 end
 
 -- A secret message throws on ==. ReadableString returns nil for one.
