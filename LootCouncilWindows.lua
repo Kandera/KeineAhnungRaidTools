@@ -439,7 +439,10 @@ function LCWindows.Metrics()
     local subH = math.max(11, lineH - 2)
     local headerH = math.max(34, lineH + 18)
     local btnH = math.max(24, btnLineH + 10)
+    -- Column widths are drawn for the default content font of 12 and grow with it.
+    local _, size = sampleLabel:GetFont()
     local m = {
+        grow = math.max(1, (tonumber(size) or 12) / 12),
         lineH = lineH,
         subH = subH,
         btnLineH = btnLineH,

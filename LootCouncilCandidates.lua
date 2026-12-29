@@ -214,7 +214,7 @@ local function Widths(rows, m)
     local widths, total = {}, 0
     for _, col in ipairs(COLS) do
         if col.key ~= "wish" or wished then
-            widths[col.key] = math.floor(col.w * math.max(1, m.lineH / 15))
+            widths[col.key] = math.floor(col.w * m.grow)
             total = total + widths[col.key]
         end
     end

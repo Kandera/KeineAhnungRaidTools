@@ -46,8 +46,8 @@ local PIXEL = {
     edgeFile = "Interface\\Buttons\\WHITE8X8",
     edgeSize = 1,
 }
--- 118+96+98+112+46+34+42+46 = 592. The hidden hold column is not in that sum,
--- nor is the wish: with it the table and the window are wishW wider.
+-- Widths at the default font. Together they are 592, and 100 more with the wish, which
+-- Refresh turns on.
 local COLS = {
     { key = "name", w = 118, align = "LEFT", sort = true, label = "LC_COL_NAME" },
     { key = "answer", w = 96, align = "LEFT", sort = true, label = "LC_COL_ANSWER" },
@@ -60,21 +60,20 @@ local COLS = {
     { key = "mine", w = 46, align = "CENTER", sort = false, label = "LC_COL_MINE" },
 }
 local COL_W, COL_X = {}, {}
-local wishW = 0
+local wishOn = false
 
--- Refresh decides whether the wish column shows. Layout only reads the result.
-local function SetWishColumn(on)
+-- Returns the width of the table.
+local function FitColumns(grow)
     local x = 0
     for i = 1, #COLS do
         local col = COLS[i]
-        COL_W[col.key] = col.w
+        COL_W[col.key] = math.floor(col.w * grow)
         COL_X[col.key] = x
-        if col.key ~= "wish" or on then x = x + col.w end
+        if col.key ~= "wish" or wishOn then x = x + COL_W[col.key] end
     end
-    wishW = on and COL_W.wish or 0
-    if not on and sortKey == "wish" then sortKey, sortDir = "answer", 1 end
+    return x
 end
-SetWishColumn(false)
+FitColumns(1)
 
 -- math.floor is Core/Lua/math.lua:134. Six pixels is one harness character.
 local NOTE_CAP = math.floor(COL_W.note / 6)
@@ -335,7 +334,7 @@ end
 
 -- nil while the column is off.
 local function WishOf(state, dropKey, guid)
-    if wishW == 0 then return nil end
+    if not wishOn then return nil end
     return KART.LCWishlist.Find(state, dropKey, guid)
 end
 
@@ -694,11 +693,19 @@ end
 
 -- ===== Metrics =====
 -- LCWindows measures a set font as size + 2. Content 13 is lineH 15.
--- The wide panel is the 20px step, when headerH reaches 40.
+-- The tall panel is the 20px step, when headerH reaches 40. The width grows with the
+-- font, as far as the screen has room right of the loot window.
 
 local function Metrics()
     local m = LCWindows.Metrics()
-    m.panelW = 840 + wishW
+    -- The drop list, and what is left beside the list and the columns.
+    local rail, rest = 188, 60
+    local design = rail + rest + FitColumns(1)
+    local room = UIParent:GetWidth() / 2 - frame._lcDefX - 12
+    m.grow = math.max(1, math.min(m.grow, room / design))
+    m.railW = math.floor(rail * m.grow)
+    m.tableW = FitColumns(m.grow)
+    m.panelW = m.railW + rest + m.tableW
     m.panelH = (m.headerH >= 40) and 600 or 560
     local minW = LCWindows.MinWidth(frame, m)
     if type(minW) ~= "number" or minW < 1 then
@@ -1787,11 +1794,11 @@ local function PlaceGear(btn, m)
         local level = btn.gearLevels[i]
         local ilvl = known and btn.gearIlvl[i]
         if ilvl and icon and level then
-            local x = COL_X.gear + (i - 1) * 56
+            local x = COL_X.gear + (i - 1) * math.floor(COL_W.gear / 2)
             icon:SetSize(20, 20)
             Anchor(icon, "LEFT", btn, "LEFT", x, 0)
             icon:Show()
-            level:SetSize(32, m.lineH)
+            level:SetSize(math.floor(COL_W.gear / 2) - 24, m.lineH)
             Anchor(level, "LEFT", btn, "LEFT", x + 23, 0)
             level:Show()
         else
@@ -1813,13 +1820,13 @@ local function FitRow(btn, m)
         local col = COLS[i]
         local fs = cols[col.key]
         if fs then
-            fs:SetSize(col.w - 8, m.lineH)
+            fs:SetSize(COL_W[col.key] - 8, m.lineH)
             Anchor(fs, "LEFT", btn, "LEFT", COL_X[col.key] + 4, 0)
         end
     end
     -- The hit frame takes the mouse, so it goes with the text.
-    cols.wish:SetShown(wishW > 0)
-    cols.wish.tipHit:SetShown(wishW > 0)
+    cols.wish:SetShown(wishOn)
+    cols.wish.tipHit:SetShown(wishOn)
     local chip = btn.mine
     if chip then
         Anchor(chip, "LEFT", btn, "LEFT", COL_X.mine + 5, 0)
@@ -1827,7 +1834,7 @@ local function FitRow(btn, m)
         if chip.text and chip.text.GetStringHeight then sh = chip.text:GetStringHeight() end
         local h = math.max(20, sh + 6)
         if h > m.rowH - 2 then h = m.rowH - 2 end
-        chip:SetSize(36, h)
+        chip:SetSize(COL_W.mine - 10, h)
     end
     PlaceGear(btn, m)
 end
@@ -1839,12 +1846,12 @@ local function RelayoutRows(m)
         if btn:IsShown() then
             n = n + 1
             Anchor(btn, "TOPLEFT", scrollChild, "TOPLEFT", 0, -(n - 1) * m.rowH)
-            btn:SetSize(592 + wishW, m.rowH)
+            btn:SetSize(m.tableW, m.rowH)
             if btn.bar then btn.bar:SetHeight(m.rowH) end
             FitRow(btn, m)
         end
     end
-    scrollChild:SetWidth(592 + wishW)
+    scrollChild:SetWidth(m.tableW)
     local content = n * m.rowH
     if content < 1 then content = 1 end
     tableScroll:UpdateScrollVisibility(content)
@@ -1854,7 +1861,7 @@ local function PlaceDropText(btn, m)
     local block = m.lineH + 2 + m.subH
     local pad = (m.dropRowH - block) / 2
     if pad < 2 then pad = 2 end
-    local textW = 162 - 46 - 6
+    local textW = m.railW - 26 - 46 - 6
     btn.label:SetSize(textW, m.lineH)
     Anchor(btn.label, "TOPLEFT", btn, "TOPLEFT", 46, -pad)
     btn.status:SetSize(textW, m.subH)
@@ -1869,12 +1876,12 @@ local function RelayoutDrops(m)
         if btn:IsShown() then
             n = n + 1
             Anchor(btn, "TOPLEFT", dropChild, "TOPLEFT", 0, -(n - 1) * step)
-            btn:SetSize(162, m.dropRowH)
+            btn:SetSize(m.railW - 26, m.dropRowH)
             if btn.bar then btn.bar:SetHeight(m.dropRowH) end
             PlaceDropText(btn, m)
         end
     end
-    dropChild:SetWidth(162)
+    dropChild:SetWidth(m.railW - 26)
     local content = n * step
     if content < 1 then content = 1 end
     dropScroll:UpdateScrollVisibility(content)
@@ -2031,9 +2038,10 @@ local function PlaceColumns(m)
         local col = COLS[i]
         local btn = headByKey[col.key]
         Anchor(btn, "TOPLEFT", tableHead, "TOPLEFT", 8 + COL_X[col.key], 0)
-        btn:SetSize(col.w, m.tableHeadH)
+        btn:SetSize(COL_W[col.key], m.tableHeadH)
+        btn.label:SetWidth(COL_W[col.key] - 8)
     end
-    headByKey.wish:SetShown(wishW > 0)
+    headByKey.wish:SetShown(wishOn)
 end
 
 local function PlaceDropHead(m)
@@ -2042,7 +2050,7 @@ local function PlaceDropHead(m)
     dropHeadIcon:SetSize(36, 36)
     Anchor(dropHeadStatus, "RIGHT", dropHead, "RIGHT", -10, 0)
     local statusW = dropHeadStatus:IsShown() and (dropHeadStatus:GetWidth() or 0) or 0
-    local nameW = 618 + wishW - 10 - 36 - 10 - statusW - 20
+    local nameW = m.tableW + 26 - 10 - 36 - 10 - statusW - 20
     if nameW < 1 then nameW = 1 end
     dropHeadName:SetSize(nameW, m.lineH)
     Anchor(dropHeadName, "TOPLEFT", dropHeadIcon, "TOPRIGHT", 10, -2)
@@ -2087,24 +2095,24 @@ local function PlaceNormal(m)
     local railH = m.panelH - top - m.actionBarH - 10
     if railH < 1 then railH = 1 end
     Anchor(dropRail, "TOPLEFT", frame, "TOPLEFT", 12, -top)
-    dropRail:SetSize(188, railH)
+    dropRail:SetSize(m.railW, railH)
     Anchor(dropRailTitle, "TOPLEFT", dropRail, "TOPLEFT", 8, -6)
-    dropRailTitle:SetSize(172, m.lineH)
+    dropRailTitle:SetSize(m.railW - 16, m.lineH)
     local titleH = 6 + m.lineH + 4
     Anchor(dropScroll, "TOPLEFT", dropRail, "TOPLEFT", 4, -titleH)
-    dropScroll:SetSize(180, math.max(railH - titleH - 4, 1))
+    dropScroll:SetSize(m.railW - 8, math.max(railH - titleH - 4, 1))
     Anchor(dropHead, "TOPLEFT", dropRail, "TOPRIGHT", 10, 0)
-    dropHead:SetSize(618 + wishW, m.dropHeadH)
+    dropHead:SetSize(m.tableW + 26, m.dropHeadH)
     PlaceDropHead(m)
     local tableH = railH - m.dropHeadH - 8
     if tableH < 1 then tableH = 1 end
     Anchor(tableCard, "TOPLEFT", dropHead, "BOTTOMLEFT", 0, -8)
-    tableCard:SetSize(618 + wishW, tableH)
+    tableCard:SetSize(m.tableW + 26, tableH)
     Anchor(tableHead, "TOPLEFT", tableCard, "TOPLEFT", 0, 0)
-    tableHead:SetSize(618 + wishW, m.tableHeadH)
+    tableHead:SetSize(m.tableW + 26, m.tableHeadH)
     PlaceColumns(m)
     Anchor(tableScroll, "TOPLEFT", tableCard, "TOPLEFT", 8, -m.tableHeadH)
-    tableScroll:SetSize(606 + wishW, math.max(tableH - m.tableHeadH - 4, 1))
+    tableScroll:SetSize(m.tableW + 14, math.max(tableH - m.tableHeadH - 4, 1))
     PlaceActions(m)
     PlaceHint(m)
     LCWindows.SetEscape(frame, true)
@@ -2350,7 +2358,8 @@ function Panel.Refresh()
     frame.minimized = LCWindows.Minimized(frame)
     local state = State()
     EnsurePick(state)
-    SetWishColumn(KART.LCWishlist and KART.LCWishlist.Any(state))
+    wishOn = KART.LCWishlist and KART.LCWishlist.Any(state) and true or false
+    if not wishOn and sortKey == "wish" then sortKey, sortDir = "answer", 1 end
     if body then body:SetText(BodyLine(state)) end
     local keys = PaintDrops(state)
     dropRailTitle:SetText(string.format(Text("LC_PANEL_DROPS"), #keys))
