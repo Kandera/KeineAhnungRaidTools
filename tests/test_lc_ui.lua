@@ -2479,6 +2479,7 @@ local ok, err = xpcall(function()
         end
         T.eq(named, true, "a card shows the chosen upgrade")
         local window = alric.KART.LCVote.Window()
+        T.eq(window.title:GetText(), "Loot", "the vote window is titled Loot")
         T.eq(window.close.tooltipText, en.LC_TIP_VOTE_MIN,
             "close says it will minimize while answers are missing")
         window.close:GetScript("OnClick")(window)

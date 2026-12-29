@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **KART loot council as an alternative to RCLootCouncil.** The Loot tab shows KART, RC, or OFF. The raid leader prepares the sheet alone and sends it in the raid. After a boss kill in a guild raid the session opens by itself. `/kart loot` opens one from the raid leader's bags.
 - **Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing.
-- **Council vote window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning.
+- **Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning.
 - **Council trade window.** A trade with the winner fills the Blizzard window. An item you still have to hand over stays there for four hours, also after a reload.
 - **Council rules on the sheet.** Announce awards in raid chat, show the window to all raiders, let all raiders vote, allow several votes per item. All off by default.
 - **Loot settings have their own tab.** The council switch, the answer buttons, the trade reminder, and a loot history button.
