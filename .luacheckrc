@@ -59,6 +59,7 @@ globals = {
     -- SavedVariables
     "KART_Settings", "KART_Profiles", "KART_PlayerCache", "KART_RCOwed",
     "KART_LootHistory", "KART_LootHistoryEpoch", "KART_LootHistoryDeleted",
+    "KART_LCCandidates",
     "KART_LCSession", "KART_Probe",
     "KART_CLIENT_FOREVER",
     -- Named frames created by the addon and reached through _G
@@ -81,7 +82,7 @@ read_globals = {
     "TooltipComparisonManager", "GameTooltip_SuppressAutomaticCompareItem",
     "InCombatLockdown", "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
     "IsMouseButtonDown",
-    "IsModifiedClick", "HandleModifiedItemClick",
+    "IsModifiedClick", "IsModifierKeyDown", "HandleModifiedItemClick",
     "tInsertUnique", "tDeleteItem", "tIndexOf",
     "C_ClassColor", "GetClassColor", "GetClassColorObj",
     "ChatEdit_InsertLink",

@@ -76,6 +76,19 @@ function LH.EnsureStore()
     return KART_LootHistory, epoch
 end
 
+-- Who else answered for an item, by the row's id. Its own saved table: the
+-- Companion reads KART_LootHistory out of the file, so the rows stay as they are.
+function LH.CandidateStore()
+    if type(KART_LCCandidates) ~= "table" then KART_LCCandidates = {} end
+    return KART_LCCandidates
+end
+
+-- Every row leaves the history through here, and its candidates go with it.
+function LH.RemoveAt(i)
+    local row = table.remove(KART_LootHistory, i)
+    if row and row.id then LH.CandidateStore()[row.id] = nil end
+end
+
 -- A clear stores its server time as the epoch. An award from before it stays
 -- out, also when the session log or a gap reply brings it again. The first
 -- epoch is 1, and no award time is that low.
@@ -143,7 +156,7 @@ local function Trim()
             local t = KART_LootHistory[i].time or 0
             if t < oldestTime then oldest, oldestTime = i, t end
         end
-        table.remove(KART_LootHistory, oldest)
+        LH.RemoveAt(oldest)
     end
 end
 
@@ -506,7 +519,7 @@ function LH.Forget(id)
     LH.DeletedIds()[id] = true
     LH.EnsureStore()
     for i = #KART_LootHistory, 1, -1 do
-        if KART_LootHistory[i].id == id then table.remove(KART_LootHistory, i) end
+        if KART_LootHistory[i].id == id then LH.RemoveAt(i) end
     end
     if LH.RelayoutIfShown then LH.RelayoutIfShown() end
 end
