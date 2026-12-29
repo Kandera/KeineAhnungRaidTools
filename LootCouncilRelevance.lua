@@ -80,18 +80,9 @@ function Rel.CouncilCouldTakeRoll(rollID)
     return Rel.CouncilLink(Rel.RollLink(rollID))
 end
 
--- The documentation names the kinds of a requirement, but no field on the line, and a
--- missing level or profession is refused the same way. Only the text tells the class line.
-local function IsClassLine(text)
-    text = KAUtil.ReadableString(text)
-    if not text or type(ITEM_CLASSES_ALLOWED) ~= "string" then return false end
-    -- "Classes: %s", in some locales "%1$s".
-    local head, tail = ITEM_CLASSES_ALLOWED:match("^(.-)%%[%d$]*s(.*)$")
-    if not head or head .. tail == "" then return false end
-    return text:find(head, 1, true) ~= nil and text:find(tail, 1, true) ~= nil
-end
-
 -- Does the tooltip refuse this item to the own character? Only a readable false counts.
+-- Of the requirement lines only the class line counts: a missing level or profession is
+-- refused the same way.
 -- typed: the item is a weapon or a shield. Anything else has no type to refuse, and a
 -- recipe shows the slot line of the item it makes.
 local function TooltipRefuses(itemID, typed)
@@ -102,7 +93,8 @@ local function TooltipRefuses(itemID, typed)
         local accepts
         if typed and kind == kinds.EquipSlot then
             accepts = line.isValidItemType
-        elseif kind == kinds.UsageRequirement and IsClassLine(line.leftText) then
+        elseif kind == kinds.UsageRequirement and not KAUtil.IsSecret(line.requirementType)
+            and line.requirementType == Enum.TooltipDataUsageRequirementType.RaceClass then
             accepts = line.usable
         end
         if not KAUtil.IsSecret(accepts) and accepts == false then return true end

@@ -2468,8 +2468,8 @@ function _G.C_Secrets.ShouldAurasBeSecret()
     return not not KARTTEST.aurasSecret
 end
 
-_G.ITEM_CLASSES_ALLOWED = "Classes: %s"
 _G.Enum.TooltipDataLineType = { EquipSlot = 21, UsageRequirement = 43 }
+_G.Enum.TooltipDataUsageRequirementType = { RaceClass = 0, Skill = 2, Level = 5 }
 
 -- What Blizzard says about a Bind-on-Pickup item's remaining trade window, which it says in the
 -- TOOLTIP and as localized text -- there is no API that answers it as a number. KART reads it to
@@ -2561,22 +2561,21 @@ _G.C_TooltipInfo = {
                 isValidItemType = not it.cannotEquip[class],
             }
         end
-        for text, usable in pairs(it.requires or {}) do
+        for kind, usable in pairs(it.requires or {}) do
             lines[#lines + 1] = {
-                type = Enum.TooltipDataLineType.UsageRequirement, leftText = text, usable = usable,
+                type = Enum.TooltipDataLineType.UsageRequirement, leftText = "Requires " .. kind,
+                usable = usable, requirementType = Enum.TooltipDataUsageRequirementType[kind],
             }
         end
         if it.classesAllowed then
-            -- Several locales write the insertion positionally ("%1$s"), which string.format cannot
-            -- take. The addon reads the raw global, which is the point of the exercise.
-            local fmt = (_G.ITEM_CLASSES_ALLOWED:gsub("%%%d+%$s", "%%s"))
             local usable = false
             for _, name in ipairs(it.classesAllowed) do
                 if name:gsub(" ", ""):upper() == class then usable = true end
             end
             lines[#lines + 1] = {
                 type = Enum.TooltipDataLineType.UsageRequirement, usable = usable,
-                leftText = string.format(fmt, table.concat(it.classesAllowed, ", ")),
+                requirementType = Enum.TooltipDataUsageRequirementType.RaceClass,
+                leftText = "Classes: " .. table.concat(it.classesAllowed, ", "),
             }
         end
         return { lines = lines }
