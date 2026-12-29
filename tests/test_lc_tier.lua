@@ -9,9 +9,9 @@ local SET, OTHER_CLASS, OLD_SET = 2057, 2058, 1980
 local CURIO, SHOULDER_TOKEN, HEAD_TOKEN = 270909, 270923, 270915
 local HEAD, SHOULDER, CHEST, LEGS, HANDS = 271528, 271526, 271531, 271527, 271529
 local WISHED_HEAD = 271438
--- Season 1 pieces, a plain helm, and two pieces the client does not know yet.
+-- Season 1 pieces, a plain helm, and three pieces the client does not know yet.
 local OLD_TOKEN, OLD = 249347, { 249951, 249952, 249953 }
-local PLAIN, LATE, LATE_WISH = 268229, 271600, 271601
+local PLAIN, LATE, LATE_TOO, LATE_WISH = 268229, 271600, 271602, 271601
 
 local prevItems, prevPending = KARTTEST.items, KARTTEST.pendingItemLoads
 KARTTEST.items, KARTTEST.pendingItemLoads = {}, {}
@@ -29,8 +29,9 @@ add(WISHED_HEAD, "INVTYPE_HEAD", OTHER_CLASS)
 add(OLD[1], "INVTYPE_SHOULDER", OLD_SET)
 add(OLD[2], "INVTYPE_LEGS", OLD_SET)
 add(OLD[3], "INVTYPE_HAND", OLD_SET)
-add(PLAIN, "INVTYPE_HEAD")
+add(PLAIN, "INVTYPE_HEAD", 0)
 add(LATE, "INVTYPE_SHOULDER", SET, false)
+add(LATE_TOO, "INVTYPE_HAND", SET, false)
 add(LATE_WISH, "INVTYPE_HEAD", SET, false)
 
 local sim = RaidSim.New({ { name = "Alric", rank = 2, class = "MAGE" } }, {
@@ -110,6 +111,7 @@ local ok, err = xpcall(function()
     T.eq(hint(SHOULDER_TOKEN, { [1] = HEAD }), 2, "a token brings one to two")
     T.eq(hint(HEAD_TOKEN, three), 4, "a token brings three to four")
     T.is_nil(hint(SHOULDER_TOKEN, three), "its slot is taken")
+    T.eq(hint(SHOULDER_TOKEN, { [1] = HEAD, [3] = OLD[1] }), 2, "an old piece leaves its slot free")
     T.eq(hint(CURIO, three), 4, "a token for every slot needs one free slot")
     T.eq(hint(CURIO, one), 2, "also for the second piece")
     T.is_nil(hint(CURIO, two), "but not for the third")
@@ -132,14 +134,16 @@ local ok, err = xpcall(function()
     end)
 
     -- ===== Not loaded yet =======
-    local late = { [3] = LATE, [7] = LEGS, [10] = HANDS }
+    local late = { [3] = LATE, [7] = LEGS, [10] = LATE_TOO }
     T.is_nil(count(late), "an unknown piece leaves the number open")
     T.is_nil(hint(HEAD, late), "and gives no hint")
     T.eq(#(KARTTEST.pendingItemLoads[LATE] or {}), 1, "the client is asked for it once")
-    KARTTEST.items[LATE].cached = true
-    for _, row in ipairs(KARTTEST.pendingItemLoads[LATE]) do RaidSim.As(alric, row.fn) end
+    for _, id in ipairs({ LATE, LATE_TOO }) do
+        KARTTEST.items[id].cached = true
+        for _, row in ipairs(KARTTEST.pendingItemLoads[id]) do RaidSim.As(alric, row.fn) end
+    end
     KARTTEST.AdvanceTime(0.1)
-    T.eq(refreshes, 1, "the panel repaints once")
+    T.eq(refreshes, 1, "two pieces that arrive together repaint the panel once")
     T.eq(count(late), 3, "then the piece counts")
     T.eq(hint(HEAD, late), 4, "and so does the hint")
     T.is_nil(count({ [3] = 999999 }), "an id that is no item stays open")

@@ -1307,7 +1307,8 @@ local ok, err = xpcall(function()
         -- The player's own head and chest are lent to the other placeholders.
         KARTTEST.AddItem({ id = 271440, name = "Own chest", classID = 4, subclassID = 4,
             equipLoc = "INVTYPE_CHEST", bind = 1, quality = 4, ilvl = 200, setID = 2055 })
-        local chest = KARTTEST.inventory[5]
+        local head, chest = KARTTEST.inventory[1], KARTTEST.inventory[5]
+        KARTTEST.inventory[1] = HELM
         KARTTEST.inventory[5] = KARTTEST.items[271440].link
         start()
         KARTTEST.AdvanceTime(8)
@@ -1316,7 +1317,9 @@ local ok, err = xpcall(function()
             panel.Refresh()
         end)
         T.eq(panel.CandidateRow(RAIDER).cols.tier:GetText(), "1>2", "the player's own tier does not hide the hint")
-        KARTTEST.inventory[5] = chest
+        T.truthy(bramor.KART.LC.State().loadouts[me].tier[1], "the player also wears an older helm")
+        T.eq(panel.CandidateRow(me).cols.tier:GetText(), "1/5", "which is no piece of the newer set")
+        KARTTEST.inventory[1], KARTTEST.inventory[5] = head, chest
 
         local guids = {}
         bramor.env.WowUtilsAPI = {
