@@ -87,7 +87,13 @@ end
 nsProto.RegisterCloseButtonText = appender("closeButtonTexts")
 nsProto.RegisterSliderThumb     = appender("sliderThumbs")
 nsProto.RegisterCheckVisual     = appender("checkVisuals")
-nsProto.RegisterAccentLine      = appender("accentLines")
+-- Same contract as RegisterLabel: a window built later has its line at once.
+local registerAccentLine = appender("accentLines")
+function nsProto:RegisterAccentLine(line)
+    registerAccentLine(self, line)
+    local r, g, b = self:AccentColor()
+    line:SetColorTexture(r, g, b, 0.6)
+end
 nsProto.RegisterTabButton       = appender("tabButtons")
 nsProto.RegisterToggleCheckbox  = appender("toggleCheckboxes")
 

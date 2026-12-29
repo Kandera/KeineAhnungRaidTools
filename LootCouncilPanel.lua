@@ -1469,7 +1469,8 @@ local function DropStatus(state, dropKey)
     return Text("LC_PANEL_OPEN") .. " · " .. string.format(Text("LC_PANEL_ANSWERS"), DropAnswerCount(state, dropKey))
 end
 
--- Slot name, item level, holder, clock. A missing piece is a dash, never a guess.
+-- Slot name, item level, holder, clock. A missing piece is a dash, never a guess. The
+-- client's slot name is empty for an item that is not worn, such as a token: no slot then.
 local function MetaLine(state, dropKey)
     local bits = {}
     local drop = state and state.drops and state.drops[dropKey]
@@ -1479,7 +1480,7 @@ local function MetaLine(state, dropKey)
     end
     if type(equip) == "string" and equip ~= "" then
         local global = _G[equip]
-        bits[#bits + 1] = type(global) == "string" and global or equip
+        if global ~= "" then bits[#bits + 1] = type(global) == "string" and global or equip end
     else
         bits[#bits + 1] = Text("LC_DASH")
     end
@@ -2404,6 +2405,10 @@ end
 
 function Panel.DropButton(dropKey)
     return dropByKey[dropKey]
+end
+
+function Panel.DropMeta()
+    return dropHeadMeta:GetText()
 end
 
 function Panel.IsShown()

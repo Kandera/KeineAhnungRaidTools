@@ -9,6 +9,7 @@ local VESTMENT = 268235
 local CINCTURE = 268216
 local CLEAVER = 268208
 local SKULL = 268229
+_G.INVTYPE_NON_EQUIP_IGNORE = ""
 local CURIO = 270909
 local HELM = "|cnIQ4:|Hitem:268229::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Skullguard of the Risen Sacrifice]|h|r"
 local BELT = "|cnIQ4:|Hitem:211999::::::::90:250::1:1:1::::::|h[Spare Belt]|h|r"
@@ -72,7 +73,8 @@ local function seed()
             equipLoc = equipLoc, bind = 1, quality = 4, ilvl = 200, setID = setID,
         })
     end
-    add(CURIO, "Slumbering Coil Curio", 15, 0, "",
+    -- The live client names no slot for it: the global string is empty.
+    add(CURIO, "Slumbering Coil Curio", 15, 0, "INVTYPE_NON_EQUIP_IGNORE",
         "|cnIQ4:|Hitem:270909::::::::90:250::6:2:13707:13335:1:28:7359:::::|h[Slumbering Coil Curio]|h|r")
     -- Three pieces of one real set.
     add(271526, "Shoulders", 4, 2, "INVTYPE_SHOULDER", "item:271526", 2057)
@@ -527,6 +529,7 @@ local ok, err = xpcall(function()
         T.eq(cell:GetText(), "1>2", "the curio completes the 2-set of the first placeholder")
         T.eq(green(cell), true, "the cell stands out")
         T.eq(#tip, 6, "the tooltip has one more line")
+        T.eq(panel.DropMeta():find("ilvl", 1, true), 1, "an item without a slot starts with its level")
         T.eq(tip[1].text, string.format(L.LC_TIER_COMPLETES, 2), "which says so")
         cell, tip = tier(second)
         T.eq(cell:GetText(), "3>4", "and the 4-set of the second one")
