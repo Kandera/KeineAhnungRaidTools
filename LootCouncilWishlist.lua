@@ -6,6 +6,7 @@ if KART.IS_FOREVER then return end
 
 KART.LCWishlist = KART.LCWishlist or {}
 local Wishlist = KART.LCWishlist
+local Tier = KART.LCTier
 local KAUtil = LibStub("KAUtil-1.0")
 
 -- Enum.ItemCreationContext (Enum.lua:5175) to the raid's DifficultyID. The
@@ -87,12 +88,21 @@ local function Read(candidate, itemID, difficulty)
             end
         end
     end
+    -- So does the season's tier set, without a sim. A piece the client does not
+    -- know yet leaves the result open.
+    local open = false
+    for _, wish in pairs(candidate.wishes) do
+        local id = Tab(wish).itemId
+        local fromToken = Tier.FromToken(id, itemID)
+        if fromToken then pieces[id] = true end
+        if fromToken == nil then open = true end
+    end
     local wish, rank = BestWish(candidate.wishes, { [itemID] = true }, difficulty)
     if not wish then wish, rank = BestWish(candidate.wishes, pieces, difficulty) end
     if wish then
         hit.label, hit.rank, hit.note = wish.priority, rank, KAUtil.ReadableString(wish.note)
     end
-    return (hit.label or hit.gain) and hit or false
+    return (hit.label or hit.gain) and hit or false, open
 end
 
 local function Enter(state)
@@ -125,8 +135,9 @@ function Wishlist.Find(state, dropKey, guid)
     found[dropKey] = found[dropKey] or {}
     local hit = found[dropKey][guid]
     if hit == nil then
-        hit = Read(Candidate(guid), drop.itemID, difficulty)
-        found[dropKey][guid] = hit
+        local open
+        hit, open = Read(Candidate(guid), drop.itemID, difficulty)
+        if not open then found[dropKey][guid] = hit end
     end
     return hit or nil
 end

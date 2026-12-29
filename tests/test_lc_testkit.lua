@@ -24,6 +24,7 @@ local FILES = {
     "LootCouncilLoot.lua",
     "LootCouncilBags.lua",
     "LootCouncilVote.lua",
+    "LootCouncilTier.lua",
     "LootCouncilWishlist.lua",
     "LootCouncilPanel.lua",
     "LootCouncilProbe.lua",

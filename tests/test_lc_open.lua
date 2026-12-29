@@ -13,7 +13,7 @@ local sim = F.NewRaid({
     "LootCouncilSession.lua", "LootHistory.lua", "LootCouncilWindows.lua", "LootCouncilTrade.lua",
     "LootCouncilComms.lua", "LootCouncilRelevance.lua", "LootCouncilLoot.lua",
     "LootCouncilBags.lua", "LootCouncilVote.lua",
-    "LootCouncilPanel.lua", "LootCouncilTest.lua", "LootHistoryRC.lua",
+    "LootCouncilTier.lua", "LootCouncilPanel.lua", "LootCouncilTest.lua", "LootHistoryRC.lua",
 })
 local by = sim.byName
 

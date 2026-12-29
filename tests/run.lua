@@ -271,6 +271,7 @@ dofile("tests/test_lc_trade_carry.lua")
 dofile("tests/test_lc_switch.lua")
 dofile("tests/test_lc_replay.lua")
 dofile("tests/test_lc_testkit.lua")
+dofile("tests/test_lc_tier.lua")
 dofile("tests/test_kernpfad.lua")
 dofile("tests/test_nilload.lua")
 

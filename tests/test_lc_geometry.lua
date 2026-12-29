@@ -20,6 +20,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilLoot.lua",
     "LootCouncilBags.lua",
     "LootCouncilVote.lua",
+    "LootCouncilTier.lua",
     "LootCouncilWishlist.lua",
     "LootCouncilPanel.lua",
 })

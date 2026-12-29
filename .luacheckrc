@@ -131,7 +131,7 @@ read_globals = {
     "CheckInteractDistance", "InitiateTrade", "GetTradePlayerItemLink", "GetTradeTargetItemLink",
     "GetTradePlayerItemInfo", "ClickTradeButton", "ClearCursor", "CursorHasItem",
     "TradeFrame", "TradeFrameRecipientNameText", "TradeFrameTradeButton",
-    "TradeFrameCancelButton", "issecurevariable", "issecure", "GetMouseFoci", "RCLootCouncil",
+    "TradeFrameCancelButton", "issecurevariable", "issecure", "GetMouseFoci", "RCLootCouncil", "RCTokenTable",
     "ChatEdit_InsertLink",
     "LE_GAME_ERR_TRADE_COMPLETE", "ERR_TRADE_COMPLETE", "MAX_TRADE_ITEMS",
     "GameFontNormal",
