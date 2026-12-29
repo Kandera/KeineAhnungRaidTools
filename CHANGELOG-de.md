@@ -24,7 +24,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Nach dem Senden des Blatts sagt KART, welche Council-Namen nicht im Raid sind.** Eine Zeile im Chat des Raidleads.
 
 ### Geändert
-- **Die Loot-Historie nutzt den Council-Rahmen.** Sie minimiert auf einen Zähler, wächst mit größerer Schrift und zeigt BonusLoot, PersoLoot und No Reason.
+- **Die Loot-Historie nutzt den Council-Rahmen.** Sie minimiert auf einen Zähler, wächst mit größerer Schrift und zeigt BonusLoot, PersoLoot und No Reason. Auf dem KART-Weg zeigt ein Klick auf eine Zeile Lead und Council alle Bewerber.
 - **Das Pausenfenster schließt, sobald ein Pull startet.** Am Ende spielt es einen Ton, und ein Reload behält die Restzeit.
 - **Ein Raid-Pull setzt die Notizliste für den ganzen Raid auf diesen Boss.** Nur Normal, Heroisch und Mythisch. Ein ausgelassener Boss bleibt ausgelassen.
 - **Außerhalb des Raids nutzt die Notizliste die Raid-Schwierigkeit der Gruppe.**

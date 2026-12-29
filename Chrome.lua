@@ -208,7 +208,7 @@ KART.InGameChangelog = {
             "**Co-Tank can blink \"NO AGGRO\".** Off until you turn it on. Place it in Edit Mode.",
             "**The Co-Tank preview can show a secret health bar.**",
             "**The buff check shows how many raiders are without flask or food.** The number stands beside the title.",
-            "**Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason.",
+            "**Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason. On the KART path a click on a row shows the lead and the council all candidates.",
             "**The break window closes when a pull starts.** It plays a sound at the end, and a reload keeps the time that is left.",
             "**A raid pull moves the note list to that boss for the whole raid.** Normal, Heroic and Mythic only. A skipped boss stays skipped.",
             "**Outside the raid, the note list uses the group's raid difficulty.**",

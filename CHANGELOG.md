@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **After sending the sheet, KART says which council names are not in the raid.** One line in the raid leader's chat.
 
 ### Changed
-- **Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason.
+- **Loot history uses the council frame.** It minimizes to a count, grows with a larger font, and shows BonusLoot, PersoLoot, and No Reason. On the KART path a click on a row shows the lead and the council all candidates.
 - **The break window closes when a pull starts.** It plays a sound at the end, and a reload keeps the time that is left.
 - **A raid pull moves the note list to that boss for the whole raid.** Normal, Heroic and Mythic only. A skipped boss stays skipped.
 - **Outside the raid, the note list uses the group's raid difficulty.**
