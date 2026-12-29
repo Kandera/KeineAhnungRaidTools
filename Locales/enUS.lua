@@ -720,6 +720,7 @@ KART.L_enUS = {
     LC_DASH = "—",
     LC_COL_NAME = "Name",
     LC_COL_ANSWER = "Answer",
+    LC_COL_WISH = "Wish",
     LC_COL_NOTE = "Note",
     LC_COL_GEAR = "Gear",
     LC_COL_TIER = "Tier",
@@ -761,6 +762,8 @@ KART.L_enUS = {
     LC_REASON_BANKING = "Banking",
     LC_REASON_NOTHING = "Nothing",
     LC_PANEL_ANSWER_BY = "Answer set by %s",
+    LC_WISH_SIM = "Sim: %+.2f%%",
+    LC_WISH_SIM_AGE = "Sim: %+.2f%%, %d d old",
     -- LC6d Trade
     LC_TRADE_OPEN = "%d open",
     LC_TRADE_DONE = "Done",

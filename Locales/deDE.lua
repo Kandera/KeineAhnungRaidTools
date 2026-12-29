@@ -720,6 +720,7 @@ KART.L_deDE = {
     LC_DASH = "—",
     LC_COL_NAME = "Name",
     LC_COL_ANSWER = "Antwort",
+    LC_COL_WISH = "Wunsch",
     LC_COL_NOTE = "Notiz",
     LC_COL_GEAR = "Gear",
     LC_COL_TIER = "Tier",
@@ -761,6 +762,8 @@ KART.L_deDE = {
     LC_REASON_BANKING = "Banking",
     LC_REASON_NOTHING = "Nichts",
     LC_PANEL_ANSWER_BY = "Antwort gesetzt von %s",
+    LC_WISH_SIM = "Sim: %+.2f%%",
+    LC_WISH_SIM_AGE = "Sim: %+.2f%%, %d T. alt",
     -- LC6d Trade
     LC_TRADE_OPEN = "%d offen",
     LC_TRADE_DONE = "Erledigt",

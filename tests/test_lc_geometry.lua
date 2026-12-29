@@ -20,6 +20,7 @@ local sim, bramor, merrit, alric = F.NewRaid({
     "LootCouncilLoot.lua",
     "LootCouncilBags.lua",
     "LootCouncilVote.lua",
+    "LootCouncilWishlist.lua",
     "LootCouncilPanel.lua",
 })
 local sinja = sim.byName.Sinja
@@ -875,7 +876,8 @@ local function awardGroups()
     end)
 end
 
-local function prepare(drops, raiders, grouped)
+-- context is the creation context of the links. 11 is no raid difficulty.
+local function prepare(drops, raiders, grouped, context)
     for _, client in ipairs(sim.clients) do
         client.KART.LC.Reset()
         client.env.KART_Settings.rcCouncilMembers = "Alric"
@@ -895,7 +897,7 @@ local function prepare(drops, raiders, grouped)
         list[n] = {
             itemID = id,
             copy = 1,
-            link = "|cff0070dd|Hitem:" .. id .. "::::::::80:250::11:1:1:::::|h[Item " .. n .. "]|h|r",
+            link = "|cff0070dd|Hitem:" .. id .. "::::::::80:250::" .. (context or 11) .. ":1:1:::::|h[Item " .. n .. "]|h|r",
         }
     end
     local raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }
@@ -907,6 +909,7 @@ local function prepare(drops, raiders, grouped)
     lastRaid = raid
     local sessionId = "geo-" .. drops
     if #raid > 5 then sessionId = sessionId .. "-r" .. #raid end
+    if context then sessionId = sessionId .. "-c" .. context end
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED",
@@ -1310,6 +1313,238 @@ local function proveWalker()
     T.eq(drawn > 200, true, "FitText without a height keeps the measured width (" .. tostring(drawn) .. ")")
     T.eq(textHits(collect(row)), 12, "FitText without a size is caught on every button it covers")
     host:Hide()
+end
+
+-- ===== Wish column =====
+-- WowUtilsAPI in the shape of wowutils 1.0.13: GetWishlist is keyed
+-- "difficulty-item", GetDroptimizers is specs[specId][simId].items[itemId][n].
+
+local function wish(itemId, difficultyId, priorityId, priority, note)
+    return { itemId = itemId, difficultyId = difficultyId, priorityId = priorityId,
+        priority = priority, note = note, equipmentSlot = 1, updated = 1 }
+end
+
+local function wowUtils(wishes, sims)
+    local calls = {}
+    alric.env.WowUtilsAPI = {
+        GetWishlist = function(guid)
+            calls[guid] = (calls[guid] or 0) + 1
+            local list = wishes[guid]
+            if not list then return nil end
+            local out = {}
+            for i = 1, #list do out[list[i].difficultyId .. "-" .. list[i].itemId] = list[i] end
+            return out, 0, 1
+        end,
+        GetDroptimizers = function(guid)
+            return sims and sims[guid] and { specs = { [62] = sims[guid] } } or nil, 0, 1
+        end,
+    }
+    return calls
+end
+
+-- The lookup alone, on a state of its own.
+local function wishLookup()
+    local find = alric.KART.LCWishlist.Find
+    local seq = 0
+    local function ask(id, link, guid)
+        seq = seq + 1
+        local state = {
+            sessionId = "wish-" .. seq, raid = { [ALRIC] = true },
+            drops = { d = { itemID = id, link = link } },
+        }
+        local hit
+        local fine, msg = pcall(RaidSim.As, alric, function()
+            state.any = alric.KART.LCWishlist.Any(state)
+            hit = find(state, "d", guid or ALRIC)
+        end)
+        T.eq(fine, true, "the wish lookup does not raise (" .. tostring(msg) .. ")")
+        return hit, state.any
+    end
+    local function link(id, context)
+        return "|cnIQ4:|Hitem:" .. id .. "::::::::90:250::" .. context .. ":1:13335:::::|h[X]|h|r"
+    end
+    -- Real links of a mythic kill (tests/fixtures/lc7a_evening.lua).
+    local token = "|cnIQ4:|Hitem:270909::::::::90:250::6:2:13707:13335:1:28:7359:::::|h[Slumbering Coil Curio]|h|r"
+    local cowl = "|cnIQ4:|Hitem:271874::::::::90:250::6:6:6652:13696:13662:13335:13848:13846:1:28:7359:::::|h[Cowl]|h|r"
+
+    wowUtils({ [ALRIC] = {
+        wish(271874, 16, 2, "Major Upgrade", "last slot"), wish(271874, 15, 1, "Best in Slot"),
+        wish(270909, 16, 3, "Sidegrade"), wish(271438, 16, 1, "Best in Slot"),
+        wish(500, 14, 4, "N"), wish(500, 17, 5, "L"), wish(500, 8, 1, "Key"),
+    } })
+    local hit, any = ask(271874, cowl)
+    T.eq(any, true, "a wish of a candidate is something to show")
+    T.eq(hit.label, "Major Upgrade", "the wish of the drop's difficulty counts")
+    T.eq(hit.rank, 2, "with its priority")
+    T.eq(hit.note, "last slot", "and its note")
+    T.eq(ask(271874, link(271874, 5)).label, "Best in Slot", "a heroic link finds the heroic wish")
+    T.eq(ask(500, link(500, 3)).label, "N", "context 3 is normal")
+    T.eq(ask(500, link(500, 4)).label, "L", "context 4 is raid finder")
+    T.is_nil(ask(500, link(500, 6)), "a wish at another difficulty does not count")
+    T.is_nil(ask(500, link(500, 11)), "a link outside the raid difficulties has no wish")
+    T.is_nil(ask(500, nil), "a drop without a link has no wish")
+    T.eq(ask(270909, token).label, "Sidegrade", "a wish for the token itself wins")
+
+    -- The sims name the token of a piece. A catalyst source is no token.
+    local function piece(source, gain)
+        return { gain = gain, difficultyId = 16, sourceItem = source }
+    end
+    local sims = { [ALRIC] = {
+        a = { baseline = 1000, simmedAt = 77, items = {
+            [271438] = { piece({ itemId = 270909 }, 10), piece({ itemId = 270909 }, 25) },
+            [271439] = { piece({ itemId = 600, catalyst = true }, 90) },
+            [500] = { { gain = 10, difficultyId = 16 }, { gain = 900, difficultyId = 15 } },
+        } },
+        b = { simmedAt = 88, items = { [500] = { { gainPercent = 3.5, difficultyId = 16 } } } },
+        c = { baseline = 0, items = { [501] = { { gain = 5, difficultyId = 16 } } } },
+    } }
+    wowUtils({ [ALRIC] = { wish(271438, 16, 1, "Best in Slot"), wish(271439, 16, 1, "Best in Slot") } }, sims)
+    hit = ask(270909, token)
+    T.eq(hit.label, "Best in Slot", "a wish for a piece of the token counts")
+    T.eq(hit.gain, 2.5, "with the best sim of the token, gain by baseline")
+    T.is_nil(ask(600, link(600, 6)), "a catalyst source is not a token")
+    hit = ask(500, link(500, 6))
+    T.is_nil(hit.label, "a sim without a wish has no label")
+    T.eq(hit.gain, 3.5, "QE Live sends the percentage, the best one counts")
+    T.eq(hit.simmedAt, 88, "with the time of that sim")
+    T.is_nil(ask(501, link(501, 6)), "a baseline of 0 has no percentage")
+
+    -- No addon, an older API, errors and junk: nothing to show, no error.
+    local function boom() error("wowutils broke") end
+    local function junk() return "junk" end
+    local function odd()
+        return { 1, "x", { itemId = 500 }, { itemId = 500, difficultyId = 16, priority = 7 } }
+    end
+    local function oddSims()
+        return { specs = { 1, { 2, { items = 3 }, { items = { [500] = 4, [501] = { 5, {} } } } } } }
+    end
+    for name, api in pairs({
+        gone = false, text = "x", empty = {},
+        throws = { GetWishlist = boom, GetDroptimizers = boom },
+        junk = { GetWishlist = junk, GetDroptimizers = junk },
+        odd = { GetWishlist = odd, GetDroptimizers = oddSims },
+    }) do
+        alric.env.WowUtilsAPI = api or nil
+        hit, any = ask(500, link(500, 6))
+        T.is_nil(hit, "WowUtils " .. name .. " shows nothing")
+        T.eq(any, name == "odd", "WowUtils " .. name .. " and the column")
+    end
+
+    local calls = wowUtils({ [ALRIC] = { wish(500, 16, 1, "Best in Slot") } })
+    KARTTEST.secretValues[SINJA] = true
+    hit = ask(500, link(500, 6), SINJA)
+    KARTTEST.secretValues[SINJA] = nil
+    T.is_nil(hit, "a secret GUID has no wish")
+    T.is_nil(calls[SINJA], "and is not handed to WowUtils")
+end
+
+-- Every shown widget of the panel, relative to the window. The title and the
+-- pen are the same in all of these sessions.
+local function panelBoxes(window)
+    local out = {}
+    local left, top = window:GetLeft(), window:GetTop()
+    for _, item in ipairs(collect(window)) do
+        local box = item.box
+        if box then
+            out[#out + 1] = string.format("%s %.2f %.2f %.2f %.2f", item.kind or "?",
+                box.l - left, box.r - left, box.t - top, box.b - top)
+        end
+    end
+    table.sort(out)
+    return table.concat(out, "\n")
+end
+
+local function wishColumn()
+    local panel = alric.KART.LCPanel
+    local L = alric.KART.L
+    local function open(context)
+        prepare(2, nil, nil, context)
+        placePanel(alric)
+        return panel.Window()
+    end
+    local function order()
+        local rows = shownCandidateRows(panel)
+        table.sort(rows, function(a, b) return a:GetTop() > b:GetTop() end)
+        local names = {}
+        for i = 1, #rows do names[i] = alric.KART.LC.PersonName(rows[i].guid) end
+        return table.concat(names, " ")
+    end
+
+    KARTTEST.uiScale = 0.64
+    lay(alric, 11, 13)
+    local window = open(3)
+    local before = panelBoxes(window)
+    T.eq(window:GetWidth(), 840, "without WowUtils the panel keeps its width")
+    T.eq(panel.HeaderButton("wish"):IsShown(), false, "and has no wish header")
+
+    local calls = wowUtils({
+        [ALRIC] = { wish(249301, 16, 3, "Sidegrade") },
+        [CORVIN] = { wish(249301, 16, 1, "Best in Slot for |cffff0000everything", "a|b") },
+        [SINJA] = { wish(249301, 16, 5, "Do not want") },
+        [BRAMOR] = { wish(249301, 15, 1, "Best in Slot") },
+    }, { [CORVIN] = { a = {
+        baseline = 1000, simmedAt = GetServerTime() - 3 * 86400 - 60,
+        items = { [249301] = { { gain = 25, difficultyId = 16 } } },
+    } } })
+    window = open(6)
+    T.eq(window:GetWidth(), 940, "with a wish the panel grows by the column")
+    T.eq(panel.HeaderButton("wish").label:GetText(), L.LC_COL_WISH, "the column has its header")
+    for _, scale in ipairs({ 0.64, 1 }) do
+        for _, font in ipairs(FONTS) do
+            KARTTEST.uiScale = scale
+            lay(alric, font.menu, font.content)
+            placePanel(alric)
+            local tag = string.format("wish scale %s font %d", tostring(scale), font.content)
+            local items = collect(window)
+            checkContain(window, items, tag)
+            checkGaps(items, tag)
+            checkText(items, tag)
+            checkButtons(items, tag)
+            checkActions(alric, window, tag)
+            local cols = panel.CandidateRow(CORVIN).cols
+            T.eq(cols.answer:GetRight() <= cols.wish:GetLeft(), true, tag .. " follows the answer")
+            T.eq(cols.wish:GetRight() <= cols.note:GetLeft(), true, tag .. " stays clear of the note")
+            checkColumns(panel.CandidateRow(CORVIN), tag)
+        end
+    end
+    -- A 1365 wide screen has no room for 940 beside the vote window. The
+    -- client's clamp moves the panel left there.
+    T.eq(window:IsClampedToScreen(), true, "the wide panel cannot leave the screen")
+
+    KARTTEST.uiScale = 0.64
+    lay(alric, 11, 13)
+    RaidSim.As(alric, function()
+        panel.Select(alric.KART.LCSession.DropKey(249301, 1, 3204, 5000))
+        panel.Refresh()
+    end)
+    local function cell(guid) return panel.CandidateRow(guid).cols.wish end
+    T.eq(cell(ALRIC):GetText(), "Sidegrade", "the cell shows the label")
+    T.eq(cell(CORVIN):GetText(), "Best in Slot for ||cffff0000everything", "a label cannot color the panel")
+    T.eq(cell(BRAMOR):GetText(), "", "a heroic wish is not shown on a mythic drop")
+    T.eq(cell(MERRIT):GetText(), "", "no wish is an empty cell")
+    local r, g, b = cell(SINJA):GetTextColor()
+    local red = alric.KART.DANGER
+    T.eq(r == red[1] and g == red[2] and b == red[3], true, "Do not want is red")
+    local tip = panel.CandidateRow(CORVIN).tipLines.wish
+    T.eq(tip[1].text, "Best in Slot for ||cffff0000everything", "the tooltip has the full label")
+    T.eq(tip[2], "a||b", "the note")
+    T.eq(tip[3], string.format(L.LC_WISH_SIM_AGE, 2.5, 3), "and the sim gain with its age")
+    T.is_nil(panel.CandidateRow(MERRIT).tipLines.wish, "no wish has no tooltip")
+
+    RaidSim.As(alric, function() panel.HeaderButton("wish"):Click() end)
+    T.eq(order(), "Corvin Alric Sinja Bramor Merrit", "the wish sorts by priority, no wish last")
+
+    for _ = 1, 3 do RaidSim.As(alric, function() panel.Refresh() end) end
+    T.eq(calls[CORVIN], 1, "a repaint does not ask WowUtils again")
+    T.eq(calls[MERRIT], 1, "not for a candidate without data either")
+
+    -- The next session has nothing: the same rows go back to the old places.
+    wowUtils({})
+    window = open(5)
+    T.eq(panelBoxes(window) == before, true, "without a wish every widget is back in its old place")
+    T.eq(panel.CandidateRow(CORVIN).cols.wish.tipHit:IsShown(), false, "and no hidden cell takes the mouse")
+    local sorted = panel.HeaderButton("answer").label:GetText()
+    T.eq(sorted ~= L.LC_COL_ANSWER, true, "the sort falls back to the answer")
 end
 
 local savedScale = KARTTEST.uiScale
@@ -3170,12 +3405,17 @@ local ok, err = xpcall(function()
     end
     bagWindow()
 
+    wishLookup()
+    alric.env.WowUtilsAPI = nil
+    wishColumn()
+
     KARTTEST.AdvanceTime(0.3)
     if os.getenv("KART_LC_UI_TIME") then
         print(string.format("lc-geometry %.4fs", os.clock() - started))
     end
 end, debug.traceback)
 
+alric.env.WowUtilsAPI = nil
 KARTTEST.uiScale = savedScale or (768 / 1080)
 restoreTradeHooks()
 KARTTEST.bags = savedBags
