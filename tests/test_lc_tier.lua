@@ -141,9 +141,10 @@ local ok, err = xpcall(function()
     for _, id in ipairs({ LATE, LATE_TOO }) do
         KARTTEST.items[id].cached = true
         for _, row in ipairs(KARTTEST.pendingItemLoads[id]) do RaidSim.As(alric, row.fn) end
+        KARTTEST.AdvanceTime(0.1)
     end
-    KARTTEST.AdvanceTime(0.1)
-    T.eq(refreshes, 1, "two pieces that arrive together repaint the panel once")
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(refreshes, 1, "two pieces that arrive shortly after another repaint the panel once")
     T.eq(count(late), 3, "then the piece counts")
     T.eq(hint(HEAD, late), 4, "and so does the hint")
     T.is_nil(count({ [3] = 999999 }), "an id that is no item stays open")
@@ -195,7 +196,7 @@ local ok, err = xpcall(function()
     KARTTEST.items[LATE_WISH].cached = true
     shown = false
     for _, row in ipairs(KARTTEST.pendingItemLoads[LATE_WISH]) do RaidSim.As(alric, row.fn) end
-    KARTTEST.AdvanceTime(0.1)
+    KARTTEST.AdvanceTime(0.4)
     T.eq(refreshes, 1, "a closed panel is not painted")
     T.eq(again(), "P1", "once it is there the wish shows, the miss was not kept")
 end, debug.traceback)

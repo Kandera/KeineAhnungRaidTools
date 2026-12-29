@@ -18,7 +18,7 @@ local ANY_SLOT = { [270909] = true }
 -- 270929 are followed by 271438 and up. Older pieces lie below, later ones far above.
 local SEASON_IDS = 5000
 
-local asked, painting = {}, false
+local asked, sets, painting = {}, {}, false
 
 local function Repaint()
     painting = false
@@ -33,20 +33,24 @@ local function Load(id)
     Item:CreateFromItemID(id):ContinueOnItemLoad(function()
         if painting then return end
         painting = true
-        C_Timer.After(0, Repaint)
+        C_Timer.After(0.3, Repaint)
     end)
 end
 
 -- The item's set, false without one, nil while the client does not know the item.
--- ItemDocumentation.lua:653. The sixteenth return is setID.
+-- ItemDocumentation.lua:653. The sixteenth return is setID. It is kept: a sort by
+-- tier asks for every piece of every candidate again and again.
 local function SetOf(id)
     if type(id) ~= "number" then return nil end
-    if not C_Item.GetItemInfo(id) then
-        Load(id)
-        return nil
+    if sets[id] == nil then
+        if not C_Item.GetItemInfo(id) then
+            Load(id)
+            return nil
+        end
+        local set = select(16, C_Item.GetItemInfo(id))
+        sets[id] = type(set) == "number" and set > 0 and set
     end
-    local set = select(16, C_Item.GetItemInfo(id))
-    return type(set) == "number" and set > 0 and set
+    return sets[id]
 end
 
 local function SameSeason(token, piece)
