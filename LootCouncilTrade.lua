@@ -1789,7 +1789,7 @@ function LCTrade.OnAward(ev)
     if not TradeOn(state) or not AwardOpens(ev) then return end
     CancelClose()
     -- A bar that × left in an earlier session opens again with the first award.
-    if LCTrade.IsShown() and tradeFrame._lcSession == state.sessionId then
+    if LCTrade.IsShown() and tradeFrame._lcSession == (state and state.sessionId) then
         LCTrade.Refresh()
     else
         Reveal()
