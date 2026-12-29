@@ -733,6 +733,7 @@ KART.L_enUS = {
     LC_PANEL_DROPS = "Drops (%d)",
     LC_PANEL_OPEN = "Open",
     LC_PANEL_ANSWERS = "%d answers",
+    LC_PANEL_ANSWER_ONE = "1 answer",
     LC_PANEL_AWARDED = "Awarded: %s",
     LC_PANEL_AWARDED_WHY = "Awarded: %s (%s)",
     LC_PANEL_PROGRESS = "%d / %d awarded",

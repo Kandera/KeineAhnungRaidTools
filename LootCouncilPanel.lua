@@ -1473,7 +1473,9 @@ local function DropStatus(state, dropKey)
     if type(award) == "table" and type(award.winnerGUID) == "string" then
         return CheckMark() .. " " .. Person(award.winnerGUID)
     end
-    return Text("LC_PANEL_OPEN") .. " · " .. string.format(Text("LC_PANEL_ANSWERS"), DropAnswerCount(state, dropKey))
+    local count = DropAnswerCount(state, dropKey)
+    local answers = count == 1 and Text("LC_PANEL_ANSWER_ONE") or string.format(Text("LC_PANEL_ANSWERS"), count)
+    return Text("LC_PANEL_OPEN") .. " · " .. answers
 end
 
 -- Slot name, item level, holder, clock. A missing piece is a dash, never a guess. The
