@@ -103,6 +103,7 @@ function Bags.Layout()
     scroll:ClearAllPoints()
     scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", PAD, -(m.headerH + PAD))
     scroll:SetSize(WIDTH - 2 * PAD, viewH)
+    LCWindows.TopFor(scroll, items)
     scroll:UpdateScrollVisibility(listH)
     local rowW = WIDTH - 2 * PAD - (listH > viewH and m.scrollTrackW or 0)
     for i = 1, math.max(#items, #rows) do

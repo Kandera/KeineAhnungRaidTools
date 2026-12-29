@@ -1858,6 +1858,7 @@ local function RelayoutRows(m)
     scrollChild:SetWidth(m.tableW)
     local content = n * m.rowH
     if content < 1 then content = 1 end
+    LCWindows.TopFor(tableScroll, Panel.Selected())
     tableScroll:UpdateScrollVisibility(content)
 end
 
@@ -1888,6 +1889,8 @@ local function RelayoutDrops(m)
     dropChild:SetWidth(m.railW - 26)
     local content = n * step
     if content < 1 then content = 1 end
+    local state = State()
+    LCWindows.TopFor(dropScroll, state and state.sessionId)
     dropScroll:UpdateScrollVisibility(content)
 end
 

@@ -426,7 +426,8 @@ local function IsCouncilGUID(guid)
     return false
 end
 
-function RC.RequestAward(session, winnerName, response, ...)
+-- reason is RC's entry for "Award for ..." (Disenchant, Banking), nil for a normal award.
+function RC.RequestAward(session, winnerName, response, reason, ...)
     if not RC.IsActive() or not RC.IsRCLoaded() then return end
     local addon = RC.GetAddon()
     if addon.isMasterLooter then
@@ -440,7 +441,7 @@ function RC.RequestAward(session, winnerName, response, ...)
             return
         end
         -- RC reports its own Award errors. Do not wrap this call.
-        ml.Award(ml, session, winnerName, response, ...)
+        ml.Award(ml, session, winnerName, response, reason, ...)
         return
     end
     -- RC's "Award later" names no winner: the master looter stores the item and awards it another
@@ -457,7 +458,14 @@ function RC.RequestAward(session, winnerName, response, ...)
     end
     local mlName = GetMLName()
     if not mlName then return end
-    KASC:Send("RC_AWARD:" .. session .. ":" .. winnerName .. ":" .. tostring(response),
+    local text, index = response, 0
+    if type(reason) == "table" then
+        text = reason.text
+        for i, entry in ipairs(addon.db.profile.awardReasons or {}) do
+            if entry == reason then index = i end
+        end
+    end
+    KASC:Send("RC_AWARD:" .. session .. ":" .. winnerName .. ":" .. index .. ":" .. tostring(text),
         "WHISPER", mlName, { prio = "ALERT" })
 end
 
@@ -472,12 +480,16 @@ end
 -- RC logs history only inside AwardPopupOnClickYesCallback. Award() itself opens
 -- the trade and returns. A relay that calls Award(session, winner, response) with
 -- no callback hands the item out and leaves RC's history empty.
-local function HistoryDataForRelay(addon, ml, session, winner)
-    local loot = ml.lootTable and ml.lootTable[session]
+local function HistoryDataForRelay(addon, ml, session, winner, reason)
+    -- RC empties the list a second after the last award. Award() then takes the old one back.
+    local list = ml.lootTable
+    if not list or #list == 0 then list = ml.oldLootTable end
+    local loot = list and list[session]
     if type(loot) ~= "table" or not loot.link then return nil end
     return {
         session = session,
         winner = winner,
+        reason = reason,
         responseID = CandidateField(addon, session, winner, "real_response")
             or CandidateField(addon, session, winner, "response"),
         votes = CandidateField(addon, session, winner, "votes"),
@@ -491,13 +503,23 @@ local function HistoryDataForRelay(addon, ml, session, winner)
     }
 end
 
+-- The master looter's own entry: the same text, or the same place when the text differs.
+local function AwardReason(addon, index, text)
+    if index == 0 then return nil end
+    local reasons = addon.db.profile.awardReasons or {}
+    for _, entry in ipairs(reasons) do
+        if entry.text == text then return entry end
+    end
+    return reasons[index]
+end
+
 function RC.HandleAwardRequest(payload, ctx)
     if not RC.IsActive() then return end
     if ctx.channel ~= "WHISPER" then return end
     local addon = RC.GetAddon()
     if not addon or not addon.isMasterLooter then return end
     -- The answer text can hold a colon, a player name cannot.
-    local session, winner, response = payload:match("^(%d+):([^:]+):(.+)$")
+    local session, winner, index, response = payload:match("^(%d+):([^:]+):(%d+):(.+)$")
     if not session then return end
     session = tonumber(session)
     local guid = Identity.ResolvePlayer(ctx.sender)
@@ -511,14 +533,17 @@ function RC.HandleAwardRequest(payload, ctx)
         end
         return
     end
-    local data = HistoryDataForRelay(addon, ml, session, winner)
+    index = tonumber(index)
+    local reason = AwardReason(addon, index, response)
+    -- An unknown reason must not turn into a normal win.
+    if index > 0 and not reason then return end
+    local data = HistoryDataForRelay(addon, ml, session, winner, reason)
     local log = ml.AwardPopupOnClickYesCallback
     if data and type(log) == "function" then
-        -- reason stays nil so Award uses the candidate response, same as RC's Yes button.
         -- RC reports its own Award errors. Do not wrap this call.
-        ml.Award(ml, session, winner, response, nil, log, data)
+        ml.Award(ml, session, winner, response, reason, log, data)
     else
-        ml.Award(ml, session, winner, response)
+        ml.Award(ml, session, winner, response, reason)
     end
 end
 
@@ -560,7 +585,11 @@ end
 
 function RC.ForcePushCouncil()
     local L = KART.L or {}
-    if not RC.IsActive() then return false end
+    if not RC.IsActive() then
+        print(L.RC_SYNC_KART_ON
+            or "|cffff0000KART:|r KART's loot council is on. The names go out with \"Send the sheet\".")
+        return false
+    end
     if not RC.IsRCLoaded() then
         print(L.RC_SYNC_NOT_LOADED
             or "|cffff0000KART:|r RCLootCouncil is not loaded — cannot sync the council.")

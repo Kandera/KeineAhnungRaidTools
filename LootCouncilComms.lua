@@ -1621,7 +1621,7 @@ function LC.PublishSheet(spec)
     sheetNonce = sheetNonce + 1
     KASC:Send("KA_SHEET:" .. SheetPayload(parsed) .. ":" .. sheetNonce,
         KASC:DefaultChannel(), nil, { prio = "NORMAL", guaranteed = true })
-    RefreshSheetCard()
+    if not spec.keepCard then RefreshSheetCard() end
     return true
 end
 
@@ -1760,6 +1760,8 @@ local function DispatchAuto()
     local spec = AutoSpec()
     if not spec then return end
     combatPending = false
+    -- Somebody joined: the same sheet again. The card can hold edits that are not sent yet.
+    spec.keepCard = next(sentRoster) ~= nil
     sendingAuto = true
     local sent = LC.PublishSheet(spec)
     sendingAuto = false

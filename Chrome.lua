@@ -225,6 +225,7 @@ KART.InGameChangelog = {
             "**Awards from RCLootCouncil's test mode stay out of the loot history.**",
             "**The trade reminder keeps an item from the last boss.** The next boss's loot could remove it before the trade.",
             "**A council award whose answer contains a colon reaches the right player.**",
+            "**A council member's Disenchant or Banking award keeps its reason.** A correction after RCLootCouncil's session end now also reaches its history.",
             "**\"Award later\" from a council member no longer raises an error.** Only the master looter can use it, and KART says so.",
             "**A Northern Sky nickname that arrives late still counts.** Auto-promote picks it up, and so does the council list when KART sends the sheet automatically.",
             "**Pasting one boss's note keeps the other bosses' Invite and Remove.** A button that cannot act is greyed out.",

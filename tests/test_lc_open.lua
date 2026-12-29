@@ -397,6 +397,78 @@ local function AfterAward(ring, helm)
     KARTTEST.guidBlackout[sinja.unit] = nil
 end
 
+-- One winner, two copies of an item, two trades. And a window whose only row went away.
+local function TwoCopies(ring, helm)
+    local bramor, corvin, sinja, alric = by.Bramor, by.Corvin, by.Sinja, by.Alric
+    local function shown(client)
+        local out
+        RaidSim.As(client, function() out = client.KART.LCTrade.IsShown() and true or false end)
+        return out
+    end
+    local function handOver(...)
+        KARTTEST.tradePartnerUnit = bramor.unit
+        tradeFrame.shown = true
+        RaidSim.As(sinja, function() KARTTEST.FireEvent("TRADE_SHOW") end)
+        RaidSim.As(sinja, function()
+            KARTTEST.FireEvent("TRADE_ACCEPT_UPDATE", 1, 1)
+            KARTTEST.FireEvent("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
+            KARTTEST.FireEvent("TRADE_CLOSED")
+        end)
+        tradeFrame.shown = false
+        carries(sinja, ...)
+        settle(8)
+    end
+    KARTTEST.bagTradeTime = { [ring] = 3600, [helm] = 3600 }
+    fresh()
+    KARTTEST.bagsOf = {}
+    kill(3460, { ring, ring })
+    settle(3)
+    won(3460, 1, BRAMOR)
+    won(3460, 2, BRAMOR)
+    settle(2)
+    local keys = {}
+    for key in pairs(state(corvin).drops) do keys[#keys + 1] = key end
+    T.eq(#keys, 2, "two copies are two drops")
+    for i = 1, 2 do decide(sinja, corvin, keys[i]) end
+    T.eq(shown(sinja), true, "the winner waits for two copies")
+    handOver(ring)
+    T.eq(shown(sinja), true, "the first copy does not count for the second one")
+    handOver(ring)
+    T.eq(shown(sinja), true, "nor does a later trade that brings something else")
+    carries(sinja)
+    handOver(ring)
+    T.eq(shown(sinja), false, "the second copy counts, also with the first one already worn")
+
+    fresh()
+    KARTTEST.bagsOf = {}
+    kill(3461, { helm })
+    settle(3)
+    won(3461, 1, BRAMOR)
+    settle(2)
+    decide(alric, corvin, HELM)
+    T.eq(shown(alric), true, "the winner's window is open")
+    RaidSim.As(corvin, function()
+        KARTTEST.Click(corvin.KART.LCPanel.CandidateRow(alric.guid), "RightButton")
+        T.eq(KARTTEST.ClickMenu(corvin.KART.L.LC_MENU_TAKE), true, "the award is taken back")
+    end)
+    settle(5)
+    T.eq(shown(alric), false, "a window without any row closes by itself")
+
+    -- The next boss's list starts at the top.
+    local scroll = alric.KART.LCVote.Window().scroll
+    scroll:SetVerticalScroll(50)
+    RaidSim.As(alric, function() alric.KART.LCVote.Refresh() end)
+    T.eq(scroll._lcTopFor, current(alric), "the loot window remembers whose list it scrolled")
+    endAnyway(bramor)
+    settle()
+    kill(3462, { ring })
+    settle(3)
+    scroll:SetVerticalScroll(50)
+    scroll._lcTopFor = "the session before"
+    RaidSim.As(alric, function() alric.KART.LCVote.Refresh() end)
+    T.eq(scroll:GetVerticalScroll(), 0, "another session starts at the top")
+end
+
 local function HandOver(ring, helm)
     local bramor, corvin, alric, sinja, merrit = by.Bramor, by.Corvin, by.Alric, by.Sinja, by.Merrit
     local function held(client, key) return client.KART.LCSession.Held(state(client), key) end
@@ -1670,13 +1742,14 @@ local ok, err = xpcall(function()
     reload(bramor)
     T.is_nil(current(bramor), "the load itself opens nothing, the roster may be missing")
     -- ChatThrottleLib sends slowly for five seconds after a loading screen.
-    settle(10)
+    settle(12)
     onEveryClient(stored, "the reload opens the kill that waited")
     won(3320, 1, BRAMOR)
     settle()
     T.truthy(bramor.KART.LCSession.Held(state(bramor), dropKey(bramor, RING)), "and it hears its winner")
 
     AfterAward(ring, helm)
+    TwoCopies(ring, helm)
     HandOver(ring, helm)
     ListKeys(ring)
     HalfGuild(helm)

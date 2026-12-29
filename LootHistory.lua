@@ -428,7 +428,7 @@ function LH.RecentFor(name, limit)
         end
         local group = groups and groups[shown]
         out[i] = {
-            item = e.item, reason = shown, dateStr = e.dateStr,
+            item = e.item, reason = shown, dateStr = e.dateStr or date("%Y/%m/%d", e.time or 0),
             color = group or e.color,
         }
     end
@@ -530,7 +530,7 @@ local function GetFilteredEntries()
         local matchSearch = true
         if LH.filters.search ~= "" then
             local itemName = KAUtil.CaseFold(GetItemNameFromLink(e.item))
-            local winner = KAUtil.CaseFold(e.winner or "")
+            local winner = KAUtil.CaseFold((e.winner or "") .. " " .. (e.player or ""))
             matchSearch = itemName:find(LH.filters.search, 1, true) ~= nil
                 or winner:find(LH.filters.search, 1, true) ~= nil
         end
@@ -764,8 +764,8 @@ function LH.BuildRCLootCouncilJSON(entries) -- luacheck: ignore 561
 
         local fields = {
             JSONString("player", e.player or e.winner),
-            JSONString("date", e.dateStr or date("!%Y/%m/%d", e.time or 0)),
-            JSONString("time", e.timeStr or date("!%H:%M:%S", e.time or 0)),
+            JSONString("date", e.dateStr or date("%Y/%m/%d", e.time or 0)),
+            JSONString("time", e.timeStr or date("%H:%M:%S", e.time or 0)),
             JSONString("id", exportId),
             JSONNumber("itemID", itemID),
             JSONString("itemString", (KAUtil.GetItemString(e.item) or "")),
@@ -1263,6 +1263,15 @@ end
 -- The namesake case answers that question too widely rather than too narrowly, is visible in the
 -- rows themselves (they carry dates and items), and needs a name to be reused inside the 500 entries
 -- the history keeps at all.
+local function JoinGroups(group, other, list, byLabel, byChar)
+    if not other or group == other then return end
+    for name in pairs(other.ids) do group.ids[name] = true end
+    for _, map in ipairs({ byLabel, byChar }) do
+        for name, at in pairs(map) do if at == other then map[name] = group end end
+    end
+    for i = #list, 1, -1 do if list[i] == other then table.remove(list, i) end end
+end
+
 function LH.GetUniquePlayers()
     -- byChar joins the nickname of a council row with the character name of an RC row.
     local byLabel, byChar, list = {}, {}, {}
@@ -1282,7 +1291,9 @@ function LH.GetUniquePlayers()
             end
             label = label or e.winner or id
             local char = (e.player or e.winner or id):match("^[^%-]+")
-            local group = byLabel[label] or byChar[char]
+            local group, other = byLabel[label] or byChar[char], byChar[char]
+            -- The nickname names a second character of one person: both groups are the same one.
+            JoinGroups(group, other, list, byLabel, byChar)
             if not group then
                 group = { id = id, label = label, ids = {} }
                 table.insert(list, group)

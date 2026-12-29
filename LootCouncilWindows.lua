@@ -57,6 +57,13 @@ function LCWindows.TextWidth(fs)
     return w
 end
 
+-- A list that now shows something else starts at the top. Call it before UpdateScrollVisibility.
+function LCWindows.TopFor(scroll, key)
+    if scroll._lcTopFor == key then return end
+    scroll._lcTopFor = key
+    scroll:SetVerticalScroll(0)
+end
+
 -- One anchor plus an explicit size. A glyph wider than the 26px button would
 -- stick into its neighbour, so the drawn width is capped.
 -- FontString:SetWordWrap is FontString.lua:245. SetSize is ScriptRegionResizing.lua:77.

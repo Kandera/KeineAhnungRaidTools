@@ -232,6 +232,7 @@ KART.L_deDE = {
     RC_BTN_SYNC_COUNCIL = "An RC senden",
     RC_DESC_SYNC_COUNCIL = "Schreibt die Nickname-Liste jetzt in RCLootCouncil. Nutzen, wenn das Council nach Lead-Übernahme oder RC-Start nicht aktualisiert wurde.",
     RC_SYNC_COUNCIL_DONE = "|cff00ff00KART:|r Council synchronisiert: %d von %d Namen.",
+    RC_SYNC_KART_ON = "|cffff0000KART:|r KARTs Loot-Council ist an. Die Namen gehen mit „Blatt senden“ raus.",
     RC_SYNC_NOT_LEAD = "|cffff0000KART:|r Nur der Schlachtzugsleiter kann das Council an RCLootCouncil senden.",
     RC_SYNC_NOT_LOADED = "|cffff0000KART:|r RCLootCouncil ist nicht geladen — Council kann nicht synchronisiert werden.",
     RC_SYNC_NONE_IN_GROUP = "|cffff0000KART:|r Kein Council-Name ist in der Gruppe. Das RC-Council bleibt, wie es ist.",
