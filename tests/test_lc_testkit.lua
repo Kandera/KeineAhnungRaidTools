@@ -529,6 +529,19 @@ local ok, err = xpcall(function()
         T.eq(cell:GetText(), "1>2", "the curio completes the 2-set of the first placeholder")
         T.eq(green(cell), true, "the cell stands out")
         T.eq(#tip, 6, "the tooltip has one more line")
+        local curio, single = dropKey(state, CURIO), L.LC_PANEL_ANSWER_ONE
+        local answers = state.answers[curio]
+        local function status(count)
+            state.answers[curio] = {}
+            for i = 1, count do state.answers[curio][i] = {} end
+            L.LC_PANEL_ANSWER_ONE = "a single answer"
+            panel.Refresh()
+            L.LC_PANEL_ANSWER_ONE, state.answers[curio] = single, answers
+            return panel.DropButton(curio).status:GetText()
+        end
+        T.eq(status(1), L.LC_PANEL_OPEN .. " · a single answer", "one answer has its own text")
+        T.eq(status(2), L.LC_PANEL_OPEN .. " · 2 Antw.", "two have the number")
+        panel.Refresh()
         T.eq(panel.DropMeta():find("ilvl", 1, true), 1, "an item without a slot starts with its level")
         T.eq(tip[1].text, string.format(L.LC_TIER_COMPLETES, 2), "which says so")
         cell, tip = tier(second)

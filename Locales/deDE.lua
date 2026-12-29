@@ -733,6 +733,7 @@ KART.L_deDE = {
     LC_PANEL_DROPS = "Drops (%d)",
     LC_PANEL_OPEN = "Offen",
     LC_PANEL_ANSWERS = "%d Antw.",
+    LC_PANEL_ANSWER_ONE = "1 Antw.",
     LC_PANEL_AWARDED = "Vergeben: %s",
     LC_PANEL_AWARDED_WHY = "Vergeben: %s (%s)",
     LC_PANEL_PROGRESS = "%d / %d vergeben",
