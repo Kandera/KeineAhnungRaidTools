@@ -703,6 +703,7 @@ local ok, err = xpcall(function()
     T.eq(openCount, 4, "the trade window counts four open lines")
     T.eq(readyLines, 4, "each planted copy is ready to trade")
     T.eq(bramor.KART.L.LC_TRADE_READY, "Bereit", "the ready status says Bereit")
+    T.eq(bramor.KART.L.LC_VOTE_TITLE, "Loot", "the vote window is titled Loot in German too")
     T.eq(shownLines, 4, "the trade window paints four lines")
     T.eq(paintedReady, 4, "each painted row names its item and says Bereit")
     T.eq(bramor.KART.LCTrade.IsShown(), true,

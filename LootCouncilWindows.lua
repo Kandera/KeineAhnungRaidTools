@@ -154,7 +154,6 @@ end
 
 function LCWindows.Close(frame)
     if not LCWindows.CloseKeepsBar(frame) then
-        frame._lcBar = nil
         frame:Hide()
     elseif not LCWindows.Minimized(frame) then
         frame._lcBar = true

@@ -3242,6 +3242,26 @@ local ok, err = xpcall(function()
         end)
         KARTTEST.AdvanceTime(0.3)
         T.eq(alric.KART.LCVote.IsShown(), false, "the last answer takes the vote bar away")
+        reset()
+        refill()
+        openEsc("ui-vote-x-hand")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCVote.Window()
+            window.minBtn:Click()
+            window.close:Click()
+            alric.KART.LC.SendFree({
+                kind = "CL_ANSWER", dropKey = next(alric.KART.LC.State().drops),
+                index = 3, note = "", senderNo = 1,
+            })
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        T.eq(alric.KART.LCVote.IsShown(), true, "a vote bar minimized by hand stays after the last answer")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCVote.Window()
+            window.close:Click()
+            T.eq(window:IsShown(), false, "× closes it then")
+            alric.env.KART_Settings.lcVoteMin = false
+        end)
 
         for _, client in ipairs(sim.clients) do
             client.env.KART_Settings.lcPanelMin = false
