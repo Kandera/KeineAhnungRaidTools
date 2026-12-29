@@ -205,11 +205,11 @@ local function OpenDropCount(state)
 end
 
 -- What the close button asks. The writer still has to end the session after the
--- last award. A looker-on has nothing left to do here.
+-- last award. A looker-on has nothing left to do here, a voter of the allVote rule has.
 local function DropsPending()
     local state = State()
     if type(state) ~= "table" or state.closed then return false end
-    return AmWriter(state) or InCouncil(state) and OpenDropCount(state) > 0
+    return AmWriter(state) or CanVote(state) and OpenDropCount(state) > 0
 end
 
 Panel.Pending = DropsPending

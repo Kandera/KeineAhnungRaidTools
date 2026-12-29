@@ -800,14 +800,18 @@ function LCTrade.OpenCount()
 end
 
 -- Something is still to be handed over, or to come from the holder.
-function LCTrade.Waiting()
+local function WaitingCount()
     local state = State()
     NoteSession(state)
-    local owed = MyRows(state).owed
+    local owed, n = MyRows(state).owed, LCTrade.OpenCount()
     for i = 1, #owed do
-        if not Handed(owed[i]) then return true end
+        if not Handed(owed[i]) then n = n + 1 end
     end
-    return LCTrade.OpenCount() > 0
+    return n
+end
+
+function LCTrade.Waiting()
+    return WaitingCount() > 0
 end
 
 -- Nothing left to hand over. An item still to come holds up only a player who gave none away.
@@ -1437,7 +1441,7 @@ local function CountPaint()
         local r, g, b = RGB(KART.SUCCESS, 0.4)
         return TradeText("LC_TRADE_DONE"), r, g, b
     end
-    return Format("LC_TRADE_OPEN", 0), 0.62, 0.64, 0.68
+    return Format("LC_TRADE_OPEN", WaitingCount()), 0.62, 0.64, 0.68
 end
 
 local function PlaceCountBadge(frame, m)
@@ -1698,7 +1702,7 @@ function Build()
     tradeFrame._lcWidth = 460
     tradeFrame._lcDesign = true
     tradeFrame._lcRelayout = function() LCTrade.Layout(LCTrade.token or 0) end
-    tradeFrame._lcPending = function() return LCTrade.OpenCount() > 0 end
+    tradeFrame._lcPending = function() return not Finished() end
     LCWindows.Dress(tradeFrame, { titleKey = "LC_TRADE_TITLE", escape = true })
     HookLife()
     EnsureChrome(KART.UI)

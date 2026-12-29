@@ -384,6 +384,9 @@ local ok, err = xpcall(function()
     k1 = keys[1]
     KARTTEST.AdvanceTime(0.3)
     T.eq(sinja.KART.LCPanel.IsShown(), true, "view: the open shows the raider the panel")
+    RaidSim.As(sinja, function()
+        T.eq(sinja.KART.LCPanel.Pending(), false, "view: a looker-on has nothing left to do")
+    end)
     T.eq(corvin.KART.LCPanel.IsShown(), false, "view: a raider not in the open event does not get it")
     RaidSim.As(sinja, function()
         local panel = sinja.KART.LCPanel
@@ -435,6 +438,9 @@ local ok, err = xpcall(function()
     k1 = keys[1]
     KARTTEST.AdvanceTime(0.3)
     T.eq(sinja.KART.LCPanel.IsShown(), true, "vote: the open shows the raider the panel")
+    RaidSim.As(sinja, function()
+        T.eq(sinja.KART.LCPanel.Pending(), true, "vote: a raider who may vote still has something to do")
+    end)
     RaidSim.As(sinja, function()
         local panel = sinja.KART.LCPanel
         panel.Select(k1, ALRIC)
