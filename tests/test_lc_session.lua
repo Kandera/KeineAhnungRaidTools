@@ -9,6 +9,7 @@ end
 
 local kart = {}
 loadChunk("LootCouncilSession.lua")("KeineAhnungRaidTools", kart)
+loadChunk("LootCouncilWindows.lua")("KeineAhnungRaidTools", kart)
 loadChunk("LootCouncilTrade.lua")("KeineAhnungRaidTools", kart)
 local LCSession = kart.LCSession
 local LCTrade = kart.LCTrade

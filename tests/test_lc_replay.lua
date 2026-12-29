@@ -200,7 +200,6 @@ local function sameDrops(label)
 end
 
 local prevGuild = KARTTEST.inGuildGroup
-local prevClassNames = LOCALIZED_CLASS_NAMES_MALE
 local prevAllowed
 
 local ok, err = xpcall(function()
@@ -227,12 +226,6 @@ local ok, err = xpcall(function()
     if KARTTEST.items[268208] then
         KARTTEST.items[268208].classesAllowed = { "Death Knight", "Paladin" }
     end
-    _G.LOCALIZED_CLASS_NAMES_MALE = {
-        WARRIOR = "Warrior", PALADIN = "Paladin", HUNTER = "Hunter",
-        ROGUE = "Rogue", PRIEST = "Priest", DEATHKNIGHT = "Death Knight",
-        SHAMAN = "Shaman", MAGE = "Mage", WARLOCK = "Warlock", MONK = "Monk",
-        DRUID = "Druid", DEMONHUNTER = "Demon Hunter", EVOKER = "Evoker",
-    }
 
     KARTTEST.realm = "TarrenMill"
     KARTTEST.now = 1000
@@ -358,7 +351,6 @@ if sim then
     end
 end
 KARTTEST.inGuildGroup = prevGuild
-_G.LOCALIZED_CLASS_NAMES_MALE = prevClassNames
 if KARTTEST.items and KARTTEST.items[268208] then
     KARTTEST.items[268208].classesAllowed = prevAllowed
 end

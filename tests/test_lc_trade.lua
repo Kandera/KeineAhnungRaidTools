@@ -18,6 +18,7 @@ T.eq(type(_G.issecretvalue), "function", "the loot file put issecretvalue back")
 
 local sim, bramor, merrit = F.NewRaid({
     "LootCouncilSession.lua",
+    "LootCouncilWindows.lua",
     "LootCouncilTrade.lua",
     "LootCouncilComms.lua",
     "LootCouncilLoot.lua",
@@ -352,6 +353,75 @@ local ok, err = xpcall(function()
         T.eq(bramor.KART.LCTrade.IsShown(), false, "three seconds after the last handoff it closes")
     end)
 
+    -- × leaves the bar while a handoff of this character is open.
+    local function tradeIs(client)
+        if not tradeShown(client) then return "closed" end
+        return client.KART.LCTrade.Frame():GetHeight() <= headerH() + 0.5 and "bar" or "full"
+    end
+    local function closeTrade(client)
+        RaidSim.As(client, function() client.KART.LCTrade.Frame().close:Click() end)
+    end
+    resetTrade()
+    hideTrades()
+    openSession("trade-x", 1)
+    fillBags(1)
+    T.eq(tradeIs(bramor), "full", "the award opens the holder's window full")
+    T.eq(tradeIs(sinja), "full", "the award opens the winner's window full")
+    T.eq(frame.close.tooltipText, bramor.KART.L.LC_TIP_MIN, "× says it minimizes")
+    closeTrade(bramor)
+    closeTrade(sinja)
+    T.eq(tradeIs(bramor), "bar", "× leaves the bar while a handoff is open")
+    T.eq(tradeIs(sinja), "closed", "× closes at once for a winner with nothing to hand over")
+    T.eq(bramor.env.KART_Settings.lcTradeMin ~= true, true, "× does not save the trade minimize")
+    T.eq(frame:GetWidth(), 260, "the bar that × left has the bar's width")
+    T.eq(frame.minBtn.text:GetText(), "+", "the bar that × left offers to open")
+    T.eq(frame.close.tooltipText, bramor.KART.L.BTN_CLOSE, "× on the bar says close")
+    KARTTEST.AdvanceTime(1)
+    T.eq(tradeIs(bramor), "bar", "the clock tick keeps the bar")
+    asBramor(function() frame.minBtn:Click() end)
+    T.eq(tradeIs(bramor), "full", "the plus opens the bar that × left")
+    closeTrade(bramor)
+    -- What /kart council calls. The panel file with the slash is not loaded here.
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    T.eq(tradeIs(bramor), "full", "an open request opens the bar that × left")
+    closeTrade(bramor)
+    send({ kind = "CL_ENDED" })
+    drain()
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(tradeIs(bramor), "bar", "the bar outlives the session while a handoff is open")
+    closeTrade(bramor)
+    T.eq(tradeIs(bramor), "closed", "× on the bar closes the trade window")
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    T.eq(tradeIs(bramor), "full", "the next open shows the trade window full")
+    closeTrade(bramor)
+    KARTTEST.tradePartnerUnit = "raid5"
+    tradeFrame.shown = true
+    fire("TRADE_SHOW")
+    KARTTEST.AdvanceTime(0.2)
+    fire("UI_INFO_MESSAGE", _G.LE_GAME_ERR_TRADE_COMPLETE, "Trade complete.")
+    KARTTEST.AdvanceTime(3)
+    T.eq(tradeIs(bramor), "closed", "the last handoff takes the bar away")
+    asBramor(function() bramor.KART.LCTrade.Show() end)
+    closeTrade(bramor)
+    T.eq(tradeIs(bramor), "closed", "× closes once everything is handed over")
+
+    -- An award that reopens a window closed from the bar shows it full.
+    resetTrade()
+    openSession("trade-x-again", 1)
+    closeTrade(bramor)
+    closeTrade(bramor)
+    T.eq(tradeIs(bramor), "closed", "the second × closes the window")
+    send({ kind = "CL_CORRECTED", dropKey = keyOf(1), winnerGUID = ALRIC })
+    drain()
+    T.eq(tradeIs(bramor), "full", "the next award opens the window full")
+    -- Taking the only award back leaves nothing to hand over.
+    closeTrade(bramor)
+    T.eq(tradeIs(bramor), "bar", "× leaves the bar again")
+    send({ kind = "CL_TAKEN_BACK", dropKey = keyOf(1) })
+    drain()
+    KARTTEST.AdvanceTime(0.3)
+    T.eq(tradeIs(bramor), "closed", "taking the last award back takes the bar away")
+
     resetTrade()
     openSession("trade-then-close", 1)
     fillBags(1)
@@ -634,6 +704,7 @@ local ok, err = xpcall(function()
 
     resetTrade()
     openSession("trade-scan", 1)
+    KARTTEST.AdvanceTime(0.5) -- the refresh of the open itself
     fillBags(1)
     KARTTEST.tradePartnerUnit = "raid5"
     tradeFrame.shown = true
@@ -716,6 +787,7 @@ local ok, err = xpcall(function()
     -- AdvanceTime moves GetServerTime. The tick must not walk the bags.
     resetTrade()
     openSession("trade-expire", 1)
+    KARTTEST.AdvanceTime(0.5) -- the refresh of the open itself
     fillBags(1, 3)
     KARTTEST.tradePartnerUnit = "raid5"
     tradeFrame.shown = true
@@ -810,8 +882,7 @@ local ok, err = xpcall(function()
     _G.C_Item.IsBoundToAccountUntilEquip = warWas
     _G.ItemLocation = locWas
 
-    -- The trade file's own icon is the fallback used when the shared windows
-    -- are not loaded. A rebound chat-link key has to insert without shift.
+    -- A rebound chat-link key has to insert without shift.
     resetTrade()
     openSession("trade-chatlink", 1)
     fillBags(1)
@@ -838,7 +909,7 @@ local ok, err = xpcall(function()
             if not node or not node.GetNumChildren then return nil end
             for i = 1, node:GetNumChildren() do
                 local child = select(i, node:GetChildren())
-                if child.GetScript and child:GetScript("OnMouseUp") and type(child.link) == "string" then
+                if child.GetScript and child:GetScript("OnClick") and type(child.link) == "string" then
                     return child
                 end
                 local found = walk(child)
@@ -848,8 +919,8 @@ local ok, err = xpcall(function()
         end
         icon = walk(bramor.KART.LCTrade.CardFrame(1))
     end)
-    T.truthy(icon, "the trade fallback icon accepts a click")
-    icon:GetScript("OnMouseUp")(icon)
+    T.truthy(icon, "the trade icon accepts a click")
+    icon:GetScript("OnClick")(icon)
     T.eq(handled[1], LINK, "a rebound chat-link click inserts from the trade icon")
     T.eq(#inserted, 0, "a rebound chat-link click does not use the shift alias")
     _G.IsModifiedClick = savedClick.mod

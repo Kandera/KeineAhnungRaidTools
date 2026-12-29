@@ -3,7 +3,7 @@
 -- set of fault texts CallReported has already handed to the error handler, the chat
 -- gate bound at load, the chat lines SendChat is holding until that gate opens, and
 -- the report click token BeginHeldReport last issued for each channel.
-local MAJOR, MINOR = "KAUtil-1.0", 11
+local MAJOR, MINOR = "KAUtil-1.0", 12
 local KAUtil = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUtil then return end
 
@@ -30,6 +30,24 @@ end
 function KAUtil.ReadableString(value)
     if KAUtil.IsSecret(value) or type(value) ~= "string" then return nil end
     return value
+end
+
+-- The first `cap` letters, and whether something was cut. There is no utf8 library.
+function KAUtil.Utf8Prefix(text, cap)
+    local n, i, last = 0, 1, 0
+    while i <= #text and n < cap do
+        local b = text:byte(i)
+        local w = 1
+        if b >= 240 then w = 4
+        elseif b >= 224 then w = 3
+        elseif b >= 192 then w = 2
+        end
+        if i + w - 1 > #text then break end
+        last = i + w - 1
+        i = last + 1
+        n = n + 1
+    end
+    return text:sub(1, last), i <= #text
 end
 
 function KAUtil.TrimString(s)
@@ -163,6 +181,21 @@ end
 -- Test mode uses plain coloured strings as fake items; guard against SetHyperlink on non-links.
 function KAUtil.IsRealItemLink(link)
     return type(link) == "string" and link:find("|Hitem:") ~= nil
+end
+
+-- The item id in a link or an "item:" string. A secret link reads as no item.
+function KAUtil.ItemID(link)
+    link = KAUtil.ReadableString(link)
+    return link and tonumber(link:match("item:(%d+)")) or nil
+end
+
+-- The level of this variant. GetItemInfo's 4th return is only the base level.
+-- C_Item.GetDetailedItemLevelInfo is ItemDocumentation.lua:126.
+function KAUtil.ItemLevel(link)
+    if type(link) ~= "string" or link == "" then return nil end
+    local level = C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
+    if type(level) ~= "number" then level = select(4, C_Item.GetItemInfo(link)) end
+    return type(level) == "number" and level or nil
 end
 
 -- The item string EXACTLY as the client wrote it, from "item:" to the closing "|h" — every bonus id,

@@ -615,7 +615,7 @@ KART.L_enUS = {
     LC_UNREAD_DROPS = "Drops the game did not show, missing from the council for this kill: %d",
 
     -- Council windows. The pass index stays 1 until the sheet names its buttons.
-    LC_VOTE_TITLE = "Council vote",
+    LC_VOTE_TITLE = "Loot",
     LC_BTN_PASS = "Pass",
     LC_BTN_BIS = "BIS",
     LC_BTN_UPGRADE = "Upgrade",

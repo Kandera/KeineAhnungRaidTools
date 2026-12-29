@@ -12,15 +12,8 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- no automatic answer is written. This file never calls RollOnLoot.
 -- A free answer is computed when the session opens, for that session's drops.
 
-local CLASS_ID = {
-    WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5,
-    DEATHKNIGHT = 6, SHAMAN = 7, MAGE = 8, WARLOCK = 9, MONK = 10,
-    DRUID = 11, DEMONHUNTER = 12, EVOKER = 13,
-}
-
--- Which of the four armor types the class wears. A mismatch is a pass.
--- Anything else, including a match, stays open: DoesItemContainSpec is not
--- asked, because its false on rings and weapons is unmeasured.
+-- Which of the four armor types the class wears. A mismatch is a pass. The tooltip
+-- cannot say this: it accepts leather for a plate wearer (measured, 12.1.7).
 local WORN_ARMOR = {
     WARRIOR = "Plate", PALADIN = "Plate", DEATHKNIGHT = "Plate",
     HUNTER = "Mail", SHAMAN = "Mail", EVOKER = "Mail",
@@ -87,170 +80,43 @@ function Rel.CouncilCouldTakeRoll(rollID)
     return Rel.CouncilLink(Rel.RollLink(rollID))
 end
 
-local function ClassToken()
-    local _, token = UnitClass("player")
-    if type(token) ~= "string" then return nil end
-    return token
-end
-
-local function AbsorbNames(map, names)
-    if type(names) ~= "table" then return end
-    for token, name in pairs(names) do
-        if type(name) == "string" and type(token) == "string" then map[name] = token end
-    end
-end
-
-local function ClassNames()
-    local map = {}
-    AbsorbNames(map, LOCALIZED_CLASS_NAMES_MALE)
-    AbsorbNames(map, LOCALIZED_CLASS_NAMES_FEMALE)
-    return map
-end
-
--- Drop |c........ and |r by walking the line. The result is plain text.
-local function PlainLine(text)
-    local parts = {}
-    local i, n = 1, #text
-    while i <= n do
-        local ch = text:sub(i, i)
-        if ch == "|" then
-            local nxt = text:sub(i + 1, i + 1)
-            if nxt == "r" then
-                i = i + 2
-            elseif nxt == "c" then
-                i = i + 2
-                local skip = 0
-                while skip < 8 and i <= n do
-                    i = i + 1
-                    skip = skip + 1
-                end
-            else
-                parts[#parts + 1] = ch
-                i = i + 1
-            end
-        else
-            parts[#parts + 1] = ch
-            i = i + 1
+-- Does the tooltip refuse this item to the own character? Only a readable false counts.
+-- Of the requirement lines only the class line counts: a missing level or profession is
+-- refused the same way.
+-- typed: the item is a weapon or a shield. Anything else has no type to refuse, and a
+-- recipe shows the slot line of the item it makes.
+local function TooltipRefuses(itemID, typed)
+    local info = C_TooltipInfo.GetItemByID(itemID)
+    local kinds = Enum.TooltipDataLineType
+    for _, line in ipairs(info and info.lines or {}) do
+        local kind = not KAUtil.IsSecret(line.type) and line.type
+        local accepts
+        if typed and kind == kinds.EquipSlot then
+            accepts = line.isValidItemType
+        elseif kind == kinds.UsageRequirement and not KAUtil.IsSecret(line.requirementType)
+            and line.requirementType == Enum.TooltipDataUsageRequirementType.RaceClass then
+            accepts = line.usable
         end
+        if not KAUtil.IsSecret(accepts) and accepts == false then return true end
     end
-    return table.concat(parts)
+    return false
 end
 
--- The one hole in ITEM_CLASSES_ALLOWED: "%s", or a positional "%1$s".
-local function Hole(template)
-    local i, n = 1, #template
-    while i <= n do
-        if template:sub(i, i) == "%" then
-            if template:sub(i + 1, i + 1) == "s" then return i, i + 1 end
-            local j = i + 1
-            while j <= n and template:sub(j, j):match("%d") do j = j + 1 end
-            if j > i + 1 and template:sub(j, j + 1) == "$s" then return i, j + 1 end
-        end
-        i = i + 1
-    end
-    return nil
+-- True when cloth, leather, mail, or plate is not this class's armor. A cloak is
+-- cloth subclass and is worn by every class.
+local function WrongArmor(token, subclassID, equipLoc)
+    if equipLoc == "INVTYPE_CLOAK" then return false end
+    local kinds = Enum.ItemArmorSubclass
+    return subclassID ~= kinds[WORN_ARMOR[token]] and (subclassID == kinds.Cloth
+        or subclassID == kinds.Leather or subclassID == kinds.Mail or subclassID == kinds.Plate)
 end
 
--- The name list between the template's head and tail, or nil when this line
--- is not that template.
-local function Between(line, template)
-    if type(line) ~= "string" or type(template) ~= "string" then return nil end
-    local plain = PlainLine(line)
-    local from, to = Hole(template)
-    if not from then return nil end
-    local head = template:sub(1, from - 1)
-    local tail = template:sub(to + 1)
-    if #plain < #head + #tail then return nil end
-    if head ~= "" and plain:sub(1, #head) ~= head then return nil end
-    if tail ~= "" then
-        if plain:sub(-#tail) ~= tail then return nil end
-        return plain:sub(#head + 1, #plain - #tail)
-    end
-    return plain:sub(#head + 1)
-end
-
--- Every piece of a literal delimiter, trimmed. The pieces are collected
--- first; mapping them onto classes is a second step.
-local function Pieces(body, delimiter)
-    local out = {}
-    local dlen = #delimiter
-    local startAt, i, n = 1, 1, #body
-    while i <= n do
-        if dlen > 0 and i + dlen - 1 <= n and body:sub(i, i + dlen - 1) == delimiter then
-            out[#out + 1] = KAUtil.TrimString(body:sub(startAt, i - 1))
-            i = i + dlen
-            startAt = i
-        else
-            i = i + 1
-        end
-    end
-    out[#out + 1] = KAUtil.TrimString(body:sub(startAt))
-    return out
-end
-
-local function NameTokens(body, classByName, delimiter)
-    if type(body) ~= "string" or body == "" then return nil end
-    if type(classByName) ~= "table" then return nil end
-    if type(delimiter) ~= "string" or delimiter == "" then return nil end
-    local names = Pieces(body, delimiter)
-    local set = {}
-    for i = 1, #names do
-        local token = classByName[names[i]]
-        if not token then return nil end
-        set[token] = true
-    end
-    if not next(set) then return nil end
-    return set
-end
-
--- Class tokens named on the tooltip, or nil when there is no such line or it
--- cannot be read. An unreadable line locks nobody out. Nothing is cached.
-local function ClassRestriction(itemID)
-    if not C_TooltipInfo or not C_TooltipInfo.GetHyperlink then return nil end
-    local info = C_TooltipInfo.GetHyperlink("item:" .. itemID)
-    if not info or type(info.lines) ~= "table" or #info.lines == 0 then return nil end
-    local template = ITEM_CLASSES_ALLOWED
-    if type(template) ~= "string" then return nil end
-    local delimiter = LIST_DELIMITER
-    if type(delimiter) ~= "string" or delimiter == "" then delimiter = ", " end
-    local names = ClassNames()
-    for i = 1, #info.lines do
-        local text = info.lines[i].leftText
-        if KAUtil.IsSecret(text) then return nil end
-        if type(text) == "string" then
-            local body = Between(text, template)
-            if body then return NameTokens(body, names, delimiter) end
-        end
-    end
-    return nil
-end
-
--- false when cloth, leather, mail, or plate is not this class's armor.
--- nil for every other subclass, when the armor does fit, and for a cloak.
--- A cloak is cloth subclass and is worn by every class.
-local function ArmorMismatch(token, itemClass, subclassID, equipLoc)
-    if itemClass ~= Enum.ItemClass.Armor then return nil end
-    if equipLoc == "INVTYPE_CLOAK" then return nil end
-    local wornName = WORN_ARMOR[token]
-    local worn = wornName and Enum.ItemArmorSubclass[wornName]
-    if type(worn) ~= "number" or type(subclassID) ~= "number" then return nil end
-    local cloth = Enum.ItemArmorSubclass.Cloth
-    local leather = Enum.ItemArmorSubclass.Leather
-    local mail = Enum.ItemArmorSubclass.Mail
-    local plate = Enum.ItemArmorSubclass.Plate
-    if subclassID ~= cloth and subclassID ~= leather and subclassID ~= mail and subclassID ~= plate then
-        return nil
-    end
-    if subclassID ~= worn then return false end
-    return nil
-end
-
--- false: the class line excludes this class, or the armor type does not fit.
+-- false: the tooltip refuses the item, or the armor type does not fit.
 -- nil: the item is not loaded, or a value is secret. true: stay open.
 function Rel.Usable(link)
     if type(link) ~= "string" or link == "" then return nil end
-    local token = ClassToken()
-    if not token or not CLASS_ID[token] then return nil end
+    local _, token = UnitClass("player")
+    if not WORN_ARMOR[token] then return nil end
     local itemID, _, _, equipLoc, _, itemClass, subclassID = C_Item.GetItemInfoInstant(link)
     if not itemID then return nil end
     if KAUtil.IsSecret(equipLoc) or KAUtil.IsSecret(itemClass) or KAUtil.IsSecret(subclassID) then
@@ -258,10 +124,11 @@ function Rel.Usable(link)
     end
     local name = C_Item.GetItemInfo(link)
     if type(name) ~= "string" then return nil end
-    local allowed = ClassRestriction(itemID)
-    if allowed and not allowed[token] then return false end
-    if ArmorMismatch(token, itemClass, subclassID, equipLoc) == false then return false end
-    return true
+    local armor = itemClass == Enum.ItemClass.Armor
+    if armor and WrongArmor(token, subclassID, equipLoc) then return false end
+    local typed = itemClass == Enum.ItemClass.Weapon
+        or armor and subclassID == Enum.ItemArmorSubclass.Shield
+    return not TooltipRefuses(itemID, typed)
 end
 
 local function Answered(state, dropKey, me)

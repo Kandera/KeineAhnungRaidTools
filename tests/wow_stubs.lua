@@ -1573,7 +1573,7 @@ _G.Enum.ItemClass = {
     Weapon = 2, Armor = 4, Recipe = 9, Miscellaneous = 15, Housing = 20,
 }
 _G.Enum.ItemBind = { None = 0, OnAcquire = 1, OnEquip = 2, OnUse = 3 }
-_G.Enum.ItemArmorSubclass = { Generic = 0, Cloth = 1, Leather = 2, Mail = 3, Plate = 4, Cosmetic = 5 }
+_G.Enum.ItemArmorSubclass = { Generic = 0, Cloth = 1, Leather = 2, Mail = 3, Plate = 4, Cosmetic = 5, Shield = 6 }
 _G.LOOT_ROLL_TYPE_PASS = 0
 _G.LOOT_ROLL_TYPE_NEED = 1
 _G.LOOT_ROLL_TYPE_GREED = 2
@@ -2450,11 +2450,12 @@ function _G.GuildControlGetNumRanks() return 0 end
 function _G.GuildControlGetRankName() return "" end
 _G.C_GuildInfo = _G.C_GuildInfo or {}
 function _G.C_GuildInfo.GuildRoster() end
--- The tooltip, as data. C_TooltipInfo.GetHyperlink is how an addon reads a line no item API exposes
--- -- the class restriction on a tier token, which is the only thing that can judge one (see
--- ClassLocked in LootCouncilRelevance.lua). Driven per fixture item by def.classesAllowed, a list of
--- class display names; an item without one produces a tooltip that says nothing about classes, which
--- is what almost every item does.
+-- The tooltip, as data. C_TooltipInfo.GetItemByID is how an addon reads a line no item API exposes:
+-- whether the ASKING character may use the item. Line types and fields as measured in the client
+-- (12.1.7, death knight). Driven per fixture item, and absent unless the fixture says so:
+--   classesAllowed  class display names: the "Classes:" line, usable for those classes only
+--   cannotEquip     { CLASSFILE = true }: the slot line, isValidItemType false for those classes
+--   requires        { text = usable }: any other requirement line, such as a level or a profession
 -- What /kart ptr reads about the client itself. Present so that probe can be exercised at all: it is
 -- the one command whose whole job is to work on the FIRST try on a client nobody has tested against.
 function _G.GetBuildInfo() return "12.1.0", "60000", "Aug 06 2026", 120100 end
@@ -2467,7 +2468,8 @@ function _G.C_Secrets.ShouldAurasBeSecret()
     return not not KARTTEST.aurasSecret
 end
 
-_G.ITEM_CLASSES_ALLOWED = "Classes: %s"
+_G.Enum.TooltipDataLineType = { EquipSlot = 21, UsageRequirement = 43 }
+_G.Enum.TooltipDataUsageRequirementType = { RaceClass = 0, Skill = 2, Level = 5 }
 
 -- What Blizzard says about a Bind-on-Pickup item's remaining trade window, which it says in the
 -- TOOLTIP and as localized text -- there is no API that answers it as a number. KART reads it to
@@ -2548,19 +2550,33 @@ _G.C_TooltipInfo = {
         end
         return { lines = lines }
     end,
-    GetHyperlink = function(link)
-        local it = itemOf(link)
+    GetItemByID = function(itemID)
+        local it = KARTTEST.items[itemID]
         if not it or it.cached == false then return nil end
         local lines = { { leftText = it.name } }
+        local _, class = UnitClass("player")
+        if it.cannotEquip then
+            lines[#lines + 1] = {
+                type = Enum.TooltipDataLineType.EquipSlot, leftText = "Main Hand",
+                isValidItemType = not it.cannotEquip[class],
+            }
+        end
+        for kind, usable in pairs(it.requires or {}) do
+            lines[#lines + 1] = {
+                type = Enum.TooltipDataLineType.UsageRequirement, leftText = "Requires " .. kind,
+                usable = usable, requirementType = Enum.TooltipDataUsageRequirementType[kind],
+            }
+        end
         if it.classesAllowed then
-            -- Normalized the same way TradeLine does above, and for the same reason: several locales
-            -- write their insertion positionally ("%1$s"), that is a real client string, and Lua's
-            -- string.format cannot take it -- so without this the harness cannot model such a locale
-            -- at all, which is exactly why B163's failure was untestable. The addon reads the RAW
-            -- global, which is the point of the exercise.
-            local fmt = (_G.ITEM_CLASSES_ALLOWED:gsub("%%%d+%$s", "%%s"))
-            lines[#lines + 1] = { leftText = string.format(fmt,
-                                                           table.concat(it.classesAllowed, ", ")) }
+            local usable = false
+            for _, name in ipairs(it.classesAllowed) do
+                if name:gsub(" ", ""):upper() == class then usable = true end
+            end
+            lines[#lines + 1] = {
+                type = Enum.TooltipDataLineType.UsageRequirement, usable = usable,
+                requirementType = Enum.TooltipDataUsageRequirementType.RaceClass,
+                leftText = "Classes: " .. table.concat(it.classesAllowed, ", "),
+            }
         end
         return { lines = lines }
     end,

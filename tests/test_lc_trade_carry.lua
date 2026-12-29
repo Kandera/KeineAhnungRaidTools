@@ -14,7 +14,7 @@ local LINK = "|cff0070dd|Hitem:249301::::::::80:250::11:1:1:::::|h[Plate]|h|r"
 local TRADE = 14400
 
 local sim, bramor, merrit = F.NewRaid({
-    "LootCouncilSession.lua", "LootCouncilTrade.lua", "LootCouncilComms.lua", "LootCouncilLoot.lua",
+    "LootCouncilSession.lua", "LootCouncilWindows.lua", "LootCouncilTrade.lua", "LootCouncilComms.lua", "LootCouncilLoot.lua",
 })
 local sinja = sim.byName.Sinja
 
@@ -463,6 +463,28 @@ local ok, err = xpcall(function()
     KARTTEST.AdvanceTime(600)
     open("wrong-C", GetServerTime(), { false })
     T.is_nil(status(keyW), "and the next session does not list it")
+
+    -- The bar that × left does not outlive its session: the next award opens full.
+    local function isBar()
+        local bar
+        RaidSim.As(bramor, function() bar = bramor.KART.LCTrade.Minimized() end)
+        return bar
+    end
+    local function clickClose()
+        RaidSim.As(bramor, function() bramor.KART.LCTrade.Frame().close:Click() end)
+    end
+    hideAll()
+    open("bar-A", GetServerTime(), { SINJA })
+    clickClose()
+    T.eq(tradeShown(bramor) and isBar(), true, "× leaves the bar over an open handoff")
+    KARTTEST.AdvanceTime(600)
+    local keysBar = open("bar-B", GetServerTime(), { false, false })
+    T.eq(isBar(), true, "a new session without an award leaves the bar")
+    give(keysBar[1], ALRIC)
+    T.eq(tradeShown(bramor) and not isBar(), true, "the first award of the next session opens it full")
+    clickClose()
+    give(keysBar[2], CORVIN)
+    T.eq(isBar(), true, "a second award of the same session leaves the bar")
 end, debug.traceback)
 
 local spent = os.clock() - started

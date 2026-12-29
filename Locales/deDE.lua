@@ -615,7 +615,7 @@ KART.L_deDE = {
     LC_UNREAD_DROPS = "Vom Spiel nicht gezeigte Drops (fehlen im Council für diesen Kill): %d",
 
     -- Council-Fenster. Der Pass-Index bleibt 1, bis das Blatt seine Buttons nennt.
-    LC_VOTE_TITLE = "Council-Antwort",
+    LC_VOTE_TITLE = "Loot",
     LC_BTN_PASS = "Passen",
     LC_BTN_BIS = "BIS",
     LC_BTN_UPGRADE = "Aufwertung",

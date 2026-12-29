@@ -2479,6 +2479,7 @@ local ok, err = xpcall(function()
         end
         T.eq(named, true, "a card shows the chosen upgrade")
         local window = alric.KART.LCVote.Window()
+        T.eq(window.title:GetText(), "Loot", "the vote window is titled Loot")
         T.eq(window.close.tooltipText, en.LC_TIP_VOTE_MIN,
             "close says it will minimize while answers are missing")
         window.close:GetScript("OnClick")(window)
@@ -2489,9 +2490,8 @@ local ok, err = xpcall(function()
         alric.KART.LCPanel.Show()
         local panel = alric.KART.LCPanel.Window()
         panel.close:GetScript("OnClick")(panel)
-        T.eq(alric.KART.LCPanel.IsShown(), false,
-            "an open drop hides the panel instead of leaving the bar")
-        T.eq(alric.KART.LCWindows.Minimized(panel), false, "the panel close does not leave the bar")
+        T.eq(alric.KART.LCPanel.IsShown(), true, "an open drop keeps the panel")
+        T.eq(alric.KART.LCWindows.Minimized(panel), true, "the panel close leaves the bar")
         T.eq(alric.env.KART_Settings.lcPanelMin ~= true, true,
             "the panel close does not save the minimize")
         alric.KART.LCWindows.SetMinimized(panel, false)
@@ -2735,10 +2735,10 @@ local ok, err = xpcall(function()
             alric.KART.LCPanel.CloseButton():Click()
         end)
         local shown, _, _, tip = barOf(alric)
-        T.eq(shown, false, "a council member's close hides the panel")
-        T.eq(alric.KART.LCWindows.Minimized(alric.KART.LCPanel.Window()), false,
-            "a council member's close does not leave the bar")
-        T.eq(tip, alric.KART.L.BTN_CLOSE, "the close button offers close")
+        T.eq(shown, true, "a council member's close keeps the panel while a drop is open")
+        T.eq(alric.KART.LCWindows.Minimized(alric.KART.LCPanel.Window()), true,
+            "a council member's close leaves the bar")
+        T.eq(tip, alric.KART.L.BTN_CLOSE, "the close button on the bar offers close")
         T.eq(alric.env.KART_Settings.lcPanelMin ~= true, true,
             "the close button does not save the panel minimize")
         RaidSim.As(alric, function()
@@ -2759,9 +2759,9 @@ local ok, err = xpcall(function()
             merrit.KART.LCPanel.CloseButton():Click()
         end)
         shown = barOf(merrit)
-        T.eq(shown, false, "the writer's close hides the panel")
-        T.eq(merrit.KART.LCWindows.Minimized(merrit.KART.LCPanel.Window()), false,
-            "the writer's close does not leave the bar")
+        T.eq(shown, true, "the writer's close keeps the panel while a drop is open")
+        T.eq(merrit.KART.LCWindows.Minimized(merrit.KART.LCPanel.Window()), true,
+            "the writer's close leaves the bar")
         T.eq(merrit.env.KART_Settings.lcPanelMin ~= true, true,
             "the writer's close does not save the panel minimize")
         local st = merrit.KART.LC.State()
@@ -3133,6 +3133,144 @@ local ok, err = xpcall(function()
             window.close:Click()
             T.eq(alric.env.KART_Settings.lcVoteMin, true, "× keeps the saved bar")
             window.minBtn:Click()
+        end)
+
+        -- × on the panel leaves the bar for the lead and the council while a drop
+        -- is not awarded. A looker-on closes at once.
+        local function panelOf(client) return client.KART.LCPanel.Window() end
+        local function closePanel(client)
+            RaidSim.As(client, function() panelOf(client).closeBtn:Click() end)
+        end
+        local function panelIs(client)
+            local window = panelOf(client)
+            if not window:IsShown() then return "closed" end
+            local barH
+            RaidSim.As(client, function() barH = client.KART.LCWindows.Metrics().headerH end)
+            return window:GetHeight() <= barH + 0.5 and "bar" or "full"
+        end
+        local function writer(kind, dropKey)
+            RaidSim.As(merrit, function()
+                local live = merrit.KART.LC.State()
+                T.eq(merrit.KART.LC.Broadcast({
+                    kind = kind,
+                    logNo = live.logNo + 1,
+                    generation = live.generation,
+                    sessionId = live.sessionId,
+                    dropKey = dropKey,
+                    winnerGUID = dropKey and SINJA,
+                    holderGUID = dropKey and BRAMOR,
+                }), true, kind .. " goes out")
+            end)
+            KARTTEST.AdvanceTime(0.3)
+        end
+        reset()
+        refill()
+        openEsc("ui-panel-x")
+        RaidSim.As(sinja, function() sinja.KART.LCPanel.Show() end)
+        T.eq(panelIs(merrit), "full", "the session opens the lead's panel full")
+        T.eq(panelIs(alric), "full", "the session opens the council's panel full")
+        T.eq(panelOf(alric).closeBtn.tooltipText, alric.KART.L.LC_TIP_MIN,
+            "× says it minimizes while a drop is open")
+        closePanel(merrit)
+        closePanel(alric)
+        closePanel(sinja)
+        T.eq(panelIs(merrit), "bar", "× leaves the lead's bar while a drop is open")
+        T.eq(panelIs(alric), "bar", "× leaves a council member's bar while a drop is open")
+        T.eq(panelIs(sinja), "closed", "× closes a looker-on's panel at once")
+        T.eq(alric.env.KART_Settings.lcPanelMin, false, "× does not save the panel minimize")
+        T.eq(panelOf(alric).closeBtn.tooltipText, alric.KART.L.BTN_CLOSE, "× on the bar says close")
+        closePanel(alric)
+        T.eq(panelIs(alric), "closed", "× on the bar closes the panel")
+        RaidSim.As(alric, function() alric.env.SlashCmdList.KART("council") end)
+        T.eq(panelIs(alric), "full", "the slash opens the panel full after ×")
+        closePanel(alric)
+        RaidSim.As(alric, function() alric.env.SlashCmdList.KART("council") end)
+        T.eq(panelIs(alric), "full", "the slash opens the bar that × left")
+        closePanel(alric)
+        RaidSim.As(merrit, function() panelOf(merrit).minBtn:Click() end)
+        T.eq(panelIs(merrit), "full", "the plus opens the bar that × left")
+        RaidSim.As(merrit, function() panelOf(merrit).minBtn:Click() end)
+        T.eq(merrit.env.KART_Settings.lcPanelMin, true, "the lead minimizes by hand")
+        writer("CL_GIVEN", next(merrit.KART.LC.State().drops))
+        T.eq(panelIs(alric), "closed", "the last award takes the bar that × left away")
+        T.eq(panelIs(merrit), "bar", "a bar minimized by hand stays after the last award")
+        closePanel(merrit)
+        T.eq(panelIs(merrit), "closed", "× closes a bar minimized by hand")
+        RaidSim.As(merrit, function()
+            merrit.KART.LCWindows.SetMinimized(panelOf(merrit), false)
+        end)
+
+        reset()
+        refill()
+        openEsc("ui-panel-x-end")
+        closePanel(alric)
+        RaidSim.As(alric, function() alric.KART.LCVote.Window().close:Click() end)
+        T.eq(panelIs(alric), "bar", "× leaves the bar in the next session")
+        T.eq(alric.KART.LCVote.IsShown(), true, "the vote bar stands beside it")
+        writer("CL_ENDED")
+        T.eq(panelIs(alric), "closed", "the end takes the bar that × left away")
+        T.eq(alric.KART.LCVote.IsShown(), false, "the end takes the vote bar away")
+        T.eq(panelIs(merrit), "full", "the end leaves an open panel alone")
+        closePanel(merrit)
+        T.eq(panelIs(merrit), "closed", "× closes the panel after the end, open drop or not")
+
+        -- The lead still has to end the session, so the lead's bar stays until then.
+        reset()
+        refill()
+        openEsc("ui-panel-x-lead")
+        closePanel(merrit)
+        writer("CL_GIVEN", next(merrit.KART.LC.State().drops))
+        T.eq(panelIs(merrit), "bar", "the lead's bar stays after the last award")
+        writer("CL_ENDED")
+        T.eq(panelIs(merrit), "closed", "the end takes the lead's bar away")
+
+        reset()
+        refill()
+        openEsc("ui-panel-x-over")
+        closePanel(alric)
+        T.eq(panelIs(alric), "bar", "× leaves the bar before the next session")
+        reset()
+        refill()
+        openEsc("ui-panel-x-over2")
+        T.eq(panelIs(alric), "full", "the next session opens the panel full")
+
+        -- × on a vote bar minimized by hand changes nothing: it is no ×-bar.
+        RaidSim.As(alric, function()
+            local vote = alric.KART.LCVote
+            local window = vote.Window()
+            window.minBtn:Click()
+            window.close:Click()
+            T.eq(vote.IsShown(), true, "× keeps the vote bar while an answer is missing")
+            window.minBtn:Click()
+            window.close:Click()
+            window.close:Click()
+            T.eq(vote.IsShown(), true, "a second × keeps the vote bar too")
+            local last = next(alric.KART.LC.State().drops)
+            T.eq(alric.KART.LC.SendFree({
+                kind = "CL_ANSWER", dropKey = last, index = 3, note = "", senderNo = 1,
+            }), true, "the last answer goes out")
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        T.eq(alric.KART.LCVote.IsShown(), false, "the last answer takes the vote bar away")
+        reset()
+        refill()
+        openEsc("ui-vote-x-hand")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCVote.Window()
+            window.minBtn:Click()
+            window.close:Click()
+            alric.KART.LC.SendFree({
+                kind = "CL_ANSWER", dropKey = next(alric.KART.LC.State().drops),
+                index = 3, note = "", senderNo = 1,
+            })
+        end)
+        KARTTEST.AdvanceTime(0.3)
+        T.eq(alric.KART.LCVote.IsShown(), true, "a vote bar minimized by hand stays after the last answer")
+        RaidSim.As(alric, function()
+            local window = alric.KART.LCVote.Window()
+            window.close:Click()
+            T.eq(window:IsShown(), false, "× closes it then")
+            alric.env.KART_Settings.lcVoteMin = false
         end)
 
         for _, client in ipairs(sim.clients) do

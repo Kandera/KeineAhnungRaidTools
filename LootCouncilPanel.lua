@@ -8,10 +8,10 @@
 -- council member's by the same ask. A ballot stays on that list.
 -- End asks first when a drop is still open. Neither button starts a
 -- takeover timer, and neither one changes who holds the items.
--- Escape and the close button hide the panel. They do not leave the bar,
--- and they do not write lcPanelMin. Only the minimize button does. A hide
--- while UIParent is hidden is the same hide. The vote window is separate:
--- its close still minimizes while an answer is missing.
+-- Escape hides the panel and leaves no bar. The close button leaves the bar
+-- for the writer until the session ends, and for the council while a drop is
+-- not awarded. Neither writes lcPanelMin. Only the minimize button does. A
+-- hide while UIParent is hidden is a plain hide.
 local addonName, KART = ...
 if KART.IS_FOREVER then return end
 
@@ -19,6 +19,10 @@ KART.LCPanel = KART.LCPanel or {}
 local Panel = KART.LCPanel
 local LC = KART.LC
 local LCSession = KART.LCSession
+local LCWindows = KART.LCWindows
+local KAUtil = LibStub("KAUtil-1.0")
+local KAUI = LibStub("KAUI-1.0")
+local KASC = LibStub("KASC-1.0")
 
 local frame, title, closeBtn, minBtn, headerLine, body
 local progressBadge, penBtn, penBadge
@@ -79,69 +83,28 @@ end
 
 -- Friz Quadrata has no check or dropdown glyph. The marks are texture escapes
 -- from LCWindows.CheckIcon and LCWindows.DropArrow.
-local function MarkSize()
-    local windows = KART.LCWindows
-    local m = windows and windows.Metrics and windows.Metrics()
-    local h = type(m) == "table" and m.lineH
-    if type(h) ~= "number" then return nil end
-    return h
-end
-
 local function CheckMark()
-    local windows = KART.LCWindows
-    if windows and windows.CheckIcon then return windows.CheckIcon(MarkSize()) end
-    return ""
+    return LCWindows.CheckIcon(LCWindows.Metrics().lineH)
 end
 
 local function DropMark()
-    local windows = KART.LCWindows
-    if windows and windows.DropArrow then return windows.DropArrow(MarkSize()) end
-    return ""
+    return LCWindows.DropArrow(LCWindows.Metrics().lineH)
 end
 
 -- Sort marks stay smaller than the line so Los, Tier and Votes still fit.
 -- Down is DropArrow. Up is the matching scroll texture. Friz Quadrata has
 -- neither triangle. UI-ChatIcon-ScrollUp-Up is Blizzard_Shared_StoreUITemplates.xml.
-local UP_ARROW = "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up"
-
-local function SortSize()
-    local windows = KART.LCWindows
-    local m = windows and windows.Metrics and windows.Metrics()
-    local h = type(m) == "table" and m.lineH
-    if type(h) ~= "number" then h = 12 end
-    return math.max(10, h - 2)
-end
-
-local function IconText(path, size)
-    local n = tonumber(size)
-    if not n or n < 1 then n = 14 end
-    n = math.floor(n)
-    if n < 1 then n = 14 end
-    return "|T" .. path .. ":" .. n .. "|t"
-end
-
 local function SortMark(down)
-    local size = SortSize()
-    local windows = KART.LCWindows
-    if down and windows and windows.DropArrow then return windows.DropArrow(size) end
-    if not down and windows and windows.UpArrow then return windows.UpArrow(size) end
-    local path = UP_ARROW
-    if down then path = "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up" end
-    return IconText(path, size)
-end
-
-local function KA()
-    return LibStub("KAUI-1.0")
+    local size = math.max(10, LCWindows.Metrics().lineH - 2)
+    if down then return LCWindows.DropArrow(size) end
+    return "|TInterface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up:" .. size .. "|t"
 end
 
 local function On()
     return KART.LC and KART.LC.ViewOn and KART.LC.ViewOn() or false
 end
 
-local function State()
-    if LC and LC.State then return LC.State() end
-    return nil
-end
+local State = LC.State
 
 local function Settings()
     if type(KART_Settings) ~= "table" then KART_Settings = {} end
@@ -233,6 +196,14 @@ local function OpenDropCount(state)
     return n
 end
 
+-- What the close button asks. The writer still has to end the session after the
+-- last award. A looker-on has nothing left to do here.
+local function DropsPending()
+    local state = State()
+    if type(state) ~= "table" or state.closed then return false end
+    return AmWriter(state) or InCouncil(state) and OpenDropCount(state) > 0
+end
+
 -- ===== Text columns =====
 
 -- The session's answer texts, as the vote window shows them.
@@ -257,29 +228,11 @@ local function AnswerWord(state, index)
     return word
 end
 
--- There is no utf8 library. string.byte is Core/Lua/string.lua:26.
--- string.sub is string.lua:169. A cut that would end on one `|` drops it,
--- so the escaped display never ends on a single pipe.
-local function Utf8Prefix(text, cap)
-    local n, i, last = 0, 1, 0
-    while i <= #text and n < cap do
-        local b = text:byte(i)
-        local w = 1
-        if b >= 240 then w = 4
-        elseif b >= 224 then w = 3
-        elseif b >= 192 then w = 2
-        end
-        if i + w - 1 > #text then break end
-        last = i + w - 1
-        i = last + 1
-        n = n + 1
-    end
-    return text:sub(1, last), i <= #text
-end
-
+-- A cut that would end on one `|` drops it, so the escaped display never ends on a
+-- single pipe.
 local function CutNote(text)
     if type(text) ~= "string" or text == "" then return "" end
-    local prefix, cut = Utf8Prefix(text, NOTE_CAP)
+    local prefix, cut = KAUtil.Utf8Prefix(text, NOTE_CAP)
     if not cut then return (prefix:gsub("|", "||")) end
     if prefix:sub(-1) == "|" then prefix = prefix:sub(1, -2) end
     return (prefix:gsub("|", "||")) .. "..."
@@ -339,19 +292,6 @@ local function GearLinks(state, dropKey, guid)
     return bits
 end
 
--- Bonus level first. GetItemInfo's fourth return is only the base level.
-local function ItemLevel(link)
-    if type(link) ~= "string" or link == "" or not C_Item then return nil end
-    if C_Item.GetDetailedItemLevelInfo then
-        local detailed = C_Item.GetDetailedItemLevelInfo(link)
-        if type(detailed) == "number" then return detailed end
-    end
-    if not C_Item.GetItemInfo then return nil end
-    local _, _, _, ilvl = C_Item.GetItemInfo(link)
-    if type(ilvl) ~= "number" then return nil end
-    return ilvl
-end
-
 local function TierNumber(state, guid)
     local load = state and state.loadouts and state.loadouts[guid]
     local tier = type(load) == "table" and load.tier or nil
@@ -383,7 +323,7 @@ local function SortValue(state, dropKey, guid)
         local links = GearLinks(state, dropKey, guid)
         local worst
         for i = 1, #links do
-            local ilvl = ItemLevel(links[i])
+            local ilvl = KAUtil.ItemLevel(links[i])
             if ilvl and (not worst or ilvl < worst) then worst = ilvl end
         end
         return worst or 99999
@@ -705,8 +645,7 @@ local function ChangeAnswer(dropKey, guid, index)
     if not state or state.closed or not me or not InCouncil(state) then return false end
     -- SendFree keeps a restricted answer locally and sends nothing. For
     -- someone else's row that would be a change only this panel sees.
-    local kasc = LibStub("KASC-1.0", true)
-    if kasc and kasc.CommsRestricted and kasc.CommsRestricted() then return false end
+    if KASC.CommsRestricted() then return false end
     if type(dropKey) ~= "string" or not (state.drops and state.drops[dropKey]) then return false end
     if type(guid) ~= "string" or type(index) ~= "number" then return false end
     local by = state.answers and state.answers[dropKey]
@@ -729,11 +668,10 @@ end
 -- The wide panel is the 20px step, when headerH reaches 40.
 
 local function Metrics()
-    local windows = KART.LCWindows
-    local m = windows.Metrics()
+    local m = LCWindows.Metrics()
     m.panelW = 840
     m.panelH = (m.headerH >= 40) and 600 or 560
-    local minW = windows.MinWidth(frame, m)
+    local minW = LCWindows.MinWidth(frame, m)
     if type(minW) ~= "number" or minW < 1 then
         minW = (m.headerH >= 40) and 360 or 300
     end
@@ -741,44 +679,11 @@ local function Metrics()
     return m
 end
 
-local function Accent()
-    local ui = UI()
-    if ui and ui.AccentColor then return ui:AccentColor() end
-    return 1, 1, 1
-end
-
-local function ClassToken(guid)
-    local kasc = LibStub("KASC-1.0", true)
-    local id = kasc and kasc.Identity
-    local unit = id and id.FindUnitForKey and id.FindUnitForKey(guid)
-    if unit and UnitClass then
-        local _, token = UnitClass(unit)
-        if type(token) == "string" and token ~= "" then return token end
-    end
-    local test = KART.LCTest
-    if test and test.ClassFile then
-        local token = test.ClassFile(guid)
-        if type(token) == "string" and token ~= "" then return token end
-    end
-    return nil
-end
-
-local function ClassColor(guid)
-    local util = LibStub("KAUtil-1.0", true)
-    if util and util.ClassColor then
-        local r, g, b = util.ClassColor(ClassToken(guid))
-        if r then return r, g, b end
-    end
-    return 0.92, 0.92, 0.94
-end
-
 local function AnswerColor(index)
     local vote = KART.LCVote
     if index == 2 then
-        local ka = KA()
-        local r, g, b = Accent()
-        if ka and ka.Lighten then return ka.Lighten(r, g, b, 0.25) end
-        return r, g, b
+        local r, g, b = UI():AccentColor()
+        return KAUI.Lighten(r, g, b, 0.25)
     end
     if index == 3 then return 0.35, 0.78, 0.50 end
     if index == 4 then return 0.90, 0.70, 0.20 end
@@ -790,17 +695,6 @@ local function AnswerColor(index)
     end
     if index == 1 then return 0.48, 0.50, 0.54 end
     return 0.42, 0.44, 0.48
-end
-
-local function InsertLink(link)
-    local windows = KART.LCWindows
-    if windows and windows.ModifiedItemClick then
-        windows.ModifiedItemClick(link)
-        return
-    end
-    if type(link) ~= "string" or link == "" then return end
-    if type(IsShiftKeyDown) ~= "function" or not IsShiftKeyDown() then return end
-    if type(ChatEdit_InsertLink) == "function" then ChatEdit_InsertLink(link) end
 end
 
 -- ===== Widgets =====
@@ -822,15 +716,9 @@ local function Anchor(widget, point, rel, relPoint, x, y)
     widget:SetPoint(point, rel, relPoint, x or 0, y or 0)
 end
 
-local function MakeBadge(parent)
-    local badge = KART.LCWindows.CreateBadge(parent)
-    badge.badgeH = KART.LCWindows.Metrics().badgeH
-    return badge
-end
-
 local function PaintBadge(badge, text, r, g, b, a)
     if not badge then return end
-    local m = KART.LCWindows.Metrics()
+    local m = LCWindows.Metrics()
     badge.badgeH = m.badgeH
     badge._lcR, badge._lcG, badge._lcB = r, g, b
     badge._lcA = a or 0.22
@@ -842,21 +730,6 @@ local function FitBadge(badge, m)
     badge.badgeH = m.badgeH
     local text = badge.text and badge.text.GetText and badge.text:GetText() or ""
     badge:SetBadge(text, badge._lcR, badge._lcG, badge._lcB, badge._lcA)
-end
-
--- SetMark arrives with the next basis. Until then a corner string does the same job.
-local function MakeIcon(parent, size)
-    local icon = KART.LCWindows.CreateItemIcon(parent, size)
-    if icon.SetMark then return icon end
-    local mark = icon:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    mark:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -1, 1)
-    mark:SetJustifyH("RIGHT")
-    local ui = UI()
-    if ui and ui.RegisterLabel then ui:RegisterLabel(mark) end
-    function icon:SetMark(text)
-        mark:SetText(text or "")
-    end
-    return icon
 end
 
 local function MakeScroll(parent, name)
@@ -909,17 +782,6 @@ local function ApplyTitle()
     title:SetText(text)
 end
 
-local function RememberEscape()
-    if frame._lcEscape then return end
-    if KART.RegisterEscapeFrame then
-        frame._lcEscape = true
-        KART.RegisterEscapeFrame(frame)
-        return
-    end
-    if type(UISpecialFrames) ~= "table" then return end
-    tInsertUnique(UISpecialFrames, "KART_LCPanel")
-end
-
 local function EnsurePopup()
     if StaticPopupDialogs and StaticPopupDialogs[POPUP] then return end
     local ui = UI()
@@ -942,7 +804,7 @@ end
 -- ===== Rows =====
 
 local function PaintSelect(widget, on)
-    local r, g, b = Accent()
+    local r, g, b = UI():AccentColor()
     if on then
         local alpha = widget.hot and 0.40 or 0.24
         widget:SetBackdropColor(r, g, b, alpha)
@@ -1053,7 +915,7 @@ local function PaintGear(btn, links)
     btn.gearIlvl = {}
     local known = #links > 0
     for i = 1, #links do
-        local ilvl = ItemLevel(links[i])
+        local ilvl = KAUtil.ItemLevel(links[i])
         if not ilvl then
             known = false
             break
@@ -1087,13 +949,6 @@ local TIER_TIP = {
     { slot = 10, token = "INVTYPE_HAND" },
 }
 
-local function UnitOf(guid)
-    local kasc = LibStub("KASC-1.0", true)
-    local id = kasc and kasc.Identity
-    if id and id.FindUnitForKey then return id.FindUnitForKey(guid) end
-    return nil
-end
-
 -- GetSpecializationInfoByID is Wiki.lua:6650. The second return is the name.
 -- A spec id is a number. Anything else is dropped. The name is masked
 -- before a tooltip reads it. An empty or unreadable name stays off the tip.
@@ -1113,7 +968,7 @@ local function NameLines(state, dropKey, guid)
     local load = state and state.loadouts and state.loadouts[guid]
     local specName = SpecName(type(load) == "table" and load.spec)
     if specName then lines[#lines + 1] = specName end
-    local unit = UnitOf(guid)
+    local unit = KASC.Identity.FindUnitForKey(guid)
     if unit and UnitClass then
         local className = UnitClass(unit)
         if type(className) == "string" and className ~= "" then
@@ -1137,7 +992,7 @@ local function TierLines(state, guid)
         local link = type(tier) == "table" and tier[row.slot] or nil
         local shown = Text("LC_DASH")
         if type(link) == "string" and link ~= "" then
-            local ilvl = ItemLevel(link)
+            local ilvl = KAUtil.ItemLevel(link)
             shown = ilvl and (tostring(ilvl)) or link
         end
         lines[#lines + 1] = label .. ": " .. shown
@@ -1157,14 +1012,14 @@ local function PaintFacts(btn, state, dropKey, guid)
     local who = {}
     for i = 1, #names do
         local row = names[i]
-        row.r, row.g, row.b = ClassColor(row.guid)
+        row.r, row.g, row.b = LCWindows.ClassColor(row.guid, 0.92, 0.92, 0.94)
         who[i] = row.text
     end
     cols.vote:SetText(tostring(#names))
     cols.vote.names = names
     cols.vote.who = table.concat(who, " ")
     if #names > 0 then
-        local vr, vg, vb = Accent()
+        local vr, vg, vb = UI():AccentColor()
         cols.vote:SetTextColor(vr, vg, vb)
     else
         cols.vote:SetTextColor(0.62, 0.64, 0.68)
@@ -1197,7 +1052,7 @@ local function PaintRow(btn, state, dropKey, guid)
     local name = Person(guid)
     if won then name = CheckMark() .. " " .. name end
     cols.name:SetText(name)
-    local nr, ng, nb = ClassColor(guid)
+    local nr, ng, nb = LCWindows.ClassColor(guid, 0.92, 0.92, 0.94)
     cols.name:SetTextColor(nr, ng, nb)
     local index = mine and mine.index
     local word = AnswerWord(state, index)
@@ -1348,7 +1203,7 @@ local function TakeRow(i)
     local ui = UI()
     btn.gearIcons, btn.gearLevels = {}, {}
     for n = 1, 2 do
-        local icon = MakeIcon(btn, 20)
+        local icon = LCWindows.CreateItemIcon(btn, 20)
         icon:Hide()
         btn.gearIcons[n] = icon
         local level = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -1441,7 +1296,7 @@ local function TakeDrop(i)
     btn.bar:SetWidth(3)
     btn.bar:SetPoint("TOPLEFT", btn, "TOPLEFT", 0, 0)
     btn.bar:Hide()
-    btn.icon = MakeIcon(btn, 32)
+    btn.icon = LCWindows.CreateItemIcon(btn, 32)
     Anchor(btn.icon, "LEFT", btn, "LEFT", 8, 0)
     -- The icon is its own button, so a click on it never reaches the row.
     -- Its own click already inserts through ModifiedItemClick. Selection
@@ -1449,10 +1304,8 @@ local function TakeDrop(i)
     -- Shift alone selects once the new click exists. Without it, shift
     -- still inserts and leaves the selection alone.
     btn.icon:HookScript("OnClick", function()
-        local windows = KART.LCWindows
         local linked
-        if windows and windows.ModifiedItemClick
-            and type(IsModifiedClick) == "function"
+        if type(IsModifiedClick) == "function"
             and type(HandleModifiedItemClick) == "function" then
             linked = IsModifiedClick("CHATLINK")
         elseif type(IsShiftKeyDown) == "function" then
@@ -1478,7 +1331,7 @@ local function TakeDrop(i)
         ui:RegisterLabel(btn.status)
     end
     btn:SetScript("OnClick", function(self)
-        InsertLink(self.itemLink)
+        LCWindows.ModifiedItemClick(self.itemLink)
         Panel.Select(self.dropKey)
         Panel.Refresh()
     end)
@@ -1543,7 +1396,7 @@ local function MetaLine(state, dropKey)
     else
         bits[#bits + 1] = Text("LC_DASH")
     end
-    local ilvl = ItemLevel(ItemOf(state, dropKey))
+    local ilvl = KAUtil.ItemLevel(ItemOf(state, dropKey))
     bits[#bits + 1] = ilvl and ("ilvl " .. tostring(ilvl)) or Text("LC_DASH")
     if LCSession and LCSession.Held then
         local held = LCSession.Held(state, dropKey)
@@ -1794,7 +1647,7 @@ local function WatchOnly(state)
 end
 
 local function PaintHeaders()
-    local ar, ag, ab = Accent()
+    local ar, ag, ab = UI():AccentColor()
     local watching = WatchOnly(State())
     for i = 1, #COLS do
         local col = COLS[i]
@@ -1946,25 +1799,25 @@ local function FitAction(btn, m, pad)
     if label then
         local inner = (btn:GetWidth() or 60) - 8
         if inner < 1 then inner = 1 end
-        KART.LCWindows.FitText(label, inner, m.lineH)
+        LCWindows.FitText(label, inner, m.lineH)
     end
 end
 
 local function CapTitle(m, anchor)
-    KART.LCWindows.CapTitle(title, anchor, 6, m.lineH, 0)
+    LCWindows.CapTitle(title, anchor, 6, m.lineH, 0)
 end
 
 local function PlaceHeader(m)
     ApplyTitle()
     Clip(title)
     Anchor(title, "LEFT", frame, "TOPLEFT", 14, -m.headerH / 2)
-    KART.LCWindows.PlaceHeaderButtons(frame, m.headerH)
+    LCWindows.PlaceHeaderButtons(frame, m.headerH)
     closeBtn:SetSize(26, 26)
     minBtn:SetSize(26, 26)
     if minBtn.text then minBtn.text:SetText(frame.minimized and "+" or "–") end
     minBtn.tooltipText = Text(frame.minimized and "LC_TIP_RESTORE" or "LC_TIP_MIN")
     if closeBtn then
-        closeBtn.tooltipText = Text("BTN_CLOSE")
+        closeBtn.tooltipText = Text(LCWindows.CloseKeepsBar(frame) and "LC_TIP_MIN" or "BTN_CLOSE")
     end
     FitBadge(progressBadge, m)
     FitBadge(penBadge, m)
@@ -1995,7 +1848,7 @@ local function HideBody()
 end
 
 local function FrameBorder(minimized)
-    KART.LCWindows.PaintBorder(frame, minimized)
+    LCWindows.PaintBorder(frame, minimized)
 end
 
 local function PlaceMin(m)
@@ -2004,7 +1857,7 @@ local function PlaceMin(m)
     HideBody()
     if progressBadge._lcLive then progressBadge:Show() end
     PlaceHeader(m)
-    KART.LCWindows.SetEscape(frame, false)
+    LCWindows.SetEscape(frame, false)
 end
 
 local ACTION_GAP = 8
@@ -2042,7 +1895,7 @@ local function ShrinkRow(list, budget, m)
             local label = btn.label or btn.text
             local inner = each - 8
             if inner < 1 then inner = 1 end
-            KART.LCWindows.FitText(label, inner, m.lineH)
+            LCWindows.FitText(label, inner, m.lineH)
         end
     end
 end
@@ -2135,7 +1988,7 @@ local function PlaceNormal(m)
     FrameBorder(false)
     RestoreBody()
     PlaceHeader(m)
-    KART.LCWindows.MoveHeaderLine(frame, m.headerH)
+    LCWindows.MoveHeaderLine(frame, m.headerH)
     local top = m.headerH + 10
     local railH = m.panelH - top - m.actionBarH - 10
     if railH < 1 then railH = 1 end
@@ -2160,7 +2013,7 @@ local function PlaceNormal(m)
     tableScroll:SetSize(606, math.max(tableH - m.tableHeadH - 4, 1))
     PlaceActions(m)
     PlaceHint(m)
-    KART.LCWindows.SetEscape(frame, true)
+    LCWindows.SetEscape(frame, true)
 end
 
 local function RepaintAccent()
@@ -2187,7 +2040,7 @@ function Panel.Layout(token)
     Panel.token = token
     Panel.layouts = (Panel.layouts or 0) + 1
     if not frame then return end
-    frame.minimized = KART.LCWindows.Minimized(frame)
+    frame.minimized = LCWindows.Minimized(frame)
     local m = Metrics()
     PaintProgress(State(), DropKeys(State()))
     if frame.minimized then
@@ -2216,15 +2069,6 @@ local function ToggleSort(key)
     Panel.Refresh()
 end
 
--- Escape hides through UISpecialFrames. The close button hides too.
--- Neither leaves the bar, and neither writes lcPanelMin. Only the
--- minimize button saves that. A hide while UIParent is hidden is the
--- same hide: no bar, no saved flag.
-local function OnCloseClick()
-    if not frame or not frame:IsShown() then return end
-    frame:Hide()
-end
-
 local function AlignHead(label, btn, align, width)
     label:ClearAllPoints()
     if align == "RIGHT" then
@@ -2237,8 +2081,7 @@ local function AlignHead(label, btn, align, width)
     label:SetWidth(width - 8)
 end
 
-local function Build()
-    if frame then return end
+local function BuildHeader(ui)
     frame = CreateFrame("Frame", "KART_LCPanel", UIParent, "BackdropTemplate")
     frame:SetSize(840, 560)
     frame.minimized = Settings().lcPanelMin and true or false
@@ -2251,7 +2094,8 @@ local function Build()
     frame._lcWidth = 840
     frame._lcDesign = true
     frame._lcRelayout = function() Panel.Layout(Panel.token or 0) end
-    KART.LCWindows.Dress(frame, {
+    frame._lcPending = DropsPending
+    LCWindows.Dress(frame, {
         titleKey = "LC_PANEL_TITLE",
         posKey = "lcPanelPos",
         minKey = "lcPanelMin",
@@ -2266,23 +2110,21 @@ local function Build()
     minBtn = frame.minBtn
     headerLine = frame.headerLine
     Clip(title)
-    RememberEscape()
-    if closeBtn then
-        closeBtn:SetScript("OnClick", OnCloseClick)
-    end
-    local ui = UI()
     body = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     if ui and ui.RegisterLabel then ui:RegisterLabel(body) end
     body:Hide()
-    progressBadge = MakeBadge(frame)
+    progressBadge = LCWindows.CreateBadge(frame)
     penBtn = ui:CreateModernButton(frame, "")
     penBtn.label = penBtn.text
     penBtn._lcKind = "button"
     if penBtn.text then penBtn.text._lcKind = "text" end
     penBtn:SetScript("OnClick", function(self) OpenPenMenu(self) end)
-    penBadge = MakeBadge(frame)
+    penBadge = LCWindows.CreateBadge(frame)
     penBtn:Hide()
     penBadge:Hide()
+end
+
+local function BuildDropList(ui)
     dropRail = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     PaintBackdrop(dropRail, 0.06, 0.06, 0.07, 0.90)
     dropRailTitle = dropRail:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2293,7 +2135,7 @@ local function Build()
     dropScroll, dropChild = MakeScroll(dropRail, "KART_LCPanelDrops")
     dropHead = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     PaintBackdrop(dropHead, 0.08, 0.08, 0.09, 0.92)
-    dropHeadIcon = MakeIcon(dropHead, 36)
+    dropHeadIcon = LCWindows.CreateItemIcon(dropHead, 36)
     dropHeadName = dropHead:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     dropHeadName:SetJustifyH("LEFT")
     dropHeadMeta = dropHead:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2305,7 +2147,10 @@ local function Build()
         ui:RegisterLabel(dropHeadName)
         ui:RegisterLabel(dropHeadMeta)
     end
-    dropHeadStatus = MakeBadge(dropHead)
+    dropHeadStatus = LCWindows.CreateBadge(dropHead)
+end
+
+local function BuildTable(ui)
     tableCard = CreateFrame("Frame", nil, frame, "BackdropTemplate")
     PaintBackdrop(tableCard, 0.06, 0.06, 0.07, 0.90)
     tableHead = CreateFrame("Frame", nil, tableCard, "BackdropTemplate")
@@ -2326,6 +2171,9 @@ local function Build()
         headByKey[col.key] = btn
     end
     tableScroll, scrollChild = MakeScroll(tableCard, "KART_LCPanelScroll")
+end
+
+local function BuildFooter(ui)
     actionDiv = frame:CreateTexture(nil, "ARTWORK")
     actionDiv:SetColorTexture(0.20, 0.20, 0.24, 1)
     hint = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -2374,6 +2222,15 @@ local function Build()
             self:SetBackdropBorderColor(0, 0, 0, 1)
         end
     end)
+end
+
+local function Build()
+    if frame then return end
+    local ui = UI()
+    BuildHeader(ui)
+    BuildDropList(ui)
+    BuildTable(ui)
+    BuildFooter(ui)
     frame.dropRail = dropRail
     frame.dropHead = dropHead
     frame.dropHeadStatus = dropHeadStatus
@@ -2396,7 +2253,7 @@ end
 
 function Panel.Refresh()
     if not frame then return end
-    frame.minimized = KART.LCWindows.Minimized(frame)
+    frame.minimized = LCWindows.Minimized(frame)
     local state = State()
     EnsurePick(state)
     if body then body:SetText(BodyLine(state)) end
@@ -2466,18 +2323,14 @@ end
 
 function Panel.Show()
     Build()
-    KART.LCWindows.PlaceDefault(frame)
+    frame._lcBar = nil
+    LCWindows.PlaceDefault(frame)
     Panel.Refresh()
     frame:Show()
-    if KART.LCWindows and KART.LCWindows.Layout then
-        KART.LCWindows.Layout()
-    else
-        Panel.Layout(0)
-    end
+    LCWindows.Layout()
 end
 
 -- OnOpen, OnEnd, and RefreshShown are the dispatcher in LootCouncilWindows.
-KART.LCWindows = KART.LCWindows or {}
 
 -- With a session, the slash shows the panel to whom the session shows it, and
 -- to the raid lead, who holds the items. With the allView rule off a raider
@@ -2495,7 +2348,7 @@ end
 -- and no window. print is Core/Lua/basic.lua:189. Session open does not use
 -- this: the trade window stays put, and the panel opens for the council and
 -- for the distributor even when that character is not on the list.
-function KART.LCWindows.Open()
+function LCWindows.Open()
     if not (KART.LC and KART.LC.ViewOn and KART.LC.ViewOn()) then
         print(KART.L.LC_COUNCIL_OFF)
         return
@@ -2505,9 +2358,9 @@ function KART.LCWindows.Open()
     if KART.LCTrade and KART.LCTrade.Show then KART.LCTrade.Show() end
 end
 
-function KART.LCWindows.Layout()
-    local token = (KART.LCWindows.passes or 0) + 1
-    KART.LCWindows.passes = token
+function LCWindows.Layout()
+    local token = (LCWindows.passes or 0) + 1
+    LCWindows.passes = token
     if KART.LCVote and KART.LCVote.Layout then KART.LCVote.Layout(token) end
     if KART.LCPanel and KART.LCPanel.Layout then KART.LCPanel.Layout(token) end
     if KART.LCTrade and KART.LCTrade.Layout then KART.LCTrade.Layout(token) end
@@ -2516,13 +2369,12 @@ function KART.LCWindows.Layout()
 end
 
 if KART.RegisterModule then
-    KART.RegisterModule("council", { OnStyleUpdate = KART.LCWindows.Layout })
+    KART.RegisterModule("council", { OnStyleUpdate = LCWindows.Layout })
 end
 
 -- The sim does not load Core.lua, so the slash table has no handler yet.
 -- In the game Core owns it and the branch below is not installed.
 if SlashCmdList and not SlashCmdList.KART then
-    local KAUtil = LibStub("KAUtil-1.0")
     SlashCmdList.KART = function(msg)
         local text = msg or ""
         if KAUtil and KAUtil.TrimString then text = KAUtil.TrimString(text) end
@@ -2539,13 +2391,13 @@ if SlashCmdList and not SlashCmdList.KART then
             return
         end
         if lower == "council" then
-            KART.LCWindows.Open()
+            LCWindows.Open()
             return
         end
         if lower:sub(1, 8) == "council " then
             local rest = lower:sub(9)
             if rest == "resetpos" then
-                if KART.LCWindows and KART.LCWindows.ResetPos then KART.LCWindows.ResetPos() end
+                LCWindows.ResetPos()
                 return
             end
             if KART.LCTest and KART.LCTest.Command then KART.LCTest.Command(rest) end
