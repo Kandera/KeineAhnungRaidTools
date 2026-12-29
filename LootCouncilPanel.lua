@@ -302,13 +302,10 @@ local function GearLinks(state, dropKey, guid)
 end
 
 local function TierNumber(state, guid)
-    local load = state and state.loadouts and state.loadouts[guid]
-    local tier = type(load) == "table" and load.tier or nil
-    if type(tier) ~= "table" then return nil end
+    local pieces = KART.LCTier.Pieces(state, guid)
+    if not pieces then return nil end
     local n = 0
-    for _, link in pairs(tier) do
-        if type(link) == "string" and link ~= "" then n = n + 1 end
-    end
+    for _ in pairs(pieces) do n = n + 1 end
     return n
 end
 
@@ -1011,17 +1008,20 @@ local function NameLines(state, dropKey, guid)
     return lines
 end
 
-local function TierLines(state, guid)
-    local load = state and state.loadouts and state.loadouts[guid]
-    local tier = type(load) == "table" and load.tier or nil
+local function TierLines(state, guid, completes)
+    local tier = KART.LCTier.Pieces(state, guid) or {}
     local lines = {}
+    if completes then
+        local r, g, b = AnswerColor(3)
+        lines[1] = { text = string.format(Text("LC_TIER_COMPLETES"), completes), r = r, g = g, b = b }
+    end
     for i = 1, #TIER_TIP do
         local row = TIER_TIP[i]
         local label = _G[row.token]
         if type(label) ~= "string" or label == "" then label = row.token end
-        local link = type(tier) == "table" and tier[row.slot] or nil
+        local link = tier[row.slot]
         local shown = Text("LC_DASH")
-        if type(link) == "string" and link ~= "" then
+        if link then
             local ilvl = KAUtil.ItemLevel(link)
             shown = ilvl and (tostring(ilvl)) or link
         end
@@ -1058,11 +1058,24 @@ local function PaintWish(btn, state, dropKey, guid)
     return wish
 end
 
+-- "3/5", or "3>4" in green when the drop completes the 4-set. The 38 px hold
+-- three characters at the largest font.
+local function PaintTier(btn, state, dropKey, guid)
+    local cell = btn.cols.tier
+    local completes = KART.LCTier.Completes(state, dropKey, guid)
+    if completes then
+        cell:SetText((completes - 1) .. ">" .. completes)
+        cell:SetTextColor(AnswerColor(3))
+    else
+        local tier = TierNumber(state, guid)
+        cell:SetText(tier and (tostring(tier) .. "/5") or Text("LC_DASH"))
+        cell:SetTextColor(0.62, 0.64, 0.68)
+    end
+    return completes
+end
+
 local function PaintFacts(btn, state, dropKey, guid)
     local cols = btn.cols
-    local tier = TierNumber(state, guid)
-    cols.tier:SetText(tier and (tostring(tier) .. "/5") or Text("LC_DASH"))
-    cols.tier:SetTextColor(0.62, 0.64, 0.68)
     local lot = LotNumber(state, dropKey, guid)
     cols.lot:SetText(lot and tostring(lot) or "")
     cols.lot:SetTextColor(0.62, 0.64, 0.68)
@@ -1127,12 +1140,13 @@ local function PaintRow(btn, state, dropKey, guid)
     if note == "" then note = Text("LC_DASH") end
     cols.note:SetText(note)
     PaintGear(btn, GearLinks(state, dropKey, guid))
+    local completes = PaintTier(btn, state, dropKey, guid)
     PaintFacts(btn, state, dropKey, guid)
     PaintMine(btn, state, dropKey, guid)
     local names = cols.vote.names
     btn.tipLines = {
         name = NameLines(state, dropKey, guid),
-        tier = TierLines(state, guid),
+        tier = TierLines(state, guid, completes),
         vote = (type(names) == "table" and #names > 0) and names or nil,
         answer = setBy and { string.format(Text("LC_PANEL_ANSWER_BY"), Person(setBy)) } or nil,
         wish = WishLines(wish),

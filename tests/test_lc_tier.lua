@@ -42,7 +42,8 @@ local alric = sim.byName.Alric
 local Tier = alric.KART.LCTier
 local WHO = "Player-1-0A"
 local refreshes = 0
-alric.KART.LCPanel = { Refresh = function() refreshes = refreshes + 1 end }
+local shown = true
+alric.KART.LCPanel = { IsShown = function() return shown end, Refresh = function() refreshes = refreshes + 1 end }
 -- RCLootCouncil's own table names the slot of a token.
 alric.env.RCTokenTable = { [SHOULDER_TOKEN] = "ShoulderSlot", [HEAD_TOKEN] = "HeadSlot",
     [OLD_TOKEN] = "ChestSlot", [5] = "Trinket" }
@@ -173,6 +174,10 @@ local ok, err = xpcall(function()
     T.is_nil(label, "a wished piece the client does not know yet shows nothing")
     T.eq(#(KARTTEST.pendingItemLoads[LATE_WISH] or {}), 1, "and is asked for")
     KARTTEST.items[LATE_WISH].cached = true
+    shown = false
+    for _, row in ipairs(KARTTEST.pendingItemLoads[LATE_WISH]) do RaidSim.As(alric, row.fn) end
+    KARTTEST.AdvanceTime(0.1)
+    T.eq(refreshes, 1, "a closed panel is not painted")
     T.eq(again(), "P1", "once it is there the wish shows, the miss was not kept")
 end, debug.traceback)
 

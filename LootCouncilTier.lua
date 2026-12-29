@@ -22,7 +22,8 @@ local asked, painting = {}, false
 
 local function Repaint()
     painting = false
-    if KART.LCPanel and KART.LCPanel.Refresh then KART.LCPanel.Refresh() end
+    local panel = KART.LCPanel
+    if panel and panel.IsShown() then panel.Refresh() end
 end
 
 -- Asks the client for an item once. Items that arrive together repaint together.
@@ -114,7 +115,8 @@ function Tier.Completes(state, dropKey, guid)
     if not drop or not Wants(state, dropKey, guid) then return nil end
     local worn = Worn(state, guid)
     if not worn then return nil end
-    local slots, set = TokenSlots(drop.itemID), nil
+    local slots = TokenSlots(drop.itemID)
+    local set
     if slots then
         set = TokenSet(worn, drop.itemID)
     else

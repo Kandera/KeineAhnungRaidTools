@@ -762,6 +762,7 @@ KART.L_enUS = {
     LC_REASON_BANKING = "Banking",
     LC_REASON_NOTHING = "Nothing",
     LC_PANEL_ANSWER_BY = "Answer set by %s",
+    LC_TIER_COMPLETES = "Completes the %d-piece set",
     LC_WISH_SIM = "Sim: %+.2f%%",
     LC_WISH_SIM_AGE = "Sim: %+.2f%%, %d d old",
     -- LC6d Trade

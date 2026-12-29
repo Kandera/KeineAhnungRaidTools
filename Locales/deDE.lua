@@ -762,6 +762,7 @@ KART.L_deDE = {
     LC_REASON_BANKING = "Banking",
     LC_REASON_NOTHING = "Nichts",
     LC_PANEL_ANSWER_BY = "Antwort gesetzt von %s",
+    LC_TIER_COMPLETES = "Macht das %der-Set voll",
     LC_WISH_SIM = "Sim: %+.2f%%",
     LC_WISH_SIM_AGE = "Sim: %+.2f%%, %d T. alt",
     -- LC6d Trade

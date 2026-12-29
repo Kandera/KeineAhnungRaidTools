@@ -12,7 +12,7 @@ local KAUtil = LibStub("KAUtil-1.0")
 -- and nothing here flips kartCouncilActive or registers a prefix.
 
 local ENC = 3470
-local DEFAULT_N = 4
+local DEFAULT_N = 5
 local MAX_N = 8
 local driving = false
 local opening = false
@@ -32,6 +32,7 @@ local DROPS = {
     { id = 268235, link = "|cnIQ4:|Hitem:268235::::::::90:250::6:4:42:13662:13335:12849::::::|h[Vestment of the Awakening]|h|r" },
     { id = 268208, link = "|cnIQ4:|Hitem:268208::::::::90:250::6:3:6652:13335:12849::::::|h[Strongblood's Ceremonial Cleaver]|h|r" },
     { id = 268216, link = "|cnIQ4:|Hitem:268216::::::::90:250::6:5:6652:13696:13662:13335:12849::::::|h[Cursed Reliquary Cincture]|h|r" },
+    { id = 270909, link = "|cnIQ4:|Hitem:270909::::::::90:250::6:2:13707:13335:1:28:7359:::::|h[Slumbering Coil Curio]|h|r" },
 }
 
 -- Head and chest are tier slots. The cleaver fills both weapon slots.
@@ -41,6 +42,13 @@ local WORN = {
     [DROPS[2].id] = { slots = { 5 }, tier = { 5 } },
     [DROPS[3].id] = { slots = { 16, 17 } },
     [DROPS[4].id] = { slots = { 6 } },
+}
+
+-- Real pieces of one set, so the curio completes the 2-set of the first
+-- placeholder and the 4-set of the second.
+local TIER = {
+    { [3] = 271526 },
+    { [3] = 271526, [7] = 271527, [10] = 271529 },
 }
 
 -- Fixed stand-in classes. A live raider still comes from UnitClass.
@@ -350,9 +358,16 @@ local function AddWorn(gear, tier, drop)
     end
 end
 
-local function GearBody(guid, state)
+local function GearBody(person, guid, state)
     local gear, tier = {}, {}
     for _, drop in pairs(state.drops or {}) do AddWorn(gear, tier, drop) end
+    if TIER[person] then
+        -- Not the player's own pieces: another class set would hide the hint.
+        tier = {}
+        for slot, id in pairs(TIER[person]) do
+            tier[slot] = "item:" .. id .. "::::::::90:250::6:2:13335:12849"
+        end
+    end
     return {
         kind = "CL_GEAR",
         playerGUID = guid,
@@ -400,7 +415,7 @@ local function FillPeople(state)
     local jobs = {}
     for i = 1, #RAIDERS do
         local guid = RAIDERS[i].guid
-        local gear = GearBody(guid, state)
+        local gear = GearBody(i, guid, state)
         jobs[#jobs + 1] = function() Inject("CL_GEAR", gear, guid) end
         for d = 1, #keys do
             if i ~= #RAIDERS or d ~= #keys then
