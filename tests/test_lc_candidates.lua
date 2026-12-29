@@ -219,13 +219,16 @@ local ok, err = xpcall(function()
     local find, handler, traded = bramor.KART.LCWishlist.Find, _G.geterrorhandler, bramor.KART.LCTrade.OnAward
     local errors, awards = 0, 0
     bramor.KART.LCWishlist.Find = function() error("broken wish") end
+    local relayout = bramor.KART.LH.RelayoutSoon
+    bramor.KART.LH.RelayoutSoon = function() error("broken paint") end
     bramor.KART.LCTrade.OnAward = function(ev) awards = awards + 1 return traded(ev) end
     _G.geterrorhandler = function() return function() errors = errors + 1 end end
     pcall(ask, key(2), CORVIN)
+    bramor.KART.LH.RelayoutSoon = relayout
     bramor.KART.LCWishlist.Find, bramor.KART.LCTrade.OnAward, _G.geterrorhandler = find, traded, handler
     T.eq(#sinja.env.KART_LootHistory, 2, "an error in here does not keep the award from the raid")
     T.eq(awards > 0, true, "nor from the lead's trade window")
-    T.eq(errors, 1, "and reaches the error window")
+    T.eq(errors, 2, "and both reach the error window")
 
     -- ===== The window =====
     open("cand-3")

@@ -631,7 +631,7 @@ local function NoteLog(ev)
         KAUtil.CallReported(KART.LCCandidates.Note, sessions[ev.sessionId], ev.dropKey)
     end
     local LH = KART.LH
-    if LH and LH.RelayoutSoon then LH.RelayoutSoon() end
+    if LH and LH.RelayoutSoon then KAUtil.CallReported(LH.RelayoutSoon) end
 end
 
 local function NoteCaught(state)

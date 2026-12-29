@@ -225,8 +225,6 @@ local function Build()
     frame = CreateFrame("Frame", "KART_LCCandidatesFrame", UIParent, "BackdropTemplate")
     LCWindows.Dress(frame, { titleKey = "LH_CANDIDATES_TITLE", anchor = { x = -330, y = 160 }, escape = true })
     frame.minBtn:Hide()
-    -- It opens over the history window, which has the same strata.
-    frame:SetToplevel(true)
     frame.icon = LCWindows.CreateItemIcon(frame, 22)
     frame.item = Label(frame)
     frame.head = NewCells(CreateFrame("Frame", nil, frame), true)
