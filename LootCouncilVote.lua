@@ -769,6 +769,8 @@ local function OwesAnswer()
     return false
 end
 
+Vote.OwesAnswer = OwesAnswer
+
 local function SyncGlyph(minimized)
     local btn = frame.minBtn
     if btn and btn.text then

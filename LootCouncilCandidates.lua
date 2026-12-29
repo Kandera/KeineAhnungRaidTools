@@ -64,7 +64,7 @@ local function Encode(state, dropKey, winner)
             note = Escape(facts.note),
             tier = facts.tier,
             votes = facts.votes,
-            wish = Escape(wish and wish.label),
+            wish = wish and KART.LCWishlist.Short(wish),
         }
         for _, key in ipairs(FIELDS) do
             out[#out + 1] = (tostring(row[key] or ""):gsub("%c", " "))

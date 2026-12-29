@@ -111,6 +111,8 @@ function LH.EncodeRow(row)
         local v = values[i]
         parts[i] = v == nil and "" or tostring(v)
     end
+    -- Only a council row has it. A row from RCLootCouncil keeps its old form.
+    if row.player then parts[#parts + 1] = row.player end
     return table.concat(parts, SEP)
 end
 
@@ -146,6 +148,7 @@ function LH.DecodeRow(payload)
         dateStr = EmptyToNil(parts[24]),
         timeStr = EmptyToNil(parts[25]),
         instanceLabel = EmptyToNil(parts[26]),
+        player = EmptyToNil(parts[27]),
     }
 end
 
@@ -198,21 +201,20 @@ local function DropKeyId(id)
     return type(id) == "string" and id:match("^k%d+c%d+e%d+t%d+$") ~= nil
 end
 
-local function AwardFields(state, dropKey)
-    local at, item
+local function AwardedAt(state, dropKey)
+    local at
     local log = state.log or {}
     for i = 1, #log do
         local ev = log[i]
         if not ev.skipped and ev.dropKey == dropKey and ev.kind == "CL_GIVEN" then
             if type(ev.awardedAt) == "number" then at = ev.awardedAt end
-            if type(ev.item) == "string" and ev.item ~= "" then item = ev.item end
         end
     end
-    return at or 0, item
+    return at or 0
 end
 
 function LH.AwardCleared(state, dropKey)
-    return LH.BeforeClear((AwardFields(state, dropKey)))
+    return LH.BeforeClear(AwardedAt(state, dropKey))
 end
 
 local function KeepWinner(row, want)
@@ -221,71 +223,22 @@ local function KeepWinner(row, want)
     return string.find(KAUtil.CaseFold(winner), want, 1, true) ~= nil
 end
 
-local function ShownItem(drop, item)
-    if type(drop) == "table" and type(drop.link) == "string" and drop.link ~= "" then
-        return drop.link
-    end
-    return item or ""
-end
-
-local function ShownName(guid)
-    local lc = KART.LC
-    if lc and lc.PersonName then return lc.PersonName(guid) end
-    return guid or ""
-end
-
-local function ShownPlayer(guid)
-    local lc = KART.LC
-    if lc and lc.ExportName then return lc.ExportName(guid) end
-    return ShownName(guid)
-end
-
--- Disenchant, Banking and Nothing are award reasons, numbered like RC's.
--- The stored row (NoteAward, NoteCorrected) carries the same two fields.
-local function AwardReasonId(reason)
-    local lc = KART.LC
-    if lc and lc.AwardReasonId then return lc.AwardReasonId(reason) end
-    return nil
-end
-
-local function LiveRow(epoch, key, drop, award, state)
-    local at, item = AwardFields(state, key)
-    local reasonId = AwardReasonId(award.reason)
-    return {
-        id = key,
-        epoch = epoch,
-        time = at,
-        item = ShownItem(drop, item),
-        winner = ShownName(award.winnerGUID),
-        player = ShownPlayer(award.winnerGUID),
-        reason = award.reason or "",
-        isAwardReason = reasonId and true or nil,
-        responseID = reasonId,
-    }
-end
-
--- While the council path is on, the view reads that log. RC rows stay in the
--- store and are not shown. A drop the live log no longer awards is hidden.
+-- While the council path is on, only its rows are shown. RC rows stay in the store.
+-- A drop the live log no longer awards is hidden. The stored row is the one to show: it
+-- was written while the winner was in the group and keeps the name after they left.
 local function CouncilRows(filter)
     local _, epoch = LH.EnsureStore()
     local want = filter and filter ~= "" and KAUtil.CaseFold(filter) or nil
-    local out, seen, hidden = {}, {}, {}
+    local out, hidden = {}, {}
     local session = KART.LCSession
     local state = KART.LC and KART.LC.State and KART.LC.State()
     if session and session.Award and type(state) == "table" and type(state.drops) == "table" then
-        for key, drop in pairs(state.drops) do
-            local award = session.Award(state, key)
-            if award and not LH.AwardCleared(state, key) and not LH.IsDeleted(key) then
-                seen[key] = true
-                local row = LiveRow(epoch, key, drop, award, state)
-                if KeepWinner(row, want) then out[#out + 1] = row end
-            else
-                hidden[key] = true
-            end
+        for key in pairs(state.drops) do
+            hidden[key] = not session.Award(state, key) or LH.AwardCleared(state, key) or LH.IsDeleted(key)
         end
     end
     for _, row in ipairs(KART_LootHistory) do
-        if (row.epoch or 1) == epoch and DropKeyId(row.id) and not seen[row.id] and not hidden[row.id]
+        if (row.epoch or 1) == epoch and DropKeyId(row.id) and not hidden[row.id]
             and KeepWinner(row, want) then
             out[#out + 1] = row
         end
@@ -459,7 +412,7 @@ function LH.RecentFor(name, limit)
     for _, e in ipairs(KART_LootHistory) do
         -- An award reason (Disenchant, Banking, ...) is not a win. RC's own
         -- latest-awards list skips it the same way (core.lua GetLootDBStatistics).
-        if LH.SameWinner(e.winner, name) and not IsBonusEntry(e) and not e.isAwardReason
+        if LH.SameWinner(e.player or e.winner, name) and not IsBonusEntry(e) and not e.isAwardReason
             and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
             pool[#pool + 1] = e
         end
@@ -491,7 +444,8 @@ function LH.WinnersOf(link)
     for _, e in ipairs(KART_LootHistory) do
         local id = type(e.item) == "string" and e.item:match("item:(%d+)")
         if id == want and not IsBonusEntry(e) and not LH.IsDeleted(e.id) and not LH.RowBeforeCutoff(e) then
-            local name = e.winner or ""
+            -- RCLootCouncil looks this name up and cannot draw a nickname.
+            local name = e.player or e.winner or ""
             local shown = LH.DisplayReason(e.reason)
             if REASON_GROUPS[shown] and not groups then
                 groups = LH.ReasonGroupColors(KART_LootHistory)
@@ -770,6 +724,14 @@ end
 -- =====================================================================
 --  RCLootCouncil-compatible JSON export
 -- =====================================================================
+-- RC's ids are "<servertime>-<number>". A council row is known by its drop, so its id is
+-- made from that: the same on every client, and the same after a correction.
+local function ExportId(id)
+    local item, copy, at = tostring(id or ""):match("^k(%d+)c(%d+)e%d+t(%d+)$")
+    if not item then return id end
+    return string.format("%s-%d", at, item * 100 + copy)
+end
+
 -- Mirrors the field set/order RCLootCouncil itself produces via its "Standard JSON output"
 -- history export, so the result can be pasted into any tool built to read an RCLootCouncil
 -- export (e.g. wowaudit). Field order matches LootHistory:ExportJSON. Values RC did not
@@ -790,7 +752,7 @@ function LH.BuildRCLootCouncilJSON(entries) -- luacheck: ignore 561
             subType = (subName and subName ~= "") and subName or SubTypeExport(classID, subClassID)
             equipLoc = (eLoc and _G[eLoc]) or (eLoc and INVTYPE_EN[eLoc]) or ""
         end
-        local exportId = e.id or ((e.time or 0) .. "-" .. i)
+        local exportId = ExportId(e.id) or ((e.time or 0) .. "-" .. i)
         local instanceField = e.instanceLabel
         if not instanceField or instanceField == "" then
             if e.instance and e.instance ~= "" then
@@ -1302,7 +1264,8 @@ end
 -- rows themselves (they carry dates and items), and needs a name to be reused inside the 500 entries
 -- the history keeps at all.
 function LH.GetUniquePlayers()
-    local byLabel, list = {}, {}
+    -- byChar joins the nickname of a council row with the character name of an RC row.
+    local byLabel, byChar, list = {}, {}, {}
     for _, e in ipairs(HistoryRows()) do
         local key = (e.winnerKey and e.winnerKey ~= "" and e.winnerKey) or nil
         local id = key or e.winner
@@ -1318,12 +1281,15 @@ function LH.GetUniquePlayers()
                 if resolved and resolved ~= key and resolved ~= "?" then label = resolved end
             end
             label = label or e.winner or id
-            local group = byLabel[label]
+            local char = (e.player or e.winner or id):match("^[^%-]+")
+            local group = byLabel[label] or byChar[char]
             if not group then
                 group = { id = id, label = label, ids = {} }
-                byLabel[label] = group
                 table.insert(list, group)
             end
+            if e.player then group.label = label end
+            byLabel[label] = group
+            if char and not key then byChar[char] = group end
             group.ids[id] = true
             -- A keyed entry also answers to the name it was logged under, so a later legacy row for
             -- the same person still lands in this group rather than opening a second one.

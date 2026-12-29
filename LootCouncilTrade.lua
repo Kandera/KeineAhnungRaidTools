@@ -645,8 +645,12 @@ local function NoteSession(state)
     ForgetSpots()
 end
 
-local function HasHanded()
-    if next(handed) ~= nil then return true end
+-- Items this player gave away, not the ones that came to them.
+local function GaveAway()
+    local me = UnitGUID("player")
+    for _, receiver in pairs(handed) do
+        if receiver ~= me then return true end
+    end
     for i = 1, #carry do
         if carry[i].handed then return true end
     end
@@ -790,6 +794,23 @@ function LCTrade.OpenCount()
         if not Handed(rows.trade[i]) then n = n + 1 end
     end
     return n
+end
+
+-- Something is still to be handed over, or to come from the holder.
+function LCTrade.Waiting()
+    local state = State()
+    NoteSession(state)
+    local owed = MyRows(state).owed
+    for i = 1, #owed do
+        if not Handed(owed[i]) then return true end
+    end
+    return LCTrade.OpenCount() > 0
+end
+
+-- Nothing left to hand over. An item still to come holds up only a player who gave none away.
+local function Finished()
+    if LCTrade.OpenCount() > 0 then return false end
+    return GaveAway() or next(handed) ~= nil and not LCTrade.Waiting()
 end
 
 function LCTrade.RowStatus(dropKey)
@@ -1125,7 +1146,7 @@ local function FillNoteRow(widget, row, kind, state, m)
         widget.name:SetPoint("RIGHT", widget.held, "LEFT", -6, 0)
         return
     end
-    widget.held:SetText(TradeText("LC_TRADE_WAITING"))
+    widget.held:SetText(TradeText(Handed(row) and "LC_TRADE_HANDED" or "LC_TRADE_WAITING"))
     widget.held:SetTextColor(0.62, 0.64, 0.68)
     widget.held:Show()
     Point(widget.held, "RIGHT", widget, "RIGHT", 0, 0)
@@ -1408,7 +1429,7 @@ local function CountPaint()
         local r, g, b = KART.UI:AccentColor()
         return Format("LC_TRADE_OPEN", open), r, g, b
     end
-    if HasHanded() then
+    if Finished() then
         local r, g, b = RGB(KART.SUCCESS, 0.4)
         return TradeText("LC_TRADE_DONE"), r, g, b
     end
@@ -1723,7 +1744,7 @@ function LCTrade.Consider()
         CancelClose()
         return
     end
-    if HasHanded() and not closeTimer then ArmClose() end
+    if Finished() and not closeTimer then ArmClose() end
 end
 
 -- The session the event landed on. A late event of an earlier session reads
@@ -2120,6 +2141,21 @@ local function ClaimRow(state, rows, link, claimed, partner, noted, other)
     return best
 end
 
+-- The winner's side of a finished trade. The partner's trade slots are not read: that can
+-- block the trade (RCOwed.lua). The item is in the own bags a moment later, so this looks twice.
+local function NoteReceived(holder)
+    local state = State()
+    if not SessionLive(state) then return end
+    local owed, open = MyRows(state).owed, {}
+    for i = 1, #owed do
+        if owed[i].holderGUID == holder and not Handed(owed[i]) then open[#open + 1] = owed[i] end
+    end
+    if #open == 0 then return end
+    for key in pairs(LocateAll(state, open)) do RememberHanded(key, UnitGUID("player")) end
+    ShownRefresh()
+    LCTrade.Consider()
+end
+
 local function FinishTrade()
     local source = slotSnap
     if acceptLocked then
@@ -2153,6 +2189,11 @@ local function FinishTrade()
     ClearStagger()
     ShownRefresh()
     if marked > 0 and LCTrade.OpenCount() == 0 then ArmClose() end
+    if partner then
+        for _, delay in ipairs({ 1, 4 }) do
+            C_Timer.After(delay, function() NoteReceived(partner) end)
+        end
+    end
 end
 
 -- A secret message throws on ==. ReadableString returns nil for one.

@@ -602,7 +602,7 @@ do
         KARTTEST.FireEvent("PLAYER_ENTERING_WORLD", true, false)
     end)
     relax(merrit)
-    T.eq(#KARTTEST.timers, timersReload, "login arms no timer")
+    T.eq(#KARTTEST.timers, timersReload + 1, "login arms only the timer that brings the windows back")
     T.eq(merrit.KART.LC.State().sessionId, "reload", "login adopts the saved session")
     T.eq(merrit.KART.LC.State().logNo, 3, "login adopts the saved log number")
     T.eq(merrit.KART.LC.diag.gapRequested, gapReload, "login does not ask")

@@ -575,8 +575,7 @@ local ok, err = xpcall(function()
     T.is_nil(historyRow(merrit, keyB).responseID, "and has no award number")
     T.truthy(exported(merrit, keyB):find('"isAwardReason":"false"', 1, true),
         "the export leaves an answer unmarked")
-    -- The window and the "All" export rebuild the current session's rows from
-    -- the live log. They must carry the same award reason fields.
+    -- The window and the "All" export show the stored rows of the current session too.
     RaidSim.As(merrit, function()
         local LH = merrit.KART.LH
         T.eq(merrit.KART.LC.State().sessionId, SESSION, "the session is still current")
@@ -588,16 +587,17 @@ local ok, err = xpcall(function()
         local function jsonOf(id)
             local all = LH.BuildRCLootCouncilJSON()
             for obj in all:gmatch("{[^{}]*}") do
-                if obj:find('"id":"' .. id .. '"', 1, true) then return obj end
+                local item, copy, at = id:match("^k(%d+)c(%d+)e%d+t(%d+)$")
+                if obj:find('"id":"' .. at .. "-" .. (item * 100 + copy) .. '"', 1, true) then return obj end
             end
             return ""
         end
         local liveBank = liveEntry(keyD)
-        T.truthy(liveBank and liveBank ~= historyRow(merrit, keyD), "drop D is a live row, not the stored one")
+        T.truthy(liveBank and liveBank == historyRow(merrit, keyD), "drop D is the stored row")
         T.eq(liveBank and liveBank.isAwardReason, true, "the live Banking give is an award reason")
         T.eq(liveBank and liveBank.responseID, 2, "the live Banking give is number 2")
         local corrected = liveEntry(keyF)
-        T.truthy(corrected and corrected ~= historyRow(merrit, keyF), "drop F is a live row")
+        T.truthy(corrected and corrected == historyRow(merrit, keyF), "drop F is the stored row")
         T.eq(corrected and corrected.isAwardReason, true, "the live correction to Nothing is an award reason")
         T.eq(corrected and corrected.responseID, 3, "the live correction to Nothing is number 3")
         local plain = liveEntry(keyB)

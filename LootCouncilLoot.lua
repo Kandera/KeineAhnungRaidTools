@@ -343,7 +343,7 @@ local function NotCollected()
     return nil
 end
 
-local function Stage(encounterID, killedAt, rows)
+local function Stage(encounterID, killedAt, rows, place)
     local existing = FindKill(encounterID, killedAt)
     local drops = Numbered(rows, encounterID, killedAt)
     if existing then
@@ -356,6 +356,7 @@ local function Stage(encounterID, killedAt, rows)
         killedAt = killedAt,
         drops = drops,
         raid = RaidGUIDs(),
+        place = place,
     }
     for i = 1, #RESCAN do
         local delay = RESCAN[i]
@@ -418,7 +419,7 @@ local function TryRead(kill, attempt)
             -- Before Stage, which can open the session. A list without council
             -- drops is not staged, so a later event may still read it again.
             kill.staged = #rows > 0
-            Stage(encounterID, killedAt, rows)
+            Stage(encounterID, killedAt, rows, kill.place)
             return
         end
     end
@@ -430,7 +431,17 @@ local function TryRead(kill, attempt)
     After(math.min(2 + attempt, 4), function() TryRead(kill, attempt + 1) end)
 end
 
-local function OnEncounterEnd(encounterID, _, _, _, success)
+-- Boss, raid and difficulty for the loot history. Read at the kill: later the lead may
+-- stand outside. The history of every client gets the same words through CL_OPENED.
+local function KillPlace(boss)
+    local instance, _, difficultyID, difficulty, _, _, _, instanceID = GetInstanceInfo()
+    return {
+        boss = KAUtil.ReadableString(boss), instance = instance, instanceID = instanceID,
+        difficulty = difficulty, difficultyID = difficultyID,
+    }
+end
+
+local function OnEncounterEnd(encounterID, encounterName, _, _, success)
     warned = false
     if success ~= 1 or type(encounterID) ~= "number" then return end
     -- A late history event of this kill must not land on an earlier kill of
@@ -439,6 +450,7 @@ local function OnEncounterEnd(encounterID, _, _, _, success)
     local kill = { encounterID = encounterID, killedAt = GetServerTime() }
     lastKill[encounterID] = kill
     if not AmWriter() or not IsInRaid() or not IsInInstance() then return end
+    kill.place = KillPlace(encounterName)
     reading = kill
     TryRead(reading, 0)
 end
@@ -788,6 +800,7 @@ local function Opened(kill, drops, lots)
         writer = UnitGUID("player"),
         sheetHash = LC.SheetHash and LC.SheetHash() or nil,
         lots = lots,
+        place = kill.place,
     }
 end
 
@@ -948,6 +961,7 @@ local function CopyKill(kill)
         killedAt = kill.killedAt,
         drops = CopyDrops(kill.drops),
         raid = CopyRaid(kill.raid),
+        place = kill.place,
     }
 end
 
