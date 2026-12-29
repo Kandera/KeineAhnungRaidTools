@@ -73,7 +73,7 @@ globals = {
 
 read_globals = {
     -- Libraries
-    "LibStub", "NSAPI",
+    "LibStub", "NSAPI", "WowUtilsAPI",
     -- WoW string/table aliases
     "strmatch", "wipe", "time", "date", "GetServerTime",
     -- Core API
