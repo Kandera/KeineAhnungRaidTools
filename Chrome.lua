@@ -559,7 +559,8 @@ function KART.BuildSearchIndex()
         -- Skip hidden labels: a FontString keeps its text after :Hide(), so a conditionally-shown one
         -- (e.g. the co-tank fatigue checkbox, hidden on WoW Forever) would stay searchable and its result row would
         -- scroll to and highlight an invisible, zero-content strip of the panel.
-        if text and text ~= "" and fs:IsShown() then
+        -- A row number ("1.") has no letter and is no setting.
+        if text and text:find("%a") and fs:IsShown() then
             local ancestor = fs:GetParent()
             local tabIndex
             while ancestor and not tabIndex do

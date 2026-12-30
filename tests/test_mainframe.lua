@@ -649,6 +649,9 @@ do
         if e.tabIndex == 5 then lootHit = e break end
     end
     T.truthy(lootHit, "a loot option is in the search index")
+    for _, e in ipairs(index) do
+        T.truthy(e.text:find("%a"), "a bare row number is no search result: " .. e.text)
+    end
     if lootHit then
         As(function() KART.ShowTab(4) end)
         As(function() KART.JumpToSearchResult(lootHit) end)

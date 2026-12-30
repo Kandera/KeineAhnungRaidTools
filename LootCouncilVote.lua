@@ -1008,6 +1008,8 @@ end
 local function OpenSettings()
     if KART.MainFrame and KART.MainFrame.Show then KART.MainFrame:Show() end
     if KART.ShowTab then KART.ShowTab(5) end
+    -- The page opens where it was left; the warning is about this one switch.
+    if KART.RC and KART.RC.CbAutoPass then KART.RC.RevealOnLootPage(KART.RC.CbAutoPass) end
 end
 
 local function BuildFooter()
