@@ -107,6 +107,7 @@ The same folder loads there as **KART Forever**. What differs:
 | :--- | :--- |
 | `/kart` | Opens or closes the main configuration window. |
 | `/kart version` (`/kart v`) | Requests the KART version from everyone in your current guild, raid, or party, and prints the responses. |
+| `/kart taunt` | Asks the other tank to take over (Co-Tank). |
 | `/kart owed` | Reopens the list of items you are still owed. |
 | `/kart ench [raid]` | **Maintenance tool, not for regular play.** Prints enchant IDs for tier-table maintenance. |
 | `/kart loot` | Raid leader: pick tradable items from your bags and open a council session for them. |

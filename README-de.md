@@ -107,6 +107,7 @@ Derselbe Ordner lädt dort als **KART Forever**. Was anders ist:
 | :--- | :--- |
 | `/kart` | Hauptfenster öffnen oder schließen. |
 | `/kart version` (`/kart v`) | KART-Version von Gilden-/Raid-/Gruppenmitgliedern abfragen. |
+| `/kart taunt` | Bittet den anderen Tank zu übernehmen (Co-Tank). |
 | `/kart owed` | Liste der dir noch zustehenden Items erneut öffnen. |
 | `/kart ench [raid]` | **Wartungswerkzeug.** Enchant-IDs für Tabellenpflege ausgeben. |
 | `/kart loot` | Raidlead: handelbare Items aus den eigenen Taschen auswählen und dafür eine Council-Session öffnen. |

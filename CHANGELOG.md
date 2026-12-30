@@ -54,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Flexible Mythic raids count as Mythic.** The combat log starts there, and the notes move on after a kill.
 - **Co-Tank health text stays up in combat.**
 - **Co-Tank: "Hide Long Duration" is translated.**
+- **The note list keeps its place after a dungeon boss.** A key between two raid nights reset it to the first boss.
+- **The Co-Tank row shows shields and heal absorbs in a fight.** It works in every fill direction, and the preview shows both.
+- **The "KART Ask Taunt" macro works.** Press the macro button in the settings once more. `/kart taunt` does the same.
+- **The taunt ask says when it cannot be sent.** Blizzard locks the chat in a boss fight and in M+.
+- **A reload during a BigWigs break no longer reopens the break window for the raid.**
 - **A font from a SharedMedia pack is there right after login.** The footer links and the potion column use the chosen font too.
 - **Thin dividers and borders stay one solid pixel.** A button could lose one side of its border.
 - **A window drag ends when the mouse button comes up.**

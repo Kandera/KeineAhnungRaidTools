@@ -356,6 +356,15 @@ do
     T.eq(env._shared and env._shared[1], "NSI_REM_SHARE", "kill Load & Sends via NSRT")
     T.eq(env._shared and env._shared[3]:find("3497", 1, true) ~= nil, true, "kill shares the next note")
 
+    -- A dungeon boss between two raid nights, and an LFR kill, leave the raid's place alone.
+    resetNT()
+    env.KART_Settings.ntCursor = 3497
+    NT.OnEvent("ENCOUNTER_END", 9999, "Dungeon", 8, 5, 1)
+    NT.OnEvent("ENCOUNTER_END", 9999, "Off the list", 16, 20, 1)
+    NT.OnEvent("ENCOUNTER_END", 3497, "Next", 17, 25, 1)
+    T.eq(env.KART_Settings.ntCursor, 3497, "a kill outside the raid list keeps the cursor")
+    T.eq(#env._ntSent, 0, "and publishes nothing")
+
     resetNT()
     env._isLead = false
     NT.OnEvent("ENCOUNTER_END", 3470, "Boss", 16, 20, 1)

@@ -714,18 +714,23 @@ end
 -- different pull. A wipe does not advance. Load & Send stays on the kill.
 -- Only a Normal/Heroic/Mythic raid pull: LFR shares the encounter ids, and a
 -- dungeon or M+ pull must not move the raid cursor.
-local function selectPulledBoss(encID, _, difficultyID)
-    if KAUtil.IsSecret(encID) or KAUtil.IsSecret(difficultyID) then return end
-    if not NT.VALID_DIFFICULTY[NT.NoteDifficulty(tonumber(difficultyID))] then return end
+-- The same goes for a kill. Returns the encounter id if it is on the list.
+local function listedRaidBoss(encID, difficultyID)
+    if KAUtil.IsSecret(encID) or KAUtil.IsSecret(difficultyID) then return nil end
+    if not NT.VALID_DIFFICULTY[NT.NoteDifficulty(tonumber(difficultyID))] then return nil end
     encID = tonumber(encID)
-    if not encID or not KART_Settings then return end
-    -- The skip list is the planner's. A pull moves only the cursor.
+    if not encID or not KART_Settings then return nil end
     local order = orderBag(KART_Settings)
-    local known
     for i = 1, #order do
-        if order[i] == encID then known = true break end
+        if order[i] == encID then return encID end
     end
-    if not known then return end
+    return nil
+end
+
+local function selectPulledBoss(encID, _, difficultyID)
+    -- The skip list is the planner's. A pull moves only the cursor.
+    encID = listedRaidBoss(encID, difficultyID)
+    if not encID then return end
     -- A flush still waiting for another boss would send that note after the
     -- fight and put the cursor back. A flush for the pulled boss stays.
     if flushWaitCursor and flushWaitCursor ~= encID then cancelScheduledFlush() end
@@ -742,9 +747,10 @@ function NT.OnEvent(e, ...)
 
     if e == "ENCOUNTER_END" then
         NT.RaidMapDiff()
-        local encID, _, _, _, kill = ...
+        local encID, _, difficultyID, _, kill = ...
         if not NT.ShouldEnqueueKill(kill) then return end
-        if not KART_Settings then return end
+        encID = listedRaidBoss(encID, difficultyID)
+        if not encID then return end
         local order, skipped = orderBag(KART_Settings)
         local cursor = NT.NextAfter(order, skipped, encID)
         if cursor then cursor = NT.ResolveSendableCursor(cursor) end

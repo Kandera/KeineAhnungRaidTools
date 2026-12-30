@@ -1234,8 +1234,13 @@ if KART.RegisterModule then
             UpdateCtFlyoutScrollRange()
             -- Take-it width is measured in the live font; ApplyStyle restyles the label but does not
             -- re-fit the button.
-            if KART.CT and KART.CT.RefreshAskButton then KART.CT.RefreshAskButton() end
-            if KART.CT and KART.CT.RefreshAggro then KART.CT.RefreshAggro() end
+            if KART.CT.row or KART.CT.previewRow then
+                -- The row's texts are not in the shared registry. Refresh ends with the two below.
+                KART.CT.Refresh()
+            else
+                KART.CT.RefreshAskButton()
+                KART.CT.RefreshAggro()
+            end
             if KART.CtPreviewStateChips then
                 for _, chip in ipairs(KART.CtPreviewStateChips) do chip:Refresh() end
                 if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end

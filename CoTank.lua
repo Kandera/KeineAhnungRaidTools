@@ -142,6 +142,7 @@ function CT.FillTestSnapshot(snap)
     snap.healthMax = 50000
     snap.health = 40000
     snap.absorb = 3000
+    snap.healAbsorb = 4000
     snap.inRange = true
     snap.dead = false
     local state = CT.previewState
@@ -159,6 +160,7 @@ function CT.FillTestSnapshot(snap)
             snap.health = CT.WrapSecret(snap.health)
             snap.healthMax = CT.WrapSecret(snap.healthMax)
             snap.absorb = CT.WrapSecret(snap.absorb)
+            snap.healAbsorb = CT.WrapSecret(snap.healAbsorb)
         end
     end
     return snap
