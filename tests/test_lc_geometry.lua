@@ -3070,6 +3070,8 @@ local ok, err = xpcall(function()
             RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
             T.eq(headAt(), allRows, "the column heads stay put while searching for " .. text)
         end
+        T.eq(frame.emptyLabel:IsShown() and frame.emptyLabel:GetText(), merrit.KART.L.LH_NO_MATCH,
+            "a search without a hit says so")
         typeSearch("")
         RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
 

@@ -2612,10 +2612,9 @@ function LH.CreateWindow()
     f.scrollChild = scroll.child or scroll:GetScrollChild()
     f.rows = {}
     f.emptyLabel = f.scrollChild:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.emptyLabel:SetText(KART.L.LH_EMPTY)
     f.emptyLabel:SetTextColor(0.55, 0.58, 0.62)
     f.emptyLabel:Hide()
-    ui:RegisterLabel(f.emptyLabel, "LH_EMPTY")
+    ui:RegisterLabel(f.emptyLabel)
     BuildFooter(f, ui)
     f:HookScript("OnHide", function()
         if KART.LCCandidates then KART.LCCandidates.Hide() end
@@ -3018,7 +3017,10 @@ function LH.Refresh()
     f._reasonColors = LH.ReasonGroupColors(HistoryRows())
     local total = #HistoryRows()
     PaintCount(f, #filtered, total)
-    if f.emptyLabel then f.emptyLabel:SetShown(#filtered == 0) end
+    if f.emptyLabel then
+        f.emptyLabel:SetText(total > 0 and KART.L.LH_NO_MATCH or KART.L.LH_EMPTY)
+        f.emptyLabel:SetShown(#filtered == 0)
+    end
     EnsureHistoryPageSize(f)
     local pageSize = f.pageSize or 11
     local sig = HistoryFilterSignature()
