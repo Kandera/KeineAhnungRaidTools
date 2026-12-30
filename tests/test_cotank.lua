@@ -23,11 +23,8 @@ do
         "ApplyHealthText", "ApplyHealthBarColor", "PaintCurveColor", "HealthColorCurve",
         "AuraDurationOptions",
         "SyncTauntSounds", "ClearTauntSounds", "TauntSoundWanted",
-        "IsTaunt", "FormatTauntMessage",
+        "IsTaunt", "InRaid",
         "IsOwnSource", "AlertCasterLabel",
-        "Ask", "CreateAskMacro",
-        "ShouldShowAskButton", "EnsureAskButton", "RefreshAskButton", "TauntIcon",
-        "ShowSwapLine", "RefreshSwapLine", "EnsureSwapLine",
         "ShowAlertLine", "RefreshAlertLine", "EnsureAlertLine", "HideAlertLine",
         "StyleAlertLine",
         "ShouldShowAlert", "OnUnitAura", "OnSpellcastSucceeded", "RefreshAlertWatcher",
@@ -114,16 +111,16 @@ end
 
 do
     RaidTwoTanks()
-    KARTTEST.instance.instanceType = "none"
-    env.KART_Settings.ct.onlyInInstance = false
-    T.eq(KART.CT.ShouldShow(), true, "instance filter off shows a co-tank in town")
-end
-
-do
-    RaidTwoTanks()
-    KARTTEST.instance.instanceType = "pvp"
-    env.KART_Settings.ct.onlyInInstance = false
-    T.eq(KART.CT.ShouldShow(), false, "battleground stays hidden even with instance filter off")
+    T.eq(KART.CT.InRaid(), true, "a raid group in a raid instance counts as raid")
+    for _, instanceType in ipairs({ "none", "party", "scenario", "pvp", "arena" }) do
+        KARTTEST.instance.instanceType = instanceType
+        T.eq(KART.CT.InRaid(), false, "but not in " .. instanceType)
+        T.eq(KART.CT.ShouldShow(), false, "and the row stays hidden in " .. instanceType)
+    end
+    KARTTEST.instance.instanceType = "raid"
+    KARTTEST.solo[KARTTEST.activeUnit] = true
+    T.eq(KART.CT.InRaid(), false, "solo in an old raid does not count")
+    KARTTEST.solo[KARTTEST.activeUnit] = nil
 end
 
 do
@@ -599,24 +596,7 @@ do
     T.eq(KART.CT.row:IsShown(), false, "row hides after combat")
 end
 
--- ===== Taunt announce / ask ===========================================================
-local function TauntReady(extra)
-    RaidTwoTanks()
-    env.KART_Settings.ct.taunt = extra or {
-        announce = true,
-        channels = { WHISPER = true },
-        message = "Taunt: %t",
-        ask = "%n, please taunt!",
-        onlyInGroup = true,
-        onlyInInstance = true,
-        button = true,
-    }
-    KARTTEST.target = { name = "Boss", realm = KARTTEST.realm }
-    KARTTEST.ClearChat()
-    KARTTEST.ClearMacros()
-    KARTTEST.specId = 71
-end
-
+-- ===== Taunts ===========================================================
 do
     T.eq(KART.CT.IsTaunt(355), true, "Warrior Taunt is a taunt")
     T.eq(KART.CT.IsTaunt(133), false, "Fireball is not")
@@ -684,301 +664,6 @@ do
     T.eq(own, true, "and treats unknown as own")
     _G.UnitIsUnit = origIsUnit
     KARTTEST.secretValues[secret] = nil
-end
-
-do
-    T.eq(KART.CT.FormatTauntMessage("Taunt: %t", { t = "Boss", s = "Taunt", n = "Other" }),
-        "Taunt: Boss", "%t is what you taunted")
-    T.eq(KART.CT.FormatTauntMessage("%n, please taunt!", { t = "Boss", s = "Taunt", n = "Other" }),
-        "Other, please taunt!", "%n is the other tank")
-    T.eq(KART.CT.FormatTauntMessage("%s on %t", { t = "Boss", s = "Taunt", n = "Other" }),
-        "Taunt on Boss", "%s is the spell name")
-end
-
-do
-    TauntReady()
-    KART.CT.Ask()
-    T.eq(#KARTTEST.chat, 1, "Ask sends the ask line")
-    T.eq(KARTTEST.chat[1].msg, "Other, please taunt!", "with the ask template")
-    T.eq(KARTTEST.chat[1].channel, "WHISPER", "on the same channels as announce")
-    T.eq(KARTTEST.chat[1].target, "Other", "to the co-tank")
-end
-
-do
-    TauntReady()
-    KARTTEST.SetRaid({
-        { name = "Me", realm = KARTTEST.realm, guid = "Player-1-AAAA", role = "TANK", class = "WARRIOR", classFile = "WARRIOR" },
-    })
-    KARTTEST.activeUnit = "raid1"
-    KART.CT.Ask()
-    T.eq(#KARTTEST.chat, 0, "Ask is a no-op without a co-tank")
-end
-
-do
-    TauntReady()
-    local prevLock = C_ChatInfo.InChatMessagingLockdown
-    C_ChatInfo.InChatMessagingLockdown = function() return true end
-    KARTTEST.ClearChat()
-    local said = {}
-    KART.L.MSG_CT_TAUNT_LOCKED = "locked"
-    env.print = function(msg) said[#said + 1] = msg end
-    KART.CT.Ask()
-    env.print = nil
-    T.eq(#KARTTEST.chat, 0, "a taunt line is dropped while chat is locked")
-    T.truthy(said[1] and said[1]:find("locked", 1, true), "and the tank is told")
-    C_ChatInfo.InChatMessagingLockdown = function() return false end
-    local owner
-    for i = #KARTTEST.eventFrames, 1, -1 do
-        local reg = KARTTEST.eventFrames[i]
-        if reg.event == "ENCOUNTER_END" and reg.owner then owner = reg.owner break end
-    end
-    local prevOwner = KARTTEST.frameOwner
-    KARTTEST.frameOwner = owner
-    KARTTEST.FireEvent("ENCOUNTER_END")
-    KARTTEST.frameOwner = prevOwner
-    KARTTEST.AdvanceTime(2)
-    C_ChatInfo.InChatMessagingLockdown = prevLock
-    local tauntSent = false
-    for _, m in ipairs(KARTTEST.chat) do
-        if type(m.msg) == "string" and m.msg:find("please taunt", 1, true) then
-            tauntSent = true
-        end
-    end
-    T.eq(tauntSent, false, "and a taunt line is not sent when the lockdown ends")
-end
-
-do
-    -- All five announce channels go through the chat helper.
-    TauntReady({
-        announce = true,
-        channels = { WHISPER = true, GROUP = true, RAID_WARNING = true, SAY = true, YELL = true },
-        message = "Taunt: %t",
-        ask = "%n, please taunt!",
-        onlyInGroup = true,
-        onlyInInstance = true,
-        button = true,
-    })
-    KARTTEST.SetRaid({
-        { name = "Me", realm = KARTTEST.realm, guid = "Player-1-AAAA", role = "TANK", class = "WARRIOR", classFile = "WARRIOR", leader = true },
-        { name = "Other", realm = KARTTEST.realm, guid = "Player-1-BBBB", role = "TANK", class = "PALADIN", classFile = "PALADIN" },
-    })
-    KARTTEST.activeUnit = "raid1"
-    local prevLock = C_ChatInfo.InChatMessagingLockdown
-    C_ChatInfo.InChatMessagingLockdown = function() return true end
-    KARTTEST.ClearChat()
-    KART.CT.SendTauntChat("taunt all", "raid2")
-    T.eq(#KARTTEST.chat, 0, "every taunt channel stays quiet while chat is locked")
-    C_ChatInfo.InChatMessagingLockdown = prevLock
-    KARTTEST.ClearChat()
-    KART.CT.SendTauntChat("taunt all", "raid2")
-    local channels = {}
-    for _, m in ipairs(KARTTEST.chat) do channels[m.channel] = true end
-    T.eq(channels.WHISPER, true, "taunt whisper is wired")
-    T.eq(channels.RAID, true, "taunt raid chat is wired")
-    T.eq(channels.RAID_WARNING, true, "taunt raid warning is wired")
-    T.eq(channels.SAY, true, "taunt say is wired")
-    T.eq(channels.YELL, true, "taunt yell is wired")
-    T.eq(#KARTTEST.chat, 5, "five taunt channels send five lines")
-end
-
-do
-    -- A locked taunt on every channel is still gone when the lock ends.
-    TauntReady({
-        announce = true,
-        channels = { WHISPER = true, GROUP = true, RAID_WARNING = true, SAY = true, YELL = true },
-        message = "taunt all",
-        ask = "%n, please taunt!",
-        onlyInGroup = true,
-        onlyInInstance = true,
-        button = true,
-    })
-    KARTTEST.SetRaid({
-        { name = "Me", realm = KARTTEST.realm, guid = "Player-1-AAAA", role = "TANK", class = "WARRIOR", classFile = "WARRIOR", leader = true },
-        { name = "Other", realm = KARTTEST.realm, guid = "Player-1-BBBB", role = "TANK", class = "PALADIN", classFile = "PALADIN" },
-    })
-    KARTTEST.activeUnit = "raid1"
-    local prevLock = C_ChatInfo.InChatMessagingLockdown
-    C_ChatInfo.InChatMessagingLockdown = function() return true end
-    KARTTEST.ClearChat()
-    KART.CT.SendTauntChat("taunt all", "raid2")
-    C_ChatInfo.InChatMessagingLockdown = function() return false end
-    local owner
-    for i = #KARTTEST.eventFrames, 1, -1 do
-        local reg = KARTTEST.eventFrames[i]
-        if reg.event == "ENCOUNTER_END" and reg.owner then owner = reg.owner break end
-    end
-    local prevOwner = KARTTEST.frameOwner
-    KARTTEST.frameOwner = owner
-    KARTTEST.FireEvent("ENCOUNTER_END")
-    KARTTEST.frameOwner = prevOwner
-    KARTTEST.AdvanceTime(2)
-    C_ChatInfo.InChatMessagingLockdown = prevLock
-    local tauntSent = false
-    for _, m in ipairs(KARTTEST.chat) do
-        if type(m.msg) == "string" and m.msg:find("taunt all", 1, true) then tauntSent = true end
-    end
-    T.eq(tauntSent, false, "a locked taunt on every channel is not sent when the lockdown ends")
-end
-
-do
-    TauntReady()
-    local seen = {}
-    local prevSend = C_ChatInfo.SendChatMessage
-    C_ChatInfo.SendChatMessage = function(msg, channel, _, target)
-        seen[#seen + 1] = { msg = msg, channel = channel, target = target }
-    end
-    KARTTEST.ClearChat()
-    KART.CT.Ask()
-    C_ChatInfo.SendChatMessage = prevSend
-    T.eq(#seen, 1, "taunt chat uses C_ChatInfo.SendChatMessage when it exists")
-    T.eq(seen[1] and seen[1].channel, "WHISPER", "on the whisper channel")
-    T.eq(#KARTTEST.chat, 0, "and leaves the deprecated global alone")
-end
-
-do
-    TauntReady()
-    KARTTEST.sounds = {}
-    KART.CT.ShowSwapLine("Other, please taunt!")
-    T.truthy(KART.CT.swapLine and KART.CT.swapLine:IsShown(), "a swap ping shows a text line")
-    T.eq(KART.CT.swapLine.text:GetText(), "Other, please taunt!", "with the ask text")
-    T.eq(#KARTTEST.sounds, 0, "sound off by default")
-    KARTTEST.AdvanceTime(2.9)
-    T.eq(KART.CT.swapLine:IsShown(), true, "still up before the duration")
-    KARTTEST.AdvanceTime(0.2)
-    T.eq(KART.CT.swapLine:IsShown(), false, "and hides after 3 seconds")
-end
-
-do
-    TauntReady()
-    env.KART_Settings.ct.taunt.swapLine = { duration = 1, sound = "warning" }
-    KARTTEST.sounds = {}
-    KART.CT.ShowSwapLine("now")
-    T.eq(KARTTEST.sounds[1], 8959, "raid-warning sound kit when chosen")
-    KARTTEST.AdvanceTime(1.1)
-    T.eq(KART.CT.swapLine:IsShown(), false, "duration slider is honoured")
-end
-
-do
-    TauntReady()
-    local spoken = {}
-    env.Enum = { TtsVoiceType = { Standard = 0 } }
-    env.C_TTSSettings = {
-        GetVoiceOptionID = function(kind)
-            if kind == 0 then return 11 end
-        end,
-        GetSpeechRate = function() return 2 end,
-        GetSpeechVolume = function() return 42 end,
-    }
-    env.C_VoiceChat = {
-        SpeakText = function(voiceID, text, rate, volume, overlap)
-            spoken[#spoken + 1] = { voiceID, text, rate, volume, overlap }
-        end,
-    }
-    env.KART_Settings.ct.taunt.swapLine = { sound = "speech" }
-    KARTTEST.sounds = {}
-    KARTTEST.AdvanceTime(3.1)
-    KART.CT.ShowSwapLine("Other, please taunt!")
-    T.eq(#spoken, 1, "speech reads the swap line")
-    T.eq(spoken[1] and spoken[1][1], 11, "with the standard text-to-speech voice")
-    T.eq(spoken[1] and spoken[1][2], "Other, please taunt!", "and the line that is shown")
-    T.eq(spoken[1] and spoken[1][3], 2, "at the player's speech rate")
-    T.eq(spoken[1] and spoken[1][4], 42, "and volume")
-    T.eq(spoken[1] and spoken[1][5], false, "without overlapping the previous line")
-    T.eq(#KARTTEST.sounds, 0, "and without a sound kit")
-    T.eq(KART.CT.swapLine.text:GetText(), "Other, please taunt!", "the shown text stays the line")
-    KARTTEST.AdvanceTime(2.9)
-    KART.CT.ShowSwapLine("second ask")
-    T.eq(#spoken, 1, "a second line within 3 s is not spoken")
-    T.eq(KART.CT.swapLine.text:GetText(), "second ask", "but is shown")
-    KARTTEST.AdvanceTime(0.2)
-    KART.CT.ShowSwapLine("Me <3 <silence msec=\"5000\"/>you")
-    T.eq(#spoken, 2, "after 3 s the next line is spoken")
-    T.eq(spoken[2] and spoken[2][2], "Me 3 silence msec=\"5000\"/you", "without < or > for TTS tags")
-    T.eq(KART.CT.swapLine.text:GetText(), "Me <3 <silence msec=\"5000\"/>you", "the shown line keeps them")
-    KARTTEST.AdvanceTime(3.1)
-    KART.CT.ShowSwapLine("<>")
-    T.eq(#spoken, 2, "a line of only tags says nothing")
-    KARTTEST.AdvanceTime(3.1)
-    env.KART_Settings.ct.taunt.swapLine.sound = "off"
-    KART.CT.ShowSwapLine("quiet")
-    T.eq(#spoken, 2, "off does not speak")
-    env.KART_Settings.ct.taunt.swapLine.sound = "warning"
-    KART.CT.ShowSwapLine("warn")
-    T.eq(#spoken, 2, "a sound kit does not also speak")
-    T.eq(KARTTEST.sounds[1], 8959, "and still plays the kit")
-    env.C_VoiceChat = nil
-    env.KART_Settings.ct.taunt.swapLine.sound = "speech"
-    KART.CT.ShowSwapLine("still shown")
-    T.eq(KART.CT.swapLine.text:GetText(), "still shown", "a missing voice API still shows the line")
-    T.eq(#spoken, 2, "and does not speak")
-    env.C_VoiceChat = {
-        SpeakText = function() spoken[#spoken + 1] = true end,
-    }
-    env.C_TTSSettings = nil
-    KART.CT.ShowSwapLine("no settings")
-    T.eq(#spoken, 2, "without text-to-speech settings nothing is spoken")
-    env.Enum = nil
-    env.C_VoiceChat = nil
-    env.C_TTSSettings = nil
-end
-
-do
-    TauntReady()
-    KART.editModeActive = true
-    KART.CT.RefreshSwapLine()
-    T.truthy(KART.CT.swapLine and KART.CT.swapLine:IsShown(), "edit mode shows the line to place it")
-    T.eq(KART.CT.swapLine:IsMouseEnabled(), true, "edit mode enables mouse on the line")
-    T.truthy(KART.CT.swapLine.hit and KART.CT.swapLine.hit:IsShown(),
-        "and a hit region so a frameless line can be dragged")
-    KARTTEST.AdvanceTime(5)
-    T.eq(KART.CT.swapLine:IsShown(), true, "edit mode does not auto-hide")
-    KART.editModeActive = false
-    KART.CT.RefreshSwapLine()
-    T.eq(KART.CT.swapLine:IsShown(), false, "leaving edit mode hides the sample")
-end
-
-do
-    TauntReady()
-    env.KART_Settings.ct.taunt.swapLine = { testMode = true }
-    KART.CT.RefreshSwapLine()
-    T.truthy(KART.CT.swapLine and KART.CT.swapLine:IsShown(), "swap-line test mode shows the line")
-    KARTTEST.AdvanceTime(5)
-    T.eq(KART.CT.swapLine:IsShown(), true, "and does not auto-hide")
-    env.KART_Settings.ct.taunt.swapLine.testMode = false
-    KART.CT.RefreshSwapLine()
-    T.eq(KART.CT.swapLine:IsShown(), false, "turning test mode off hides it")
-end
-
-do
-    TauntReady()
-    env.KART_Settings.ct.taunt.swapLine = { enabled = false, sound = "warning", testMode = true }
-    KARTTEST.sounds = {}
-    KART.CT.ShowSwapLine("now")
-    T.eq(KART.CT.swapLine == nil or not KART.CT.swapLine:IsShown(), true,
-        "a disabled swap line stays hidden")
-    T.eq(#KARTTEST.sounds, 0, "and plays no sound")
-    KART.editModeActive = true
-    KART.CT.RefreshSwapLine()
-    T.eq(KART.CT.swapLine == nil or not KART.CT.swapLine:IsShown(), true,
-        "including in edit mode")
-    KART.editModeActive = false
-end
-
-do
-    TauntReady()
-    KART.CT.ShowSwapLine("|cff00ff00hi|r")
-    T.eq(KART.CT.swapLine.text:GetText(), "||cff00ff00hi||r",
-        "swap-line text does not render UI escape pipes")
-end
-
-do
-    TauntReady()
-    env.KART_Settings.ctModuleEnabled = false
-    KART.CT.Disable()
-    KART.CT.ShowSwapLine("take it")
-    T.truthy(KART.CT.swapLine and KART.CT.swapLine:IsShown(),
-        "CT_ASK still shows with Co-Tank off")
-    T.eq(KART.CT.swapLine.text:GetText(), "take it", "with the ping text")
 end
 
 -- ===== Taunt alert line =================================================================
@@ -1311,58 +996,6 @@ do
 end
 
 do
-    TauntReady()
-    local KASC = LibStub("KASC-1.0")
-    local captured = {}
-    local prev = KASC.Send
-    KASC.Send = function(_, msg, ch, tgt, opts)
-        captured[#captured + 1] = { msg = msg, ch = ch, tgt = tgt, prio = opts and opts.prio }
-    end
-    KART.CT.Ask()
-    KASC.Send = prev
-    T.eq(#captured, 1, "Ask also pings the co-tank over addon whisper")
-    T.eq(captured[1].ch, "WHISPER", "on whisper")
-    T.eq(captured[1].prio, "ALERT", "at ALERT so it is not stuck behind bulk")
-    T.eq(captured[1].msg, "CT_ASK:Other, please taunt!", "carrying the filled ask line")
-end
-
-do
-    TauntReady()
-    KARTTEST.inCombat = true
-    T.eq(KART.CT.CreateAskMacro(), "combat", "combat refuses a new macro")
-    T.eq(#KARTTEST.macroCalls, 0, "and does not call CreateMacro")
-    KARTTEST.inCombat = false
-    T.eq(KART.CT.CreateAskMacro(), "created", "out of combat writes the macro")
-    T.eq(KARTTEST.macros[1].name, "KART Ask Taunt", "under a 16-char name")
-    T.eq(KARTTEST.macros[1].body, "/kart taunt", "the body is the slash command, not a global KART")
-    local core = assert(io.open("Core.lua", "r")):read("*a")
-    T.truthy(core:find('cmd == "taunt" then%s+if KART.CT and KART.CT.Ask then KART.CT.Ask%(%)'),
-        "and /kart taunt asks")
-end
-
-do
-    TauntReady()
-    T.eq(KART.CT.ShouldShowAskButton(), true, "ask button shows in a dungeon with a co-tank")
-    env.KART_Settings.ct.taunt.button = false
-    T.eq(KART.CT.ShouldShowAskButton(), false, "and hides when the button is off")
-end
-
-do
-    TauntReady({ button = true, buttonOnlyInRaid = true,
-        announce = false, channels = { WHISPER = true } })
-    KARTTEST.SetGroupIsRaid(false)
-    T.eq(KART.CT.ShouldShowAskButton(), false, "only-in-raid hides the button in a 5-man")
-end
-
-do
-    TauntReady({ button = true, locked = false, announce = false,
-        channels = { WHISPER = true } })
-    env.KART_Settings.ct.taunt.locked = false
-    KARTTEST.instance.instanceType = "arena"
-    T.eq(KART.CT.ShouldShowAskButton(), false, "unlock does not show the ask button in an arena")
-end
-
-do
     local secret = {}
     KARTTEST.secretValues[secret] = true
     T.eq(KART.CT.BarPass(secret), secret, "BarPass leaves a secret value alone")
@@ -1531,29 +1164,6 @@ do
 end
 
 do
-    TauntReady({ button = true, locked = true, announce = false, channels = { WHISPER = true } })
-    KARTTEST.instance.instanceType = "none"
-    KART.editModeActive = true
-    T.eq(KART.CT.ShouldShowAskButton(), true, "edit mode shows the ask button in town while locked")
-    local btn = KART.CT.EnsureAskButton()
-    local moved = false
-    btn.StartMoving = function() moved = true end
-    btn:GetScript("OnDragStart")(btn)
-    T.truthy(moved, "edit mode allows dragging a locked ask button")
-    KART.L.BTN_CT_TAKE_IT = "Take it"
-    KART.CT.RefreshAskButton()
-    T.eq(btn.text and btn.text:GetText(), "Take it", "ask button caption is the take-it locale")
-    T.eq(btn.icon and btn.icon:IsShown(), false, "taunt icon is not shown")
-    T.truthy(btn:GetWidth() > btn:GetHeight(), "label makes the button wider than a square")
-    KART.UI = { lastFont = "Interface\\Fonts\\Custom.ttf", lastContentSize = 14 }
-    local seen
-    btn.text.SetFont = function(_, path, size) seen = path .. ":" .. tostring(size) end
-    KART.CT.RefreshAskButton()
-    T.eq(seen, "Interface\\Fonts\\Custom.ttf:14", "ask button uses KAUI content font before measuring width")
-    KART.UI = nil
-end
-
-do
     RaidTwoTanks()
     env.KART_Settings.ct.testMode = true
     KART.UI = { lastFont = "Interface\\Fonts\\Custom.ttf" }
@@ -1612,14 +1222,6 @@ do
     T.truthy(old.ct.gradientTo and old.ct.gradientTo.r, "MergeDefaults fills gradientTo")
     T.eq(old.ct.buffs.hideLongDuration, true, "MergeDefaults fills buff long-duration hide on old profiles")
     T.eq(old.ct.debuffs.size, 28, "MergeDefaults fills the larger debuff size on old profiles without a strip blob")
-    local world = { ct = { schemaVersion = 3, taunt = { onlyInInstance = false } } }
-    KAUtil.MergeDefaults(world, utilsEnv.KART.Defaults)
-    T.eq(world.ct.taunt.onlyInInstance, false, "MergeDefaults keeps a saved onlyInInstance")
-    T.is_nil(world.ct.taunt.onlyInDungeon, "dungeon announce is not a default")
-    KART.CT.MigrateProfile(world.ct)
-    T.eq(world.ct.schemaVersion, 4, "v3 profile still lands on schema 4")
-    T.eq(world.ct.taunt.onlyInInstance, false, "migrate does not rewrite onlyInInstance")
-    T.is_nil(world.ct.taunt.onlyInDungeon, "migrate does not invent a dungeon flag")
     T.eq(old.ct.taunt.alert.enabled, false, "alert defaults off")
     T.eq(old.ct.taunt.alert.hideOwn, true, "alert hides own taunt by default")
 end
@@ -1630,8 +1232,8 @@ do
     local hook = settings:match('RegisterModule%("cotank".-OnStyleUpdate = function%(%)(.-)\n        end,')
     T.truthy(core:find('CallModuleHook("OnStyleUpdate")', 1, true),
         "UpdateStyles runs the module style hooks")
-    T.truthy(hook and hook:find("KART.CT.Refresh()", 1, true) and hook:find("RefreshAskButton", 1, true) and hook:find("KART.CtFlyout:SetScale", 1, true),
-        "the Co-Tank style hook resizes the take-it button after a font change")
+    T.truthy(hook and hook:find("KART.CT.Refresh()", 1, true) and hook:find("KART.CT.RefreshAggro()", 1, true) and hook:find("KART.CtFlyout:SetScale", 1, true),
+        "the Co-Tank style hook restyles the row and the aggro hint after a font change")
 end
 
 do
@@ -1656,15 +1258,9 @@ do
     KART.CT.MigrateProfile(keep)
     T.eq(keep.debuffs.spacing, 5, "a custom v2 gap is left alone")
     T.eq(keep.schemaVersion, 4, "custom v2 still marks schema 4")
-    local world = { schemaVersion = 3, taunt = { onlyInInstance = false } }
-    KART.CT.MigrateProfile(world)
-    T.eq(world.schemaVersion, 4, "v3 taunt schema moves to 4")
-    T.eq(world.taunt.onlyInInstance, false, "migrate leaves the saved instance flag")
-    T.is_nil(world.taunt.onlyInDungeon, "migrate does not split dungeon")
-    T.is_nil(world.taunt.onlyInRaid, "migrate does not split raid")
-    local split = { schemaVersion = 4, taunt = { onlyInDungeon = true, onlyInRaid = false } }
-    KART.CT.MigrateProfile(split)
-    T.eq(split.taunt.onlyInRaid, false, "a v4 profile is left alone")
+    local v3 = { schemaVersion = 3 }
+    KART.CT.MigrateProfile(v3)
+    T.eq(v3.schemaVersion, 4, "v3 moves to 4")
 end
 
 local function TargetEdgeShown(row)
@@ -2244,7 +1840,7 @@ do
 end
 
 -- N6 Fix 2: the retail engine icon uses the alert filters (ShouldShowAlert):
--- no arena or battleground, and the Co-Tank tab's group and instance switches.
+-- a raid instance and a group, nothing else.
 do
     local CT = KART.CT
     local savedInstance = KARTTEST.instance
@@ -2268,13 +1864,9 @@ do
     T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "pvp" } end), false,
         "and in a battleground")
     T.eq(EngineIcon(function() KARTTEST.instance = { instanceType = "party" } end), false,
-        "and outside a raid while only-in-instance is on")
-    T.eq(EngineIcon(function()
-        KARTTEST.instance = { instanceType = "party" }
-        env.KART_Settings.ct.onlyInInstance = false
-    end), true, "the instance switch off lets it show in a dungeon")
+        "and outside a raid")
     T.eq(EngineIcon(function() KARTTEST.solo[KARTTEST.activeUnit] = true end), false,
-        "and solo while only-in-group is on")
+        "and solo in a raid instance")
     KARTTEST.solo[KARTTEST.activeUnit] = nil
     T.eq(EngineIcon(function()
         KARTTEST.instance = { instanceType = "arena" }
@@ -2282,7 +1874,7 @@ do
     end), true, "edit mode still shows the sample in an arena")
     KART.editModeActive = wasEditing
 
-    -- The sound follows the same switches, so a roster change syncs it.
+    -- The sound needs a group too, so a roster change syncs it.
     local syncs = 0
     local orig = CT.SyncTauntSounds
     CT.SyncTauntSounds = function() syncs = syncs + 1 end

@@ -18,7 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **/kart council test, status, and resetpos.** A solo test session, one status line, and the council windows back in their place.
 - **The pull button shows the countdown.** A click cancels it.
 - **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.
-- **The Taunt Swap line can read itself aloud.** Off until you choose Speech.
 - **Co-Tank can blink "NO AGGRO".** Off until you turn it on. Place it in Edit Mode.
 - **The Co-Tank preview can show a secret health bar.**
 - **The buff check shows how many raiders are without flask or food.** The number stands beside the title.
@@ -32,10 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Durability no longer needs another addon.** Each raider with KART sends their own.
 - **Notes, loot history and break messages wait out a boss fight.** They are sent afterwards instead of being lost.
 - **Buff reports and whispers wait until chat is open again.** KART prints in chat what goes out after the fight.
-- **The taunt alert follows the Co-Tank group and instance filters.** By default it stays off outside a raid instance, and always in arenas and battlegrounds.
+- **Co-Tank works in a raid only.** Row, taunt alert and "NO AGGRO" stay off everywhere else. You can still place them in town in Edit Mode.
+- **The taunt ask is gone**, with its button, macro and the Taunt Swap line. Blizzard blocks it in a boss fight.
 - **Title size and window background are the standard again.** Old saved values no longer apply.
 - **Alone, the main window shows a dash instead of 0 without flask/food.**
-- **Settings are tidier.** Co-Tank has three tabs and Notes two, every choice is a menu that marks the current value, and every colour button shows its colour.
+- **Settings are tidier.** Co-Tank and Notes have two tabs each, every choice is a menu that marks the current value, and every colour button shows its colour.
 - **Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.
 - **An error in the RC companion reaches the error window.** Each error once.
 
@@ -56,8 +56,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Co-Tank: "Hide Long Duration" is translated.**
 - **The note list keeps its place after a dungeon boss.** A key between two raid nights reset it to the first boss.
 - **The Co-Tank row shows shields and heal absorbs in a fight.** It works in every fill direction, and the preview shows both.
-- **The "KART Ask Taunt" macro works.** Press the macro button in the settings once more. `/kart taunt` does the same.
-- **The taunt ask says when it cannot be sent.** Blizzard locks the chat in a boss fight and in M+.
 - **A reload during a BigWigs break no longer reopens the break window for the raid.**
 - **A font from a SharedMedia pack is there right after login.** The footer links and the potion column use the chosen font too.
 - **Thin dividers and borders stay one solid pixel.** A button could lose one side of its border.

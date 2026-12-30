@@ -698,10 +698,6 @@ local function CouncilCommand(cmd)
 end
 
 local function CoTankCommand(cmd)
-    if cmd == "taunt" then
-        if KART.CT and KART.CT.Ask then KART.CT.Ask() end
-        return true
-    end
     if cmd ~= "cotank" then return false end
     if KART.CT and KART.CT.ProbeSecrets then KART.CT.ProbeSecrets() end
     return true
@@ -712,7 +708,6 @@ local function PrintHelp()
     print("  /kart - " .. KART.L.HELP_TOGGLE)
     print("  /kart version (v) - " .. KART.L.HELP_VERSION)
     print("  /kart ench [raid] - " .. KART.L.HELP_ENCH)
-    print("  /kart taunt - " .. KART.L.HELP_TAUNT)
     if not KART.IS_FOREVER then
         print("  /kart owed - " .. KART.L.HELP_OWED)
         print("  /kart history - " .. KART.L.HELP_HISTORY)

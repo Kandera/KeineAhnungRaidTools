@@ -2366,17 +2366,8 @@ _G.C_ChallengeMode = {
     GetActiveKeystoneInfo = function() return KARTTEST.keystoneLevel end,
 }
 
--- Spell lookup the Co-Tank taunt path uses. Names and textures are per-id tables a test fills;
+-- Spell lookup the Co-Tank taunt path uses. Textures are a per-id table a test fills;
 -- missing ids return nil, which is what C_Spell does for an unknown spell.
-KARTTEST.spellNames = {
-    [355] = "Taunt",
-    [56222] = "Dark Command",
-    [49576] = "Death Grip",
-    [62124] = "Hand of Reckoning",
-    [115546] = "Provoke",
-    [6795] = "Growl",
-    [185245] = "Torment",
-}
 KARTTEST.spellTextures = {
     [355] = 132270,
     [56222] = 136088,
@@ -2387,7 +2378,6 @@ KARTTEST.spellTextures = {
     [185245] = 1344647,
 }
 _G.C_Spell = {
-    GetSpellName = function(id) return KARTTEST.spellNames[id] end,
     GetSpellTexture = function(id) return KARTTEST.spellTextures[id] end,
 }
 
@@ -2402,36 +2392,6 @@ _G.C_SpecializationInfo = {
     end,
 }
 
--- Macros: recorded, and they throw in combat the way the protected API does.
-KARTTEST.macros = {}
-KARTTEST.macroCalls = {}
-function _G.GetMacroIndexByName(name)
-    for i, m in ipairs(KARTTEST.macros) do
-        if m.name == name then return i end
-    end
-    return 0
-end
-function _G.CreateMacro(name, icon, body, perCharacter)
-    KARTTEST.macroCalls[#KARTTEST.macroCalls + 1] = { op = "create", name = name, icon = icon, body = body }
-    if InCombatLockdown() then error("Cannot create macros while in combat") end
-    KARTTEST.macros[#KARTTEST.macros + 1] =
-        { name = name, icon = icon, body = body, perCharacter = perCharacter }
-    return #KARTTEST.macros
-end
-function _G.EditMacro(index, name, icon, body)
-    KARTTEST.macroCalls[#KARTTEST.macroCalls + 1] = { op = "edit", index = index, name = name, icon = icon, body = body }
-    if InCombatLockdown() then error("Cannot edit macros while in combat") end
-    local m = KARTTEST.macros[index]
-    if not m then return end
-    if name then m.name = name end
-    if icon then m.icon = icon end
-    if body then m.body = body end
-    return index
-end
-function KARTTEST.ClearMacros()
-    KARTTEST.macros = {}
-    KARTTEST.macroCalls = {}
-end
 -- Loot history stamps every entry with the difficulty it was won on, and the catch-up sync resolves
 -- a received difficulty ID back to its name.
 function _G.GetDifficultyInfo(id)

@@ -36,9 +36,9 @@ Raid-readiness window:
 
 ### 5. Co-Tank frame
 *   Off until you enable it on the Co-Tank tab. The tab previews the row in town. Test mode keeps the invented row after you close the window.
-*   Live: other tank's health, debuffs and buffs. Optional group/instance filters (dungeons stay off; raids on by default); the taunt alert and its sound follow them too. Unlock to place it without a group. Left-click targets the other tank.
-*   The page has three tabs: **Co-Tank**, **Taunt & Swap**, and **On-Screen Lines**. Look, Text and Auras open in a companion panel (bar texture and optional gradient, LibSharedMedia when installed).
-*   Optional: on-screen **taunt alert**, **take it** button, and Taunt Swap line. The line can read itself aloud, at most one line every 3 seconds. That stays off until you choose Speech. The alert can play a warning sound. On retail your own taunt plays it too, because the game does not say who cast it. Off until you turn it on.
+*   Live: other tank's health, debuffs and buffs. The row, the taunt alert with its sound and "NO AGGRO" work in a raid instance only. Unlock to place it without a group. Left-click targets the other tank.
+*   The page has two tabs: **Co-Tank** and **Taunt & Aggro**. Look, Text and Auras open in a companion panel (bar texture and optional gradient, LibSharedMedia when installed).
+*   Optional: on-screen **taunt alert**. It can play a warning sound. On retail your own taunt plays it too, because the game does not say who cast it. Off until you turn it on.
 *   Optional: a blinking **No Aggro** warning when you are a tank in combat and not tanking your target. Off until you turn it on. Place it in Edit Mode.
 
 ### 6. NSRT Notes
@@ -107,7 +107,6 @@ The same folder loads there as **KART Forever**. What differs:
 | :--- | :--- |
 | `/kart` | Opens or closes the main configuration window. |
 | `/kart version` (`/kart v`) | Requests the KART version from everyone in your current guild, raid, or party, and prints the responses. |
-| `/kart taunt` | Asks the other tank to take over (Co-Tank). |
 | `/kart owed` | Reopens the list of items you are still owed. |
 | `/kart ench [raid]` | **Maintenance tool, not for regular play.** Prints enchant IDs for tier-table maintenance. |
 | `/kart loot` | Raid leader: pick tradable items from your bags and open a council session for them. |

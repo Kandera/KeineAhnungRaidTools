@@ -229,6 +229,12 @@ CT.RefreshAggro()
 T.eq(Shown(), false, "an arena hides the warning")
 T.eq(threatCalls, 0, "an arena does not ask the threat API")
 
+for _, instanceType in ipairs({ "party", "none" }) do
+    Arm({ instance = instanceType, tanking = false })
+    CT.RefreshAggro()
+    T.eq(Shown(), false, "the warning stays hidden outside a raid: " .. instanceType)
+end
+
 Arm({ enabled = false, tanking = false })
 CT.RefreshAggro()
 T.eq(Shown(), false, "the switch off hides the warning")

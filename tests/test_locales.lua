@@ -116,7 +116,7 @@ do
     local plainCalls = {
         "BindLocale", "LocaleButton", "RegisterLabel", "RegisterHeading",
         "CreateTabTitle", "AddCardHeading", "CreateColorButton", "CtColorButton",
-        "CreateCtPreviewStateChip", "CreateSwapSoundChip",
+        "CreateCtPreviewStateChip",
     }
     local underscoredCalls = { "CtBuildTextBlock", "CtChoiceButton" }
     local function scanCall(src, path, name, quotePat)

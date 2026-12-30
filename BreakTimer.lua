@@ -80,7 +80,7 @@ local function clearCloseTimer()
     BT.closeAt = nil
 end
 
--- RAID_WARNING is the kit the swap line already uses. The countdown-finished kit is not
+-- RAID_WARNING is the kit the taunt alert already uses. The countdown-finished kit is not
 -- in this client's stub and may be missing on Forever, so the break does not depend on it.
 local function PlayBreakEnd()
     local kit = SOUNDKIT
