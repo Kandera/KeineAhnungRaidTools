@@ -36,6 +36,17 @@ frame:RegisterEvent("PLAYER_LOGOUT")
 -- resolution changes under us (B23). Both events fire without the addon touching anything.
 frame:RegisterEvent("UI_SCALE_CHANGED")
 frame:RegisterEvent("DISPLAY_SIZE_CHANGED")
+-- UIParent:SetScale fires neither. EllesmereUI calls it at login, and every border stayed at the
+-- width for the old scale: 0.83 of a pixel, so one side of a button could be missing.
+local bordersPending = false
+hooksecurefunc(UIParent, "SetScale", function()
+    if bordersPending then return end
+    bordersPending = true
+    C_Timer.After(0, function()
+        bordersPending = false
+        KART.UI:RefreshPixelBorders()
+    end)
+end)
 frame:RegisterEvent("GUILD_ROSTER_UPDATE")
 frame:RegisterEvent("PLAYER_GUILD_UPDATE")
 
