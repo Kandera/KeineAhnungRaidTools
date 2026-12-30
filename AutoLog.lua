@@ -14,6 +14,7 @@ local DIFFICULTY_TOGGLES = {
     [14]  = "autoLogRaidNormal",
     [15]  = "autoLogRaidHeroic",
     [16]  = "autoLogRaidMythic",
+    [233] = "autoLogRaidMythic", -- flexible Mythic, 15 to 25 players
     [1]   = "autoLogDungeons", -- Normal
     [2]   = "autoLogDungeons", -- Heroic
     [23]  = "autoLogDungeons", -- Mythic 0

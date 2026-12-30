@@ -204,8 +204,19 @@ local ok, err = xpcall(function()
         council = true, own = false, receivedAt = time(), councilList = { MERRIT },
     }
     alric.env.KART_Settings.kartCouncilActive = true
+    -- Stands in for GroupLootHistoryFrame, which opens on this one event.
+    local popup = { on = true, other = true }
+    local AUTO_OPEN = "LOOT_HISTORY_GO_TO_ENCOUNTER"
+    local function field(event) return event == AUTO_OPEN and "on" or "other" end
+    alric.env.GroupLootHistoryFrame = {
+        IsEventRegistered = function(_, event) return popup[field(event)] end,
+        RegisterEvent = function(_, event) popup[field(event)] = true end,
+        UnregisterEvent = function(_, event) popup[field(event)] = false end,
+    }
     RaidSim.As(alric, function() alric.KART.LC.SyncBound() end)
     T.eq(prefixes(alric, "KARTCL"), 1, "a saved path on binds the council prefix")
+    T.eq(popup.on, false, "Blizzard's loot window stops opening by itself")
+    T.eq(popup.other, true, "its other events stay")
     KARTTEST.solo[alric.unit] = true
     RaidSim.As(alric, function() alric.KART.RC.OnRosterUpdate() end)
     local early = mustSheet(alric, "a roster update before the first raid keeps the sheet")
@@ -225,6 +236,15 @@ local ok, err = xpcall(function()
     T.eq(prefixes(alric, "KARTCL"), 0, "leaving the raid unbinds the council prefix")
     T.eq(rollRows("Alric"), 0, "leaving the raid unbinds the loot roll")
     T.eq(sheets(), leaveSend, "leaving the raid sends nothing")
+    T.eq(popup.on, true, "leaving the raid gives Blizzard's loot window back")
+    -- Another addon already took the event: KART must not hand it back.
+    popup.on = false
+    for _, on in ipairs({ true, false }) do
+        alric.env.KART_Settings.kartCouncilActive = on
+        RaidSim.As(alric, function() alric.KART.LC.SyncBound() end)
+        T.eq(popup.on, false, "an event another addon took stays taken")
+    end
+    alric.env.GroupLootHistoryFrame = nil
     KARTTEST.solo[alric.unit] = nil
 
     leader.CbPath:SetChecked(true)

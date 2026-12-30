@@ -10,7 +10,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 ### Hinzugefügt
 - **KART-Loot-Council als Alternative zu RCLootCouncil.** Der Loot-Reiter zeigt KART, RC oder OFF. Der Raidlead bereitet das Blatt allein vor und sendet es im Raid. Nach einem Bosskill im Gildenraid öffnet sich die Session von selbst. `/kart loot` öffnet eine aus den Taschen des Raidleads.
 - **Council-Fenster.** Drops, Kandidaten und der Lead in einem Fenster. Rechtsklick auf einen Kandidaten ändert die Antwort oder vergibt als Entzaubern, Banking oder Nichts. Mit WowUtils zeigt es die Wünsche. Volle 2er- und 4er-Sets fallen auf.
-- **Loot-Fenster.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Ein Raider, der nicht automatisch passt, sieht einen Hinweis.
+- **Loot-Fenster.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Ein Raider, der nicht automatisch passt, sieht einen Hinweis. Blizzards eigenes Beutefenster springt nicht mehr auf, solange das Council an ist.
 - **Handelsfenster im Council.** Ein Handel mit dem Gewinner füllt das Blizzard-Fenster. Ein noch nicht übergebenes Item bleibt vier Stunden drin, auch nach einem Reload.
 - **Council-Regeln auf dem Blatt.** Vergaben im Raidchat ansagen, das Fenster allen zeigen, alle abstimmen lassen, mehrere Stimmen pro Item. Alles aus, bis du es einschaltest.
 - **Loot-Einstellungen haben einen eigenen Reiter.** Council-Schalter, Antwortknöpfe, Trade-Erinnerung und ein Knopf zur Loot-Historie.
@@ -49,6 +49,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Das RC-Council wird nicht mehr geleert, solange noch keiner der Namen in der Gruppe ist.**
 - **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf stört den Buff-Check nicht mehr.**
 - **Die Raidlead-Leiste im Kampf zu ziehen löst keine blockierte Aktion mehr aus.**
+- **Flexible Mythic-Raids zählen als Mythic.** Das Kampflog startet dort, und die Notizen rücken nach einem Kill weiter.
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.**
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.**
 - **Dünne Trennlinien bleiben ein ganzer Pixel.**

@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **KART loot council as an alternative to RCLootCouncil.** The Loot tab shows KART, RC, or OFF. The raid leader prepares the sheet alone and sends it in the raid. After a boss kill in a guild raid the session opens by itself. `/kart loot` opens one from the raid leader's bags.
 - **Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing. With WowUtils it shows each wish. Completed 2-sets and 4-sets stand out.
-- **Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning.
+- **Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning. Blizzard's own loot window no longer pops up while the council is on.
 - **Council trade window.** A trade with the winner fills the Blizzard window. An item you still have to hand over stays there for four hours, also after a reload.
 - **Council rules on the sheet.** Announce awards in raid chat, show the window to all raiders, let all raiders vote, allow several votes per item. All off by default.
 - **Loot settings have their own tab.** The council switch, the answer buttons, the trade reminder, and a loot history button.
@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **RC's council is no longer emptied while none of its names is in the group yet.**
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
 - **Dragging the raidlead bar in combat no longer causes a blocked action.**
+- **Flexible Mythic raids count as Mythic.** The combat log starts there, and the notes move on after a kill.
 - **Co-Tank health text stays up in combat.**
 - **Co-Tank: "Hide Long Duration" is translated.**
 - **Thin dividers stay one solid pixel.**

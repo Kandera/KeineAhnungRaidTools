@@ -284,6 +284,8 @@ do
     T.eq(env.KART_Settings.ntCursor, 3470, "a Mythic dungeon pull leaves the raid cursor")
     NT.OnEvent("ENCOUNTER_START", 3497, "Next", 15, 20)
     T.eq(env.KART_Settings.ntCursor, 3497, "a Heroic raid pull moves the cursor")
+    NT.OnEvent("ENCOUNTER_START", 3470, "Boss", 233, 24)
+    T.eq(env.KART_Settings.ntCursor, 3470, "so does a flexible Mythic pull")
 
     resetNT()
     NT.OnEvent("ENCOUNTER_START", 9999, "Trash", 16, 20)
@@ -502,6 +504,20 @@ do
     T.eq(env.KART_Settings.ntCursor, 3470, "empty SV shares the first sendable")
     T.eq(env._shared and env._shared[1], "NSI_REM_SHARE", "first raid night Load & Sends")
     T.eq(env.KART_Settings.ntLastVisit, 2805, "visit is written after a cursor was resolved")
+    -- 233 is the flexible Mythic raid. It uses the Mythic notes, and the stand says 16.
+    do
+        local was = KARTTEST.instance.difficultyID
+        KARTTEST.instance.difficultyID = 233
+        env.KART_Settings.ntDiff = 0
+        local _, flex = NT.RaidMapDiff()
+        T.eq(flex, 16, "a flexible mythic raid reads as Mythic")
+        T.eq(env.KART_Settings.ntDiff, 16, "and publishes the Mythic stand")
+        T.eq(NT.LocalInstanceIsNotesRaid(), true, "a flexible mythic raid is a notes raid")
+        T.eq(NT.ClearVisitIfLeftRaid(), false, "and is not a left raid")
+        T.eq(NT.ShouldEnqueueZone(nil, 2805, "raid", 233, true), true, "zoning into it shares the note")
+        T.eq(NT.ShouldEnqueueZone(nil, 2805, "raid", 17, true), false, "LFR still does not")
+        KARTTEST.instance.difficultyID = was
+    end
     T.truthy(stateSent() and stateSent():find("\t2805\t16\t", 1, true),
         "zone-in publishes stamped stand so a town operator can RaidMapDiff")
     T.eq((env.KART_Settings.ntGeneration or 0) > 0, true, "zone-in bumps generation")
