@@ -351,6 +351,7 @@ KART.L_enUS = {
     LH_CANDIDATES_TITLE    = "Candidates",
     LH_CANDIDATES_PASSED   = "%d passed",
     LH_EMPTY               = "No entries yet.",
+    LH_NO_MATCH            = "No matches.",
     LH_COUNT_FORMAT        = "%d of %d entries",
     LH_PAGE_INDICATOR      = "Page %d / %d",
     LH_BTN_CLEAR           = "Clear History",

@@ -351,6 +351,7 @@ KART.L_deDE = {
     LH_CANDIDATES_TITLE    = "Bewerber",
     LH_CANDIDATES_PASSED   = "%d gepasst",
     LH_EMPTY               = "Noch keine Einträge.",
+    LH_NO_MATCH            = "Keine Treffer.",
     LH_COUNT_FORMAT        = "%d von %d Einträgen",
     LH_PAGE_INDICATOR      = "Seite %d / %d",
     LH_BTN_CLEAR           = "Verlauf leeren",

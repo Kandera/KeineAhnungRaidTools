@@ -3057,6 +3057,23 @@ local ok, err = xpcall(function()
             if r:IsShown() and r.playerText:GetText() == longName then longCell = r.playerText end
         end
         columnFits(longCell, "a cleared search gives the long name its width again")
+        local function headAt()
+            local at = { frame:GetWidth() }
+            for _, col in ipairs({ "date", "player", "item", "diff", "reason", "note" }) do
+                at[#at + 1] = select(4, frame.tableHead["h" .. col]:GetPoint(1))
+            end
+            return table.concat(at, " ")
+        end
+        local allRows = headAt()
+        for _, text in ipairs({ "ann", "nobody by that name" }) do
+            typeSearch(text)
+            RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
+            T.eq(headAt(), allRows, "the column heads stay put while searching for " .. text)
+        end
+        T.eq(frame.emptyLabel:IsShown() and frame.emptyLabel:GetText(), merrit.KART.L.LH_NO_MATCH,
+            "a search without a hit says so")
+        typeSearch("")
+        RaidSim.As(merrit, function() KARTTEST.AdvanceTime(0.3) end)
 
         -- Ten catch-up batches in a row are one layout.
         local mayLog = lh.SenderMayLog
