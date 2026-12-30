@@ -172,6 +172,7 @@ local function OnOwnAddonLoaded() -- luacheck: ignore 561
     if KART.RC then KART.RC.Enable() end
     if KART.RegisterNeighborAddons then KART.RegisterNeighborAddons() end
     if KART.WatchNicknames then KART.WatchNicknames() end
+    KART.WatchFonts()
 
     -- Minimap Icon mit LibDBIcon registrieren (KART_Settings.minimap is guaranteed a table by
     -- the Defaults merge above — Defaults.minimap = {}).

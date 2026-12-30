@@ -934,6 +934,7 @@ if KART.RegisterModule then
             if KART.UpdateScrollRange then KART.UpdateScrollRange() end
             if KART.RefreshModuleChips then KART.RefreshModuleChips() end
             if KART.RefreshVersionText then KART.RefreshVersionText() end
+            KART.RefreshFooterLinks()
         end,
     })
 end

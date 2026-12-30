@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Flexible Mythic raids count as Mythic.** The combat log starts there, and the notes move on after a kill.
 - **Co-Tank health text stays up in combat.**
 - **Co-Tank: "Hide Long Duration" is translated.**
+- **A font from a SharedMedia pack is there right after login.** The footer links and the potion column use the chosen font too.
 - **Thin dividers and borders stay one solid pixel.** A button could lose one side of its border.
 - **A window drag ends when the mouse button comes up.**
 - **A long line in the changelog window wraps instead of running out of it.**
