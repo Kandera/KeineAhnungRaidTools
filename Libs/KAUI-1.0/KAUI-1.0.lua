@@ -1643,6 +1643,8 @@ function nsProto:CreateChoiceButton(parent, opts)
             end
         end)
     end)
+    -- A font pack may load after the first refresh, so the name is read again when the button shows.
+    btn:HookScript("OnShow", btn.RefreshChoice)
     self.choiceButtons = self.choiceButtons or {}
     self.choiceButtons[#self.choiceButtons + 1] = btn
     btn.RefreshChoice()
