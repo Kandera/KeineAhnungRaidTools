@@ -1178,7 +1178,8 @@ function RC.ClearSheetNotice()
 end
 
 -- print is Core/Lua/basic.lua:189.
-function RC.NoteSheetDone()
+-- quiet: a tick is confirmed on the page only, not in chat as well.
+function RC.NoteSheetDone(quiet)
     local key = "LC_SHEET_SENT"
     if not IsInGroup() then
         if KART_Settings and KART_Settings.lcAutoSendSheet == false then
@@ -1189,10 +1190,10 @@ function RC.NoteSheetDone()
     end
     ShowSheetNotice(key, 0, 1, 0)
     local sentence = (KART.L or {})[key]
-    if type(sentence) == "string" then
+    if not quiet and type(sentence) == "string" then
         print("|cff00ff00KART:|r " .. sentence)
     end
-    RC.NoteCouncilNames(true)
+    if not quiet then RC.NoteCouncilNames(true) end
     -- The save already happened. The reason line and the chip tip follow it.
     if RC.RefreshSheetReason then RC.RefreshSheetReason() end
 end
@@ -1252,6 +1253,16 @@ end
 local function SendSheet()
     local sent, reason = RC.PublishSheetDraft(RC.CbPath:GetChecked())
     if sent then RC.NoteSheetDone() else RC.NoteSheetRefused(reason) end
+end
+
+-- A rule or note tick counts at once. Left for the button, it stood there
+-- without effect and was gone after a reload. The path is the stored one, not
+-- the box: a tick must not switch off a prepared council.
+local function SendTick()
+    local path = LiveCouncil()
+    if type(KART_Settings.lcSheet) == "table" then path = SavedCouncil() end
+    local sent, reason = RC.PublishSheetDraft(path)
+    if sent then RC.NoteSheetDone(true) else RC.NoteSheetRefused(reason) end
 end
 
 local function BuildTabs(host)
@@ -1348,7 +1359,7 @@ local function BuildRules(panel)
         local row = RULE_ROWS[i]
         RC.RuleBoxes[row.key] = PageCheck(card, row.name, row.key, sheetDraft, function()
             couple(row.key)
-            ClearNotice()
+            SendTick()
         end)
     end
 end
@@ -1373,7 +1384,7 @@ local function BuildAnswers(panel)
         BoxTooltip(eb, "LC_SET_BUTTONS", "LC_DESC_BUTTONS")
         RC.ButtonBoxes[i] = eb
         -- The column heading names the switch. Its own text only feeds the tooltip.
-        RC.NoteBoxes[i] = PageCheck(card, "KART_LCNote" .. i, "note" .. i, sheetDraft)
+        RC.NoteBoxes[i] = PageCheck(card, "KART_LCNote" .. i, "note" .. i, sheetDraft, SendTick)
         RC.NoteBoxes[i].text:Hide()
     end
 end

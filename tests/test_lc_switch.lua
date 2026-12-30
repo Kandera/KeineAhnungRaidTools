@@ -645,6 +645,18 @@ local ok, err = xpcall(function()
             "solo stores the buttons")
         T.is_nil(bramor.env.KART_Settings.lcSheet.distributor, "solo stores no distributor")
 
+        -- The reported case: the tick, no button, and a reload paints the page again.
+        leader.CbPath:SetChecked(false)
+        leader.NoteBoxes[2]:SetChecked(true)
+        click(bramor, leader.NoteBoxes[2])
+        RaidSim.As(bramor, function() bramor.KART.LC.AdoptSaved() end)
+        T.eq(leader.NoteBoxes[2]:GetChecked(), true, "solo keeps a note tick without the button")
+        T.eq(bramor.env.KART_Settings.lcSheet.rules, 32, "solo stores the note tick at once")
+        T.eq(bramor.env.KART_Settings.lcSheet.council, true, "and leaves the prepared council on")
+        T.eq(sheets(), beforeSolo, "and sends nothing")
+        leader.NoteBoxes[2]:SetChecked(false)
+        click(bramor, leader.NoteBoxes[2])
+
         local pathChat = {}
         bramor.env.print = function(msg) pathChat[#pathChat + 1] = tostring(msg) end
         leader.CbPath:SetChecked(false)
