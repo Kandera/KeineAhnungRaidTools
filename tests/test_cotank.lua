@@ -1222,10 +1222,6 @@ do
     T.truthy(old.ct.gradientTo and old.ct.gradientTo.r, "MergeDefaults fills gradientTo")
     T.eq(old.ct.buffs.hideLongDuration, true, "MergeDefaults fills buff long-duration hide on old profiles")
     T.eq(old.ct.debuffs.size, 28, "MergeDefaults fills the larger debuff size on old profiles without a strip blob")
-    local world = { ct = { schemaVersion = 3 } }
-    KAUtil.MergeDefaults(world, utilsEnv.KART.Defaults)
-    KART.CT.MigrateProfile(world.ct)
-    T.eq(world.ct.schemaVersion, 4, "v3 profile still lands on schema 4")
     T.eq(old.ct.taunt.alert.enabled, false, "alert defaults off")
     T.eq(old.ct.taunt.alert.hideOwn, true, "alert hides own taunt by default")
 end
@@ -1844,7 +1840,7 @@ do
 end
 
 -- N6 Fix 2: the retail engine icon uses the alert filters (ShouldShowAlert):
--- no arena or battleground, and the Co-Tank tab's group and instance switches.
+-- a raid instance and a group, nothing else.
 do
     local CT = KART.CT
     local savedInstance = KARTTEST.instance

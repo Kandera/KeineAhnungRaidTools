@@ -2366,17 +2366,8 @@ _G.C_ChallengeMode = {
     GetActiveKeystoneInfo = function() return KARTTEST.keystoneLevel end,
 }
 
--- Spell lookup the Co-Tank taunt path uses. Names and textures are per-id tables a test fills;
+-- Spell lookup the Co-Tank taunt path uses. Textures are a per-id table a test fills;
 -- missing ids return nil, which is what C_Spell does for an unknown spell.
-KARTTEST.spellNames = {
-    [355] = "Taunt",
-    [56222] = "Dark Command",
-    [49576] = "Death Grip",
-    [62124] = "Hand of Reckoning",
-    [115546] = "Provoke",
-    [6795] = "Growl",
-    [185245] = "Torment",
-}
 KARTTEST.spellTextures = {
     [355] = 132270,
     [56222] = 136088,
@@ -2387,7 +2378,6 @@ KARTTEST.spellTextures = {
     [185245] = 1344647,
 }
 _G.C_Spell = {
-    GetSpellName = function(id) return KARTTEST.spellNames[id] end,
     GetSpellTexture = function(id) return KARTTEST.spellTextures[id] end,
 }
 

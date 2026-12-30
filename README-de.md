@@ -38,7 +38,7 @@ Fenster zur Raid-Vorbereitung:
 *   Aus, bis du es im Co-Tank-Tab einschaltest. Der Tab zeigt eine Vorschau in der Stadt. Der Testmodus lässt die erfundene Zeile nach dem Schließen stehen.
 *   Live: Leben, Debuffs und Buffs des anderen Tanks. Reihe, Taunt-Anzeige mit Ton und „KEINE AGGRO“ gehen nur in einer Raid-Instanz. Entsperren zum Platzieren ohne Gruppe. Linksklick zielt den anderen Tank an.
 *   Die Seite hat zwei Reiter: **Co-Tank** und **Taunt & Aggro**. Aussehen, Text und Auren öffnen sich in einem Begleitfenster (Balkentextur und optionaler Verlauf, LibSharedMedia wenn installiert).
-*   Optional: **Taunt-Anzeige** auf dem Bildschirm und ein blinkendes **KEINE AGGRO**. Die Anzeige kann eine Warnung spielen. Auf Retail piept der eigene Taunt mit, weil das Spiel nicht sagt, wer gespottet hat. Aus, bis du ihn einschaltest.
+*   Optional: **Taunt-Anzeige** auf dem Bildschirm. Sie kann eine Warnung spielen. Auf Retail piept der eigene Taunt mit, weil das Spiel nicht sagt, wer gespottet hat. Aus, bis du ihn einschaltest.
 *   Optional: ein blinkender Hinweis **Keine Aggro**, wenn du Tank bist, im Kampf, und dein Ziel nicht von dir getankt wird. Aus, bis du es einschaltest. Im Bearbeiten-Modus platzieren.
 
 ### 6. NSRT Notes

@@ -38,7 +38,7 @@ Raid-readiness window:
 *   Off until you enable it on the Co-Tank tab. The tab previews the row in town. Test mode keeps the invented row after you close the window.
 *   Live: other tank's health, debuffs and buffs. The row, the taunt alert with its sound and "NO AGGRO" work in a raid instance only. Unlock to place it without a group. Left-click targets the other tank.
 *   The page has two tabs: **Co-Tank** and **Taunt & Aggro**. Look, Text and Auras open in a companion panel (bar texture and optional gradient, LibSharedMedia when installed).
-*   Optional: on-screen **taunt alert** and a blinking **NO AGGRO**. The alert can play a warning sound. On retail your own taunt plays it too, because the game does not say who cast it. Off until you turn it on.
+*   Optional: on-screen **taunt alert**. It can play a warning sound. On retail your own taunt plays it too, because the game does not say who cast it. Off until you turn it on.
 *   Optional: a blinking **No Aggro** warning when you are a tank in combat and not tanking your target. Off until you turn it on. Place it in Edit Mode.
 
 ### 6. NSRT Notes

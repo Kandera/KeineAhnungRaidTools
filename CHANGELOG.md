@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Durability no longer needs another addon.** Each raider with KART sends their own.
 - **Notes, loot history and break messages wait out a boss fight.** They are sent afterwards instead of being lost.
 - **Buff reports and whispers wait until chat is open again.** KART prints in chat what goes out after the fight.
-- **Co-Tank works in a raid only.** Row, taunt alert and "NO AGGRO" stay off everywhere else. Edit Mode and test mode still show them anywhere.
+- **Co-Tank works in a raid only.** Row, taunt alert and "NO AGGRO" stay off everywhere else. You can still place them in town in Edit Mode.
 - **The taunt ask is gone**, with its button, macro and the Taunt Swap line. Blizzard blocks it in a boss fight.
 - **Title size and window background are the standard again.** Old saved values no longer apply.
 - **Alone, the main window shows a dash instead of 0 without flask/food.**
