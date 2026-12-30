@@ -54,7 +54,6 @@ RaidSim.As(me, function()
     end
     env.KART_Settings.fontName = "Friz Quadrata"
     T.eq(Marked(KART.BtnFont), "Friz Quadrata TT", "the default font is marked")
-    T.eq(Marked(KART.BtnCtSwapFont), "Friz Quadrata TT", "the swap line follows the main font")
     env.KART_Settings.fontName = "Skurri"
     T.eq(Marked(KART.BtnFont), "Skurri", "a chosen font is marked")
     T.eq(env.KART_Settings.fontName, "Skurri", "looking changes nothing")

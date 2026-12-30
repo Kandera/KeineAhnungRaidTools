@@ -120,8 +120,7 @@ end
 local function AggroMode()
     if KART.IsEditModeActive and KART.IsEditModeActive() then return "edit" end
     if not CT.IsTankUnit("player") then return "hide" end
-    local _, instanceType = IsInInstance()
-    if instanceType == "arena" or instanceType == "pvp" then return "hide" end
+    if not CT.InRaid() then return "hide" end
     if not PlayerInCombat() then return "hide" end
     if not AggroTargetLive() then return "hide" end
     return "live"

@@ -3,17 +3,17 @@ KART.CT = KART.CT or {}
 local CT = KART.CT
 
 -- Co-tank roster, snapshot, and the live row events.
--- The row chrome is CoTankUI.lua. Taunt ask and the alert watcher are CoTankTaunt.lua.
+-- The row chrome is CoTankUI.lua. The taunt alert is CoTankTaunt.lua.
 -- The no-aggro hint is CoTankAggro.lua.
--- CT_ASK is registered in CoTankTaunt.lua at file load, whether or not the settings tab is open.
 -- The row event frame is created in CT.Enable, which Core calls after every file has loaded.
 
--- ===== Instance filter --------------------------------------------------------------------
--- Raid only: a 5-man does not have a second tank. Arenas and BGs stay off separately.
-local INSTANCE_OK = { raid = true }
-
--- The ask button uses the same raid-only set.
-CT.INSTANCE_OK = INSTANCE_OK
+-- ===== Raid only --------------------------------------------------------------------------
+-- The row, the taunt alert with its sound and "NO AGGRO" all ask here. The group test keeps
+-- a solo run through an old raid quiet. Previews (edit mode, test mode, unlocked) go around it.
+function CT.InRaid()
+    local _, instanceType = IsInInstance()
+    return instanceType == "raid" and IsInGroup() and true or false
+end
 
 -- ===== Group iteration --------------------------------------------------------------------
 local function GroupUnits()
@@ -68,20 +68,13 @@ function CT.ShouldShow()
     if not s or s.ctModuleEnabled ~= true then return false end
     local _, instanceType = IsInInstance()
     if instanceType == "arena" or instanceType == "pvp" then return false end
-    if KART.IsEditModeActive and KART.IsEditModeActive() and not INSTANCE_OK[instanceType] then
+    if KART.IsEditModeActive and KART.IsEditModeActive() and not CT.InRaid() then
         return true
     end
     local ct = s.ct
     if ct and ct.testMode then return true end
-    if ct and ct.locked == false and not INSTANCE_OK[instanceType] then
-        return true
-    end
-    if not CT.IsTankUnit("player") then return false end
-    if ct and ct.onlyInGroup ~= false and not IsInGroup() then return false end
-    if (not ct or ct.onlyInInstance ~= false) and not INSTANCE_OK[instanceType] then
-        return false
-    end
-    return CT.PickCoTank() ~= nil
+    if not CT.InRaid() then return ct ~= nil and ct.locked == false end
+    return CT.IsTankUnit("player") and CT.PickCoTank() ~= nil
 end
 
 -- ===== Snapshot ---------------------------------------------------------------------------
@@ -345,7 +338,7 @@ local CT_EVENTS = {
 
 function CT.OnRoster()
     CT.Refresh()
-    -- The taunt sound follows the group switch.
+    -- The taunt sound needs a group.
     if CT.SyncTauntSounds then CT.SyncTauntSounds() end
 end
 
@@ -369,9 +362,7 @@ function CT.Refresh()
                 CT.row:Hide()
             end
         end
-        CT.RefreshAskButton()
         CT.RefreshPreview()
-        CT.RefreshSwapLine()
         CT.RefreshAlertLine()
         CT.RefreshAggro()
         return
@@ -411,9 +402,7 @@ function CT.Refresh()
     if not combat then
         row:Show()
     end
-    CT.RefreshAskButton()
     CT.RefreshPreview()
-    CT.RefreshSwapLine()
     CT.RefreshAlertLine()
     CT.RefreshAggro()
     if KART.IsEditModeActive and KART.IsEditModeActive() and KART.RefreshEditModeChrome then
@@ -499,9 +488,6 @@ function CT.Disable()
     if CT.previewRow then
         CT.previewRow:Hide()
     end
-    if CT.askBtn then
-        CT.askBtn:Hide()
-    end
     CT.HideAlertLine()
     if CT.ClearTauntSounds then CT.ClearTauntSounds() end
     CT.RefreshAggro()
@@ -525,8 +511,6 @@ function CT.SyncWidgets() -- luacheck: ignore 561
     setChecked(KART.CbCtTestMode, ct.testMode)
     setChecked(KART.CbCtPreviewSecrets, ct.previewSecrets == true)
     setChecked(KART.CbCtLock, ct.locked)
-    setChecked(KART.CbCtOnlyGroup, ct.onlyInGroup ~= false)
-    setChecked(KART.CbCtOnlyInstance, ct.onlyInInstance ~= false)
     setSlider(KART.SldCtWidth, ct.width)
     setSlider(KART.SldCtHeight, ct.height)
     setSlider(KART.SldCtScale, (ct.scale or 1) * 100)
@@ -598,27 +582,12 @@ function CT.SyncWidgets() -- luacheck: ignore 561
 
     local taunt = ct.taunt
     if taunt then
-        setChecked(KART.CbCtTauntButton, taunt.button)
-        setChecked(KART.CbCtTauntBtnLock, taunt.locked ~= false)
-        setChecked(KART.CbCtTauntBtnGroup, taunt.buttonOnlyInGroup ~= false)
-        setChecked(KART.CbCtTauntBtnRaid, taunt.buttonOnlyInRaid)
-        setSlider(KART.SldCtTauntSize, taunt.size)
-        if KART.EbCtTauntAsk and KART.EbCtTauntAsk.SetText then
-            KART.EbCtTauntAsk:SetText(taunt.ask or "%n, please taunt!")
-        end
         local a = taunt.alert or {}
         setSlider(KART.SldCtAlertFontSize, a.fontSize or 48)
         setChecked(KART.CbCtAlertEnabled, a.enabled == true)
         setChecked(KART.CbCtAlertHideOwn, a.hideOwn ~= false)
         setChecked(KART.CbCtAlertSound, a.sound == true)
         setChecked(KART.CbCtAlertTest, a.testMode == true)
-        local sl = taunt.swapLine or {}
-        setSlider(KART.SldCtSwapDuration, sl.duration or 3)
-        setSlider(KART.SldCtSwapFontSize, sl.fontSize or 24)
-        setChecked(KART.CbCtSwapEnabled, sl.enabled ~= false)
-        setChecked(KART.CbCtSwapTest, sl.testMode == true)
-        setChecked(KART.CbCtSwapOutline, sl.outline ~= false)
-        if KART.RefreshSwapSoundChips then KART.RefreshSwapSoundChips() end
     end
 
     local aggro = ct.aggro or {}

@@ -2402,36 +2402,6 @@ _G.C_SpecializationInfo = {
     end,
 }
 
--- Macros: recorded, and they throw in combat the way the protected API does.
-KARTTEST.macros = {}
-KARTTEST.macroCalls = {}
-function _G.GetMacroIndexByName(name)
-    for i, m in ipairs(KARTTEST.macros) do
-        if m.name == name then return i end
-    end
-    return 0
-end
-function _G.CreateMacro(name, icon, body, perCharacter)
-    KARTTEST.macroCalls[#KARTTEST.macroCalls + 1] = { op = "create", name = name, icon = icon, body = body }
-    if InCombatLockdown() then error("Cannot create macros while in combat") end
-    KARTTEST.macros[#KARTTEST.macros + 1] =
-        { name = name, icon = icon, body = body, perCharacter = perCharacter }
-    return #KARTTEST.macros
-end
-function _G.EditMacro(index, name, icon, body)
-    KARTTEST.macroCalls[#KARTTEST.macroCalls + 1] = { op = "edit", index = index, name = name, icon = icon, body = body }
-    if InCombatLockdown() then error("Cannot edit macros while in combat") end
-    local m = KARTTEST.macros[index]
-    if not m then return end
-    if name then m.name = name end
-    if icon then m.icon = icon end
-    if body then m.body = body end
-    return index
-end
-function KARTTEST.ClearMacros()
-    KARTTEST.macros = {}
-    KARTTEST.macroCalls = {}
-end
 -- Loot history stamps every entry with the difficulty it was won on, and the catch-up sync resolves
 -- a received difficulty ID back to its name.
 function _G.GetDifficultyInfo(id)

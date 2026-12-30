@@ -149,8 +149,6 @@ KART.Defaults = {
         point = "CENTER", relativePoint = "CENTER", x = 0, y = 200,
         locked = true,
         testMode = false,
-        onlyInGroup = true,
-        onlyInInstance = true,
         -- row
         width = 220, height = 36, scale = 1,
         healthColor = "class", -- "class" | "custom" | "health"
@@ -207,28 +205,6 @@ KART.Defaults = {
                     stacks = true, stacksSize = 0,
                     hideLongDuration = true },
         taunt = {
-            channels = {
-                WHISPER = true, GROUP = false, RAID_WARNING = false,
-                SAY = false, YELL = false,
-            },
-            ask = "%n, please taunt!",
-            button = false,
-            buttonOnlyInGroup = true,
-            buttonOnlyInRaid = false,
-            size = 44,
-            locked = true,
-            point = "CENTER", relativePoint = "CENTER", x = 80, y = 200,
-            swapLine = {
-                enabled = true,
-                fontSize = 24,
-                duration = 3,
-                outline = true,
-                sound = "off",
-                testMode = false,
-                fontName = nil,
-                color = { r = 1, g = 0.82, b = 0 },
-                point = "CENTER", relativePoint = "CENTER", x = 0, y = 120,
-            },
             alert = {
                 enabled = false,
                 fontSize = 48,

@@ -1,4 +1,4 @@
--- Co-Tank settings tab (three tabs) and its flyout (look, text, auras). Same module as CoTank.lua (KART.CT).
+-- Co-Tank settings tab (two tabs) and its flyout (look, text, auras). Same module as CoTank.lua (KART.CT).
 -- CoTankUI.lua and CoTankTaunt.lua load before this file. AuraEngineNoteText is defined in CoTankUI.lua.
 local addonName, KART = ...
 local LSM = LibStub("LibSharedMedia-3.0", true)
@@ -101,11 +101,11 @@ local function Put(widget, x, y, textWidth)
     end
 end
 
--- The page's three tabs: the frame itself, taunts and swap requests, lines on the screen.
+-- The page's two tabs: the frame itself, taunt alert and aggro hint.
 local ctStacks = {} -- filled once the cards exist
 local ctTabs = KART.UI:CreateTabs({
     host = KART.CoTankPanel, x = 20, y = 12,
-    labelKeys = { "TAB_COTANK", "TAB_CT_TAUNT", "TAB_CT_LINES" },
+    labelKeys = { "TAB_COTANK", "TAB_CT_TAUNT" },
     onShow = function(tab)
         KART.TabStacks[6] = ctStacks[tab]
         KART.UpdateScrollRange()
@@ -167,7 +167,7 @@ if KART.IS_FOREVER then KART.CbCtPreviewSecrets:Hide() end
 
 local ctModCard = KART.UI:CreateCard(ctTabs.panels[1])
 ctModCard:SetPoint("TOPLEFT", ctPreviewCard, "BOTTOMLEFT", 0, -12)
-ctModCard:SetSize(500, 110)
+ctModCard:SetSize(500, 80)
 
 KART.CbCtModuleEnabled = KART.UI:CreateSettingsCheckbox(ctModCard, {
     name = "KART_CtModuleEnabled", labelKey = "SET_CT_MODULE_ENABLED",
@@ -208,26 +208,6 @@ KART.CbCtLock = KART.UI:CreateSettingsCheckbox(ctModCard, {
 })
 KART.CbCtLock.text:SetWidth(190)
 KART.CbCtLock.text:SetJustifyH("LEFT")
-
-KART.CbCtOnlyGroup = KART.UI:CreateSettingsCheckbox(ctModCard, {
-    name = "KART_CtOnlyGroup", labelKey = "SET_CT_ONLY_GROUP",
-    store = CtStore, key = "onlyInGroup", y = -80,
-    tooltipKey = "DESC_CT_ONLY_GROUP",
-    onChanged = CtRefresh,
-})
-KART.CbCtOnlyGroup:ClearAllPoints()
-KART.CbCtOnlyGroup:SetPoint("TOPLEFT", ctModCard, "TOPLEFT", 260, -80)
-KART.CbCtOnlyGroup.text:SetWidth(190)
-KART.CbCtOnlyGroup.text:SetJustifyH("LEFT")
-
-KART.CbCtOnlyInstance = KART.UI:CreateSettingsCheckbox(ctModCard, {
-    name = "KART_CtOnlyInstance", labelKey = "SET_CT_ONLY_INSTANCE",
-    store = CtStore, key = "onlyInInstance", y = -80,
-    tooltipKey = "DESC_CT_ONLY_INSTANCE",
-    onChanged = CtRefresh,
-})
-KART.CbCtOnlyInstance.text:SetWidth(220)
-KART.CbCtOnlyInstance.text:SetJustifyH("LEFT")
 
 local ctRowCard = KART.UI:CreateCard(ctTabs.panels[1])
 ctRowCard:SetPoint("TOPLEFT", ctModCard, "BOTTOMLEFT", 0, -12)
@@ -880,10 +860,6 @@ local function CtTaunt()
     ct.taunt = ct.taunt or {}
     return ct.taunt
 end
-local function CtTauntChanged()
-    if KART.CT and KART.CT.RefreshAskButton then KART.CT.RefreshAskButton() end
-end
-
 local function CtAlert()
     if not KART_Settings then
         return { fontSize = 48, enabled = false, hideOwn = true }
@@ -944,201 +920,6 @@ KART.SldCtAlertFontSize = KART.UI:CreateSettingsSlider(ctTauntCard, {
     onChanged = CtAlertChanged,
 })
 
-local ctAskCard = KART.UI:CreateCard(ctTabs.panels[2])
-ctAskCard:SetPoint("TOPLEFT", ctTauntCard, "BOTTOMLEFT", 0, -12)
-ctAskCard:SetSize(500, 204)
-
-KART.CbCtTauntButton = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntButton", labelKey = "SET_CT_TAUNT_BUTTON",
-    store = CtTaunt, key = "button", y = -32,
-    tooltipKey = "DESC_CT_TAUNT_BUTTON",
-    onChanged = CtTauntChanged,
-})
-Put(KART.CbCtTauntButton, 20, -20, 190)
-
-KART.CbCtTauntBtnLock = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntBtnLock", labelKey = "SET_CT_TAUNT_BTN_LOCK",
-    store = CtTaunt, key = "locked", y = -54,
-    tooltipKey = "DESC_CT_TAUNT_BTN_LOCK",
-})
-Put(KART.CbCtTauntBtnLock, 260, -20, 192)
-KART.CbCtTauntBtnGroup = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntBtnGroup", labelKey = "SET_CT_TAUNT_BTN_GROUP",
-    store = CtTaunt, key = "buttonOnlyInGroup", y = -76,
-    onChanged = CtTauntChanged,
-})
-Put(KART.CbCtTauntBtnGroup, 20, -48, 190)
-KART.CbCtTauntBtnRaid = KART.UI:CreateSettingsCheckbox(ctAskCard, {
-    name = "KART_CtTauntBtnRaid", labelKey = "SET_CT_TAUNT_BTN_RAID",
-    store = CtTaunt, key = "buttonOnlyInRaid", y = -76,
-    tooltipKey = "DESC_CT_TAUNT_BTN_RAID",
-    onChanged = CtTauntChanged,
-})
-Put(KART.CbCtTauntBtnRaid, 260, -48, 192)
-
-KART.SldCtTauntSize = KART.UI:CreateSettingsSlider(ctAskCard, {
-    name = "KART_CtTauntSizeSlider", labelKey = "SET_CT_TAUNT_SIZE",
-    min = 20, max = 80, store = CtTaunt, key = "size", y = -78,
-    onChanged = CtTauntChanged,
-})
-
-local ctAskMsgLabel = ctAskCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-ctAskMsgLabel:SetPoint("TOPLEFT", ctAskCard, "TOPLEFT", 20, -126)
-KART.UI:RegisterLabel(ctAskMsgLabel, "SET_CT_TAUNT_ASK")
-
-KART.EbCtTauntAsk = KART.UI:CreateStyledEditBox(ctAskCard, "KART_CtTauntAsk")
-KART.EbCtTauntAsk:SetSize(460, 28)
-KART.EbCtTauntAsk:SetPoint("TOPLEFT", ctAskMsgLabel, "BOTTOMLEFT", 0, -6)
-KART.EbCtTauntAsk:SetMaxLetters(200)
-KART.EbCtTauntAsk:SetScript("OnTextChanged", function(self)
-    CtTaunt().ask = self:GetText()
-end)
-
-local ctAskPlace = ctAskCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-ctAskPlace:SetPoint("TOPLEFT", KART.EbCtTauntAsk, "BOTTOMLEFT", 0, -6)
-ctAskPlace:SetWidth(460)
-ctAskPlace:SetJustifyH("LEFT")
-KART.UI:RegisterLabel(ctAskPlace, "SET_CT_TAUNT_PLACEHOLDERS")
-
-KART.BtnCtTauntMacro = KART.UI:LocaleButton(ctAskCard, "BTN_CT_TAUNT_MACRO", "DESC_CT_TAUNT_MACRO")
-KART.BtnCtTauntMacro:SetPoint("TOPLEFT", ctAskCard, "TOPLEFT", 260, -84)
-KART.BtnCtTauntMacro:SetSize(220, 24)
-KART.UI:KeepTextFit(KART.BtnCtTauntMacro, 8, 8)
-KART.BtnCtTauntMacro:SetScript("OnClick", function()
-    if not KART.CT or not KART.CT.CreateAskMacro then return end
-    local result = KART.CT.CreateAskMacro()
-    if result == "combat" and UIErrorsFrame then
-        UIErrorsFrame:AddMessage(L.ERR_CT_TAUNT_MACRO_COMBAT, 1, 0.1, 0.1, 1, 3)
-    end
-end)
-
-local function CtSwapLine()
-    if not KART_Settings then
-        return { color = { r = 1, g = 0.82, b = 0 }, sound = "off", outline = true, enabled = true }
-    end
-    local t = CtTaunt()
-    t.swapLine = t.swapLine or {}
-    local s = t.swapLine
-    s.color = s.color or { r = 1, g = 0.82, b = 0 }
-    if s.enabled == nil then s.enabled = true end
-    if s.outline == nil then s.outline = true end
-    if s.sound == nil then s.sound = "off" end
-    if s.duration == nil then s.duration = 3 end
-    if s.fontSize == nil then s.fontSize = 24 end
-    return s
-end
-local function CtSwapLineChanged()
-    if CT.StyleSwapLine then CT.StyleSwapLine() end
-    if CT.RefreshSwapLine then CT.RefreshSwapLine() end
-end
-
-local ctSwapCard = KART.UI:CreateCard(ctTabs.panels[3])
-ctSwapCard:SetPoint("TOPLEFT", ctTabs.panels[3], "TOPLEFT", 20, -CT_TABS_BOTTOM)
-ctSwapCard:SetSize(500, 214)
-
-KART.CbCtSwapEnabled = KART.UI:CreateSettingsCheckbox(ctSwapCard, {
-    name = "KART_CtSwapEnabled", labelKey = "SET_CT_SWAP_ENABLED",
-    store = CtSwapLine, key = "enabled", y = -20,
-    tooltipKey = "DESC_CT_SWAP_ENABLED",
-    onChanged = CtSwapLineChanged,
-})
-Put(KART.CbCtSwapEnabled, 20, -20, 190)
-
-KART.CbCtSwapTest = KART.UI:CreateSettingsCheckbox(ctSwapCard, {
-    name = "KART_CtSwapTest", labelKey = "SET_CT_SWAP_TEST",
-    store = CtSwapLine, key = "testMode", y = -54,
-    tooltipKey = "DESC_CT_SWAP_TEST",
-    onChanged = CtSwapLineChanged,
-})
-Put(KART.CbCtSwapTest, 260, -20, 192)
-
-KART.SldCtSwapDuration = KART.UI:CreateSettingsSlider(ctSwapCard, {
-    name = "KART_CtSwapDurationSlider", labelKey = "SET_CT_SWAP_DURATION",
-    min = 1, max = 10, store = CtSwapLine, key = "duration", y = -52,
-    onChanged = CtSwapLineChanged,
-})
-KART.SldCtSwapFontSize = KART.UI:CreateSettingsSlider(ctSwapCard, {
-    name = "KART_CtSwapFontSizeSlider", labelKey = "SET_CT_SWAP_FONT_SIZE",
-    min = 12, max = 48, store = CtSwapLine, key = "fontSize", y = -52,
-    onChanged = CtSwapLineChanged,
-})
-Put(KART.SldCtSwapFontSize, 260, -68)
-
-KART.BtnCtSwapFont = KART.UI:CreateChoiceButton(ctSwapCard, {
-    labelKey = "SET_CT_SWAP_FONT",
-    items = KART.FontItems,
-    get = function()
-        return KART_Settings and KART.FontInUse(CtSwapLine().fontName or KART_Settings.fontName or "Friz Quadrata")
-    end,
-    set = function(name)
-        CtSwapLine().fontName = name
-        CtSwapLineChanged()
-    end,
-})
-KART.BtnCtSwapFont:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -98)
-KART.BtnCtSwapFont:SetSize(220, 22)
-KART.BtnCtSwapColor = CtColorButton(ctSwapCard, "SET_CT_SWAP_COLOR", 260, -98, CtSwapLine, "color", { r = 1, g = 0.82, b = 0 },
-    CtSwapLineChanged)
-
-KART.CbCtSwapOutline = KART.UI:CreateSettingsCheckbox(ctSwapCard, {
-    name = "KART_CtSwapOutline", labelKey = "SET_CT_SWAP_OUTLINE",
-    store = CtSwapLine, key = "outline", y = -206,
-    onChanged = CtSwapLineChanged,
-})
-Put(KART.CbCtSwapOutline, 20, -130, 190)
-
-local swapSoundLabel = ctSwapCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-swapSoundLabel:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -160)
-KART.UI:RegisterLabel(swapSoundLabel, "SET_CT_SWAP_SOUND")
-
-local swapSoundHost = CreateFrame("Frame", nil, ctSwapCard)
-swapSoundHost:SetPoint("TOPLEFT", ctSwapCard, "TOPLEFT", 20, -178)
-swapSoundHost:SetSize(460, 22)
-
-local function CreateSwapSoundChip(labelKey, key, tooltipKey)
-    local btn = KART.UI:CreateToggleChip(ctSwapCard, KART.UI:LocaleString(labelKey) or "")
-    KART.UI:BindLocale(btn, labelKey, tooltipKey)
-    btn:SetHeight(22)
-    KART.UI:KeepTextFit(btn, 4, 4)
-    function btn:Refresh()
-        if not KART_Settings then
-            self:PaintChip(key == "off")
-            return
-        end
-        self:PaintChip((CtSwapLine().sound or "off") == key)
-    end
-    btn:SetScript("OnClick", function()
-        if not KART_Settings then return end
-        CtSwapLine().sound = key
-        if KART.RefreshSwapSoundChips then KART.RefreshSwapSoundChips() end
-    end)
-    btn:Refresh()
-    return btn
-end
-
-KART.CbCtSwapSoundOff = CreateSwapSoundChip("SET_CT_SWAP_SOUND_OFF", "off")
-KART.CbCtSwapSoundWarning = CreateSwapSoundChip("SET_CT_SWAP_SOUND_WARNING", "warning")
-KART.CbCtSwapSoundReady = CreateSwapSoundChip("SET_CT_SWAP_SOUND_READY", "ready")
-KART.CbCtSwapSoundSpeech = CreateSwapSoundChip("SET_CT_SWAP_SOUND_SPEECH", "speech", "DESC_CT_SWAP_SOUND_SPEECH")
-KART.SwapSoundChips = {
-    KART.CbCtSwapSoundOff, KART.CbCtSwapSoundWarning, KART.CbCtSwapSoundReady,
-    KART.CbCtSwapSoundSpeech,
-}
-function KART.RefreshSwapSoundChips()
-    for _, chip in ipairs(KART.SwapSoundChips) do chip:Refresh() end
-end
-function KART.LayoutSwapSoundChips()
-    local n = #KART.SwapSoundChips
-    local gap, maxW, h = 4, 460, 22
-    local w = math.floor((maxW - gap * (n - 1)) / n)
-    for i, chip in ipairs(KART.SwapSoundChips) do
-        chip:SetSize(w, h)
-        chip:ClearAllPoints()
-        chip:SetPoint("TOPLEFT", swapSoundHost, "TOPLEFT", (i - 1) * (w + gap), 0)
-    end
-end
-KART.LayoutSwapSoundChips()
-
 local function CtAggro()
     if not KART_Settings then
         return { enabled = false, fontSize = 32 }
@@ -1154,8 +935,8 @@ local function CtAggroChanged()
     if CT.RefreshAggro then CT.RefreshAggro() end
 end
 
-local ctAggroCard = KART.UI:CreateCard(ctTabs.panels[3])
-ctAggroCard:SetPoint("TOPLEFT", ctSwapCard, "BOTTOMLEFT", 0, -12)
+local ctAggroCard = KART.UI:CreateCard(ctTabs.panels[2])
+ctAggroCard:SetPoint("TOPLEFT", ctTauntCard, "BOTTOMLEFT", 0, -12)
 ctAggroCard:SetSize(500, 62)
 
 KART.CbCtAggroEnabled = KART.UI:CreateSettingsCheckbox(ctAggroCard, {
@@ -1175,21 +956,14 @@ KART.SldCtAggroSize = KART.UI:CreateSettingsSlider(ctAggroCard, {
 Put(KART.SldCtAggroSize, 260, -32)
 
 KART.UI:AddCardHeading(ctTauntCard, "LABEL_CT_TAUNT_ALERT")
-KART.UI:AddCardHeading(ctAskCard, "LABEL_CT_TAUNT_ASK")
-KART.UI:AddCardHeading(ctSwapCard, "LABEL_CT_TAUNT_SWAP")
 KART.UI:AddCardHeading(ctAggroCard, "LABEL_CT_AGGRO")
 
 KART.UI:FlowCard(ctModCard)
 KART.UI:FlowCard(ctRowCard)
 KART.UI:FlowCard(ctTauntCard)
-KART.UI:FlowCard(ctAskCard, { chains = {
-    [ctAskMsgLabel] = { 6, KART.EbCtTauntAsk, 6, ctAskPlace },
-} })
-KART.UI:FlowCard(ctSwapCard)
 KART.UI:FlowCard(ctAggroCard)
 ctStacks[1] = { CT_TABS_BOTTOM, ctPreviewCard, 12, ctModCard, 12, ctRowCard, 24 }
-ctStacks[2] = { CT_TABS_BOTTOM, ctTauntCard, 12, ctAskCard, 24 }
-ctStacks[3] = { CT_TABS_BOTTOM, ctSwapCard, 12, ctAggroCard, 24 }
+ctStacks[2] = { CT_TABS_BOTTOM, ctTauntCard, 12, ctAggroCard, 24 }
 ctTabs.Show(1)
 
 -- After a login or a profile: the colours and the menu captions.
@@ -1205,8 +979,6 @@ KART.UI:RegisterLocaleRefresher(function()
         KART.CbCtHealAbsorb.text:SetWidth(430)
     end
     if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end
-    if KART.LayoutSwapSoundChips then KART.LayoutSwapSoundChips() end
-    if CT.RefreshAskButton then CT.RefreshAskButton() end
     if CT.RefreshAggro then CT.RefreshAggro() end
 end)
 
@@ -1232,22 +1004,15 @@ if KART.RegisterModule then
                 end
             end
             UpdateCtFlyoutScrollRange()
-            -- Take-it width is measured in the live font; ApplyStyle restyles the label but does not
-            -- re-fit the button.
             if KART.CT.row or KART.CT.previewRow then
-                -- The row's texts are not in the shared registry. Refresh ends with the two below.
+                -- The row's texts are not in the shared registry. Refresh ends with the aggro hint.
                 KART.CT.Refresh()
             else
-                KART.CT.RefreshAskButton()
                 KART.CT.RefreshAggro()
             end
             if KART.CtPreviewStateChips then
                 for _, chip in ipairs(KART.CtPreviewStateChips) do chip:Refresh() end
                 if KART.LayoutCtPreviewStateChips then KART.LayoutCtPreviewStateChips() end
-            end
-            if KART.SwapSoundChips then
-                for _, chip in ipairs(KART.SwapSoundChips) do chip:Refresh() end
-                if KART.LayoutSwapSoundChips then KART.LayoutSwapSoundChips() end
             end
         end,
     })

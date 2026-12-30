@@ -53,7 +53,6 @@ T.eq(cardRel, KART.LootPanel, "the loot page anchors on the Loot panel")
 T.eq(cardRelPoint, "TOPLEFT", "the loot page anchors to the Loot panel's top left")
 T.eq(cardX, 20, "the loot page is 20px from the left")
 T.eq(cardY, -12, "the loot page is 12px from the top")
-T.truthy(KART.SldCtSwapDuration, "Taunt Swap duration lives on the Co-Tank tab")
 T.truthy(KART.SldCtAlertFontSize, "Taunt Alert icon size lives on the Co-Tank tab")
 T.truthy(KART.CbCtAlertHideOwn, "Taunt Alert hide-own lives on the Co-Tank tab")
 
@@ -616,8 +615,6 @@ do
     end
     T.truthy(PointY(KART.CbCtTestMode) < PointY(KART.BtnCtSettings),
         "Test Mode sits below the Settings button")
-    T.truthy(PointY(KART.CbCtOnlyGroup) < PointY(KART.CbCtTestMode),
-        "Only in Group sits below Test Mode")
     me.env.KART_Settings.ctModuleEnabled = true
     As(function()
         KART.MainFrame:Show()
@@ -683,12 +680,12 @@ do
             T.eq(RC.lootTab, tab, "the hit opens loot tab " .. tab)
         end
         -- The Co-Tank page has tabs too, and a menu is found by its name.
-        for tab, widget in ipairs({ KART.CbCtLock.text, KART.CbCtTauntButton.text, KART.BtnCtSwapFont }) do
+        for tab, widget in ipairs({ KART.CbCtLock.text, KART.CbCtAggroEnabled.text }) do
             local hit
             for _, e in ipairs(index) do if e.widget == widget then hit = e end end
             T.truthy(hit, "Co-Tank tab " .. tab .. " is searchable")
             As(function()
-                KART.SubTabs[6].Show(tab % 3 + 1)
+                KART.SubTabs[6].Show(tab % 2 + 1)
                 KART.JumpToSearchResult(hit)
             end)
             T.eq(KART.CurrentTab, 6, "the hit opens the Co-Tank page")
@@ -799,20 +796,6 @@ do
 end
 
 do
-    -- Swap-line color preview and sound chips paint at file load, before ADDON_LOADED.
-    -- Taunt Alert color preview does the same via CtAlert().
-    local saved = me.env.KART_Settings
-    me.env.KART_Settings = nil
-    local ok, err = pcall(function()
-        RaidSim.As(me, function()
-            if KART.RefreshSwapSoundChips then KART.RefreshSwapSoundChips() end
-        end)
-    end)
-    me.env.KART_Settings = saved
-    T.truthy(ok, "swap-line chips refresh before ADDON_LOADED: " .. tostring(err))
-end
-
-do
     -- On vs off has to survive the mouse leaving: CreateModernButton's default OnLeave paints
     -- resting gray, which made every chip look off.
     As(function()
@@ -831,13 +814,6 @@ do
     T.eq(stayR, onR, "leaving an on chip keeps the on border")
     T.eq(stayG, onG, "leaving an on chip keeps the on border")
     T.eq(stayB, onB, "leaving an on chip keeps the on border")
-end
-
-do
-    -- The chat-announce card (filter chips + announce checkbox) was replaced by the taunt-alert
-    -- look card; both are gone from the Co-Tank settings tab now.
-    T.eq(KART.CbCtTauntOnlyGroup, nil, "announce filter chips are gone")
-    T.eq(KART.CbCtTauntAnnounce, nil, "announce checkbox is gone")
 end
 
 -- Keybinds -----------------------------------------------------------------------------------------
