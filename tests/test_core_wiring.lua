@@ -397,3 +397,25 @@ do
     T.truthy(scanned > 10, "the SlashCmdList scan found the TOC's Lua files")
     T.eq(table.concat(offenders, ", "), "", "no addon file assigns the global SlashCmdList")
 end
+
+-- Another addon may call UIParent:SetScale, which fires no event. The borders follow anyway.
+do
+    local from = core:find("local bordersPending = false", 1, true)
+    local _, to = core:find("\r?\nend%)\r?\n", from)
+    T.truthy(from and to, "the scale hook was found in Core.lua")
+    local parent, later, refreshed = { SetScale = function() end }, {}, 0
+    local chunk = assert(loadstring(core:sub(from, to), "@Core.lua"))
+    setfenv(chunk, {
+        UIParent = parent, hooksecurefunc = hooksecurefunc,
+        C_Timer = { After = function(_, fn) later[#later + 1] = fn end },
+        KART = { UI = { RefreshPixelBorders = function() refreshed = refreshed + 1 end } },
+    })
+    chunk()
+    parent:SetScale(0.5333)
+    parent:SetScale(0.64)
+    T.eq(#later, 1, "several scale changes in one frame are one refresh")
+    later[1]()
+    T.eq(refreshed, 1, "a UIParent scale change recomputes the borders")
+    parent:SetScale(0.5333)
+    T.eq(#later, 2, "a later change refreshes again")
+end
