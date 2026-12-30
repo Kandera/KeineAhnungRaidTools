@@ -33,7 +33,7 @@ do
         "ShouldShowAlert", "OnUnitAura", "OnSpellcastSucceeded", "RefreshAlertWatcher",
         "AlertWatchUnits", "FindAlertTauntSpell",
         "AlertAuraFilterString", "AlertAuraFilters", "AlertHideOwn",
-        "BarPass", "AbsorbFill", "HealAbsorbSpan", "SyncStripUnits",
+        "BarPass", "SyncStripUnits",
     }) do
         if KART.CT[name] then setfenv(KART.CT[name], env) end
     end
@@ -564,7 +564,21 @@ do
     snap.healthMax = secret
     snap.absorb = secret
     snap.healAbsorb = secret
+    local row, shield, healAbsorb = KART.CT.row, nil, nil
+    row.absorbBar.SetValue = function(_, v) shield = v end
+    row.healAbsorbBar.SetValue = function(_, v) healAbsorb = v end
     KART.CT.Paint(snap)
+    T.eq(shield, secret, "the shield bar takes the secret shield itself")
+    T.eq(healAbsorb, secret, "and the heal absorb bar its own")
+    for fill, want in pairs({ right = { "TOPLEFT", "TOPRIGHT", "TOPRIGHT" }, left = { "TOPRIGHT", "TOPLEFT", "TOPLEFT" },
+        up = { "BOTTOMLEFT", "TOPLEFT", "TOPLEFT" }, down = { "TOPLEFT", "BOTTOMLEFT", "BOTTOMLEFT" } }) do
+        env.KART_Settings.ct.healthFill = fill
+        KART.CT.LayoutRow(row)
+        local point, to, toPoint = row.absorbBar:GetPoint(1)
+        T.eq(to, row.health.kartFillTex, fill .. ": the shield hangs on the health fill")
+        T.eq(point .. ">" .. toPoint, want[1] .. ">" .. want[2], fill .. ": and starts where it ends")
+        T.eq((row.healAbsorbBar:GetPoint(1)), want[3], fill .. ": the heal absorb runs back into it")
+    end
     T.eq(KART.CT.FormatHealthText(snap, { healthText = "both" }), "",
         "secret health is not formatted")
     KARTTEST.secretValues[secret] = nil
@@ -705,8 +719,13 @@ do
     local prevLock = C_ChatInfo.InChatMessagingLockdown
     C_ChatInfo.InChatMessagingLockdown = function() return true end
     KARTTEST.ClearChat()
+    local said = {}
+    KART.L.MSG_CT_TAUNT_LOCKED = "locked"
+    env.print = function(msg) said[#said + 1] = msg end
     KART.CT.Ask()
+    env.print = nil
     T.eq(#KARTTEST.chat, 0, "a taunt line is dropped while chat is locked")
+    T.truthy(said[1] and said[1]:find("locked", 1, true), "and the tank is told")
     C_ChatInfo.InChatMessagingLockdown = function() return false end
     local owner
     for i = #KARTTEST.eventFrames, 1, -1 do
@@ -1315,7 +1334,10 @@ do
     KARTTEST.inCombat = false
     T.eq(KART.CT.CreateAskMacro(), "created", "out of combat writes the macro")
     T.eq(KARTTEST.macros[1].name, "KART Ask Taunt", "under a 16-char name")
-    T.truthy(KARTTEST.macros[1].body:find("KART.CT.Ask", 1, true), "body calls Ask")
+    T.eq(KARTTEST.macros[1].body, "/kart taunt", "the body is the slash command, not a global KART")
+    local core = assert(io.open("Core.lua", "r")):read("*a")
+    T.truthy(core:find('cmd == "taunt" then%s+if KART.CT and KART.CT.Ask then KART.CT.Ask%(%)'),
+        "and /kart taunt asks")
 end
 
 do
@@ -1346,12 +1368,6 @@ do
     T.eq(KART.CT.BarPass(secret), secret, "BarPass leaves a secret value alone")
     T.eq(KART.CT.BarPass(nil), 0, "and nil becomes 0")
     T.eq(KART.CT.BarPass(40), 40, "and a real number passes through")
-    T.eq(KART.CT.AbsorbFill(40000, 3000, 50000), 43000, "absorb fill is health plus absorb")
-    T.eq(KART.CT.AbsorbFill(40000, 20000, 50000), 50000, "and clamps to max")
-    local start, shown = KART.CT.HealAbsorbSpan(40000, 500, 50000)
-    T.eq(start, 39500, "heal absorb starts inside current health")
-    T.eq(shown, 500, "and is the absorb amount")
-    T.eq(KART.CT.AbsorbFill(secret, 3000, 50000), nil, "secret health skips the overlay number")
     KARTTEST.secretValues[secret] = nil
 end
 
@@ -1614,7 +1630,7 @@ do
     local hook = settings:match('RegisterModule%("cotank".-OnStyleUpdate = function%(%)(.-)\n        end,')
     T.truthy(core:find('CallModuleHook("OnStyleUpdate")', 1, true),
         "UpdateStyles runs the module style hooks")
-    T.truthy(hook and hook:find("RefreshAskButton", 1, true) and hook:find("KART.CtFlyout:SetScale", 1, true),
+    T.truthy(hook and hook:find("KART.CT.Refresh()", 1, true) and hook:find("RefreshAskButton", 1, true) and hook:find("KART.CtFlyout:SetScale", 1, true),
         "the Co-Tank style hook resizes the take-it button after a font change")
 end
 
@@ -1843,7 +1859,7 @@ do
     T.eq(KART.CT.IsSecret(snap.health), true, "secret preview wraps health")
     T.eq(KART.CT.IsSecret(snap.healthMax), true, "and the max")
     T.eq(KART.CT.IsSecret(snap.absorb), true, "and the absorb")
-    T.eq(snap.healAbsorb, 0, "heal absorb stays a plain zero")
+    T.eq(KART.CT.IsSecret(snap.healAbsorb), true, "and the heal absorb")
     T.eq(seen[1], 0, "dead preview wraps the zero, not the living sample")
     T.truthy(UnitExists("player"), "the player exists, so a player unit would be taken")
     T.eq(snap.unit, nil, "the secret preview stays on the sample, not the player's health")

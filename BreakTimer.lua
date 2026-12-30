@@ -402,7 +402,8 @@ end)
 
 -- Live BigWigsLoader.SendMessage prepends the event name, so varargs are
 -- (event, plugin, seconds, nick). Older or test callers may omit the event
--- or the plugin; the first number is always seconds, and nick follows it.
+-- or the plugin; the first number is always seconds, and nick follows it. After
+-- nick come isDBM and reboot. reboot is a break BigWigs picks up after a reload.
 local function parseStartBreakArgs(...)
     local n = select("#", ...)
     for i = 1, n do
@@ -410,12 +411,12 @@ local function parseStartBreakArgs(...)
         if type(v) == "number" then
             local nick = select(i + 1, ...)
             if type(nick) ~= "string" then nick = nil end
-            return v, nick
+            return v, nick, select(i + 3, ...) and true or false
         end
     end
 end
 
-function BT.OnBossModStart(seconds, nick)
+function BT.OnBossModStart(seconds, nick, reboot)
     seconds = tonumber(seconds)
     if not seconds then return end
     local starter
@@ -427,6 +428,11 @@ function BT.OnBossModStart(seconds, nick)
         starter = (not IsInGroup()) or KART.UnitLeads("player") or KART.UnitAssists("player")
     end
     local show = starter and KART_Settings and KART_Settings.breakShowImages
+    if starter and reboot then
+        -- The raid has this break already. Sending it again reopens closed windows.
+        BT.OnStart(seconds, show)
+        return
+    end
     if starter then
         -- SendBreak already OnStarts (and OnStart(0) cancels).
         BT.SendBreak(seconds, show)
@@ -442,8 +448,7 @@ function BT.HookBossMods()
     end
     if BigWigsLoader and BigWigsLoader.RegisterMessage then
         BigWigsLoader.RegisterMessage(BT, "BigWigs_StartBreak", function(...)
-            local seconds, nick = parseStartBreakArgs(...)
-            BT.OnBossModStart(seconds, nick)
+            BT.OnBossModStart(parseStartBreakArgs(...))
         end)
         BigWigsLoader.RegisterMessage(BT, "BigWigs_StopBreak", function()
             BT.OnCancel()

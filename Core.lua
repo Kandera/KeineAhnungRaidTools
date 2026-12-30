@@ -697,6 +697,35 @@ local function CouncilCommand(cmd)
     return true
 end
 
+local function CoTankCommand(cmd)
+    if cmd == "taunt" then
+        if KART.CT and KART.CT.Ask then KART.CT.Ask() end
+        return true
+    end
+    if cmd ~= "cotank" then return false end
+    if KART.CT and KART.CT.ProbeSecrets then KART.CT.ProbeSecrets() end
+    return true
+end
+
+local function PrintHelp()
+    print(KART.L.HELP_HEADER)
+    print("  /kart - " .. KART.L.HELP_TOGGLE)
+    print("  /kart version (v) - " .. KART.L.HELP_VERSION)
+    print("  /kart ench [raid] - " .. KART.L.HELP_ENCH)
+    print("  /kart taunt - " .. KART.L.HELP_TAUNT)
+    if not KART.IS_FOREVER then
+        print("  /kart owed - " .. KART.L.HELP_OWED)
+        print("  /kart history - " .. KART.L.HELP_HISTORY)
+        print("  /kart loot - " .. KART.L.HELP_LOOT)
+        print("  /kart council - " .. KART.L.HELP_COUNCIL)
+        print("  /kart council test - " .. KART.L.HELP_COUNCIL_TEST)
+        print("  /kart council status - " .. KART.L.HELP_COUNCIL_STATUS)
+        print("  /kart probe - " .. KART.L.HELP_PROBE)
+        print("  /kart probe trade off - " .. KART.L.HELP_PROBE_TRADE)
+    end
+    print("  /kart help (h) - " .. KART.L.HELP_HELP)
+end
+
 SLASH_KART1 = "/kart"
 SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des Hauptfensters
     local rawMsg = (msg or ""):match("^%s*(.-)%s*$")
@@ -715,8 +744,6 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         -- from real data each tier instead of from memory. "raid" polls the whole group, since most
         -- slots accept several enchants and one character's dump can't show which.
         if cmd == "ench raid" then KART.StartEnchantScan() else KART.PrintEnchantDump() end
-    elseif cmd == "cotank" then
-        if KART.CT and KART.CT.ProbeSecrets then KART.CT.ProbeSecrets() end
     elseif cmd == "ptr" then
         -- Maintenance tool, like /kart ench above and deliberately absent from /kart help: it prints
         -- what the CLIENT does, for whoever is porting the addon to a new game version.
@@ -725,24 +752,10 @@ SlashCmdList["KART"] = function(msg) -- Slash-Befehl zum Öffnen/Schließen des 
         if KART.RC and KART.RC.OpenOwedWindow then KART.RC.OpenOwedWindow() end
     elseif cmd == "history" then
         if KART.LH and KART.LH.Toggle then KART.LH.Toggle() end
-    elseif CouncilCommand(cmd) then
+    elseif CoTankCommand(cmd) or CouncilCommand(cmd) then
         return
     elseif cmd == "help" or cmd == "h" then
-        print(KART.L.HELP_HEADER)
-        print("  /kart - " .. KART.L.HELP_TOGGLE)
-        print("  /kart version (v) - " .. KART.L.HELP_VERSION)
-        print("  /kart ench [raid] - " .. KART.L.HELP_ENCH)
-        if not KART.IS_FOREVER then
-            print("  /kart owed - " .. KART.L.HELP_OWED)
-            print("  /kart history - " .. KART.L.HELP_HISTORY)
-            print("  /kart loot - " .. KART.L.HELP_LOOT)
-            print("  /kart council - " .. KART.L.HELP_COUNCIL)
-            print("  /kart council test - " .. KART.L.HELP_COUNCIL_TEST)
-            print("  /kart council status - " .. KART.L.HELP_COUNCIL_STATUS)
-            print("  /kart probe - " .. KART.L.HELP_PROBE)
-            print("  /kart probe trade off - " .. KART.L.HELP_PROBE_TRADE)
-        end
-        print("  /kart help (h) - " .. KART.L.HELP_HELP)
+        PrintHelp()
     else
         -- Sicherheitscheck: Falls das MainFrame (noch) nicht existiert, Fehler verhindern
         if KART.MainFrame then

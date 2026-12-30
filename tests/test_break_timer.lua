@@ -336,6 +336,11 @@ do
     env._brkSent = {}
     env._bw.BigWigs_StartBreak(180, "Ann")
     T.eq(env._brkSent[#env._brkSent], "BRK:180:1", "seconds,nick still parses")
+    BT.OnCancel()
+    env._brkSent = {}
+    env._bw.BigWigs_StartBreak("BigWigs_StartBreak", {}, 170, "Ann", false, true)
+    T.eq(BT.frame:IsShown(), true, "a break resumed after a reload opens for the starter")
+    T.eq(#env._brkSent, 0, "and is not sent to the raid again")
     env._bw.BigWigs_StopBreak("BigWigs_StopBreak")
     T.eq(BT.frame:IsShown(), false, "StopBreak closes the window")
 end

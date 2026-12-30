@@ -175,6 +175,12 @@ function CT.Ask()
     if not s or s.ctModuleEnabled ~= true then return end
     local cotank = CT.PickCoTank()
     if not cotank then return end
+    -- Blizzard holds chat and addon messages during a boss fight and a key. An ask that waits
+    -- for the end is worth nothing, so say it instead of sending late.
+    if KASC.CommsRestricted() then
+        print("|cff00ff00KART:|r " .. KART.L.MSG_CT_TAUNT_LOCKED)
+        return
+    end
     local t = TauntCfg() or {}
     local template = t.ask
     if not template or template == "" then template = TAUNT_DEFAULT_ASK end
@@ -1070,7 +1076,8 @@ end
 
 function CT.CreateAskMacro()
     if InCombatLockdown() then return "combat" end
-    local body = "/run if KART and KART.CT then KART.CT.Ask() end"
+    -- The addon table is no global, so /run cannot reach it. The slash command can.
+    local body = "/kart taunt"
     local icon = CT.TauntIcon()
     local idx = GetMacroIndexByName and GetMacroIndexByName(TAUNT_MACRO_NAME)
     if idx and idx > 0 then

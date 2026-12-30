@@ -383,15 +383,21 @@ local function BuildRowChrome(row)
 
     AddEdgeSet(row, "borderEdges", "BORDER")
 
-    local absorbBar = CreateFrame("StatusBar", nil, row)
-    absorbBar:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -1)
-    absorbBar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -1, 1)
+    -- Both absorb bars hang on the end of the health fill (PlaceAbsorbBars) and may be longer
+    -- than the room left there. This frame cuts them at the row's edge.
+    local clip = CreateFrame("Frame", nil, row)
+    clip:SetPoint("TOPLEFT", row, "TOPLEFT", 1, -1)
+    clip:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -1, 1)
+    if clip.SetClipsChildren then clip:SetClipsChildren(true) end
+
+    local absorbBar = CreateFrame("StatusBar", nil, clip)
     InitStatusBarFill(absorbBar)
     row.absorbBar = absorbBar
 
     local health = CreateFrame("StatusBar", nil, row)
-    health:SetAllPoints(absorbBar)
-    local healthBg = health:CreateTexture(nil, "BACKGROUND")
+    health:SetAllPoints(clip)
+    -- On the clip frame, so the track lies under the shield and does not darken it.
+    local healthBg = clip:CreateTexture(nil, "BACKGROUND")
     healthBg:SetAllPoints()
     InitStatusBarFill(health)
     row.health = health
@@ -400,9 +406,12 @@ local function BuildRowChrome(row)
         health:SetFrameLevel((absorbBar:GetFrameLevel() or 1) + 1)
     end
 
-    local healFill = health:CreateTexture(nil, "ARTWORK", nil, 2)
-    healFill:Hide()
-    row.healAbsorbFill = healFill
+    local healAbsorbBar = CreateFrame("StatusBar", nil, clip)
+    InitStatusBarFill(healAbsorbBar)
+    if healAbsorbBar.SetFrameLevel then
+        healAbsorbBar:SetFrameLevel((health:GetFrameLevel() or 1) + 1)
+    end
+    row.healAbsorbBar = healAbsorbBar
 
     local overlay = CreateFrame("Frame", nil, row)
     overlay:SetAllPoints()
@@ -1168,11 +1177,38 @@ function CT.SyncStripUnits(row, unit)
 end
 
 -- ===== Layout -----------------------------------------------------------------------------
+-- The two corners at the end of the health fill, then the two at its start.
+local FILL_CORNERS = {
+    right = { "TOPRIGHT", "BOTTOMRIGHT", "TOPLEFT", "BOTTOMLEFT", back = "left" },
+    left = { "TOPLEFT", "BOTTOMLEFT", "TOPRIGHT", "BOTTOMRIGHT", back = "right" },
+    up = { "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", back = "down" },
+    down = { "BOTTOMLEFT", "BOTTOMRIGHT", "TOPLEFT", "TOPRIGHT", back = "up" },
+}
+
+-- Health and both absorbs are secret on a live unit (UnitDocumentation.lua, SecretReturns), so
+-- nothing here may add them up. The shield starts where the health fill ends, the heal absorb
+-- runs back into it, and each bar takes its own value.
+local function PlaceAbsorbBars(row, fill, width, height)
+    local c = FILL_CORNERS[fill] or FILL_CORNERS.right
+    local tex = row.health.kartFillTex
+    row.absorbBar:SetSize(width, height)
+    row.absorbBar:ClearAllPoints()
+    row.absorbBar:SetPoint(c[3], tex, c[1])
+    row.absorbBar:SetPoint(c[4], tex, c[2])
+    ApplyBarFill(row.absorbBar, fill)
+    row.healAbsorbBar:SetSize(width, height)
+    row.healAbsorbBar:ClearAllPoints()
+    row.healAbsorbBar:SetPoint(c[1], tex, c[1])
+    row.healAbsorbBar:SetPoint(c[2], tex, c[2])
+    ApplyBarFill(row.healAbsorbBar, c.back)
+end
+
 local function LayoutRow(row, preview)
     local ct = CtSettings()
     if not ct then return end
 
-    row:SetSize(ct.width or CtOrDefault("width"), ct.height or CtOrDefault("height"))
+    local width, height = ct.width or CtOrDefault("width"), ct.height or CtOrDefault("height")
+    row:SetSize(width, height)
     row:SetScale(ct.scale or CtOrDefault("scale"))
     row:ClearAllPoints()
     if preview and KART.CtPreviewSlot then
@@ -1189,7 +1225,7 @@ local function LayoutRow(row, preview)
 
     local fill = ct.healthFill or CtOrDefault("healthFill")
     ApplyBarFill(row.health, fill)
-    ApplyBarFill(row.absorbBar, fill)
+    PlaceAbsorbBars(row, fill, width - 2, height - 2)
 
     local br, bgc, bb = ColorRGB(ct.borderColor, CT_LAYOUT_DEFAULTS.borderColor)
     StyleEdgeSet(row.borderEdges, ct.borderSize or CtOrDefault("borderSize"), br, bgc, bb, true)
@@ -1199,12 +1235,8 @@ local function LayoutRow(row, preview)
         row.bg:SetColorTexture(bgr, bgg, bgb, ct.bgAlpha or CtOrDefault("bgAlpha"))
     end
 
-    if row.absorbBar then
-        if ct.absorbShow ~= false then row.absorbBar:Show() else row.absorbBar:Hide() end
-    end
-    if row.healAbsorbFill then
-        if ct.healAbsorbShow == false then row.healAbsorbFill:Hide() end
-    end
+    row.absorbBar:SetShown(ct.absorbShow ~= false)
+    row.healAbsorbBar:SetShown(ct.healAbsorbShow ~= false)
 
     ApplyBarTextures(row, ct)
     CT.BuildStrips(row, preview and true or nil)
@@ -1228,53 +1260,11 @@ function CT.BarPass(value)
     return value or 0
 end
 
-function CT.AbsorbFill(health, absorb, max)
-    if CT.IsSecret(health) or CT.IsSecret(absorb) or CT.IsSecret(max) then return nil end
-    health, absorb, max = health or 0, absorb or 0, max or 0
-    local sum = health + absorb
-    if max > 0 and sum > max then return max end
-    return sum
-end
-
-function CT.HealAbsorbSpan(health, healAbsorb, max)
-    if CT.IsSecret(health) or CT.IsSecret(healAbsorb) or CT.IsSecret(max) then
-        return nil, nil
-    end
-    health, healAbsorb = health or 0, healAbsorb or 0
-    if healAbsorb > health then healAbsorb = health end
-    return health - healAbsorb, healAbsorb
-end
-
 local function BarCeiling(max)
     if CT.IsSecret(max) then return max end
     max = max or 0
     if max <= 0 then return 1 end
     return max
-end
-
-local function PlaceHealAbsorb(row, start, shown, max, fill)
-    local tex = row.healAbsorbFill
-    local bar = row.health
-    if not tex or not bar then return end
-    if not shown or shown <= 0 or not max or max <= 0 or CT.IsSecret(max) then
-        tex:Hide()
-        return
-    end
-    local w = bar:GetWidth()
-    if not w or w <= 0 then
-        tex:Hide()
-        return
-    end
-    if fill ~= "right" then
-        tex:Hide()
-        return
-    end
-    tex:ClearAllPoints()
-    tex:SetPoint("LEFT", bar, "LEFT", (start / max) * w, 0)
-    tex:SetPoint("TOP", bar, "TOP")
-    tex:SetPoint("BOTTOM", bar, "BOTTOM")
-    tex:SetWidth((shown / max) * w)
-    tex:Show()
 end
 
 function CT.Paint(snap, row) -- luacheck: ignore 561
@@ -1304,23 +1294,16 @@ function CT.Paint(snap, row) -- luacheck: ignore 561
 
     if row.absorbBar then
         row.absorbBar:SetMinMaxValues(0, max)
-        local fill = CT.AbsorbFill(snap.health, snap.absorb, snap.healthMax)
-        if fill ~= nil then
-            row.absorbBar:SetValue(fill)
-        end
+        row.absorbBar:SetValue(CT.BarPass(snap.absorb))
         local ar, ag, ab = ColorRGB(ct.absorbColor, CT_LAYOUT_DEFAULTS.absorbColor)
         row.absorbBar:SetStatusBarColor(ar, ag, ab, ct.absorbAlpha or CtOrDefault("absorbAlpha"))
     end
 
-    if row.healAbsorbFill then
-        if ct.healAbsorbShow == false then
-            row.healAbsorbFill:Hide()
-        else
-            local start, shown = CT.HealAbsorbSpan(snap.health, snap.healAbsorb, snap.healthMax)
-            local hr, hg, hb = ColorRGB(ct.healAbsorbColor, CT_LAYOUT_DEFAULTS.healAbsorbColor)
-            row.healAbsorbFill:SetColorTexture(hr, hg, hb, ct.healAbsorbAlpha or CtOrDefault("healAbsorbAlpha"))
-            PlaceHealAbsorb(row, start, shown, snap.healthMax, ct.healthFill or CtOrDefault("healthFill"))
-        end
+    if row.healAbsorbBar then
+        row.healAbsorbBar:SetMinMaxValues(0, max)
+        row.healAbsorbBar:SetValue(CT.BarPass(snap.healAbsorb))
+        local hr, hg, hb = ColorRGB(ct.healAbsorbColor, CT_LAYOUT_DEFAULTS.healAbsorbColor)
+        row.healAbsorbBar:SetStatusBarColor(hr, hg, hb, ct.healAbsorbAlpha or CtOrDefault("healAbsorbAlpha"))
     end
 
     local nameStyle = Nested(ct, "nameStyle", NAME_STYLE_DEFAULTS)

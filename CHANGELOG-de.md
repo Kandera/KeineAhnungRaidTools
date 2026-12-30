@@ -54,6 +54,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Flexible Mythic-Raids zählen als Mythic.** Das Kampflog startet dort, und die Notizen rücken nach einem Kill weiter.
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.**
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.**
+- **Die Notizliste behält nach einem Dungeonboss ihren Platz.** Ein Schlüssel zwischen zwei Raidabenden stellte sie auf den ersten Boss zurück.
+- **Die Co-Tank-Reihe zeigt Schilde und Heilabsorption im Kampf.** Das geht in jeder Füllrichtung, und die Vorschau zeigt beides.
+- **Das Makro „KART Ask Taunt“ funktioniert.** Drück den Makro-Knopf in den Einstellungen noch einmal. `/kart taunt` macht dasselbe.
+- **Die Taunt-Anfrage sagt, wenn sie nicht rausgeht.** Blizzard sperrt den Chat im Bosskampf und in M+.
+- **Ein Reload in einer BigWigs-Pause öffnet das Pausenfenster beim Raid nicht noch einmal.**
 - **Eine Schrift aus einem SharedMedia-Paket ist gleich nach dem Login da.** Auch die Links unten und die Trank-Spalte nutzen die gewählte Schrift.
 - **Dünne Trennlinien und Ränder bleiben ein ganzer Pixel.** Einem Knopf konnte eine Seite seines Rands fehlen.
 - **Ein Fensterzug endet, wenn die Maustaste losgelassen wird.**
