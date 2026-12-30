@@ -1549,10 +1549,20 @@ end
 
 local function Measured(parent, text)
     local probe = MeasureProbe(parent)
-    if probe.SetText then probe:SetText(text or "") end
+    -- A search lays the window out again, over the whole history. A text is measured once per font.
+    local path, size = probe:GetFont()
+    local known = parent._lcWidths
+    if not known or known.path ~= path or known.size ~= size then
+        known = { path = path, size = size, of = {} }
+        parent._lcWidths = known
+    end
+    text = text or ""
+    if known.of[text] then return known.of[text] end
+    probe:SetText(text)
     local windows = KART.LCWindows
-    if windows and windows.TextWidth then return windows.TextWidth(probe) end
-    return LabelWidth(probe)
+    local w = windows and windows.TextWidth and windows.TextWidth(probe) or LabelWidth(probe)
+    if w > 0 then known.of[text] = w end
+    return w
 end
 
 local function Wider(parent, text, soFar)
@@ -1719,7 +1729,8 @@ end
 
 local function HistoryPlan(f, m)
     if not HistoryFontLarge() then return FixedPlan() end
-    local widths = ColumnNaturals(f, GetFilteredEntries(), m)
+    -- Every row, not the ones the filter found: the columns stay put while somebody types.
+    local widths = ColumnNaturals(f, HistoryRows(), m)
     local budget = FrameBudget(f)
     ShrinkColumns(widths, budget)
     local winW = ColumnWindow(widths)
