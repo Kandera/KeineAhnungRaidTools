@@ -99,16 +99,69 @@ do
     T.eq(hitBottom, -10, "and below it, matching the glow")
 end
 
+-- A choice button: the caption names the current value, the menu marks it, a pick stores it.
 do
-    local s = ns:CreateSettingsSlider(UIParent, {
-        store = { amount = 0 },
-        key = "amount",
-        min = 0, max = 100, y = 0,
-        valueIsText = true,
+    local picked, list = "b", { { value = "a", text = "Alpha" }, { value = "b", text = "Beta" } }
+    ns.localeTable = { PICK = "Pick", TAB_ONE = "One", TAB_TWO = "Two", TINT = "Tint" }
+    local btn = ns:CreateChoiceButton(UIParent, {
+        labelKey = "PICK",
+        items = function() return list end,
+        get = function() return picked end,
+        set = function(v) picked = v end,
+        emptyText = function() return "none" end,
     })
-    T.eq(s:GetWidth(), 140, "named-value track matches the numeric sliders")
-    T.eq(s.valueText:GetWidth(), 72, "named-value box is wide enough for MEDIUM/DIALOG")
-    T.eq(s.valueText:IsMouseEnabled(), false, "and stay read-only")
+    T.eq(btn.text:GetText(), "Pick: Beta", "the caption names the value in force")
+    btn:GetScript("OnClick")(btn)
+    T.eq(KARTTEST.MenuEntry("Beta").IsSelected(), true, "the menu marks the value in force")
+    T.eq(KARTTEST.MenuEntry("Alpha").IsSelected(), false, "and only that one")
+    KARTTEST.ClickMenu("Alpha")
+    T.eq(picked, "a", "a pick is stored")
+    T.eq(btn.text:GetText(), "Pick: Alpha", "and shown")
+    picked = "gone"
+    ns:RefreshChoices()
+    T.eq(btn.text:GetText(), "Pick: gone", "a value that left the list still shows")
+    T.eq(KARTTEST.lastMenu.scrollHeight, nil, "a short list does not scroll")
+    for i = 1, 30 do list[i] = { value = i, text = "Entry " .. i } end
+    btn:GetScript("OnClick")(btn)
+    T.truthy(KARTTEST.lastMenu.scrollHeight, "a long list scrolls instead of leaving the screen")
+    wipe(list)
+    btn:GetScript("OnClick")(btn)
+    T.eq(KARTTEST.ClickMenu("none"), false, "an empty list says so with a greyed line")
+    picked = nil
+    btn.RefreshChoice()
+    T.eq(btn.text:GetText(), "Pick", "without settings only the name stands there")
+
+    -- Tabs: one panel at a time, and a widget on a closed one opens it.
+    local seen
+    local tabs = ns:CreateTabs({ host = UIParent, labelKeys = { "TAB_ONE", "TAB_TWO" },
+        onShow = function(i) seen = i end })
+    tabs.Show(1)
+    T.eq(tabs.panels[1]:IsShown(), true, "the first panel shows")
+    T.eq(tabs.panels[2]:IsShown(), false, "the second does not")
+    T.eq(tabs.buttons[1].chipOn, true, "the open tab is marked")
+    local label = tabs.panels[2]:CreateFontString()
+    T.eq(tabs.Reveal(label), true, "a widget on a closed tab is found")
+    T.eq(seen, 2, "and its tab opens")
+    T.eq(tabs.buttons[1].chipOn, false, "the closed tab loses its mark")
+    T.eq(tabs.Reveal(UIParent), false, "a widget off the tabs opens nothing")
+
+    -- Colour buttons follow their source.
+    local color = { r = 0.1, g = 0.2, b = 0.3 }
+    local tint = ns:CreateColorButton(UIParent, "TINT", nil, function() return color end)
+    local painted
+    function tint.swatch:SetColorTexture(r, g, b) painted = { r, g, b } end
+    ns:RefreshSwatches()
+    T.eq(table.concat(painted, ","), "0.1,0.2,0.3", "the swatch shows the colour")
+
+    -- A heading moves what hangs on the top edge.
+    local card = ns:CreateCard(UIParent)
+    card:SetSize(100, 50)
+    local inner = CreateFrame("Frame", nil, card)
+    inner:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -10)
+    ns:AddCardHeading(card, "PICK")
+    T.eq(select(5, inner:GetPoint(1)), -34, "the control makes room for the heading")
+    T.eq(card:GetHeight(), 74, "and the card grows by the same")
+    T.eq(card.heading:GetText(), "Pick", "the heading is there")
 end
 
 -- RegisterStaticPopup: the popup outranks the windows while it is ours ------------------------

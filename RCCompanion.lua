@@ -660,6 +660,7 @@ local RULE_ROWS = {
 -- Personal, council and rules, answers.
 local TAB_KEYS = { "LC_TAB_PERSONAL", "LC_TAB_COUNCIL", "LC_TAB_ANSWERS" }
 local TAB_PERSONAL, TAB_COUNCIL = 1, 2
+local lootTabs -- KART.UI:CreateTabs, once the page is built
 local MAX_ANSWERS = 6
 local CARD_WIDTH = 500
 local SHEET_WIDTH = 460
@@ -784,7 +785,6 @@ local function PaintTabLabels(L, paint)
     RC.NoteLabel:SetText(L.LC_SET_NOTE or "")
     RC.ButtonLabel:SetText(L.LC_SET_BUTTONS or "")
     RC.PersonalLabel:SetText(L.LC_SET_PERSONAL or "")
-    for i = 1, #TAB_KEYS do RC.LootTabs[i].text:SetText(L[TAB_KEYS[i]] or "") end
 end
 
 function RC.RefreshSheetLabels()
@@ -1108,13 +1108,7 @@ function RC.LayoutLootPage()
     if not RC.CbPath then return end
     local tab = RC.lootTab
     local y = LayoutPair(RC.HeadCard, RC.BtnHistory, RC.StatusLabel, "RIGHT", 12)
-    for i = 1, #TAB_KEYS do
-        local btn = RC.LootTabs[i]
-        -- Also here: a style pass can bring a new accent color.
-        btn:Refresh()
-        btn:ClearAllPoints()
-        btn:SetPoint("TOPLEFT", KART.LootPanel, "TOPLEFT", 20 + (i - 1) * 169, -y)
-    end
+    lootTabs.PlaceAt(y)
     y = y + 26 + CARD_GAP
     if tab == TAB_PERSONAL then
         y = LayoutPersonal(y)
@@ -1127,15 +1121,16 @@ function RC.LayoutLootPage()
     if KART.UpdateScrollRange then KART.UpdateScrollRange() end
 end
 
-function RC.ShowLootTab(tab)
+local function ShowTabCards(tab)
     RC.lootTab = tab
-    for i = 1, #TAB_KEYS do
-        RC.LootTabPanels[i]:SetShown(i == tab)
-    end
     RC.ReasonBar:SetShown(tab ~= TAB_PERSONAL)
     RC.SendCard:SetShown(tab ~= TAB_PERSONAL)
+    -- The shadow follows the card's OnHide, which a card hidden under a closed page never gets.
+    RC.SendCard.shadow:SetShown(tab ~= TAB_PERSONAL)
     RC.LayoutLootPage()
 end
+
+function RC.ShowLootTab(tab) lootTabs.Show(tab) end
 
 -- The lead, and anyone alone, starts on the council tab, a raider on the
 -- personal one. After that the page opens where it was left, until the right
@@ -1150,12 +1145,9 @@ end
 
 -- The settings search jumps to a label that may stand on a closed tab.
 function RC.RevealOnLootPage(widget)
-    if not RC.LootTabPanels then return end
+    if not lootTabs or lootTabs.Reveal(widget) then return end
     local frame = widget
     while frame do
-        for i = 1, #TAB_KEYS do
-            if frame == RC.LootTabPanels[i] then return RC.ShowLootTab(i) end
-        end
         if (frame == RC.SendCard or frame == RC.ReasonBar) and RC.lootTab == TAB_PERSONAL then
             return RC.ShowLootTab(TAB_COUNCIL)
         end
@@ -1263,25 +1255,14 @@ local function SendSheet()
 end
 
 local function BuildTabs(host)
-    RC.LootTabs, RC.LootTabPanels = {}, {}
-    for i = 1, #TAB_KEYS do
-        local btn = KART.UI:CreateToggleChip(host, "")
-        btn:SetSize(162, 26)
-        btn.Refresh = function(self)
-            self:PaintChip(i == RC.lootTab)
-            if not self.chipOn then self.text:SetTextColor(0.8, 0.8, 0.8) end
-        end
-        btn:SetScript("OnClick", function() RC.ShowLootTab(i) end)
+    lootTabs = KART.UI:CreateTabs({ host = host, x = 20, labelKeys = TAB_KEYS, onShow = ShowTabCards })
+    RC.LootTabs, RC.LootTabPanels = lootTabs.buttons, lootTabs.panels
+    for _, btn in ipairs(RC.LootTabs) do
         btn.lock = btn:CreateTexture(nil, "OVERLAY")
         btn.lock:SetTexture("Interface\\COMMON\\Indicator-Yellow")
         btn.lock:SetSize(14, 14)
         btn.lock:SetPoint("LEFT", btn, "LEFT", 6, 0)
         btn.lock:Hide()
-        RC.LootTabs[i] = btn
-        local panel = CreateFrame("Frame", nil, host)
-        panel:SetAllPoints()
-        panel:Hide()
-        RC.LootTabPanels[i] = panel
     end
 end
 

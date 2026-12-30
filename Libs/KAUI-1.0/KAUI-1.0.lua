@@ -2,7 +2,7 @@
 -- state -- the widget registries that ApplyStyle walks. That state is held per namespace, so
 -- two addons sharing this library each restyle only their own widgets and each fire only
 -- their own locale refreshers.
-local MAJOR, MINOR = "KAUI-1.0", 20
+local MAJOR, MINOR = "KAUI-1.0", 21
 local KAUI = LibStub:NewLibrary(MAJOR, MINOR)
 if not KAUI then return end
 
@@ -182,6 +182,7 @@ function nsProto:ApplyLocaleRefreshers()
         end
     end
     for _, fn in ipairs(self.localeRefreshers) do fn() end
+    self:RefreshChoices()
 end
 
 function nsProto:LocaleButton(parent, labelKey, tooltipKey)
@@ -787,13 +788,7 @@ function nsProto:AttachColorSwatch(btn)
     swatch:SetPoint("LEFT", 6, 0)
     if swatch.SetColorTexture then swatch:SetColorTexture(1, 1, 1, 1) end
     btn.swatch = swatch
-    if btn.text then
-        btn.text:ClearAllPoints()
-        btn.text:SetPoint("LEFT", swatch, "RIGHT", 6, 0)
-        btn.text:SetPoint("RIGHT", btn, "RIGHT", -6, 0)
-        if btn.text.SetJustifyH then btn.text:SetJustifyH("LEFT") end
-        if btn.text.SetWordWrap then btn.text:SetWordWrap(false) end
-    end
+    self:KeepTextFit(btn, 24, 6, "LEFT")
     return swatch
 end
 
@@ -801,6 +796,21 @@ function nsProto:PaintColorSwatch(btn, color)
     if not btn or not btn.swatch or not color then return end
     local r, g, b = color.r or 1, color.g or 1, color.b or 1
     if btn.swatch.SetColorTexture then btn.swatch:SetColorTexture(r, g, b, 1) end
+end
+
+-- A colour button with its swatch. getColor returns the { r, g, b } now in force, or nil while the
+-- settings are not loaded. ApplyStyle paints the swatches; call RefreshSwatches after a change.
+function nsProto:CreateColorButton(parent, labelKey, tooltipKey, getColor)
+    local btn = self:LocaleButton(parent, labelKey, tooltipKey)
+    self:AttachColorSwatch(btn)
+    btn.getColor = getColor
+    self.colorButtons = self.colorButtons or {}
+    self.colorButtons[#self.colorButtons + 1] = btn
+    return btn
+end
+
+function nsProto:RefreshSwatches()
+    for _, btn in ipairs(self.colorButtons or {}) do self:PaintColorSwatch(btn, btn.getColor()) end
 end
 
 -- Registers a StaticPopup with this namespace's shared modal defaults (no timeout, usable while
@@ -1384,10 +1394,10 @@ local function partHeight(w)
     return w:GetHeight()
 end
 
--- One line that must not wrap: the size steps down until it fits, never below the default.
-local function fitLine(fs, font, size, room)
+-- One line that must not wrap: the size steps down until it fits, never below the default or floor.
+local function fitLine(fs, font, size, room, floor)
     fs:SetFont(font, size, "")
-    while size > FLOW_BASE_SIZE and fs:GetUnboundedStringWidth() > room do
+    while size > (floor or FLOW_BASE_SIZE) and fs:GetUnboundedStringWidth() > room do
         size = size - 1
         fs:SetFont(font, size, "")
     end
@@ -1417,17 +1427,9 @@ local function fitSliderBox(ns, s)
     end
     local room = s.valueText:GetWidth() - 8
     s.boxProbe:SetFont(font, size, "")
-    if s.valueIsText then
-        s.boxProbe:SetText(s.valueText:GetText() or "")
-    else
-        local low, high = s:GetMinMaxValues()
-        s.boxProbe:SetText(#tostring(low) > #tostring(high) and low or high)
-    end
-    local fit = fitLine(s.boxProbe, font, size, room)
-    -- This also runs from the box's own OnTextChanged. Whether SetFont raises that again is not
-    -- documented, so a font that already fits is left alone.
-    local nowFont, nowSize = s.valueText:GetFont()
-    if nowFont ~= font or math.abs((nowSize or 0) - fit) > 0.1 then s.valueText:SetFont(font, fit, "") end
+    local low, high = s:GetMinMaxValues()
+    s.boxProbe:SetText(#tostring(low) > #tostring(high) and low or high)
+    s.valueText:SetFont(font, fitLine(s.boxProbe, font, size, room), "")
 end
 
 -- Returns how far the slider reaches above and below its own top edge.
@@ -1445,7 +1447,7 @@ local function fitSlider(ns, s, room, big)
     return lift + textHeight(s.title), boxH / 2 + 2
 end
 
-local function collectFlowItems(ns, flow)
+local function collectFlowItems(flow)
     local card, items = flow.card, {}
     local function consider(w)
         if w:GetNumPoints() ~= 1 then return end
@@ -1456,9 +1458,6 @@ local function collectFlowItems(ns, flow)
             w = w, x = x, y = top, order = #items,
             row = flow.rows and flow.rows[w] or (w.isSettingsSlider and top - 16 or top),
         }
-        if w.valueIsText then
-            w.valueText:HookScript("OnTextChanged", function() fitSliderBox(ns, w) end)
-        end
     end
     for _, child in ipairs({ card:GetChildren() }) do consider(child) end
     for _, region in ipairs({ card:GetRegions() }) do
@@ -1505,7 +1504,7 @@ end
 function nsProto:ReflowCard(card)
     local flow = card and card.flow
     if not flow or not self.lastFont then return end
-    flow.items = flow.items or collectFlowItems(self, flow)
+    flow.items = flow.items or collectFlowItems(flow)
     local big = self.lastContentSize > FLOW_BASE_SIZE
     local items, shift, i = flow.items, 0, 1
     local leftEnd, rightEnd = FLOW_TOP - FLOW_GAP, FLOW_TOP - FLOW_GAP
@@ -1557,6 +1556,169 @@ function nsProto:StackHeight(stack)
         end
     end
     return total
+end
+
+-- Puts a heading inside a card built without one: what hangs on the card's top edge moves down.
+-- Call it before FlowCard.
+local CARD_HEADING_ROOM = 24
+function nsProto:AddCardHeading(card, labelKey)
+    local parts = { card:GetChildren() }
+    for _, region in ipairs({ card:GetRegions() }) do
+        if region:GetObjectType() == "FontString" then parts[#parts + 1] = region end
+    end
+    for _, w in ipairs(parts) do
+        local point, rel, relPoint, x, y = w:GetPoint(1)
+        if w:GetNumPoints() == 1 and point == relPoint and point:find("^TOP") and (not rel or rel == card) then
+            w:ClearAllPoints()
+            w:SetPoint(point, card, point, x, y - CARD_HEADING_ROOM)
+        end
+    end
+    card:SetHeight(card:GetHeight() + CARD_HEADING_ROOM)
+    card.heading = card:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    card.heading:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -14)
+    return self:RegisterLabel(card.heading, labelKey)
+end
+
+-- Keeps a button's caption on one line between two insets: the menu size steps down to 10, and
+-- what is still too long ends in dots. Follows a new caption and a new font.
+local BUTTON_TEXT_FLOOR = 10
+local function fitButtonText(ns, btn)
+    if not ns.lastFont then return end
+    fitLine(btn.text, ns.lastFont, ns.lastMenuSize, btn:GetWidth() - btn.fitInsets, BUTTON_TEXT_FLOOR)
+end
+function nsProto:KeepTextFit(btn, left, right, justify)
+    btn.text:ClearAllPoints()
+    btn.text:SetPoint("LEFT", btn, "LEFT", left, 0)
+    btn.text:SetPoint("RIGHT", btn, "RIGHT", -right, 0)
+    btn.text:SetJustifyH(justify or "CENTER")
+    btn.text:SetWordWrap(false)
+    btn.fitInsets = left + right
+    self.fitButtons = self.fitButtons or {}
+    self.fitButtons[#self.fitButtons + 1] = btn
+    hooksecurefunc(btn.text, "SetText", function() fitButtonText(self, btn) end)
+    btn:HookScript("OnSizeChanged", function() fitButtonText(self, btn) end)
+    fitButtonText(self, btn)
+end
+
+-- A button that opens a menu to pick one value. The caption shows the current one, the menu marks it.
+-- opts = {
+--   labelKey, tooltipKey   the setting's name: the menu title, and "Name: value" as the caption
+--   items      function returning { { value = , text = }, ... }
+--   get, set   the current value, nil while the settings are not loaded / the picked value
+--   textOf     function(value) for a value that is not in the list (optional)
+--   emptyText  function returning the greyed line of an empty list (optional)
+-- }
+-- Values change outside the menu too (login, profile): call RefreshChoices after that.
+local MENU_SCROLL_FROM, MENU_SCROLL_HEIGHT = 20, 400
+function nsProto:CreateChoiceButton(parent, opts)
+    local btn = self:LocaleButton(parent, opts.labelKey, opts.tooltipKey)
+    btn.arrow = btn:CreateTexture(nil, "OVERLAY")
+    btn.arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Down")
+    btn.arrow:SetSize(12, 12)
+    btn.arrow:SetPoint("RIGHT", btn, "RIGHT", -6, -2)
+    self:KeepTextFit(btn, 8, 22, "LEFT")
+
+    function btn.RefreshChoice()
+        local name, value = self:LocaleString(opts.labelKey) or "", opts.get()
+        if value == nil then return btn.text:SetText(name) end
+        local text
+        for _, item in ipairs(opts.items()) do
+            if item.value == value then text = item.text end
+        end
+        btn.text:SetText(name .. ": " .. (text or opts.textOf and opts.textOf(value) or tostring(value)))
+    end
+    btn:SetScript("OnClick", function()
+        MenuUtil.CreateContextMenu(btn, function(_, root)
+            local items = opts.items()
+            root:CreateTitle(self:LocaleString(opts.labelKey))
+            if #items == 0 and opts.emptyText then
+                root:CreateButton(opts.emptyText(), function() end):SetEnabled(false)
+            end
+            if #items > MENU_SCROLL_FROM then root:SetScrollMode(MENU_SCROLL_HEIGHT) end
+            for _, item in ipairs(items) do
+                root:CreateRadio(item.text, function(v) return opts.get() == v end, function(v)
+                    opts.set(v)
+                    btn.RefreshChoice()
+                end, item.value)
+            end
+        end)
+    end)
+    self.choiceButtons = self.choiceButtons or {}
+    self.choiceButtons[#self.choiceButtons + 1] = btn
+    btn.RefreshChoice()
+    return btn
+end
+
+function nsProto:RefreshChoices()
+    for _, btn in ipairs(self.choiceButtons or {}) do btn.RefreshChoice() end
+end
+
+-- A row of tabs and one panel per tab.
+-- opts = {
+--   host, panelHost   where the buttons sit; panelHost (default host) carries the panels
+--   labelKeys         one locale key per tab
+--   x, y              the row's top left on host, width its full width (default 500)
+--   onShow            function(index) after a switch
+-- }
+-- Returns { buttons, panels, current } with Show(index), PlaceAt(y), and Reveal(widget), which opens
+-- the tab a widget stands on. The caller shows the first tab.
+local TAB_HEIGHT, TAB_GAP, TAB_INSET = 26, 7, 22
+function nsProto:CreateTabs(opts)
+    local tabs = { buttons = {}, panels = {} }
+    local x, count = opts.x or 0, #opts.labelKeys
+    local width = math.floor(((opts.width or 500) - (count - 1) * TAB_GAP) / count)
+    function tabs.PlaceAt(y)
+        for i, btn in ipairs(tabs.buttons) do
+            btn:ClearAllPoints()
+            btn:SetPoint("TOPLEFT", opts.host, "TOPLEFT", x + (i - 1) * (width + TAB_GAP), -y)
+        end
+    end
+    function tabs.Refresh()
+        for _, btn in ipairs(tabs.buttons) do btn:Refresh() end
+    end
+    function tabs.Show(index)
+        tabs.current = index
+        for i, panel in ipairs(tabs.panels) do panel:SetShown(i == index) end
+        tabs.Refresh()
+        -- Text on a closed tab may have answered with an old height.
+        for _, flow in ipairs(self.cardFlows or {}) do
+            if flow.card:GetParent() == tabs.panels[index] then self:ReflowCard(flow.card) end
+        end
+        if opts.onShow then opts.onShow(index) end
+    end
+    function tabs.Reveal(widget)
+        local frame = widget
+        while frame do
+            for i, panel in ipairs(tabs.panels) do
+                if frame == panel then
+                    if i ~= tabs.current then tabs.Show(i) end
+                    return true
+                end
+            end
+            frame = frame:GetParent()
+        end
+        return false
+    end
+    for i, key in ipairs(opts.labelKeys) do
+        local btn = self:CreateToggleChip(opts.host, "")
+        btn:SetSize(width, TAB_HEIGHT)
+        self:KeepTextFit(btn, TAB_INSET, TAB_INSET)
+        self:BindLocale(btn, key)
+        btn.Refresh = function()
+            btn:PaintChip(i == tabs.current)
+            if not btn.chipOn then btn.text:SetTextColor(0.8, 0.8, 0.8) end
+        end
+        btn:SetScript("OnClick", function() tabs.Show(i) end)
+        tabs.buttons[i] = btn
+        local panel = CreateFrame("Frame", nil, opts.panelHost or opts.host)
+        panel:SetAllPoints()
+        panel:Hide()
+        tabs.panels[i] = panel
+    end
+    tabs.PlaceAt(opts.y or 0)
+    self.tabStrips = self.tabStrips or {}
+    self.tabStrips[#self.tabStrips + 1] = tabs
+    return tabs
 end
 
 -- UI Factory: styled single-line EditBox matching the card look — dark inset fill, rounded
@@ -1846,8 +2008,6 @@ end
 --   key              the field inside store
 --   y                TOPLEFT y offset (the label sits 16px above this)
 --   tooltip          tooltip body text
---   valueIsText      true for a slider whose value is displayed as a NAME rather than its number
---                    (the window-layer sliders); its value box stays read-only
 --   onChanged        called after the value changes. A slider that needs no reaction simply omits
 --                    it -- there is no separate opt-out flag, and there must not be one: the
 --                    former skipStyleRefresh existed to suppress a hardcoded UpdateStyles call
@@ -1863,7 +2023,6 @@ function nsProto.CreateSettingsSlider(ns, parent, opts)
     -- The box hangs to the right; do not clip it to the 4px-tall track.
     s:SetSize(140, 4)
     s.isSettingsSlider = true
-    s.valueIsText = opts.valueIsText and true or false
     if s.SetClipsChildren then s:SetClipsChildren(false) end
     -- The track stays a 4px line; the thumb and glow draw larger. WoW hit-tests the slider
     -- FRAME, not the thumb texture, so a 4px frame is nearly ungrabbable — you aim at the
@@ -1889,12 +2048,9 @@ function nsProto.CreateSettingsSlider(ns, parent, opts)
     s.title:SetText((opts.labelKey and ns:LocaleString(opts.labelKey)) or opts.label or "")
     ns:RegisterLabel(s.title)
 
-    -- Named-value sliders keep the 140px track (same as numeric) and a wider box so
-    -- MEDIUM/DIALOG fit on a 242-wide half card (20+140+8+72 = 240).
-    local boxW = opts.valueIsText and 72 or 44
     s.valueText = CreateFrame("EditBox", nil, s, "BackdropTemplate")
     s.valueText:SetPoint("LEFT", s, "RIGHT", 8, 0)
-    s.valueText:SetSize(boxW, 20)
+    s.valueText:SetSize(44, 20)
     s.valueText:SetFontObject("GameFontHighlightSmall")
     s.valueText:SetJustifyH("CENTER")
     s.valueText:SetAutoFocus(false)
@@ -2097,5 +2253,8 @@ function nsProto:ApplyStyle(spec)
     for _, cb in ipairs(self.toggleCheckboxes) do
         if cb.RefreshVisual then cb:RefreshVisual() end
     end
+    for _, btn in ipairs(self.fitButtons or {}) do fitButtonText(self, btn) end
+    for _, tabs in ipairs(self.tabStrips or {}) do tabs.Refresh() end
+    self:RefreshSwatches()
     self:ReflowCards()
 end

@@ -2712,6 +2712,8 @@ local function NewMenuNode()
         table.insert(self.entries, entry)
         return entry
     end
+    -- RootMenuDescription:SetScrollMode, 11_0_0_MenuImplementationGuide.lua:351.
+    function node:SetScrollMode(height) self.scrollHeight = height end
     -- The entry keeps isSelected and data, so a test can ask which radio the game would mark.
     function node:CreateRadio(text, isSelected, setSelected, data)
         local entry = self:CreateButton(text, function()
