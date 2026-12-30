@@ -196,8 +196,8 @@ end
 -- popups (confirm dialogs etc.) always sit one stratum above the windows so they can't get
 -- buried under them.
 -- Kept in sync by hand with an identical copy of this list a consumer's own Utils.lua keeps,
--- which drives that consumer's settings slider (range + index-to-name display) since this list
--- is intentionally not exported. If the two ever diverge, the slider names one stratum while
+-- which drives that consumer's layer menu (index-to-name display) since this list
+-- is intentionally not exported. If the two ever diverge, the menu names one stratum while
 -- this applies another for the same saved index -- check the consumer's copy before changing
 -- this list.
 local STRATA_ORDER = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG" }
@@ -2064,37 +2064,32 @@ function nsProto.CreateSettingsSlider(ns, parent, opts)
     s.valueText:SetBackdropBorderColor(0.15, 0.2, 0.26, 1)
     ns:RegisterEditBox(s.valueText)
 
-    if opts.valueIsText then
-        s.valueText:EnableMouse(false)
-        s.valueText:EnableKeyboard(false)
-    else
-        s.valueText:SetNumeric(true)
-        local function commit(self)
-            local typed = tonumber(self:GetText())
-            if typed then
-                -- Clamp rather than reject: someone typing 500 into a 50-150 slider means "as far
-                -- as it goes", and silently discarding the entry would just look broken.
-                s:SetValue(math.max(opts.min, math.min(opts.max, math.floor(typed))))
-            end
-            -- Always re-render from the slider's actual value, so a rejected or clamped entry can
-            -- never leave a number on screen that the setting does not hold.
-            self:SetText(math.floor(s:GetValue()))
-            self:ClearFocus()
+    s.valueText:SetNumeric(true)
+    local function commit(self)
+        local typed = tonumber(self:GetText())
+        if typed then
+            -- Clamp rather than reject: someone typing 500 into a 50-150 slider means "as far
+            -- as it goes", and silently discarding the entry would just look broken.
+            s:SetValue(math.max(opts.min, math.min(opts.max, math.floor(typed))))
         end
-        s.valueText:SetScript("OnEnterPressed", commit)
-        s.valueText:SetScript("OnEditFocusLost", commit)
-        s.valueText:SetScript("OnEscapePressed", function(self)
-            self:SetText(math.floor(s:GetValue()))
-            self:ClearFocus()
-        end)
-        s.valueText:HookScript("OnEditFocusGained", function(self)
-            local r, g, b = ns:AccentColor()
-            self:SetBackdropBorderColor(r, g, b, 1)
-        end)
-        s.valueText:HookScript("OnEditFocusLost", function(self)
-            self:SetBackdropBorderColor(0.15, 0.2, 0.26, 1)
-        end)
+        -- Always re-render from the slider's actual value, so a rejected or clamped entry can
+        -- never leave a number on screen that the setting does not hold.
+        self:SetText(math.floor(s:GetValue()))
+        self:ClearFocus()
     end
+    s.valueText:SetScript("OnEnterPressed", commit)
+    s.valueText:SetScript("OnEditFocusLost", commit)
+    s.valueText:SetScript("OnEscapePressed", function(self)
+        self:SetText(math.floor(s:GetValue()))
+        self:ClearFocus()
+    end)
+    s.valueText:HookScript("OnEditFocusGained", function(self)
+        local r, g, b = ns:AccentColor()
+        self:SetBackdropBorderColor(r, g, b, 1)
+    end)
+    s.valueText:HookScript("OnEditFocusLost", function(self)
+        self:SetBackdropBorderColor(0.15, 0.2, 0.26, 1)
+    end)
 
     -- Soft glow behind the thumb, hidden by default, faded in on hover/drag via alpha rather
     -- than Show/Hide so it never fights another script over the frame's visibility. WHITE8X8 is

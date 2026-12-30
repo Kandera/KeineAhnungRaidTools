@@ -260,7 +260,7 @@ function KART.ApplyRaidleadBarLook()
     place(KART.RlToolsBtn, metrics.toolsX, metrics.row2Y)
 end
 
--- Own stratum, not the window-layer slider. Sharing RegisterStrataFrame made the toolbar follow
+-- Own stratum, not the window-layer setting. Sharing RegisterStrataFrame made the toolbar follow
 -- every KART window, which is how it sat on the map. Map canvas is MEDIUM+toplevel, so HIGH/MEDIUM
 -- still covers it: with rlBarYieldToMap, drop to LOW while the map is open.
 --

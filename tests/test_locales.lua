@@ -137,6 +137,12 @@ do
         -- and BindLocale applies it, so a typo here is invisible to the L.KEY scan above.
         for key in src:gmatch("labelKey%s*=%s*\"([A-Z][A-Z0-9_]*)\"") do note(key, path) end
         for key in src:gmatch("tooltipKey%s*=%s*\"([A-Z][A-Z0-9_]*)\"") do note(key, path) end
+        -- The tabs of a page: labelKeys = { ... }, or the TAB_KEYS table handed to it.
+        for _, field in ipairs({ "labelKeys", "TAB_KEYS" }) do
+            for list in src:gmatch(field .. "%s*=%s*(%b{})") do
+                for key in list:gmatch('"([A-Z][A-Z0-9_]*)"') do note(key, path) end
+            end
+        end
         for _, name in ipairs(plainCalls) do
             scanCall(src, path, name, '"([A-Z][A-Z0-9_]*)"')
         end
