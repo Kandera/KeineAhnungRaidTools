@@ -1249,11 +1249,18 @@ end
 -- Council rules on the sheet. One number, one bit per rule. 0 is every rule off,
 -- which is the council as it ran before the rules, and leaves the field off the
 -- wire. Voting for all needs the window for all, so that bit brings the view bit.
-local RuleBits = { announce = 1, allView = 2, allVote = 4, multiVote = 8 }
-local RULE_NAMES = { "announce", "allView", "allVote", "multiVote" }
-local RULES_MAX = 15
+-- note1 to note6: that answer button needs a note before a raider can pick it.
+local RuleBits = {
+    announce = 1, allView = 2, allVote = 4, multiVote = 8,
+    note1 = 16, note2 = 32, note3 = 64, note4 = 128, note5 = 256, note6 = 512,
+}
+local RULE_NAMES = {
+    "announce", "allView", "allVote", "multiVote",
+    "note1", "note2", "note3", "note4", "note5", "note6",
+}
+local RULES_MAX = 1023
 
--- An integer 1 to 15, or nil. 0 and anything else is no rule.
+-- An integer 1 to 1023, or nil. 0 and anything else is no rule.
 local function CleanRules(n)
     if type(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > RULES_MAX then return nil end
     return n

@@ -214,7 +214,7 @@ local ok, err = xpcall(function()
     T.eq(LC.RulesFromHash(BASE .. ":9").announce, true, "9 reads announce")
     T.eq(LC.RulesFromHash(BASE .. ":9").multiVote, true, "9 reads multiVote")
     T.eq(LC.RulesFromHash(BASE .. ":9").allVote, false, "9 does not read allVote")
-    T.eq(LC.RulesFromHash(BASE .. ":16").announce, false, "16 is out of range and reads as off")
+    T.eq(LC.RulesFromHash(BASE .. ":1025").announce, false, "1025 is out of range and reads as off")
     T.eq(LC.RulesFromHash(BASE .. ":0").allView, false, "0 reads as off")
     T.eq(LC.CouncilFromHash(BASE .. ":15")[1], ALRIC, "the council reads past the rules field")
     T.eq(#LC.CouncilFromHash(BASE .. ":15"), 1, "the rules field is not a council GUID")
@@ -257,7 +257,7 @@ local ok, err = xpcall(function()
     T.is_nil(sinja.env.KART_Settings.lcSheet.councilList, "an empty council field stays empty")
     for _, client in ipairs(sim.clients) do client.env.KART_Settings.rcCouncilMembers = "Alric" end
     -- A rules field out of range rejects the whole sheet.
-    for _, bad in ipairs({ "0", "16", "99" }) do
+    for _, bad in ipairs({ "0", "1024", "9999" }) do
         refill()
         RaidSim.As(bramor, function()
             bramor.KASC:Send("KA_SHEET:1:" .. MERRIT .. "::::" .. bad .. ":77", bramor.KASC:DefaultChannel(),
@@ -378,6 +378,54 @@ local ok, err = xpcall(function()
     KARTTEST.ClearChat()
     T.eq(ask(merrit, k1, SINJA), true, "off: the writer gives")
     T.eq(#chatLines(), 0, "off: a give without announce posts nothing")
+
+    -- ===== note required -----
+    -- 16 is the first answer button, 32 the second. Index 1 is Pass.
+    keys = open("rules-note", 7100, BASE .. ":16")
+    k1 = keys[1]
+    KARTTEST.AdvanceTime(0.3)
+    RaidSim.As(sinja, function()
+        local view = sinja.KART.LCVote
+        local L = sinja.KART.L
+        local card = view.CardFrame(1)
+        local function mine()
+            local row = stateOf(sinja).answers[k1]
+            return row and row[SINJA]
+        end
+        local function leaveBox(text)
+            card.noteBox:SetText(text)
+            card.noteBox:GetScript("OnTextChanged")(card.noteBox)
+            card.noteBox:ClearFocus()
+            card.noteBox:GetScript("OnEditFocusLost")(card.noteBox)
+        end
+        T.eq(view.AnswerButton(1, 2).tooltipText, L.LC_VOTE_NOTE_TIP, "note: the button says so")
+        T.is_nil(view.AnswerButton(1, 3).tooltipText, "note: the next button does not")
+        view.AnswerButton(1, 2):Click()
+        T.is_nil(mine(), "note: a click without a note sends nothing")
+        T.eq(card.noteBox:HasFocus(), true, "note: the cursor is in the note")
+        T.eq(card.status.text:GetText(), L.LC_VOTE_NOTE_MISSING, "note: the card says what is missing")
+        leaveBox("   ")
+        T.is_nil(mine(), "note: spaces are no note")
+        refill()
+        leaveBox("best in slot")
+        T.eq(mine() and mine().index, 2, "note: writing the note sends the clicked answer")
+        T.eq(mine() and mine().note, "best in slot", "note: with that note")
+        leaveBox("")
+        T.eq(mine().note, "best in slot", "note: emptying the box keeps the sent note")
+        T.eq(card.noteBox:GetText(), "best in slot", "note: and the box shows it again")
+        refill()
+        leaveBox("")
+        view.AnswerButton(1, 3):Click()
+        T.eq(mine().index, 3, "note: another answer needs none")
+        card.noteBox:SetText("")
+        view.AnswerButton(1, 2):Click()
+        T.eq(mine().index, 3, "note: going back waits for the note")
+        refill()
+        view.AnswerButton(1, 1):Click()
+        T.eq(mine().index, 1, "note: Pass never needs one")
+        T.eq(card.status.text:GetText() ~= L.LC_VOTE_NOTE_MISSING, true, "note: and drops the wait")
+    end)
+    T.eq(stateOf(alric).answers[k1][SINJA].index, 1, "note: the council has the last answer")
 
     -- ===== allView ---------------------------------------------------------------------
     keys = open("rules-view", 7200, BASE .. ":2", { BRAMOR, MERRIT, ALRIC, SINJA })
