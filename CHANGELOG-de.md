@@ -32,7 +32,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Notizen, Loot-Historie und Pausen-Nachrichten warten das Bossende ab.** Sie werden danach gesendet statt verworfen.
 - **Buff-Berichte und Flüstern warten, bis der Chat wieder offen ist.** KART meldet im Chat, was nach dem Kampf rausgeht.
 - **Co-Tank geht nur noch im Raid.** Reihe, Taunt-Anzeige und „KEINE AGGRO“ bleiben sonst aus. Bearbeiten- und Testmodus zeigen sie weiter überall.
-- **Die Taunt-Anfrage ist weg**, samt Knopf, Makro und Taunt-Swap-Zeile. Blizzard sperrt sie im Bosskampf. Ein Makro mit `/rw Taunt bitte!` geht dort; das alte Makro „KART Ask Taunt“ kannst du löschen.
+- **Die Taunt-Anfrage ist weg**, samt Knopf, Makro und Taunt-Swap-Zeile. Blizzard sperrt sie im Bosskampf.
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard.** Alte gespeicherte Werte gelten nicht mehr.
 - **Allein zeigt das Hauptfenster einen Strich statt 0 ohne Fläschchen/Essen.**
 - **Die Einstellungen sind aufgeräumt.** Co-Tank und Notizen haben je zwei Reiter, jede Auswahl ist ein Menü mit markiertem Wert, und jeder Farbknopf zeigt seine Farbe.
