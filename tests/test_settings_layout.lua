@@ -118,7 +118,7 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
     local panels = {
         { "Automation", KART.PromotePanel, 1 }, { "Raidlead", KART.RaidleadPanel, 2 },
         { "Buff-Checker", KART.BuffCheckPanel, 3 }, { "Settings", KART.SettingsPanel, 4 },
-        { "Loot", KART.LootPanel, 5 }, { "Co-Tank", KART.CoTankPanel, 6 },
+        { "Co-Tank", KART.CoTankPanel, 6 },
         { "Notes", KART.NotesPanel, 7 },
         { "Flyout look", KART.CtFlyoutPanels[1] }, { "Flyout text", KART.CtFlyoutPanels[2] },
         { "Flyout auras", KART.CtFlyoutPanels[3] },
@@ -126,6 +126,7 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
     local skip = { [KART.CtPreviewSlot] = true }
     KART.CtFlyout:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     for _, p in ipairs(panels) do Measure(p[2]) end
+    Measure(KART.LootPanel)
 
     local function Cards(panel)
         local cards = {}
@@ -140,7 +141,7 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
             KART.UI:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size })
             KART.RefreshGuildRankChips()
             KART.NT.SizeBossCard()
-            KART.RC.LayoutSettingsCard()
+            KART.RC.LayoutLootPage()
         end)
     end
     local function Positions()
@@ -148,12 +149,10 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
         -- One line per control: panel, card, name, offset from the card's top.
         for _, p in ipairs(panels) do
             for c, card in ipairs(Cards(p[2])) do
-                if card ~= KART.RC.SettingsCard then
-                    out[#out + 1] = p[1] .. c .. " h=" .. card:GetHeight()
-                    for _, child in ipairs({ card:GetChildren() }) do
-                        if child:GetTop() then
-                            out[#out + 1] = p[1] .. c .. " " .. tostring(child:GetName()) .. " " .. (card:GetTop() - child:GetTop())
-                        end
+                out[#out + 1] = p[1] .. c .. " h=" .. card:GetHeight()
+                for _, child in ipairs({ card:GetChildren() }) do
+                    if child:GetTop() then
+                        out[#out + 1] = p[1] .. c .. " " .. tostring(child:GetName()) .. " " .. (card:GetTop() - child:GetTop())
                     end
                 end
             end
@@ -210,6 +209,66 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
             T.eq(Moved(size), "", locale .. " at " .. size .. ": every control stands where it was built")
         end
     end
+    -- The loot page: three tabs, as the lead and as a raider, with the longest status line shown.
+    -- Up to size 14 no tab scrolls. 471 is the window's 715 less its margins, header and footer.
+    local RC = KART.RC
+    local mayEdit = KART.LC.MayEditSheet
+    local function Longest()
+        local text = ""
+        for _, key in ipairs({ "LC_SHEET_GAP", "LC_SHEET_EMPTY", "LC_SHEET_BADCHAR", "LC_SHEET_NORIGHT" }) do
+            if #KART.L[key] > #text then text = KART.L[key] end
+        end
+        return text
+    end
+    for _, role in ipairs({ "lead", "raider" }) do
+        KART.LC.MayEditSheet = function() return role == "lead" end
+        As(function()
+            KART.ShowTab(5)
+            RC.RefreshSheetEnablement()
+        end)
+        for _, size in ipairs({ 12, 14, 16, 20 }) do
+            RC.SheetNotice:SetText(role == "lead" and Longest() or "")
+            if role == "lead" then
+                RC.PathReason:SetText(KART.L.LC_REASON_SOLO_PLAN:format(KART.L.LC_CHIP_KART, KART.L.LC_CHIP_RC))
+            end
+            Style(size)
+            for tab = 1, 3 do
+                As(function() RC.ShowLootTab(tab) end)
+                local what = ("%s, loot tab %d as %s at %d"):format(locale, tab, role, size)
+                local cards = Cards(KART.LootPanel)
+                for _, card in ipairs(Cards(RC.LootTabPanels[tab])) do cards[#cards + 1] = card end
+                local shown, low = {}, KART.LootPanel:GetTop()
+                for _, card in ipairs(cards) do
+                    if card:IsShown() then
+                        T.eq(table.concat(Problems(card, {}), "\n"), "", what .. ": nothing overlaps or runs out")
+                        shown[#shown + 1] = card
+                    end
+                end
+                for i = 1, 3 do
+                    local btn = RC.LootTabs[i]
+                    shown[#shown + 1] = btn
+                    T.truthy(btn.text:GetUnboundedStringWidth() + 2 * 22 <= btn:GetWidth(), what .. ": tab label " .. i)
+                end
+                if RC.ReasonBar:IsShown() then
+                    shown[#shown + 1] = RC.ReasonBar
+                    T.truthy(RC.PathReason:GetStringHeight() <= RC.ReasonBar:GetHeight(), what .. ": the reason fits")
+                end
+                T.eq(#shown, ({ 5, 8, 7 })[tab], what .. ": the cards of this tab")
+                for i, a in ipairs(shown) do
+                    low = math.min(low, a:GetBottom())
+                    for k = i + 1, #shown do
+                        T.eq(a:GetLeft() < shown[k]:GetRight() and shown[k]:GetLeft() < a:GetRight()
+                            and a:GetBottom() < shown[k]:GetTop() and shown[k]:GetBottom() < a:GetTop(), false,
+                            what .. ": blocks " .. i .. " and " .. k .. " stand apart")
+                    end
+                end
+                local used = KART.LootPanel:GetTop() - low
+                T.truthy(_G.KART_ContentScrollFrame:GetScrollChild():GetHeight() >= used, what .. ": the scroll reaches the end")
+                if size <= 14 then T.truthy(RC.lootPageHeight <= 471, what .. ": no scrolling, " .. RC.lootPageHeight) end
+            end
+        end
+    end
+    KART.LC.MayEditSheet = mayEdit
     -- The aura note takes room only while it shows.
     Style(20)
     local note, engine = KART.CtAuraEngineNote, KART.CT.AuraEngineAvailable

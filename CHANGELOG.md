@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning. Blizzard's own loot window no longer pops up while the council is on.
 - **Council trade window.** A trade with the winner fills the Blizzard window. An item you still have to hand over stays there for four hours, also after a reload.
 - **Council rules on the sheet.** Announce awards in raid chat, show the window to all raiders, let all raiders vote, allow several votes per item. All off by default.
-- **Loot settings have their own tab.** The council switch, the answer buttons, the trade reminder, and a loot history button.
+- **An answer can require a note.** The raid leader sets it per answer. The answer goes out once the note is written.
+- **Loot settings have their own page with three tabs.** Personal, council and rules, and answers. A raider without lead starts on the personal tab.
 - **/kart council test, status, and resetpos.** A solo test session, one status line, and the council windows back in their place.
 - **The pull button shows the countdown.** A click cancels it.
 - **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.

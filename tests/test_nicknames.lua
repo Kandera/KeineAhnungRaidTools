@@ -240,7 +240,7 @@ local ok, err = xpcall(function()
     RaidSim.As(merrit, function() merrit.KART.RC.OnRosterUpdate() end)
     RaidSim.As(bramor, function()
         T.eq(bramor.KART.LC.PublishAsDistributor({
-            council = true, own = true, rules = 13, transmog = 3,
+            council = true, own = true, rules = 13,
             buttons = { "BiS, now: 100%", "Größer", "Mog" },
         }), true, "a full sheet goes out")
     end)
@@ -251,12 +251,12 @@ local ok, err = xpcall(function()
     wait(10)
     T.eq(sheets(), before + 1, "the new lead forwards the full sheet")
     T.eq(lead.lcSheet.own, true, "a full sheet comes back as the first lead's own")
-    T.eq(lead.lcSheet.transmog, 3, "with its transmog mark")
+    T.eq(lead.lcSheet.rules, 13, "with its rules")
 
     -- Each field on its own decides whose sheet it is.
     local function forward(field, value)
         local spec = {
-            council = true, own = false, keepCouncil = true, rules = 13, transmog = 3,
+            council = true, own = false, keepCouncil = true, rules = 13,
             buttons = { "One", "Two", "Three" }, councilList = { ALRIC, SINJA },
         }
         RaidSim.Promote(sim, "Bramor")
@@ -274,7 +274,6 @@ local ok, err = xpcall(function()
     end
     T.eq(forward(), true, "an unchanged sheet stays the first lead's")
     T.eq(forward("rules", 5), false, "a changed rule does not")
-    T.eq(forward("transmog", 2), false, "a changed transmog mark does not")
     T.eq(forward("buttons", { "One", "Two", "Four" }), false, "a changed button does not")
     T.eq(forward("councilList", { ALRIC }), false, "a changed council does not")
     T.eq(forward("council", false), false, "a changed path does not")

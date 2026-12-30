@@ -518,7 +518,7 @@ local PANEL_CONTENT_HEIGHTS = {
     [2] = 520, -- Raidlead: bar card + Keybinds heading + bind card
     [3] = 190, -- BuffCheck: one 160 card
     [4] = 560, -- Settings fallback: interface + accent/profiles + addon versions + break pictures
-    [5] = 480, -- Loot fallback: the council card, replaced by LootTabHeight
+    [5] = 480, -- Loot fallback: the page measures its open tab (RC.lootPageHeight)
     [6] = 1740, -- Co-Tank: preview + module + size + taunt/swap + alert + swap-line + no-aggro settings
     [7] = 558, -- Notes: enable (share+invite) + operator + import + boss list + share
 }
@@ -546,12 +546,6 @@ local function SettingsTabHeight()
     return above + btH + 24
 end
 
--- The loot card is the first row on its panel: 12px top inset, 24px under it.
-local function LootTabHeight()
-    local rcH = MeasuredHeight(KART.RC and KART.RC.SettingsCard) or 210
-    return 12 + rcH + 24
-end
-
 function KART.UpdateScrollRange()
     local tab = KART.CurrentTab
     if not tab then return end
@@ -563,7 +557,7 @@ function KART.UpdateScrollRange()
     elseif tab == 4 then
         h = SettingsTabHeight()
     elseif tab == 5 then
-        h = LootTabHeight()
+        h = KART.RC and KART.RC.lootPageHeight or h
     end
     local stack = KART.TabStacks[tab]
     if stack and h then h = math.max(h, KART.UI:StackHeight(stack)) end
@@ -726,6 +720,7 @@ function KART.JumpToSearchResult(entry)
     KART.ShowTab(entry.tabIndex)
 
     local widget = entry.widget
+    if entry.tabIndex == 5 and KART.RC then KART.RC.RevealOnLootPage(widget) end
     local top = widget:GetTop()
     local scrollTop = scrollFrame:GetTop()
     if top and scrollTop then

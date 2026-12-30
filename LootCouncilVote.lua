@@ -53,13 +53,7 @@ local function SessionButtons()
         return LC.ButtonsFromHash(state.sheetHash)
     end
     if LC and LC.SheetButtons then return LC.SheetButtons() end
-    return { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }, 5
-end
-
-function Vote.TransmogIndex()
-    local _, mark = SessionButtons()
-    if type(mark) ~= "number" then return nil end
-    return mark + 1
+    return { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
 end
 
 local BUILTIN_WORDS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
@@ -67,8 +61,8 @@ local BUILTIN_KEYS = {
     "LC_BTN_BIS", "LC_BTN_UPGRADE", "LC_BTN_OFFSPEC", "LC_BTN_OTHER", "LC_BTN_TRANSMOG",
 }
 
-local function BuiltIn(list, mark)
-    if mark ~= 5 or type(list) ~= "table" or #list ~= #BUILTIN_WORDS then return false end
+local function BuiltIn(list)
+    if type(list) ~= "table" or #list ~= #BUILTIN_WORDS then return false end
     for i = 1, #BUILTIN_WORDS do
         if list[i] ~= BUILTIN_WORDS[i] then return false end
     end
@@ -76,9 +70,9 @@ local function BuiltIn(list, mark)
 end
 
 function Vote.Labels()
-    local list, mark = SessionButtons()
+    local list = SessionButtons()
     local out = {}
-    if BuiltIn(list, mark) then
+    if BuiltIn(list) then
         for i = 1, #list do
             out[i] = Text(BUILTIN_KEYS[i])
         end
@@ -356,7 +350,7 @@ local function StatusText(labels, mine, auto)
     return Text("LC_VOTE_OPEN"), false
 end
 
--- Idle chips stay dark. Only transmog keeps a tint, and only on the border.
+-- Idle chips stay dark. An answer that waits for its note has the warning border.
 -- A chosen chip is already the accent color from PaintChip.
 local function TintChip(btn, index, state)
     if not btn or btn.chipOn then
@@ -372,15 +366,8 @@ local function TintChip(btn, index, state)
         if btn.SetBackdropBorderColor and Wanted(state, btn.row and btn.row.card) == index then
             local warn = KART.WARNING or { 0.90, 0.70, 0.20 }
             btn:SetBackdropBorderColor(warn[1], warn[2], warn[3], 1)
-            return
         end
     end
-    if index ~= Vote.TransmogIndex() then return end
-    if btn.SetBackdropBorderColor then
-        btn:SetBackdropBorderColor(0.55, 0.38, 0.78, 0.8)
-    end
-    local more = btn.tooltipText and (" " .. btn.tooltipText) or ""
-    btn.tooltipText = Text("LC_VOTE_TRANSMOG_TIP") .. more
 end
 
 local function HideRow(row)
@@ -446,7 +433,7 @@ local function TakeChip(parent, row)
     if btn.text then btn.text._lcKind = "text" end
     -- CreateToggleChip leaves the hover color in place unless Refresh
     -- repaints. PaintChip restores on or off, then TintChip puts the
-    -- idle border back, including the transmog edge.
+    -- idle border back.
     btn.Refresh = function(self)
         self:PaintChip(self.chipOn)
         TintChip(self, self.index, State())

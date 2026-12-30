@@ -50,17 +50,13 @@ RaidSim.As(me, function()
     KART.RC.BuildSettingsCard()
 end)
 T.truthy(KART.RC.CbPath, "the sheet controls are on the loot card")
-T.eq(KART.RC.SettingsCard:GetParent(), KART.LootPanel, "the loot card hangs on the Loot panel")
-T.eq(KART.RC.CbPath:GetParent():GetParent(), KART.LootPanel,
-    "the sheet controls hang on the Loot panel")
-T.eq(KART.RC.SettingsCard:GetParent() == KART.SettingsPanel, false,
-    "Settings no longer holds the loot card")
-local cardPoint, cardRel, cardRelPoint, cardX, cardY = KART.RC.SettingsCard:GetPoint(1)
-T.eq(cardPoint, "TOPLEFT", "the loot card anchors from its top left")
-T.eq(cardRel, KART.LootPanel, "the loot card anchors on the Loot panel")
-T.eq(cardRelPoint, "TOPLEFT", "the loot card anchors to the Loot panel's top left")
-T.eq(cardX, 20, "the loot card is 20px from the left")
-T.eq(cardY, -12, "the loot card is 12px from the top")
+T.eq(KART.RC.HeadCard:GetParent(), KART.LootPanel, "the loot page hangs on the Loot panel")
+local cardPoint, cardRel, cardRelPoint, cardX, cardY = KART.RC.HeadCard:GetPoint(1)
+T.eq(cardPoint, "TOPLEFT", "the loot page anchors from its top left")
+T.eq(cardRel, KART.LootPanel, "the loot page anchors on the Loot panel")
+T.eq(cardRelPoint, "TOPLEFT", "the loot page anchors to the Loot panel's top left")
+T.eq(cardX, 20, "the loot page is 20px from the left")
+T.eq(cardY, -12, "the loot page is 12px from the top")
 T.truthy(KART.SldCtSwapDuration, "Taunt Swap duration lives on the Co-Tank tab")
 T.truthy(KART.SldCtAlertFontSize, "Taunt Alert icon size lives on the Co-Tank tab")
 T.truthy(KART.CbCtAlertHideOwn, "Taunt Alert hide-own lives on the Co-Tank tab")
@@ -182,7 +178,7 @@ do
             KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size,
             })
-            KART.RC.LayoutSettingsCard()
+            KART.RC.LayoutLootPage()
         end)
         local breakBottom = bottom(KART.BT.SettingsCard)
         local h = child:GetHeight()
@@ -199,15 +195,14 @@ do
     T.eq(child:GetHeight(), h20 + 40, "the settings scroll uses the colour card's measured height")
     col:SetHeight(oldCol)
     As(function() KART.UpdateScrollRange() end)
-    local rcCard = KART.RC.SettingsCard
-    local oldRc = rcCard:GetHeight()
-    rcCard:SetHeight(oldRc + 210)
+    local oldPage = KART.RC.lootPageHeight
+    KART.RC.lootPageHeight = oldPage + 2000
     As(function()
         KART.ShowTab(4)
         KART.UpdateScrollRange()
     end)
-    T.eq(child:GetHeight(), h20, "a taller loot card does not stretch the settings scroll")
-    rcCard:SetHeight(oldRc)
+    T.eq(child:GetHeight(), h20, "a taller loot page does not stretch the settings scroll")
+    KART.RC.lootPageHeight = oldPage
     As(function() KART.UpdateScrollRange() end)
     As(function()
         KART.UI:ApplyStyle({
@@ -216,53 +211,23 @@ do
     end)
 end
 
--- Loot scroll: the council card has to stay inside the child at both font sizes.
+-- Loot scroll: it follows the open tab, the reason line, and the status line. That nothing is cut
+-- off is measured in test_settings_layout.lua.
 do
-    local scroll = _G.KART_ContentScrollFrame
-    local child = scroll and scroll:GetScrollChild()
-    local function fit(size, previous)
-        As(function()
-            KART.ShowTab(5)
-            KART.UI:ApplyStyle({
-                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size,
-            })
-            KART.RC.LayoutSettingsCard()
-        end)
-        local cardH = KART.RC.SettingsCard:GetHeight()
-        local h = child:GetHeight()
-        T.eq(h >= 12 + cardH, true,
-            "the loot card sits inside the loot scroll at content size " .. size)
-        if previous then
-            T.eq(h > previous, true, "a larger content font grows the loot scroll")
-        end
-        return h
-    end
-    local h13 = fit(13)
-    T.eq(KART.RC.PathReason:GetText(), KART.L.LC_REASON_SEND,
-        "the raid lead sees the send line")
-    local withReason = KART.RC.SettingsCard:GetHeight()
-    KART.RC.PathReason:SetText("")
-    As(function() KART.RC.LayoutSettingsCard() end)
-    T.eq(withReason > KART.RC.SettingsCard:GetHeight(), true,
-        "the reason line adds to the loot card")
-    As(function() KART.RC.RefreshSheetEnablement() end)
-    T.eq(child:GetHeight() >= 12 + KART.RC.SettingsCard:GetHeight(), true,
-        "the loot scroll includes the reason line")
-    local beforeNotice = KART.RC.SettingsCard:GetHeight()
-    KART.RC.SheetNotice:SetText(KART.L.LC_SHEET_SENT)
-    As(function() KART.RC.LayoutSettingsCard() end)
-    T.eq(KART.RC.SettingsCard:GetHeight() > beforeNotice, true,
-        "the sheet notice adds to the loot card")
-    T.eq(child:GetHeight() >= 12 + KART.RC.SettingsCard:GetHeight(), true,
-        "the loot scroll includes the sheet notice")
-    KART.RC.SheetNotice:SetText("")
-    As(function() KART.RC.LayoutSettingsCard() end)
-    fit(20, h13)
-    As(function()
-        KART.UI:ApplyStyle({
-            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
-        })
-    end)
+    local RC = KART.RC
+    local child = _G.KART_ContentScrollFrame:GetScrollChild()
+    As(function() KART.ShowTab(5) end)
+    T.eq(RC.PathReason:GetText(), KART.L.LC_REASON_SEND, "the raid lead sees the send line")
+    T.eq(RC.lootTab, 2, "the raid lead lands on council and rules")
+    As(function() RC.ShowLootTab(1) end)
+    local personal = RC.lootPageHeight
+    As(function() RC.ShowLootTab(2) end)
+    T.truthy(RC.lootPageHeight > personal, "the council tab is longer than the personal one")
+    RC.lootPageHeight = 2000
+    As(function() KART.UpdateScrollRange() end)
+    T.eq(child:GetHeight(), 2000, "the loot scroll takes the page's height")
+    As(function() RC.LayoutLootPage() end)
+    T.truthy(child:GetHeight() < 2000, "a new layout gives it back")
 end
 
 -- Loot chip: KART, RC, or OFF, including after a sheet changes the flag.
@@ -688,6 +653,22 @@ do
         As(function() KART.ShowTab(4) end)
         As(function() KART.JumpToSearchResult(lootHit) end)
         T.eq(KART.CurrentTab, 5, "a loot search hit switches to the Loot tab")
+        local RC = KART.RC
+        for tab, label in ipairs({ RC.CbAutoPass.text, RC.RulesLabel, RC.NoteLabel }) do
+            local hit
+            for _, e in ipairs(index) do if e.widget == label then hit = e end end
+            T.truthy(hit, "the label of loot tab " .. tab .. " is searchable")
+            As(function()
+                RC.ShowLootTab(tab % 3 + 1)
+                KART.JumpToSearchResult(hit)
+            end)
+            T.eq(RC.lootTab, tab, "the hit opens loot tab " .. tab)
+        end
+        As(function()
+            RC.ShowLootTab(1)
+            KART.JumpToSearchResult({ tabIndex = 5, widget = RC.PathReason })
+        end)
+        T.eq(RC.lootTab, 2, "a hit in the shared line leaves the personal tab")
     end
 end
 

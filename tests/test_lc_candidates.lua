@@ -55,7 +55,7 @@ local function open(id)
         kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = id, encounter = ENC, killedAt = at,
         drops = { { itemID = ITEM, copy = 1, link = LINK }, { itemID = ITEM, copy = 2, link = LINK } },
         raid = { BRAMOR, MERRIT, CORVIN, ALRIC, SINJA }, writer = BRAMOR,
-        sheetHash = "1:" .. BRAMOR .. ":::" .. ALRIC,
+        sheetHash = "1:" .. BRAMOR .. "::" .. ALRIC,
     })
     free(corvin, { kind = "CL_ANSWER", dropKey = key(1), index = 3, senderNo = 1, note = "a|b\tc\nd" })
     free(sinja, { kind = "CL_ANSWER", dropKey = key(1), index = 2, senderNo = 1 })
@@ -186,7 +186,7 @@ local ok, err = xpcall(function()
     T.eq(names(alric, key(1)), "Corvin Sinja", "whoever kept the row has the correction")
 
     -- Alric leaves the council. What he had would keep naming the old winner.
-    alric.KART.LC.State().sheetHash = "1:" .. BRAMOR .. ":::" .. MERRIT
+    alric.KART.LC.State().sheetHash = "1:" .. BRAMOR .. "::" .. MERRIT
     ask(key(1), SINJA, "correct")
     T.eq(names(alric, key(1)), nil, "a client that may no longer store them drops them")
 

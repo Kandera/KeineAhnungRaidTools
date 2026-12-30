@@ -34,7 +34,7 @@ local corvin = sim.byName.Corvin
 
 -- The council-only hash every rule test builds on: path on, Merrit named,
 -- built-in buttons, Alric the council.
-local BASE = "1:" .. MERRIT .. ":::" .. ALRIC
+local BASE = "1:" .. MERRIT .. "::" .. ALRIC
 
 local function refill()
     for _, client in ipairs(sim.clients) do
@@ -219,9 +219,8 @@ local ok, err = xpcall(function()
     T.eq(LC.CouncilFromHash(BASE .. ":15")[1], ALRIC, "the council reads past the rules field")
     T.eq(#LC.CouncilFromHash(BASE .. ":15"), 1, "the rules field is not a council GUID")
     T.eq(#LC.ButtonsFromHash(BASE .. ":15"), 5, "the buttons read past the rules field")
-    local custom = "1:" .. MERRIT .. ":Need,Greed:2:" .. ALRIC
+    local custom = "1:" .. MERRIT .. ":Need,Greed:" .. ALRIC
     T.eq(LC.ButtonsFromHash(custom .. ":4")[2], "Greed", "a custom list reads past the rules field")
-    T.eq(select(2, LC.ButtonsFromHash(custom .. ":4")), 2, "the mark reads past the rules field")
 
     -- The leader sends rules. Every raider stores them; a sheet without rules
     -- is the same text as before the rules.
@@ -231,7 +230,7 @@ local ok, err = xpcall(function()
     end)
     local plain = LC.SheetHash()
     T.eq(plain:find(":", #("1:" .. MERRIT) + 1, true) ~= nil, true, "the plain sheet carries the council")
-    T.eq(select(2, plain:gsub(":", ":")), 4, "a plain sheet is five fields, as before the rules")
+    T.eq(select(2, plain:gsub(":", ":")), 3, "a plain sheet is four fields, as before the rules")
     T.is_nil(alric.env.KART_Settings.lcSheet.rules, "a plain sheet stores no rules key")
     refill()
     RaidSim.As(bramor, function()
@@ -252,7 +251,7 @@ local ok, err = xpcall(function()
         T.eq(LC.PublishSheet({ council = true, distributor = MERRIT, rules = 8 }), true,
             "rules alone")
     end)
-    T.eq(LC.SheetHash(), "1:" .. MERRIT .. "::::8", "rules alone leave the other fields empty")
+    T.eq(LC.SheetHash(), "1:" .. MERRIT .. ":::8", "rules alone leave the other fields empty")
     T.eq(sinja.env.KART_Settings.lcSheet.rules, 8, "a raider parses rules alone")
     T.is_nil(sinja.env.KART_Settings.lcSheet.councilList, "an empty council field stays empty")
     for _, client in ipairs(sim.clients) do client.env.KART_Settings.rcCouncilMembers = "Alric" end
@@ -260,7 +259,7 @@ local ok, err = xpcall(function()
     for _, bad in ipairs({ "0", "1024", "9999" }) do
         refill()
         RaidSim.As(bramor, function()
-            bramor.KASC:Send("KA_SHEET:1:" .. MERRIT .. "::::" .. bad .. ":77", bramor.KASC:DefaultChannel(),
+            bramor.KASC:Send("KA_SHEET:1:" .. MERRIT .. ":::" .. bad .. ":77", bramor.KASC:DefaultChannel(),
                 nil, { prio = "NORMAL", guaranteed = true })
         end)
         T.eq(sinja.env.KART_Settings.lcSheet.rules, 8, "rules " .. bad .. " are refused")
@@ -705,7 +704,7 @@ local ok, err = xpcall(function()
     -- A cut never splits a UTF-8 character. 7 + 228 + 9 + 3 leaves 8 bytes for
     -- the reason: "Übergr" is 7, and the 8th would be half of the ö.
     local WIDE = sized(ITEMS[1], 228)
-    local utf = open("rules-utf8", 7750, "1:" .. MERRIT .. ":Übergröße,Greed::" .. ALRIC .. ":1",
+    local utf = open("rules-utf8", 7750, "1:" .. MERRIT .. ":Übergröße,Greed:" .. ALRIC .. ":1",
         nil, { WIDE })
     refill()
     RaidSim.As(sinja, function()
@@ -716,7 +715,7 @@ local ok, err = xpcall(function()
     T.eq(chatLines()[1] and chatLines()[1].msg, "[KART] " .. WIDE .. " -> Sinja (Übergr)",
         "say: the cut stops before a split character")
     -- A pipe in a button text is not a chat escape.
-    local piped = open("rules-pipe", 7755, "1:" .. MERRIT .. ":Bi|cS,Greed::" .. ALRIC .. ":1")
+    local piped = open("rules-pipe", 7755, "1:" .. MERRIT .. ":Bi|cS,Greed:" .. ALRIC .. ":1")
     refill()
     RaidSim.As(sinja, function()
         sinja.KART.LC.SendFree({ kind = "CL_ANSWER", dropKey = piped[1], index = 2, senderNo = 1 })
@@ -817,10 +816,9 @@ local ok, err = xpcall(function()
     T.eq(boxes.allView.tooltipText, BL.LC_DESC_ALLVIEW, "card: allView tooltip")
     T.eq(boxes.multiVote.tooltipText, BL.LC_DESC_MULTIVOTE, "card: multiVote tooltip")
     T.eq(boxes.allVote:GetChecked(), false, "card: a sheet without rules shows them off")
-    T.eq(topOff(card.RulesLabel) < topOff(card.CbTransmog), true, "card: the rules sit under transmog")
     T.eq(topOff(boxes.announce) < topOff(card.RulesLabel), true, "card: announce under the label")
     T.eq(topOff(boxes.multiVote) < topOff(boxes.allVote), true, "card: the four in order")
-    T.eq(topOff(card.BtnResend) < topOff(boxes.multiVote), true, "card: send stays under the rules")
+    T.eq(topOff(card.SendCard) < topOff(card.RulesCard), true, "card: send stays under the rules")
     toggle(bramor, boxes.allVote)
     T.eq(boxes.allView:GetChecked(), true, "card: ticking vote-for-all ticks the window for all")
     toggle(bramor, boxes.allView)
@@ -848,6 +846,23 @@ local ok, err = xpcall(function()
     T.eq(boxes.allVote:GetChecked(), true, "card: the saved rules paint after a reload")
     press(bramor, card.BtnResend)
     T.eq(sinja.env.KART_Settings.lcSheet.rules, 6, "card: a resend after reload keeps the rules")
+    -- "Note required" stands beside its answer and travels with the rules. The
+    -- raider's window asks for a note on exactly that answer.
+    toggle(bramor, card.NoteBoxes[2])
+    toggle(bramor, card.NoteBoxes[6])
+    press(bramor, card.BtnResend)
+    T.eq(sinja.env.KART_Settings.lcSheet.rules, 6 + 32,
+        "card: the second switch travels, the one beside an empty box does not")
+    T.eq(sCard.NoteBoxes[2]:GetChecked(), true, "card: a raider's card shows it")
+    T.eq(sCard.NoteBoxes[1]:GetChecked(), false, "card: on that answer only")
+    T.eq(sCard.NoteBoxes[2]:IsEnabled(), false, "card: and cannot change it")
+    T.eq(card.NoteBoxes[6]:GetChecked(), false, "card: the echo clears the switch without an answer")
+    local asks = sinja.KART.LC.RulesFromHash(sinja.KART.LC.SheetHash())
+    T.eq(asks.note2, true, "card: the session hash carries it")
+    T.eq(sinja.KART.LCVote.Labels()[2], card.ButtonBoxes[2]:GetText(), "card: switch 2 is the second answer")
+    toggle(bramor, card.NoteBoxes[2])
+    press(bramor, card.BtnResend)
+    T.eq(sinja.env.KART_Settings.lcSheet.rules, 6, "card: switched off again")
     -- A bigger font moves the rows and the send button; the old size puts them back.
     local function restyle(size)
         RaidSim.As(bramor, function()
@@ -858,12 +873,12 @@ local ok, err = xpcall(function()
         end)
     end
     restyle(13)
-    local small, smallRule = topOff(card.BtnResend), topOff(boxes.multiVote)
+    local small, smallRule = topOff(card.SendCard), topOff(boxes.multiVote)
     restyle(20)
-    T.eq(topOff(card.BtnResend) < small, true, "card: a larger font moves send down")
+    T.eq(topOff(card.SendCard) < small, true, "card: a larger font moves send down")
     T.eq(topOff(boxes.multiVote) < smallRule, true, "card: a larger font moves the rules down")
     restyle(13)
-    T.eq(topOff(card.BtnResend), small, "card: the old font puts send back")
+    T.eq(topOff(card.SendCard), small, "card: the old font puts send back")
     T.eq(topOff(boxes.multiVote), smallRule, "card: the old font puts the rules back")
 
     -- ===== RC path: nothing from the rules runs ----------------------------------------

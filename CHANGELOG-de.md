@@ -13,7 +13,8 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Loot-Fenster.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Ein Raider, der nicht automatisch passt, sieht einen Hinweis. Blizzards eigenes Beutefenster springt nicht mehr auf, solange das Council an ist.
 - **Handelsfenster im Council.** Ein Handel mit dem Gewinner füllt das Blizzard-Fenster. Ein noch nicht übergebenes Item bleibt vier Stunden drin, auch nach einem Reload.
 - **Council-Regeln auf dem Blatt.** Vergaben im Raidchat ansagen, das Fenster allen zeigen, alle abstimmen lassen, mehrere Stimmen pro Item. Alles aus, bis du es einschaltest.
-- **Loot-Einstellungen haben einen eigenen Reiter.** Council-Schalter, Antwortknöpfe, Trade-Erinnerung und ein Knopf zur Loot-Historie.
+- **Eine Antwort kann eine Notiz verlangen.** Der Raidlead stellt das je Antwort ein. Die Antwort geht raus, sobald die Notiz geschrieben ist.
+- **Loot-Einstellungen haben eine eigene Seite mit drei Reitern.** Persönlich, Council & Regeln und Antworten. Raider ohne Lead starten auf „Persönlich“.
 - **/kart council test, status und resetpos.** Eine Testsession allein, eine Statuszeile, und die Council-Fenster zurück an ihren Platz.
 - **Der Pull-Knopf zeigt den Countdown.** Ein Klick bricht ihn ab.
 - **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.

@@ -118,14 +118,8 @@ local ok, err = xpcall(function()
     T.eq(leader.BtnHistory:IsEnabled(), true, "the history button stays available")
     T.eq(editor.BtnHistory:IsEnabled(), true, "a locked card still opens history")
     T.eq(leader.BtnHistory:IsShown(), true, "the history button stays shown")
-    local function topOff(widget)
-        local _, _, _, _, y = widget:GetPoint(1)
-        return y
-    end
-    T.eq(topOff(leader.BtnHistory) < topOff(leader.StatusLabel), true,
-        "the history button sits under the status line")
-    T.eq(topOff(leader.CbShowNickNames) < topOff(leader.BtnHistory), true,
-        "the history button takes a row on the card")
+    T.eq(leader.BtnHistory:GetParent(), leader.StatusLabel:GetParent(),
+        "the history button sits beside the status line")
     local prevLoaded = KARTTEST.rcLoaded
     local prevAddon = _G.RCLootCouncil
     KARTTEST.rcLoaded = nil
@@ -149,12 +143,31 @@ local ok, err = xpcall(function()
     RaidSim.As(bramor, function() leader.UpdateStatusLabel() end)
     T.eq(leader.PathReason:GetText(), bramor.KART.L.LC_REASON_SEND,
         "the raid lead sees the send line")
-    T.eq(leader.AutoPassLead:GetText(), bramor.KART.L.LC_AUTOPASS_LEAD,
-        "the raid lead sees the pass exception")
-    T.eq(editor.AutoPassLead:GetText(), "",
-        "a raider's pass line stays empty")
-    T.eq(leader.PathExplain:GetText(), bramor.KART.L.LC_DESC_PATH,
-        "the card explains that council members award from the panel")
+    T.eq(leader.CbAutoPass.tooltipText, bramor.KART.L.LC_DESC_AUTOPASS .. " " .. bramor.KART.L.LC_AUTOPASS_LEAD,
+        "the raid lead's tooltip names the pass exception")
+    T.eq(editor.CbAutoPass.tooltipText, merrit.KART.L.LC_DESC_AUTOPASS,
+        "a raider's tooltip leaves it out")
+    T.eq(leader.CbPath.tooltipText, bramor.KART.L.LC_DESC_PATH,
+        "the tooltip explains that council members award from the panel")
+    -- The lead starts on the council tab, a raider on the personal one.
+    T.eq(leader.lootTab, 2, "the raid lead's page opens on council and rules")
+    T.eq(editor.lootTab, 1, "a raider's page opens on the personal tab")
+    T.eq(leader.LootTabs[2].lock:IsShown(), false, "the lead's tabs show no lock")
+    T.eq(editor.LootTabs[2].lock:IsShown(), true, "a raider's council tab is marked as locked")
+    T.eq(editor.LootTabs[3].lock:IsShown(), true, "and so is the answers tab")
+    T.is_nil(editor.LootTabs[1].lock:IsShown() or nil, "the personal tab never is")
+    T.eq(editor.ActiveLine:GetText(), string.format(merrit.KART.L.LC_ACTIVE_PATH, merrit.KART.L.LC_CHIP_OFF)
+        .. " " .. string.format(merrit.KART.L.LC_ACTIVE_LEAD, "Bramor"),
+        "the personal tab names the active path and who sets the rest")
+    T.eq(editor.SendCard:IsShown(), false, "the personal tab has no send button")
+    click(merrit, editor.LootTabs[3])
+    T.eq(editor.lootTab, 3, "a raider can look at the answers")
+    T.eq(editor.SendCard:IsShown() and editor.ReasonBar:IsShown(), true, "with the reason they are locked")
+    T.eq(editor.LootTabPanels[1]:IsShown(), false, "one tab shows at a time")
+    RaidSim.As(merrit, function() editor.OnRosterUpdate() end)
+    T.eq(editor.lootTab, 3, "a roster update leaves the open tab")
+    RaidSim.As(merrit, editor.OpenLootPage)
+    T.eq(editor.lootTab, 3, "opening again comes back to it")
     T.eq(editor.PathReason:GetText(), string.format(merrit.KART.L.LC_REASON_LEAD, "Bramor"),
         "a raider is told the raid lead's name")
     T.eq(leader.CbAutoSend:GetChecked(), true, "automatic send starts on")
@@ -163,9 +176,17 @@ local ok, err = xpcall(function()
     T.eq(#leader.ButtonBoxes, 6, "six answer boxes sit under pass")
     T.eq(leader.ButtonBoxes[1]:GetText(), "BIS", "an empty sheet shows the default first button")
     T.eq(leader.ButtonBoxes[6]:GetText(), "", "the sixth box starts empty")
-    T.eq(leader.CbTransmog:GetChecked(), true, "the default list marks transmog")
-    T.eq(leader.CouncilHint:GetText(), bramor.KART.L.LC_HINT_COUNCIL,
-        "the council hint says members must be in the group")
+    T.eq(leader.NoteBoxes[1]:GetChecked(), false, "no answer asks for a note at first")
+    local tipLine
+    bramor.env.GameTooltip = setmetatable({ AddLine = function(_, text) tipLine = text end },
+        { __index = function() return function() end end })
+    RaidSim.As(bramor, function()
+        local hooks = leader.CouncilMembersEditBox:GetScriptHooks("OnEnter")
+        hooks[#hooks](leader.CouncilMembersEditBox)
+    end)
+    bramor.env.GameTooltip = nil
+    T.eq(tipLine, bramor.KART.L.LC_HINT_COUNCIL,
+        "the council box says members must be in the group")
     T.eq(leader.CbPath:IsEnabled(), true, "an empty lootmaster field enables the leader")
     T.eq(editor.CbPath:IsEnabled(), false, "a raider cannot switch an empty field")
     T.eq(editor.CbPath:GetChecked(), false, "the heard path starts off")
@@ -173,7 +194,6 @@ local ok, err = xpcall(function()
     T.eq(editor.CbAutoPass:GetChecked(), true, "personal pass starts on")
     local _, syncRel = leader.BtnSyncCouncil:GetPoint()
     T.eq(syncRel, leader.CouncilMembersEditBox, "the sync button stays on the council box")
-    T.eq(leader.SettingsCard:GetHeight() > 210, true, "the sheet controls grow the card")
 
     local blocked = sheets()
     editor.CbPath:SetChecked(true)
@@ -397,7 +417,6 @@ local ok, err = xpcall(function()
     RaidSim.As(merrit, function() editor.RefreshSheetControls() end)
     T.eq(editor.ButtonBoxes[2]:GetText(), "Aufwertung", "the boxes show the locale default")
     RaidSim.As(bramor, function() leader.ClearSheetNotice() end)
-    local quietCard = leader.SettingsCard:GetHeight()
     local sentChat = {}
     bramor.env.print = function(msg) sentChat[#sentChat + 1] = tostring(msg) end
     click(bramor, leader.BtnResend)
@@ -410,32 +429,24 @@ local ok, err = xpcall(function()
         "a sent sheet is also one chat line")
     local sentR, sentG, sentB = leader.SheetNotice:GetTextColor()
     T.eq(sentR == 0 and sentG == 1 and sentB == 0, true, "the sent line is green")
-    T.eq(leader.SettingsCard:GetHeight() > quietCard, true, "the status line grows the card")
     RaidSim.As(bramor, function()
         local box = leader.ButtonBoxes[1]
         box:GetScript("OnTextChanged")(box, true)
     end)
     T.eq(leader.SheetNotice:GetText(), "", "editing an answer clears the status line")
-    T.eq(leader.SettingsCard:GetHeight(), quietCard, "clearing the line shrinks the card")
     T.is_nil(heard("buttons"), "a locale default is not stored")
-    T.is_nil(heard("transmog"), "the built-in mark is not stored")
     T.eq(heard("councilList") and heard("councilList")[1], ALRIC,
         "resend stores the council that is in the group")
     everyFlag(false, "resending the same path does not flip it")
 
-    leader.CbTransmog:SetChecked(false)
+    for i = 1, #ENGLISH do leader.ButtonBoxes[i]:SetText(ENGLISH[i]) end
     click(bramor, leader.BtnResend)
-    T.deep_eq(heard("buttons"), ENGLISH, "turning the mark off sends the English words")
-    T.is_nil(heard("transmog"), "mark off stores no transmog index")
-    T.eq(heard("councilList") and heard("councilList")[1], ALRIC,
-        "that resend keeps the council")
+    T.is_nil(heard("buttons"), "the English default words are the built-in list too")
 
     leader.ButtonBoxes[1]:SetText("Later")
     for i = 2, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
-    leader.CbTransmog:SetChecked(false)
     click(bramor, leader.BtnResend)
     T.deep_eq(heard("buttons"), { "Later" }, "a custom button lands on the sheet")
-    T.is_nil(heard("transmog"), "a custom list with the mark off stores no index")
     T.eq(alric.env.KART_Settings.lcSheet.buttons[1], "Later", "a peer stores the custom button")
 
     local beforeGap = sheets()
@@ -449,7 +460,7 @@ local ok, err = xpcall(function()
     T.deep_eq(heard("buttons"), { "Later" }, "a refused draft leaves the stored buttons")
 
     local function resendY()
-        local _, _, _, _, y = editor.BtnResend:GetPoint()
+        local _, _, _, _, y = editor.SendCard:GetPoint()
         return y
     end
     local function restyle(size)
@@ -480,7 +491,6 @@ local ok, err = xpcall(function()
             council = false,
             distributor = MERRIT,
             buttons = { "Need", "Greed" },
-            transmog = 2,
             own = true,
         }
         corvin.env.KART_Settings.kartCouncilActive = false
@@ -492,7 +502,6 @@ local ok, err = xpcall(function()
         T.eq(painted.ButtonBoxes[1]:GetText(), "Need", "the card paints the saved buttons")
         T.eq(painted.ButtonBoxes[2]:GetText(), "Greed", "the second saved button is painted")
         T.eq(painted.ButtonBoxes[3]:GetText(), "", "the saved list stops after the filled boxes")
-        T.eq(painted.CbTransmog:GetChecked(), true, "the saved mark is painted")
         T.is_nil(painted.DistributorBox, "a loaded card still has no distributor box")
         T.is_nil(corvin.env.KART_Settings.lcSheet.distributor, "load drops a saved distributor")
         T.is_nil(corvin.KART.LC.SheetDistributor(), "the loaded sheet has no distributor")
@@ -501,7 +510,7 @@ local ok, err = xpcall(function()
 
         merrit.env.KART_Settings.kartCouncilActive = false
         merrit.env.KART_Settings.lcSheet = {
-            council = false, distributor = MERRIT, buttons = { "Need", "Greed" }, transmog = 2,
+            council = false, distributor = MERRIT, buttons = { "Need", "Greed" },
             own = true,
         }
         RaidSim.As(merrit, function() merrit.KART.LC.Load() end)
@@ -510,7 +519,7 @@ local ok, err = xpcall(function()
 
         sinja.env.KART_Settings.kartCouncilActive = true
         sinja.env.KART_Settings.lcSheet = {
-            council = true, distributor = MERRIT, buttons = { "Need", "Greed" }, transmog = 2,
+            council = true, distributor = MERRIT, buttons = { "Need", "Greed" },
             own = true,
         }
         RaidSim.As(sinja, function()
@@ -588,11 +597,9 @@ local ok, err = xpcall(function()
 
         leader.ButtonBoxes[2]:SetText("Greed")
         for i = 3, #leader.ButtonBoxes do leader.ButtonBoxes[i]:SetText("") end
-        leader.CbTransmog:SetChecked(true)
         leader.CbPath:SetChecked(true)
         click(bramor, leader.CbPath)
         everyFlag(true, "U10 the path turns on")
-        T.eq(heard("transmog"), 2, "U4 the mark is the last filled button")
         T.deep_eq(heard("buttons"), { "Need", "Greed" }, "U4 the custom list is stored")
         click(bramor, leader.BtnResend)
         everyFlag(true, "U10 a resend while the path is on leaves everyone on")
@@ -610,7 +617,7 @@ local ok, err = xpcall(function()
             "solo names the button save")
         T.eq(leader.CbPath.text:GetText(), bramor.KART.L.LC_SET_PATH_NEXT,
             "solo names the switch for the next raid")
-        T.eq(leader.CbTransmog:IsEnabled(), true, "solo leaves the mark editable")
+        T.eq(leader.NoteBoxes[1]:IsEnabled(), true, "solo leaves the note switches editable")
         T.eq(leader.CbAutoPass:IsEnabled(), true, "personal pass stays available while solo")
         T.eq(leader.CbAutoSend:IsEnabled(), true, "automatic send stays available while solo")
         T.eq(leader.ButtonBoxes[1]:GetText(), "Draft", "a roster update keeps the unsent draft")

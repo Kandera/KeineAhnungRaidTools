@@ -15,7 +15,7 @@ local SINJA = "Player-1096-0A1B2C41"
 local ENC = 3311
 local AT = 7000
 local SESSION = "row-menu"
-local HASH = "1:" .. MERRIT .. ":::" .. ALRIC
+local HASH = "1:" .. MERRIT .. "::" .. ALRIC
 local ITEMS = { 250101, 250102, 250103, 250104, 250105, 250106, 250107 }
 
 local sim, bramor, merrit, alric = F.NewRaid({
@@ -613,7 +613,7 @@ local ok, err = xpcall(function()
     for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
     RaidSim.ClearLog(sim)
     refill()
-    local customHash = "1:" .. MERRIT .. ":Need,Greed,Minor::" .. ALRIC
+    local customHash = "1:" .. MERRIT .. ":Need,Greed,Minor:" .. ALRIC
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.Broadcast({
             kind = "CL_OPENED", logNo = 1, generation = 1, sessionId = "row-menu-custom",
@@ -649,7 +649,7 @@ local ok, err = xpcall(function()
         return ids
     end
     for _, client in ipairs(sim.clients) do client.KART.LC.Reset() end
-    local piped = openPlain("row-menu-pipe", AT + 2, 1, "1:" .. MERRIT .. ":Ne|cffed,Greed::" .. ALRIC)
+    local piped = openPlain("row-menu-pipe", AT + 2, 1, "1:" .. MERRIT .. ":Ne|cffed,Greed:" .. ALRIC)
     T.eq(answer(sinja, piped[1], 2, 1, "a|cffff0000b"), true, "Sinja writes a note with a pipe")
     RaidSim.As(merrit, function()
         T.eq(merrit.KART.LC.AskAward(piped[1], SINJA), true, "the piped answer is awarded")
