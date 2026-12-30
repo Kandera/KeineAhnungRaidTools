@@ -8,7 +8,7 @@
 local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
 local SIZES = { 8, 12, 14, 16, 20 }
-local NO_SCROLL = { Settings = true, ["Co-Tank 2"] = true, ["Co-Tank 3"] = true }
+local NO_SCROLL = { Settings = true, ["Co-Tank 2"] = true, ["Co-Tank 3"] = true, ["Notes 2"] = true }
 local SLOP = 0.5
 
 local function CharWidth(fs) return 0.45 * (fs._fontSize or 12) end
@@ -121,7 +121,7 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
         { "Buff-Checker", KART.BuffCheckPanel, 3 }, { "Settings", KART.SettingsPanel, 4 },
         { "Co-Tank 1", KART.SubTabs[6].panels[1], 6, 1 }, { "Co-Tank 2", KART.SubTabs[6].panels[2], 6, 2 },
         { "Co-Tank 3", KART.SubTabs[6].panels[3], 6, 3 },
-        { "Notes", KART.NotesPanel, 7 },
+        { "Notes 1", KART.SubTabs[7].panels[1], 7, 1 }, { "Notes 2", KART.SubTabs[7].panels[2], 7, 2 },
         { "Flyout look", KART.CtFlyoutTabs.panels[1] }, { "Flyout text", KART.CtFlyoutTabs.panels[2] },
         { "Flyout auras", KART.CtFlyoutTabs.panels[3] },
     }

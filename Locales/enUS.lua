@@ -570,6 +570,9 @@ KART.L_enUS = {
     -- NSRT Notes
     SET_NT_MODULE_ENABLED = "Enable NSRT Notes",
     DESC_NT_MODULE_ENABLED = "Automatically Load & Send the next Northern Sky shared note after a kill, and when you zone into the raid.",
+    NT_TAB_RAID = "Raid Night",
+    NT_TAB_SETUP = "Import & Setup",
+    NT_LABEL_BOSSES = "Boss Order",
     NT_LABEL_OPERATOR = "Note operator",
     DESC_NT_OPERATOR = "Only the raid leader sets this. Character name or Northern Sky nickname. If they are not in the raid, you do their tasks.",
     NT_LABEL_PASTE = "Paste shared notes",

@@ -376,8 +376,23 @@ function NT.BuildPanel(parent)
     NT._panelBuilt = true
     local L = KART.L
 
-    local enableCard = KART.UI:CreateCard(parent)
-    enableCard:SetPoint("TOPLEFT", parent, "TOPLEFT", 20, -12)
+    -- Raid night on the first tab, what is set up once on the second.
+    local stacks = {}
+    local tabs = KART.UI:CreateTabs({
+        host = parent, x = 20, y = 12, labelKeys = { "NT_TAB_RAID", "NT_TAB_SETUP" },
+        onShow = function(tab)
+            KART.TabStacks[7] = stacks[tab]
+            -- The font may have changed while the boss list was on the closed tab.
+            NT.SizeBossCard()
+            KART.UpdateScrollRange()
+        end,
+    })
+    KART.SubTabs[7] = tabs
+    local raidTab, setupTab = tabs.panels[1], tabs.panels[2]
+    local top = 46 -- 12 above the tabs, 26 for them, 8 below
+
+    local enableCard = KART.UI:CreateCard(setupTab)
+    enableCard:SetPoint("TOPLEFT", setupTab, "TOPLEFT", 20, -top)
     enableCard:SetSize(500, 88)
     KART.CbNtModuleEnabled = KART.UI:CreateSettingsCheckbox(enableCard, {
         name = "KART_NtModuleEnabled", label = L.SET_NT_MODULE_ENABLED,
@@ -405,8 +420,8 @@ function NT.BuildPanel(parent)
     KART.CbWuModule.text:SetWidth(430)
     KART.CbWuModule.text:SetJustifyH("LEFT")
 
-    local opCard = KART.UI:CreateCard(parent)
-    opCard:SetPoint("TOPLEFT", enableCard, "BOTTOMLEFT", 0, -12)
+    local opCard = KART.UI:CreateCard(raidTab)
+    opCard:SetPoint("TOPLEFT", raidTab, "TOPLEFT", 20, -top)
     opCard:SetSize(500, 90)
 
     local opLabel = opCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -436,8 +451,8 @@ function NT.BuildPanel(parent)
     NT.OperatorEditBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
     NT.SyncOperatorEditBox()
 
-    local importCard = KART.UI:CreateCard(parent)
-    importCard:SetPoint("TOPLEFT", opCard, "BOTTOMLEFT", 0, -12)
+    local importCard = KART.UI:CreateCard(setupTab)
+    importCard:SetPoint("TOPLEFT", enableCard, "BOTTOMLEFT", 0, -12)
     importCard:SetSize(500, 190)
 
     local pasteLabel = importCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -551,10 +566,13 @@ function NT.BuildPanel(parent)
     NT.importStatusLabel:SetTextColor(0.5, 0.5, 0.5)
     KART.UI:RegisterLabel(NT.importStatusLabel)
 
-    local bossCard = KART.UI:CreateCard(parent)
-    bossCard:SetPoint("TOPLEFT", importCard, "BOTTOMLEFT", 0, -12)
+    local bossCard = KART.UI:CreateCard(raidTab)
+    bossCard:SetPoint("TOPLEFT", opCard, "BOTTOMLEFT", 0, -12)
     bossCard:SetSize(500, 80)
     NT.bossListCard = bossCard
+    local bossLabel = bossCard:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    bossLabel:SetPoint("TOPLEFT", bossCard, "TOPLEFT", 20, -15)
+    KART.UI:RegisterLabel(bossLabel, "NT_LABEL_BOSSES")
 
     NT.BtnResetOrder = KART.UI:CreateModernButton(bossCard, L.NT_BTN_RESET_ORDER)
     NT.BtnResetOrder:SetSize(160, 24)
@@ -571,7 +589,7 @@ function NT.BuildPanel(parent)
     NT.bossListFrame.emptyLabel:SetTextColor(0.45, 0.45, 0.45)
     KART.UI:RegisterLabel(NT.bossListFrame.emptyLabel)
 
-    local shareCard = KART.UI:CreateCard(parent)
+    local shareCard = KART.UI:CreateCard(raidTab)
     shareCard:SetPoint("TOPLEFT", bossCard, "BOTTOMLEFT", 0, -12)
     shareCard:SetSize(500, 80)
 
@@ -597,17 +615,16 @@ function NT.BuildPanel(parent)
     KART.UI:FlowCard(importCard)
     KART.UI:FlowCard(shareCard)
     NT.importCard, NT.shareCard = importCard, shareCard
-    if KART.TabStacks then
-        KART.TabStacks[7] = {
-            12, enableCard, 12, opCard, 12, importCard, 12, bossCard, 12, shareCard, 24,
-        }
-    end
+    stacks[1] = { top, opCard, 12, bossCard, 12, shareCard, 24 }
+    stacks[2] = { top, enableCard, 12, importCard, 24 }
 
     NT.RefreshBossList()
     NT.RefreshStatus()
 
     if parent.HookScript then
         parent:HookScript("OnShow", function()
+            -- Without the module there is nothing to run yet: the switches come first.
+            if not tabs.current then tabs.Show(KART_Settings.ntModuleEnabled and 1 or 2) end
             NT.RefreshBossList()
             NT.RefreshStatus()
             NT.SyncOperatorEditBox()

@@ -518,7 +518,6 @@ local PANEL_CONTENT_HEIGHTS = {
     [2] = 520, -- Raidlead: bar card + Keybinds heading + bind card
     [3] = 190, -- BuffCheck: one 160 card
     [5] = 480, -- Loot fallback: the page measures its open tab (RC.lootPageHeight)
-    [7] = 558, -- Notes: enable (share+invite) + operator + import + boss list + share
 }
 -- What stands below each other in a tab, filled by the file that builds the cards. Larger text
 -- makes the cards taller than the fixed numbers above. A tab with tabs of its own puts the open
@@ -530,11 +529,7 @@ function KART.UpdateScrollRange()
     local tab = KART.CurrentTab
     if not tab then return end
     local h = PANEL_CONTENT_HEIGHTS[tab]
-    if tab == 7 then
-        -- Enable + operator + import + share cards, and the boss card (grows with the list).
-        local card = KART.NT and KART.NT.bossListCard
-        h = 510 + ((card and card:GetHeight()) or 80)
-    elseif tab == 5 then
+    if tab == 5 then
         h = KART.RC and KART.RC.lootPageHeight or h
     end
     local stack = KART.TabStacks[tab]

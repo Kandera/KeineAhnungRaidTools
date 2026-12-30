@@ -125,6 +125,23 @@ do
     T.eq(KART.CurrentTab, 7, "the Notes tab is ShowTab index 7")
     T.truthy(KART.NotesPanel and KART.NotesPanel:IsShown(), "and shows the Notes panel")
     T.eq(KART.CoTankPanel:IsShown(), false, "not stacked on Co-Tank")
+    local notes = KART.SubTabs[7]
+    As(function() notes.Reveal(KART.CbWuModule) end)
+    T.eq(notes.current, 2, "a search hit on the switches opens the setup tab")
+    As(function() notes.Reveal(KART.NT.shareCard) end)
+    T.eq(notes.current, 1, "a hit on the share card opens the raid tab")
+    local wasShown = KART.MainFrame:IsShown()
+    As(function() KART.MainFrame:Show() end)
+    for start, enabled in pairs({ true, false }) do
+        As(function()
+            KART.ShowTab(6)
+            notes.current = nil
+            me.env.KART_Settings.ntModuleEnabled = enabled
+            KART.ShowTab(7)
+        end)
+        T.eq(notes.current, start, "the first open: raid tab with the module, switches without")
+    end
+    As(function() KART.MainFrame:SetShown(wasShown) end)
 
     -- Exactly one content panel visible at a time. Two showing at once is the shape of every
     -- "settings are drawn over the loot council tab" report.
@@ -443,6 +460,7 @@ do
             return origMove(...)
         end
         -- The row has to be on screen, or Hide runs no OnHide.
+        KART.SubTabs[7].Show(1)
         local shown = {}
         local p = src:GetParent()
         while p do
@@ -759,8 +777,8 @@ do
     T.eq(KART.BtnNotes.chip:GetText(), "OFF", "notes chip reflects ntModuleEnabled")
     T.is_nil(KART.BtnSettings.chip, "settings tab has no chip")
     T.truthy(KART.CbWuModule, "the Invite checkbox exists")
-    T.eq(KART.CbWuModule:GetParent():GetParent(), KART.NotesPanel,
-        "and sits on the Notes panel")
+    T.eq(KART.CbWuModule:GetParent():GetParent():GetParent(), KART.NotesPanel,
+        "and sits on a tab of the Notes panel")
 end
 
 -- Invite channel chips are built at SettingsUI file load, before Core.lua's ADDON_LOADED

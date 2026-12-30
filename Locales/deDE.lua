@@ -570,6 +570,9 @@ KART.L_deDE = {
     -- NSRT Notes
     SET_NT_MODULE_ENABLED = "NSRT-Notizen aktivieren",
     DESC_NT_MODULE_ENABLED = "Lädt und sendet automatisch die nächste Northern-Sky-geteilte Notiz nach einem Kill und beim Betreten des Raids.",
+    NT_TAB_RAID = "Raid-Ablauf",
+    NT_TAB_SETUP = "Import & Einrichtung",
+    NT_LABEL_BOSSES = "Boss-Reihenfolge",
     NT_LABEL_OPERATOR = "Notiz-Operator",
     DESC_NT_OPERATOR = "Nur der Raidlead setzt das. Charaktername oder Northern-Sky-Spitzname. Wenn sie nicht im Raid sind, übernimmst du ihre Aufgaben.",
     NT_LABEL_PASTE = "Geteilte Notizen einfügen",

@@ -35,7 +35,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Die Taunt-Anzeige folgt den Gruppen- und Instanzfiltern des Co-Tanks.** Standardmäßig bleibt sie außerhalb einer Raid-Instanz aus, in Arena und Schlachtfeld immer.
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard.** Alte gespeicherte Werte gelten nicht mehr.
 - **Allein zeigt das Hauptfenster einen Strich statt 0 ohne Fläschchen/Essen.**
-- **Die Einstellungen sind aufgeräumt.** Co-Tank hat drei Reiter, jede Auswahl ist ein Menü mit markiertem Wert, und jeder Farbknopf zeigt seine Farbe.
+- **Die Einstellungen sind aufgeräumt.** Co-Tank hat drei Reiter und Notizen zwei, jede Auswahl ist ein Menü mit markiertem Wert, und jeder Farbknopf zeigt seine Farbe.
 - **Die Einstellungen wachsen mit der Inhalts-Schriftgröße.** Große Schrift ragt nicht mehr aus der Karte oder ins nächste Feld.
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Jeder Fehler einmal.
 
