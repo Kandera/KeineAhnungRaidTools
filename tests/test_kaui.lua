@@ -219,6 +219,23 @@ do
     T.truthy(g and b and eg and eb, "all four components survive the refresh")
 end
 
+-- A window rarely sits on whole pixels. A snapped 1px edge can round to nothing there, and one side
+-- of the button has no border, so the border pieces do not snap.
+do
+    local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    f.RightEdge, f.TopLeftCorner = f:CreateTexture(), f:CreateTexture()
+    f.Center = f:CreateTexture()
+    ns:SetPixelBackdrop(f, { bgFile = "x", edgeFile = "y", edgeSize = 1 })
+    for _, key in ipairs({ "RightEdge", "TopLeftCorner" }) do
+        T.eq(f[key]:GetSnapToPixelGrid(), false, key .. " does not snap to the pixel grid")
+        T.eq(f[key]:GetTexelSnappingBias(), 0, key .. " clears the texel bias")
+    end
+    T.is_nil(f.Center:GetSnapToPixelGrid(), "the fill keeps its default")
+    f.RightEdge:SetSnapToPixelGrid(true)
+    ns:RefreshPixelBorders()
+    T.eq(f.RightEdge:GetSnapToPixelGrid(), false, "a refresh unsnaps the border again")
+end
+
 -- A 1px header line uses the same pixel size as a backdrop edge, and turns
 -- texel snapping off. Refresh recomputes it, because PixelUtil runs once.
 do

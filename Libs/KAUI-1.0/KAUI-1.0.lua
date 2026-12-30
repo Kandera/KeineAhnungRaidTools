@@ -312,6 +312,26 @@ end
 -- On a client whose scale does match, GetNearestPixelSize(1, scale, 1) returns exactly 1 and the
 -- frame renders identically to a hardcoded edgeSize -- a no-op for everyone whose borders were
 -- already clean.
+--
+-- The width alone is not enough. A window rarely sits on whole pixels, and a snapped edge can round
+-- to no pixel there: the button loses one side. The names are Blizzard_SharedXML/Backdrop.lua:147.
+local BORDER_PIECES = {
+    "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
+    "TopEdge", "BottomEdge", "LeftEdge", "RightEdge",
+}
+
+local function UnsnapRegion(region)
+    if region.SetSnapToPixelGrid then region:SetSnapToPixelGrid(false) end
+    if region.SetTexelSnappingBias then region:SetTexelSnappingBias(0) end
+end
+
+local function UnsnapBorder(frame)
+    for i = 1, #BORDER_PIECES do
+        local piece = frame[BORDER_PIECES[i]]
+        if type(piece) == "table" then UnsnapRegion(piece) end
+    end
+end
+
 local function ApplyPixelBackdrop(frame, backdrop)
     local edgeSize = backdrop.edgeSize
     if edgeSize and PixelUtil then
@@ -323,10 +343,12 @@ local function ApplyPixelBackdrop(frame, backdrop)
             for k, v in pairs(backdrop) do applied[k] = v end
             applied.edgeSize = PixelUtil.GetNearestPixelSize(edgeSize, scale, 1)
             frame:SetBackdrop(applied)
+            UnsnapBorder(frame)
             return
         end
     end
     frame:SetBackdrop(backdrop)
+    UnsnapBorder(frame)
 end
 
 function nsProto:SetPixelBackdrop(frame, backdrop)
@@ -371,8 +393,7 @@ end
 
 function nsProto:PinPixelLine(line)
     if not line then return nil end
-    if line.SetSnapToPixelGrid then line:SetSnapToPixelGrid(false) end
-    if line.SetTexelSnappingBias then line:SetTexelSnappingBias(0) end
+    UnsnapRegion(line)
     if not line._kartPixelLine then
         line._kartPixelLine = true
         self.pixelLines = self.pixelLines or {}
