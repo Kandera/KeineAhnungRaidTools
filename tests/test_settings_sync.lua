@@ -60,7 +60,6 @@ Registered("SettingsUI.lua", "SyncWidgets = KART.SyncMainFrameWidgets", "setting
 Registered("RCCompanion.lua", "SyncWidgets = RC.SyncWidgets", "RC registers its widgets")
 Registered("CoTankSettings.lua", "SyncWidgets = CT.SyncWidgets", "Co-Tank registers its widgets")
 Registered("NotesUI.lua", "SyncWidgets = NT.SyncWidgets", "Notes registers its widgets")
-Registered("BreakTimer.lua", "SyncWidgets = BT.SyncWidgets", "Break Timer registers its widgets")
 T.eq(core:find("settingsMap[", 1, true), nil, "Core.lua does not keep the widget map")
 
 for key, path in pairs(declared) do

@@ -114,7 +114,7 @@ KART.Defaults = {
     autoHideRaidleadBar = false,
     autoHideRaidleadBarCombat = false,
     hideBlizzardRaidManager = false,
-    rlBarFrameStrata = 4, -- index into KART.StrataLevels; own slider, not frameStrata
+    rlBarFrameStrata = 4, -- index into KART.StrataLevels; own menu, not frameStrata
     rlBarYieldToMap = true, -- drop the bar under WorldMapFrame while the map is open
     rlBarScale = 100, -- whole-bar scale in percent
     rlBarButtonSize = 22,
@@ -282,18 +282,10 @@ KART.Defaults = {
 }
 
 -- Ordered list of WoW frame strata a KART window may sit on, kept here (rather than only inside
--- KAUI-1.0's own copy) purely so the settings-tab strata slider (SettingsUI.lua) has a name list
--- and count to build its range and value display from. The raidlead bar has its own
--- `rlBarFrameStrata` slider and is not in these registries. The strata registries and the apply/
+-- KAUI-1.0's own copy) purely so the layer menus (SettingsUI.lua, locale keys STRATA_1 to
+-- STRATA_7) know how many there are. The raidlead bar has its own `rlBarFrameStrata` and is not in these registries. The strata registries and the apply/
 -- register logic itself live in KAUI-1.0 now; see KART.UI:RegisterStrataFrame et al.
 KART.StrataLevels = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN", "FULLSCREEN_DIALOG" }
--- What the layer sliders show. The saved value is still an index into StrataLevels;
--- Blizzard's long names do not fit the box that keeps the track as wide as the numeric sliders.
-KART.StrataLevelShort = { "BG", "LOW", "MEDIUM", "HIGH", "DIALOG", "FULL", "FS+D" }
-function KART.StrataSliderLabel(index)
-    index = math.floor(tonumber(index) or 0)
-    return KART.StrataLevelShort[index] or KART.StrataLevels[index] or ""
-end
 
 -- Fixed status colors used by the addon's own remaining UI code (BuffChecker gear-check
 -- indicators). Kept as plain data (no frame references) so KART.UpdateStyles() and callers can

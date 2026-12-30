@@ -1081,16 +1081,14 @@ end
 -- ===== Public -------------------------------------------------------------------------
 
 -- Pass is answer 1 and is not one of these texts, so the index does not move
--- when the list grows. The mark is an index into this list, or none. A missing
--- list is the built-in five, with the last one marked. The same words on every
--- client: a translated default would hash differently per locale.
+-- when the list grows. A missing list is the built-in five. The same words on
+-- every client: a translated default would hash differently per locale.
 local MAX_BUTTONS = 6
 local MAX_LABEL = 24
 local DEFAULT_BUTTONS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
 local DEFAULT_KEYS = {
     "LC_BTN_BIS", "LC_BTN_UPGRADE", "LC_BTN_OFFSPEC", "LC_BTN_OTHER", "LC_BTN_TRANSMOG",
 }
-local DEFAULT_MARK = 5
 
 local function CopyList(list)
     local out = {}
@@ -1099,7 +1097,7 @@ local function CopyList(list)
 end
 
 local function DefaultCopy()
-    return CopyList(DEFAULT_BUTTONS), DEFAULT_MARK
+    return CopyList(DEFAULT_BUTTONS)
 end
 
 function LC.DefaultButtonCount()
@@ -1118,8 +1116,8 @@ function LC.UsingDefaultButtons()
     return type(sheet.buttons) ~= "table"
 end
 
-local function SameDefault(list, mark)
-    if mark ~= DEFAULT_MARK or #list ~= #DEFAULT_BUTTONS then return false end
+local function SameDefault(list)
+    if #list ~= #DEFAULT_BUTTONS then return false end
     for i = 1, #DEFAULT_BUTTONS do
         if list[i] ~= DEFAULT_BUTTONS[i] then return false end
     end
@@ -1192,17 +1190,6 @@ local function DecodeList(blob)
     return list
 end
 
--- Empty mark is "none". Anything else must name one of the texts.
-local function ParseMark(field, n)
-    if field == "" then return nil, true end
-    if type(field) ~= "string" or not field:match("^%d+$") then return nil, false end
-    local mark = tonumber(field)
-    if not mark or mark < 1 or mark > n or mark ~= math.floor(mark) then
-        return nil, false
-    end
-    return mark, true
-end
-
 -- Byte cap that does not split a UTF-8 character. string.byte is
 -- Core/Lua/string.lua:26; continuation bytes are 128 to 191.
 local function CutBytes(text, cap)
@@ -1217,7 +1204,7 @@ local function CutBytes(text, cap)
 end
 
 -- nil: the built-in list. false: refuse the whole publish. A table: use it.
-local function CleanButtons(list, mark)
+local function CleanButtons(list)
     if list == nil then return nil end
     if type(list) ~= "table" then return false end
     local n = #list
@@ -1231,15 +1218,8 @@ local function CleanButtons(list, mark)
         if text == "" or #text > MAX_LABEL or HasControl(text) then return false end
         out[i] = text
     end
-    local transmog
-    if mark ~= nil then
-        if type(mark) ~= "number" or mark ~= math.floor(mark) or mark < 1 or mark > n then
-            return false
-        end
-        transmog = mark
-    end
-    if SameDefault(out, transmog) then return nil end
-    return out, transmog
+    if SameDefault(out) then return nil end
+    return out
 end
 
 function LC.SetSheet(spec)
@@ -1249,11 +1229,18 @@ end
 -- Council rules on the sheet. One number, one bit per rule. 0 is every rule off,
 -- which is the council as it ran before the rules, and leaves the field off the
 -- wire. Voting for all needs the window for all, so that bit brings the view bit.
-local RuleBits = { announce = 1, allView = 2, allVote = 4, multiVote = 8 }
-local RULE_NAMES = { "announce", "allView", "allVote", "multiVote" }
-local RULES_MAX = 15
+-- note1 to note6: that answer button needs a note before a raider can pick it.
+local RuleBits = {
+    announce = 1, allView = 2, allVote = 4, multiVote = 8,
+    note1 = 16, note2 = 32, note3 = 64, note4 = 128, note5 = 256, note6 = 512,
+}
+local RULE_NAMES = {
+    "announce", "allView", "allVote", "multiVote",
+    "note1", "note2", "note3", "note4", "note5", "note6",
+}
+local RULES_MAX = 1023
 
--- An integer 1 to 15, or nil. 0 and anything else is no rule.
+-- An integer 1 to 1023, or nil. 0 and anything else is no rule.
 local function CleanRules(n)
     if type(n) ~= "number" or n % 1 ~= 0 or n < 1 or n > RULES_MAX then return nil end
     return n
@@ -1281,7 +1268,7 @@ local function RulesSet(n)
     return out
 end
 
--- Rules ride as a sixth field. Then every field before it is written, and the
+-- Rules ride as a fifth field. Then every field before it is written, and the
 -- button and council fields may be empty.
 local function SheetPayload(spec)
     local head = (spec.council and "1" or "0") .. ":" .. (spec.distributor or "")
@@ -1290,11 +1277,9 @@ local function SheetPayload(spec)
     local hasCouncil = type(council) == "table" and #council > 0
     local rules = CleanRules(spec.rules)
     if not hasButtons and not hasCouncil and not rules then return head end
-    local mark = spec.transmog
-    local markField = hasButtons and type(mark) == "number" and tostring(math.floor(mark)) or ""
     local blob = hasButtons and EncodeList(spec.buttons) or ""
-    if not hasCouncil and not rules then return head .. ":" .. blob .. ":" .. markField end
-    local tail = head .. ":" .. blob .. ":" .. markField .. ":" .. (hasCouncil and EncodeList(council) or "")
+    if not hasCouncil and not rules then return head .. ":" .. blob end
+    local tail = head .. ":" .. blob .. ":" .. (hasCouncil and EncodeList(council) or "")
     if not rules then return tail end
     return tail .. ":" .. rules
 end
@@ -1341,75 +1326,40 @@ local function DecodeCouncil(blob)
     return list
 end
 
-local function HeadOf(mark, guid)
-    if guid ~= "" and not PlayerToken(guid) then return nil end
-    return { council = mark == "1", distributor = PlayerToken(guid) }
-end
-
-local function ButtonsOf(blob, markField)
-    if blob == "" then
-        if markField ~= "" then return nil end
-        return nil, nil, true
-    end
-    local list = DecodeList(blob)
-    if not list then return nil end
-    local transmog, ok = ParseMark(markField, #list)
-    if not ok then return nil end
-    if SameDefault(list, transmog) then return nil, nil, true end
-    return list, transmog, true
+-- Flag, distributor, buttons, council, rules: two to five fields, and a colon
+-- inside a text is escaped. Anything else is not a sheet.
+local function FieldsOf(text)
+    if type(text) ~= "string" then return nil end
+    local out = {}
+    for field in (text .. ":"):gmatch("([^:]*):") do out[#out + 1] = field end
+    if #out < 2 or #out > 5 or (out[1] ~= "0" and out[1] ~= "1") then return nil end
+    return out
 end
 
 -- The last field is that rising number. It is not stored. A payload without
--- it is not a sheet this version sends. A button tail or a council tail that
--- does not decode rejects the council bit and the distributor as well.
--- Seven fields carry the rules. Six fields carry both lists. Five fields are
--- buttons only. Three are neither.
+-- it is not a sheet this version sends. One field that does not decode rejects
+-- the whole sheet. Buttons may be empty. The council may only be empty in front
+-- of the rules.
 local function ParseSheet(payload)
     if type(payload) ~= "string" then return nil end
-    -- Seven fields carry the rules. Buttons and council may be empty there.
-    local mark, guid, blob, markField, councilBlob, rulesField =
-        payload:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*):(%d+):%d+$")
-    if mark then
-        local spec = HeadOf(mark, guid)
-        local rules = CleanRules(tonumber(rulesField))
-        if not spec or not rules then return nil end
-        local buttons, transmog, ok = ButtonsOf(blob, markField)
-        if not ok then return nil end
-        local councilList
-        if councilBlob ~= "" then
-            councilList = DecodeCouncil(councilBlob)
-            if not councilList then return nil end
-        end
-        spec.buttons = buttons
-        spec.transmog = transmog
-        spec.councilList = councilList
-        spec.rules = rules
-        return spec
+    local fields = FieldsOf(payload:match("^(.*):%d+$"))
+    if not fields then return nil end
+    local guid, blob, councilBlob, rulesField = fields[2], fields[3], fields[4], fields[5]
+    if guid ~= "" and not PlayerToken(guid) then return nil end
+    local spec = { council = fields[1] == "1", distributor = PlayerToken(guid) }
+    if blob and blob ~= "" then
+        local list = DecodeList(blob)
+        if not list then return nil end
+        if not SameDefault(list) then spec.buttons = list end
     end
-    mark, guid, blob, markField, councilBlob =
-        payload:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*):%d+$")
-    if mark then
-        local spec = HeadOf(mark, guid)
-        if not spec then return nil end
-        local buttons, transmog, ok = ButtonsOf(blob, markField)
-        if not ok then return nil end
-        local councilList = DecodeCouncil(councilBlob)
-        if not councilList then return nil end
-        spec.buttons = buttons
-        spec.transmog = transmog
-        spec.councilList = councilList
-        return spec
+    if councilBlob and (councilBlob ~= "" or not rulesField) then
+        spec.councilList = DecodeCouncil(councilBlob)
+        if not spec.councilList then return nil end
     end
-    mark, guid = payload:match("^([01]):([^:]*):%d+$")
-    if mark then return HeadOf(mark, guid) end
-    mark, guid, blob, markField = payload:match("^([01]):([^:]*):([^:]*):([^:]*):%d+$")
-    if not mark then return nil end
-    local spec = HeadOf(mark, guid)
-    if not spec then return nil end
-    local buttons, transmog, ok = ButtonsOf(blob, markField)
-    if not ok then return nil end
-    spec.buttons = buttons
-    spec.transmog = transmog
+    if rulesField then
+        spec.rules = rulesField:match("^%d+$") and CleanRules(tonumber(rulesField))
+        if not spec.rules then return nil end
+    end
     return spec
 end
 
@@ -1417,7 +1367,7 @@ end
 -- which is the same rule as a client that has not logged the addon in.
 local function StoreSheet(spec)
     if type(KART_Settings) ~= "table" then return false end
-    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    local buttons = CleanButtons(spec.buttons)
     if buttons == false then return false end
     local saved = {
         council = spec.council and true or false,
@@ -1431,10 +1381,7 @@ local function StoreSheet(spec)
     if spec.own ~= true then
         saved.receivedAt = time()
     end
-    if buttons then
-        saved.buttons = buttons
-        if transmog then saved.transmog = transmog end
-    end
+    if buttons then saved.buttons = buttons end
     if type(spec.councilList) == "table" and #spec.councilList > 0 then
         saved.councilList = spec.councilList
     end
@@ -1444,7 +1391,6 @@ local function StoreSheet(spec)
     sheet.council = saved.council
     sheet.distributor = spec.distributor
     sheet.buttons = buttons
-    sheet.transmog = transmog
     sheet.councilList = saved.councilList
     sheet.rules = saved.rules
     return true
@@ -1474,13 +1420,11 @@ local function ApplySavedSheet()
     -- An older saved name is not a writer anymore. The card never sets one.
     sheet.distributor = nil
     saved.distributor = nil
-    local buttons, transmog = CleanButtons(saved.buttons, saved.transmog)
+    local buttons = CleanButtons(saved.buttons)
     if buttons == false or buttons == nil then
         sheet.buttons = nil
-        sheet.transmog = nil
     else
         sheet.buttons = buttons
-        sheet.transmog = transmog
     end
     local councilList = SavedCouncil(saved.councilList)
     -- A saved list that keeps nobody is dropped. The switch and the
@@ -1563,13 +1507,12 @@ end
 function LC.SaveLocalSheet(spec)
     if IsInGroup() then return false end
     if type(spec) ~= "table" then return false end
-    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    local buttons = CleanButtons(spec.buttons)
     if buttons == false then return false end
     return StoreSheet({
         council = spec.council == true,
         distributor = nil,
         buttons = buttons,
-        transmog = transmog,
         rules = CleanRules(spec.rules),
         own = true,
     })
@@ -1592,7 +1535,7 @@ function LC.PublishSheet(spec)
     if not SheetFrom(UnitGUID("player")) then return false end
     local named = spec.distributor
     if named ~= nil and named ~= "" and not PlayerToken(named) then return false end
-    local buttons, transmog = CleanButtons(spec.buttons, spec.transmog)
+    local buttons = CleanButtons(spec.buttons)
     if buttons == false then return false end
     -- A received sheet is forwarded whole, including when its council list is
     -- empty. `and/or` would treat that empty list as missing and snapshot the
@@ -1608,7 +1551,6 @@ function LC.PublishSheet(spec)
         council = spec.council == true,
         distributor = PlayerToken(named),
         buttons = buttons,
-        transmog = transmog,
         councilList = councilList,
         rules = CleanRules(spec.rules),
         own = spec.own == true,
@@ -1695,7 +1637,6 @@ local function DropExpiredSheet()
     sheet.council = false
     sheet.distributor = nil
     sheet.buttons = nil
-    sheet.transmog = nil
     sheet.councilList = nil
     sheet.rules = nil
     RefreshSheetCard()
@@ -1718,13 +1659,12 @@ local function AutoSpec()
     if type(saved) ~= "table" then
         return { council = false, distributor = nil, own = true }
     end
-    local buttons, transmog = CleanButtons(saved.buttons, saved.transmog)
+    local buttons = CleanButtons(saved.buttons)
     if buttons == false then return nil end
     local spec = {
         council = saved.council == true,
         distributor = nil,
         buttons = buttons,
-        transmog = transmog,
         rules = CleanRules(saved.rules),
         own = saved.own == true,
     }
@@ -1793,7 +1733,6 @@ local function DropForeignSheet()
     sheet.council = false
     sheet.distributor = nil
     sheet.buttons = nil
-    sheet.transmog = nil
     sheet.councilList = nil
     sheet.rules = nil
     RefreshSheetCard()
@@ -1858,7 +1797,6 @@ function LC.HashWithCouncil(list)
         council = sheet.council,
         distributor = sheet.distributor,
         buttons = sheet.buttons,
-        transmog = sheet.transmog,
         councilList = council,
         rules = sheet.rules,
     })
@@ -1880,21 +1818,14 @@ end
 -- The live sheet. A missing list is the built-in one, not an empty window.
 function LC.SheetButtons()
     if type(sheet.buttons) ~= "table" then return DefaultCopy() end
-    return CopyList(sheet.buttons), sheet.transmog
-end
-
--- A sixth field is the rules number. The button and council readers below
--- read the five fields in front of it.
-local function WithoutRules(hash)
-    return hash:match("^([01]:[^:]*:[^:]*:[^:]*:[^:]*):%d+$") or hash
+    return CopyList(sheet.buttons)
 end
 
 -- The session's rules, frozen on its open event like the buttons and the
--- council. A hash without the sixth field is every rule off.
+-- council. A hash without the fifth field is every rule off.
 function LC.RulesFromHash(hash)
-    if type(hash) ~= "string" then return RulesSet(nil) end
-    local field = hash:match("^[01]:[^:]*:[^:]*:[^:]*:[^:]*:(%d+)$")
-    return RulesSet(tonumber(field))
+    local fields = FieldsOf(hash)
+    return RulesSet(fields and tonumber(fields[5]))
 end
 
 -- The live sheet's rules, for the card. A running session reads its hash.
@@ -1909,35 +1840,17 @@ end
 
 -- The open event stores this hash and nothing else about the buttons. A short
 -- hash, or none, is the built-in list. A tail that does not decode is too.
--- Five fields are flag, distributor, buttons, mark, council. Four are buttons
--- only. The council field is not a button list.
 function LC.ButtonsFromHash(hash)
-    if type(hash) ~= "string" then return DefaultCopy() end
-    hash = WithoutRules(hash)
-    local head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*)$")
-    if head then
-        if type(guid) ~= "string" then return DefaultCopy() end
-        local list, mark, ok = ButtonsOf(blob, markField)
-        if not ok or not list then return DefaultCopy() end
-        return list, mark
-    end
-    head, guid, blob, markField = hash:match("^([01]):([^:]*):([^:]*):([^:]*)$")
-    if not head or type(guid) ~= "string" or not blob then return DefaultCopy() end
-    local list = DecodeList(blob)
-    if not list then return DefaultCopy() end
-    local mark, ok = ParseMark(markField, #list)
-    if not ok then return DefaultCopy() end
-    return list, mark
+    local fields = FieldsOf(hash)
+    local list = fields and fields[3] and DecodeList(fields[3])
+    return list or DefaultCopy()
 end
 
--- Field five of the session hash. A short hash, or a blob that will not
+-- Field four of the session hash. A short hash, or a blob that will not
 -- decode, is nobody: the local rcCouncilMembers field is not a fallback.
 function LC.CouncilFromHash(hash)
-    if type(hash) ~= "string" then return {} end
-    hash = WithoutRules(hash)
-    local blob = select(5, hash:match("^([01]):([^:]*):([^:]*):([^:]*):([^:]*)$"))
-    if type(blob) ~= "string" or blob == "" then return {} end
-    return DecodeCouncil(blob) or {}
+    local fields = FieldsOf(hash)
+    return fields and DecodeCouncil(fields[4]) or {}
 end
 
 function LC.InSessionCouncil(guid, state)

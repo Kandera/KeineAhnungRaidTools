@@ -718,7 +718,6 @@ local function Metrics()
 end
 
 local function AnswerColor(index)
-    local vote = KART.LCVote
     if index == 2 then
         local r, g, b = UI():AccentColor()
         return KAUI.Lighten(r, g, b, 0.25)
@@ -726,9 +725,6 @@ local function AnswerColor(index)
     if index == 3 then return 0.35, 0.78, 0.50 end
     if index == 4 then return 0.90, 0.70, 0.20 end
     if type(index) == "number" and index >= 5 then
-        if vote and vote.TransmogIndex and vote.TransmogIndex() == index then
-            return 0.72, 0.56, 0.90
-        end
         return 0.68, 0.72, 0.78
     end
     if index == 1 then return 0.48, 0.50, 0.54 end

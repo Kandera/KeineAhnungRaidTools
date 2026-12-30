@@ -197,10 +197,11 @@ KART.InGameChangelog = {
         entries = {
             "**KART loot council as an alternative to RCLootCouncil.** The Loot tab shows KART, RC, or OFF. The raid leader prepares the sheet alone and sends it in the raid. After a boss kill in a guild raid the session opens by itself. /kart loot opens one from the raid leader's bags.",
             "**Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing. With WowUtils it shows each wish. Completed 2-sets and 4-sets stand out.",
-            "**Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning.",
+            "**Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning. Blizzard's own loot window no longer pops up while the council is on.",
             "**Council trade window.** A trade with the winner fills the Blizzard window. An item you still have to hand over stays there for four hours, also after a reload.",
             "**Council rules on the sheet.** Announce awards in raid chat, show the window to all raiders, let all raiders vote, allow several votes per item. All off by default.",
-            "**Loot settings have their own tab.** The council switch, the answer buttons, the trade reminder, and a loot history button.",
+            "**An answer can require a note.** The raid leader sets it per answer. The answer goes out once the note is written.",
+            "**Loot settings have their own page with three tabs.** Personal, council and rules, and answers. A raider without lead starts on the personal tab.",
             "**/kart council test, status, and resetpos.** A solo test session, one status line, and the council windows back in their place.",
             "**The pull button shows the countdown.** A click cancels it.",
             "**The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.",
@@ -219,6 +220,7 @@ KART.InGameChangelog = {
             "**Title size and window background are the standard again.** Old saved values no longer apply.",
             "**After sending the sheet, KART says which council names are not in the raid.** One line in the raid leader's chat.",
             "**Alone, the main window shows a dash instead of 0 without flask/food.**",
+            "**Settings are tidier.** Co-Tank has three tabs and Notes two, every choice is a menu that marks the current value, and every colour button shows its colour.",
             "**Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.",
             "**An error in the RC companion reaches the error window.** Each error once.",
             "**The loot history no longer loses rows.** An award through RCLootCouncil could delete an older row for the whole raid. Rows already lost do not come back.",
@@ -232,9 +234,10 @@ KART.InGameChangelog = {
             "**RC's council is no longer emptied while none of its names is in the group yet.**",
             "**A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**",
             "**Dragging the raidlead bar in combat no longer causes a blocked action.**",
+            "**Flexible Mythic raids count as Mythic.** The combat log starts there, and the notes move on after a kill.",
             "**Co-Tank health text stays up in combat.**",
             "**Co-Tank: \"Hide Long Duration\" is translated.**",
-            "**Thin dividers stay one solid pixel.**",
+            "**Thin dividers and borders stay one solid pixel.**",
             "**A window drag ends when the mouse button comes up.**",
             "**A long line in the changelog window wraps instead of running out of it.**",
         },
@@ -405,6 +408,7 @@ KART.InGameChangelogForever = {
             "**The taunt alert follows the Co-Tank group and instance filters.** By default it stays off outside a raid instance, and always in arenas and battlegrounds.",
             "**Title size and window background are the standard again.** Old saved values no longer apply.",
             "**Alone, the main window shows a dash instead of 0 without flask/food.**",
+            "**Settings are tidier.** Co-Tank has three tabs and Notes two, every choice is a menu that marks the current value, and every colour button shows its colour.",
             "**Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.",
             "**Auto-promote picks up a Northern Sky nickname that arrives late.**",
             "**Dragging the raidlead bar in combat no longer causes a blocked action.**",
@@ -552,27 +556,25 @@ local SEARCH_TAB_PANELS = {
 -- History) is silently skipped, which is how "only the main tabs are searchable" enforces itself.
 function KART.BuildSearchIndex()
     local index = {}
-    for _, fs in ipairs(KART.UI:GetLabels()) do
-        local text = fs:GetText()
-        -- Skip hidden labels: a FontString keeps its text after :Hide(), so a conditionally-shown one
-        -- (e.g. the co-tank fatigue checkbox, hidden on WoW Forever) would stay searchable and its result row would
-        -- scroll to and highlight an invisible, zero-content strip of the panel.
-        if text and text ~= "" and fs:IsShown() then
-            local ancestor = fs:GetParent()
-            local tabIndex
-            while ancestor and not tabIndex do
-                for _, entry in ipairs(SEARCH_TAB_PANELS) do
-                    if ancestor == KART[entry.panel] then
-                        tabIndex = entry.tabIndex
-                        break
-                    end
+    -- Skip hidden labels: a FontString keeps its text after :Hide(), so a conditionally-shown one
+    -- (e.g. the co-tank fatigue checkbox, hidden on WoW Forever) would stay searchable and its result row would
+    -- scroll to and highlight an invisible, zero-content strip of the panel.
+    -- A row number ("1.") has no letter and is no setting.
+    local function add(widget, text)
+        if not text or not text:find("%a") or not widget:IsShown() then return end
+        local ancestor = widget:GetParent()
+        while ancestor do
+            for _, entry in ipairs(SEARCH_TAB_PANELS) do
+                if ancestor == KART[entry.panel] then
+                    table.insert(index, { text = text, tabIndex = entry.tabIndex, widget = widget })
+                    return
                 end
-                ancestor = ancestor:GetParent()
             end
-            if tabIndex then
-                table.insert(index, { text = text, tabIndex = tabIndex, widget = fs })
-            end
+            ancestor = ancestor:GetParent()
         end
     end
+    for _, fs in ipairs(KART.UI:GetLabels()) do add(fs, fs:GetText()) end
+    -- A menu button carries its name on the button itself.
+    for _, btn in ipairs(KART.UI.choiceButtons or {}) do add(btn, btn.text:GetText()) end
     return index
 end

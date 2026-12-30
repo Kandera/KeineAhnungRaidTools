@@ -33,12 +33,8 @@ T.truthy(KART.CbBreakShowImages, "break pictures checkbox is on Settings")
 T.eq(KART.CbBreakShowImages:GetParent():GetParent(), KART.SettingsPanel,
     "break pictures sit on Settings, not Raidlead")
 do
-    -- Break pictures stay on Settings, under the addon-version card.
-    KART.BT.PlaceSettingsCard()
-    local _, rel = KART.BT.SettingsCard:GetPoint(1)
-    T.eq(rel, KART.AddonVersionCard, "break pictures sit under the addon-version card")
-    T.eq(KART.BT.SettingsCard:GetParent(), KART.SettingsPanel,
-        "break pictures stay on Settings")
+    T.eq(KART.CbBreakShowImages:GetParent(), KART.BtnAddonNag:GetParent(),
+        "break pictures and the version check share one card")
 end
 -- The real sheet card, on this one client. The raid sim does not load it.
 RaidSim.As(me, function()
@@ -50,17 +46,13 @@ RaidSim.As(me, function()
     KART.RC.BuildSettingsCard()
 end)
 T.truthy(KART.RC.CbPath, "the sheet controls are on the loot card")
-T.eq(KART.RC.SettingsCard:GetParent(), KART.LootPanel, "the loot card hangs on the Loot panel")
-T.eq(KART.RC.CbPath:GetParent():GetParent(), KART.LootPanel,
-    "the sheet controls hang on the Loot panel")
-T.eq(KART.RC.SettingsCard:GetParent() == KART.SettingsPanel, false,
-    "Settings no longer holds the loot card")
-local cardPoint, cardRel, cardRelPoint, cardX, cardY = KART.RC.SettingsCard:GetPoint(1)
-T.eq(cardPoint, "TOPLEFT", "the loot card anchors from its top left")
-T.eq(cardRel, KART.LootPanel, "the loot card anchors on the Loot panel")
-T.eq(cardRelPoint, "TOPLEFT", "the loot card anchors to the Loot panel's top left")
-T.eq(cardX, 20, "the loot card is 20px from the left")
-T.eq(cardY, -12, "the loot card is 12px from the top")
+T.eq(KART.RC.HeadCard:GetParent(), KART.LootPanel, "the loot page hangs on the Loot panel")
+local cardPoint, cardRel, cardRelPoint, cardX, cardY = KART.RC.HeadCard:GetPoint(1)
+T.eq(cardPoint, "TOPLEFT", "the loot page anchors from its top left")
+T.eq(cardRel, KART.LootPanel, "the loot page anchors on the Loot panel")
+T.eq(cardRelPoint, "TOPLEFT", "the loot page anchors to the Loot panel's top left")
+T.eq(cardX, 20, "the loot page is 20px from the left")
+T.eq(cardY, -12, "the loot page is 12px from the top")
 T.truthy(KART.SldCtSwapDuration, "Taunt Swap duration lives on the Co-Tank tab")
 T.truthy(KART.SldCtAlertFontSize, "Taunt Alert icon size lives on the Co-Tank tab")
 T.truthy(KART.CbCtAlertHideOwn, "Taunt Alert hide-own lives on the Co-Tank tab")
@@ -133,6 +125,23 @@ do
     T.eq(KART.CurrentTab, 7, "the Notes tab is ShowTab index 7")
     T.truthy(KART.NotesPanel and KART.NotesPanel:IsShown(), "and shows the Notes panel")
     T.eq(KART.CoTankPanel:IsShown(), false, "not stacked on Co-Tank")
+    local notes = KART.SubTabs[7]
+    As(function() notes.Reveal(KART.CbWuModule) end)
+    T.eq(notes.current, 2, "a search hit on the switches opens the setup tab")
+    As(function() notes.Reveal(KART.NT.shareCard) end)
+    T.eq(notes.current, 1, "a hit on the share card opens the raid tab")
+    local wasShown = KART.MainFrame:IsShown()
+    As(function() KART.MainFrame:Show() end)
+    for start, enabled in pairs({ true, false }) do
+        As(function()
+            KART.ShowTab(6)
+            notes.current = nil
+            me.env.KART_Settings.ntModuleEnabled = enabled
+            KART.ShowTab(7)
+        end)
+        T.eq(notes.current, start, "the first open: raid tab with the module, switches without")
+    end
+    As(function() KART.MainFrame:SetShown(wasShown) end)
 
     -- Exactly one content panel visible at a time. Two showing at once is the shape of every
     -- "settings are drawn over the loot council tab" report.
@@ -182,9 +191,9 @@ do
             KART.UI:ApplyStyle({
                 font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size,
             })
-            KART.RC.LayoutSettingsCard()
+            KART.RC.LayoutLootPage()
         end)
-        local breakBottom = bottom(KART.BT.SettingsCard)
+        local breakBottom = bottom(KART.SettingsRaidCard)
         local h = child:GetHeight()
         T.eq(h, math.max(breakBottom + 24, scroll:GetHeight()),
             "the settings scroll is the break card plus its tail, with no loot-card share, at content size " .. size)
@@ -194,20 +203,20 @@ do
     local h20 = fit(20)
     local col = KART.SettingsColorCard
     local oldCol = col:GetHeight()
-    col:SetHeight(oldCol + 40)
+    local bottom20 = bottom(KART.SettingsRaidCard) + 24
+    col:SetHeight(oldCol + 400)
     As(function() KART.UpdateScrollRange() end)
-    T.eq(child:GetHeight(), h20 + 40, "the settings scroll uses the colour card's measured height")
+    T.eq(child:GetHeight(), bottom20 + 400, "the settings scroll uses the colour card's measured height")
     col:SetHeight(oldCol)
     As(function() KART.UpdateScrollRange() end)
-    local rcCard = KART.RC.SettingsCard
-    local oldRc = rcCard:GetHeight()
-    rcCard:SetHeight(oldRc + 210)
+    local oldPage = KART.RC.lootPageHeight
+    KART.RC.lootPageHeight = oldPage + 2000
     As(function()
         KART.ShowTab(4)
         KART.UpdateScrollRange()
     end)
-    T.eq(child:GetHeight(), h20, "a taller loot card does not stretch the settings scroll")
-    rcCard:SetHeight(oldRc)
+    T.eq(child:GetHeight(), h20, "a taller loot page does not stretch the settings scroll")
+    KART.RC.lootPageHeight = oldPage
     As(function() KART.UpdateScrollRange() end)
     As(function()
         KART.UI:ApplyStyle({
@@ -216,53 +225,23 @@ do
     end)
 end
 
--- Loot scroll: the council card has to stay inside the child at both font sizes.
+-- Loot scroll: it follows the open tab, the reason line, and the status line. That nothing is cut
+-- off is measured in test_settings_layout.lua.
 do
-    local scroll = _G.KART_ContentScrollFrame
-    local child = scroll and scroll:GetScrollChild()
-    local function fit(size, previous)
-        As(function()
-            KART.ShowTab(5)
-            KART.UI:ApplyStyle({
-                font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size,
-            })
-            KART.RC.LayoutSettingsCard()
-        end)
-        local cardH = KART.RC.SettingsCard:GetHeight()
-        local h = child:GetHeight()
-        T.eq(h >= 12 + cardH, true,
-            "the loot card sits inside the loot scroll at content size " .. size)
-        if previous then
-            T.eq(h > previous, true, "a larger content font grows the loot scroll")
-        end
-        return h
-    end
-    local h13 = fit(13)
-    T.eq(KART.RC.PathReason:GetText(), KART.L.LC_REASON_SEND,
-        "the raid lead sees the send line")
-    local withReason = KART.RC.SettingsCard:GetHeight()
-    KART.RC.PathReason:SetText("")
-    As(function() KART.RC.LayoutSettingsCard() end)
-    T.eq(withReason > KART.RC.SettingsCard:GetHeight(), true,
-        "the reason line adds to the loot card")
-    As(function() KART.RC.RefreshSheetEnablement() end)
-    T.eq(child:GetHeight() >= 12 + KART.RC.SettingsCard:GetHeight(), true,
-        "the loot scroll includes the reason line")
-    local beforeNotice = KART.RC.SettingsCard:GetHeight()
-    KART.RC.SheetNotice:SetText(KART.L.LC_SHEET_SENT)
-    As(function() KART.RC.LayoutSettingsCard() end)
-    T.eq(KART.RC.SettingsCard:GetHeight() > beforeNotice, true,
-        "the sheet notice adds to the loot card")
-    T.eq(child:GetHeight() >= 12 + KART.RC.SettingsCard:GetHeight(), true,
-        "the loot scroll includes the sheet notice")
-    KART.RC.SheetNotice:SetText("")
-    As(function() KART.RC.LayoutSettingsCard() end)
-    fit(20, h13)
-    As(function()
-        KART.UI:ApplyStyle({
-            font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = 12,
-        })
-    end)
+    local RC = KART.RC
+    local child = _G.KART_ContentScrollFrame:GetScrollChild()
+    As(function() KART.ShowTab(5) end)
+    T.eq(RC.PathReason:GetText(), KART.L.LC_REASON_SEND, "the raid lead sees the send line")
+    T.eq(RC.lootTab, 2, "the raid lead lands on council and rules")
+    As(function() RC.ShowLootTab(1) end)
+    local personal = RC.lootPageHeight
+    As(function() RC.ShowLootTab(2) end)
+    T.truthy(RC.lootPageHeight > personal, "the council tab is longer than the personal one")
+    RC.lootPageHeight = 2000
+    As(function() KART.UpdateScrollRange() end)
+    T.eq(child:GetHeight(), 2000, "the loot scroll takes the page's height")
+    As(function() RC.LayoutLootPage() end)
+    T.truthy(child:GetHeight() < 2000, "a new layout gives it back")
 end
 
 -- Loot chip: KART, RC, or OFF, including after a sheet changes the flag.
@@ -481,6 +460,7 @@ do
             return origMove(...)
         end
         -- The row has to be on screen, or Hide runs no OnHide.
+        KART.SubTabs[7].Show(1)
         local shown = {}
         local p = src:GetParent()
         while p do
@@ -684,10 +664,41 @@ do
         if e.tabIndex == 5 then lootHit = e break end
     end
     T.truthy(lootHit, "a loot option is in the search index")
+    for _, e in ipairs(index) do
+        T.truthy(e.text:find("%a"), "a bare row number is no search result: " .. e.text)
+    end
     if lootHit then
         As(function() KART.ShowTab(4) end)
         As(function() KART.JumpToSearchResult(lootHit) end)
         T.eq(KART.CurrentTab, 5, "a loot search hit switches to the Loot tab")
+        local RC = KART.RC
+        for tab, label in ipairs({ RC.CbAutoPass.text, RC.RulesLabel, RC.NoteLabel }) do
+            local hit
+            for _, e in ipairs(index) do if e.widget == label then hit = e end end
+            T.truthy(hit, "the label of loot tab " .. tab .. " is searchable")
+            As(function()
+                RC.ShowLootTab(tab % 3 + 1)
+                KART.JumpToSearchResult(hit)
+            end)
+            T.eq(RC.lootTab, tab, "the hit opens loot tab " .. tab)
+        end
+        -- The Co-Tank page has tabs too, and a menu is found by its name.
+        for tab, widget in ipairs({ KART.CbCtLock.text, KART.CbCtTauntButton.text, KART.BtnCtSwapFont }) do
+            local hit
+            for _, e in ipairs(index) do if e.widget == widget then hit = e end end
+            T.truthy(hit, "Co-Tank tab " .. tab .. " is searchable")
+            As(function()
+                KART.SubTabs[6].Show(tab % 3 + 1)
+                KART.JumpToSearchResult(hit)
+            end)
+            T.eq(KART.CurrentTab, 6, "the hit opens the Co-Tank page")
+            T.eq(KART.SubTabs[6].current, tab, "and its tab " .. tab)
+        end
+        As(function()
+            RC.ShowLootTab(1)
+            KART.JumpToSearchResult({ tabIndex = 5, widget = RC.PathReason })
+        end)
+        T.eq(RC.lootTab, 2, "a hit in the shared line leaves the personal tab")
     end
 end
 
@@ -719,7 +730,7 @@ do
     T.truthy(As(function() return KARTTEST.ClickMenu("raid") end), "picking one loads it")
     T.eq(me.env.KART_Settings.pullTimerDuration, 42, "the settings it stored are in force")
     T.eq(me.env.KART_Settings.activeProfile, "raid", "and it is recorded as the active one")
-    T.eq(KART.BtnProfile.text:GetText(), KART.L.PROFILE_LABEL_PREFIX .. "raid",
+    T.eq(KART.BtnProfile.text:GetText(), KART.L.LABEL_PROFILE .. ": raid",
         "with the button naming it rather than still saying none")
 end
 
@@ -744,7 +755,7 @@ do
     T.truthy(#labels > 0, "the font menu is never empty")
     T.truthy(As(function() return KARTTEST.ClickMenu(labels[1]) end), "and its entries are clickable")
     T.eq(me.env.KART_Settings.fontName, labels[1], "picking one stores it")
-    T.eq(KART.BtnFont.text:GetText(), KART.L.BTN_FONT_PREFIX .. labels[1],
+    T.eq(KART.BtnFont.text:GetText(), KART.L.LABEL_FONT .. ": " .. labels[1],
         "and the button says which font is in use")
 end
 
@@ -766,8 +777,8 @@ do
     T.eq(KART.BtnNotes.chip:GetText(), "OFF", "notes chip reflects ntModuleEnabled")
     T.is_nil(KART.BtnSettings.chip, "settings tab has no chip")
     T.truthy(KART.CbWuModule, "the Invite checkbox exists")
-    T.eq(KART.CbWuModule:GetParent():GetParent(), KART.NotesPanel,
-        "and sits on the Notes panel")
+    T.eq(KART.CbWuModule:GetParent():GetParent():GetParent(), KART.NotesPanel,
+        "and sits on a tab of the Notes panel")
 end
 
 -- Invite channel chips are built at SettingsUI file load, before Core.lua's ADDON_LOADED

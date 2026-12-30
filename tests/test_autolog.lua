@@ -47,6 +47,18 @@ do
         "with advanced logging on, without which the upload is unusable")
 end
 
+-- 233 is the flexible Mythic raid (15 to 25 players). It follows the Mythic switch.
+do
+    Settings({ autoLogRaidMythic = true })
+    Where("raid", 233, "Mythic")
+    KARTTEST.logging = false
+    T.eq(Evaluate(), true, "a flexible mythic raid starts the log when Mythic is on")
+
+    Settings({ autoLogRaidMythic = false, autoLogRaidHeroic = true })
+    KARTTEST.logging = false
+    T.eq(Evaluate(), false, "and not when only Heroic is on")
+end
+
 do
     Settings({ autoLogRaidMythic = false, autoLogRaidHeroic = true })
     Where("raid", 16, "Mythic")

@@ -719,6 +719,25 @@ local function BindHistory(on)
     end
 end
 
+-- Blizzard's loot window opens by itself on this event and covers the council
+-- windows (Blizzard_FrameXML/Mainline/LootHistory.lua:364). While the council is
+-- on it does not open by itself. An event another addon already took
+-- is left alone and not handed back.
+local AUTO_OPEN = "LOOT_HISTORY_GO_TO_ENCOUNTER"
+local tookAutoOpen = false
+
+local function HoldBlizzardWindow(on)
+    local window = GroupLootHistoryFrame
+    if not window then return end
+    if on and window:IsEventRegistered(AUTO_OPEN) then
+        window:UnregisterEvent(AUTO_OPEN)
+        tookAutoOpen = true
+    elseif not on and tookAutoOpen then
+        window:RegisterEvent(AUTO_OPEN)
+        tookAutoOpen = false
+    end
+end
+
 function LCLoot.Bind(on)
     for i = 1, #LOOT_EVENTS do
         if on then
@@ -728,6 +747,7 @@ function LCLoot.Bind(on)
         end
     end
     BindHistory(on)
+    HoldBlizzardWindow(on)
 end
 
 local function Prune()

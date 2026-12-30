@@ -648,7 +648,7 @@ end
 
 -- The path checkbox must not write kartCouncilActive. The helper stores the
 -- click on this table; PublishAsDistributor is the setter.
-local sheetDraft = { path = false, mark = true }
+local sheetDraft = { path = false }
 -- The four council rules, in card order. Each one is a bit of the sheet's
 -- rules number (LC.RulesNumber). Off is the council as it ran before them.
 local RULE_ROWS = {
@@ -657,7 +657,14 @@ local RULE_ROWS = {
     { key = "allVote", name = "KART_LCRuleAllVote", label = "LC_SET_ALLVOTE", tip = "LC_DESC_ALLVOTE" },
     { key = "multiVote", name = "KART_LCRuleMultiVote", label = "LC_SET_MULTIVOTE", tip = "LC_DESC_MULTIVOTE" },
 }
+-- Personal, council and rules, answers.
+local TAB_KEYS = { "LC_TAB_PERSONAL", "LC_TAB_COUNCIL", "LC_TAB_ANSWERS" }
+local TAB_PERSONAL, TAB_COUNCIL = 1, 2
+local lootTabs -- KART.UI:CreateTabs, once the page is built
+local MAX_ANSWERS = 6
+local CARD_WIDTH = 500
 local SHEET_WIDTH = 460
+local CARD_GAP = 8
 -- SetText fires OnTextChanged. The sheet echo repaints the boxes after a
 -- save, and that repaint is not a change the player made.
 local paintingBoxes = false
@@ -672,9 +679,9 @@ local function SetUsable(widget, on)
     if widget.SetAlpha then widget:SetAlpha(on and 1 or 0.45) end
 end
 
-local function ShownDefault(texts, markOn)
+local function ShownDefault(texts)
     local LC = KART.LC
-    if not LC or not markOn or #texts ~= LC.DefaultButtonCount() then return false end
+    if not LC or #texts ~= LC.DefaultButtonCount() then return false end
     local L = KART.L or {}
     for i = 1, #texts do
         local english = LC.DefaultButtonText(i)
@@ -694,12 +701,12 @@ local function HasControl(text)
     return false
 end
 
--- nil buttons means the built-in list. The fourth value names the fault:
--- "gap", "empty", or "char". false in the third means the boxes do not parse.
+-- nil buttons means the built-in list. The third value names the fault:
+-- "gap", "empty", or "char". false in the second means the boxes do not parse.
 function RC.ReadButtonDraft()
     local boxes = RC.ButtonBoxes
     local LC = KART.LC
-    if not boxes or not LC then return nil, nil, false end
+    if not boxes or not LC then return nil, false end
     local texts = {}
     local gap = false
     for i = 1, #boxes do
@@ -707,22 +714,16 @@ function RC.ReadButtonDraft()
         if text == "" then
             gap = true
         elseif gap then
-            return nil, nil, false, "gap"
+            return nil, false, "gap"
         elseif HasControl(text) then
-            return nil, nil, false, "char"
+            return nil, false, "char"
         else
             texts[#texts + 1] = text
         end
     end
-    if #texts < 1 then return nil, nil, false, "empty" end
-    local markOn = RC.CbTransmog and RC.CbTransmog:GetChecked()
-    if ShownDefault(texts, markOn) then return nil, nil, true end
-    if ShownDefault(texts, true) then
-        local copy = {}
-        for i = 1, LC.DefaultButtonCount() do copy[i] = LC.DefaultButtonText(i) end
-        return copy, nil, true
-    end
-    return texts, markOn and #texts or nil, true
+    if #texts < 1 then return nil, false, "empty" end
+    if ShownDefault(texts) then return nil, true end
+    return texts, true
 end
 
 -- The ticked boxes, not sheetDraft: a repaint sets the boxes without a click.
@@ -735,6 +736,11 @@ function RC.ReadRulesDraft()
         local key = RULE_ROWS[i].key
         set[key] = boxes[key] and boxes[key]:GetChecked() and true or false
     end
+    -- A switch beside an empty box has no answer to ask a note for.
+    for i = 1, MAX_ANSWERS do
+        local filled = KAUtil.TrimString(RC.ButtonBoxes[i]:GetText() or "") ~= ""
+        set["note" .. i] = filled and RC.NoteBoxes[i]:GetChecked() and true or false
+    end
     return LC.RulesNumber(set)
 end
 
@@ -743,13 +749,12 @@ end
 function RC.PublishSheetDraft(councilOn)
     local LC = KART.LC
     if not LC then return false, "right" end
-    local buttons, transmog, ok, fault = RC.ReadButtonDraft()
+    local buttons, ok, fault = RC.ReadButtonDraft()
     if not ok then return false, fault end
     local spec = {
         council = councilOn and true or false,
         distributor = nil,
         buttons = buttons,
-        transmog = transmog,
         rules = RC.ReadRulesDraft(),
         own = true,
     }
@@ -770,17 +775,20 @@ local function FitSheetButton(btn)
     end
 end
 
-local function PaintRuleLabels(L, paint)
-    if RC.RuleBoxes then
-        for i = 1, #RULE_ROWS do
-            local row = RULE_ROWS[i]
-            paint(RC.RuleBoxes[row.key], L[row.label], L[row.tip])
-        end
+local function PaintTabLabels(L, paint)
+    for i = 1, #RULE_ROWS do
+        local row = RULE_ROWS[i]
+        paint(RC.RuleBoxes[row.key], L[row.label], L[row.tip])
     end
-    if RC.RulesLabel then RC.RulesLabel:SetText(L.LC_SET_RULES or "") end
+    for i = 1, MAX_ANSWERS do paint(RC.NoteBoxes[i], L.LC_SET_NOTE, L.LC_DESC_NOTE) end
+    RC.RulesLabel:SetText(L.LC_SET_RULES or "")
+    RC.NoteLabel:SetText(L.LC_SET_NOTE or "")
+    RC.ButtonLabel:SetText(L.LC_SET_BUTTONS or "")
+    RC.PersonalLabel:SetText(L.LC_SET_PERSONAL or "")
 end
 
 function RC.RefreshSheetLabels()
+    if not RC.CbPath then return end
     local L = KART.L or {}
     local function paint(widget, text, tip)
         if not widget then return end
@@ -798,8 +806,7 @@ function RC.RefreshSheetLabels()
     end
     paint(RC.CbAutoPass, L.LC_SET_AUTOPASS, passTip)
     paint(RC.CbAutoSend, L.LC_SET_AUTOSEND, L.LC_DESC_AUTOSEND)
-    paint(RC.CbTransmog, L.LC_SET_TRANSMOG, L.LC_DESC_TRANSMOG)
-    PaintRuleLabels(L, paint)
+    PaintTabLabels(L, paint)
     local sendLabel, sendTip = L.LC_BTN_RESEND, L.LC_DESC_RESEND
     -- IsInGroup is Wiki.lua:7267. Alone the button stores. In a group it sends.
     if not IsInGroup() then
@@ -811,15 +818,11 @@ function RC.RefreshSheetLabels()
         local text = L[RC.SheetNotice.noticeKey]
         if type(text) == "string" then RC.SheetNotice:SetText(text) end
     end
-    if RC.CouncilHint then RC.CouncilHint:SetText(L.LC_HINT_COUNCIL or "") end
-    if RC.PathExplain then RC.PathExplain:SetText(L.LC_DESC_PATH or "") end
-    if RC.ButtonLabel then RC.ButtonLabel:SetText(L.LC_SET_BUTTONS or "") end
-    if RC.AutoPassLead then
-        local leadNote = ""
-        if UnitIsGroupLeader("player") then leadNote = L.LC_AUTOPASS_LEAD or "" end
-        RC.AutoPassLead:SetText(leadNote)
-    end
     paint(RC.BtnHistory, L.LC_BTN_LOOT_HISTORY, L.LC_DESC_HISTORY)
+    paint(RC.CbShowNickNames, L.RC_SET_SHOW_NICKNAMES, L.RC_DESC_SHOW_NICKNAMES)
+    paint(RC.CbShowOwedReminder, L.RC_SET_OWED_REMINDER, L.RC_DESC_OWED_REMINDER)
+    paint(RC.BtnSyncCouncil, L.RC_BTN_SYNC_COUNCIL, L.RC_DESC_SYNC_COUNCIL)
+    RC.CouncilLabel:SetText(L.RC_SET_COUNCIL or "")
     FitSheetButton(RC.BtnResend)
     FitSheetButton(RC.BtnHistory)
 end
@@ -837,13 +840,11 @@ function RC.FillButtonBoxes()
         for i = LC.DefaultButtonCount() + 1, #RC.ButtonBoxes do
             RC.ButtonBoxes[i]:SetText("")
         end
-        if RC.CbTransmog then RC.CbTransmog:SetChecked(true) end
     else
-        local list, mark = LC.SheetButtons()
+        local list = LC.SheetButtons()
         for i = 1, #RC.ButtonBoxes do
             RC.ButtonBoxes[i]:SetText((list and list[i]) or "")
         end
-        if RC.CbTransmog then RC.CbTransmog:SetChecked(mark ~= nil) end
     end
     paintingBoxes = false
 end
@@ -886,22 +887,25 @@ local function PathChecked()
     return LiveCouncil()
 end
 
--- Solo, or the raid lead. Personal checkboxes stay on either way.
--- IsInGroup is Wiki.lua:7267.
+-- Solo, or the raid lead. IsInGroup is Wiki.lua:7267.
+local function MayEditCard()
+    local LC = KART.LC
+    return not IsInGroup() or (LC and LC.MayEditSheet and LC.MayEditSheet()) or false
+end
+
+-- Personal checkboxes stay on either way.
 function RC.RefreshSheetEnablement()
     if not RC.CbPath then return end
-    local LC = KART.LC
-    local may = not IsInGroup() or (LC and LC.MayEditSheet and LC.MayEditSheet()) or false
+    local may = MayEditCard()
     -- A locked card shows the live path. A solo draft must not stay ticked.
     if not may then RC.CbPath:SetChecked(PathChecked()) end
     SetUsable(RC.CbPath, may)
-    if RC.ButtonBoxes then
-        for i = 1, #RC.ButtonBoxes do SetUsable(RC.ButtonBoxes[i], may) end
+    for i = 1, MAX_ANSWERS do
+        SetUsable(RC.ButtonBoxes[i], may)
+        SetUsable(RC.NoteBoxes[i], may)
     end
-    SetUsable(RC.CbTransmog, may)
-    if RC.RuleBoxes then
-        for i = 1, #RULE_ROWS do SetUsable(RC.RuleBoxes[RULE_ROWS[i].key], may) end
-    end
+    for i = 1, #RULE_ROWS do SetUsable(RC.RuleBoxes[RULE_ROWS[i].key], may) end
+    for i = TAB_COUNCIL, #TAB_KEYS do RC.LootTabs[i].lock:SetShown(not may) end
     SetUsable(RC.BtnResend, may)
     SetUsable(RC.CouncilMembersEditBox, may)
     SetUsable(RC.CbAutoPass, true)
@@ -909,7 +913,20 @@ function RC.RefreshSheetEnablement()
     if RC.RefreshSheetReason then RC.RefreshSheetReason() end
 end
 
+-- Under the personal switches: the path this client runs, and who sets the rest.
+local function PaintActiveLine()
+    local L = KART.L or {}
+    local text = string.format(L.LC_ACTIVE_PATH or "%s", ActivePathWord(L))
+    if not MayEditCard() then
+        local LC = KART.LC
+        local name = LC and LC.LeaderName and LC.LeaderName() or ""
+        text = text .. " " .. string.format(L.LC_ACTIVE_LEAD or "%s", name)
+    end
+    RC.ActiveLine:SetText(text)
+end
+
 function RC.RefreshSheetReason()
+    if RC.ActiveLine then PaintActiveLine() end
     local line = RC.PathReason
     if line then
         local L = KART.L or {}
@@ -936,7 +953,7 @@ function RC.RefreshSheetReason()
         line:SetText(text or "")
     end
     if RC.RefreshSheetLabels then RC.RefreshSheetLabels() end
-    if RC.LayoutSettingsCard then RC.LayoutSettingsCard() end
+    RC.LayoutLootPage()
     if KART.RefreshLootChip then KART.RefreshLootChip() end
 end
 
@@ -951,6 +968,11 @@ function RC.FillRuleBoxes()
         local on = set[key] == true
         sheetDraft[key] = on
         RC.RuleBoxes[key]:SetChecked(on)
+    end
+    for i = 1, MAX_ANSWERS do
+        local on = set["note" .. i] == true
+        sheetDraft["note" .. i] = on
+        RC.NoteBoxes[i]:SetChecked(on)
     end
 end
 
@@ -969,69 +991,168 @@ function RC.RefreshSheetControls()
 end
 
 -- FontString:GetStringHeight is FontString.lua:111. A style pass changes the
--- font, so the card measures again instead of keeping the build-time offsets.
-function RC.LayoutSettingsCard()
-    local card = RC.SettingsCard
-    if not card then return end
-    local y = 16
-    local function textH(fs)
-        local h = fs and fs.GetStringHeight and fs:GetStringHeight()
-        if type(h) ~= "number" or h < 1 then h = 12 end
-        return h
+-- font, so the page measures again instead of keeping the build-time offsets.
+local function TextHeight(fs)
+    local h = fs:GetStringHeight()
+    if type(h) ~= "number" or h < 1 then return 12 end
+    return h
+end
+
+-- A running offset inside one card. The placers move it on.
+local function StartCard(card)
+    return { card = card, y = 10 }
+end
+
+local function PlaceAt(at, widget, x, y)
+    widget:ClearAllPoints()
+    widget:SetPoint("TOPLEFT", at.card, "TOPLEFT", x, -y)
+end
+
+local function PlaceLabel(at, fs)
+    fs:SetWidth(SHEET_WIDTH)
+    PlaceAt(at, fs, 20, at.y)
+    at.y = at.y + TextHeight(fs) + 8
+end
+
+local function PlaceCheck(at, cb)
+    cb.text:SetWidth(SHEET_WIDTH - 42)
+    -- The label is centered on the 16px pill, so a wrapped one also grows upward.
+    local over = math.max(0, (TextHeight(cb.text) - 16) / 2)
+    PlaceAt(at, cb, 20, at.y + over)
+    at.y = at.y + 16 + 2 * over + 8
+end
+
+-- Closes the card and puts it on its panel. Returns the offset under it.
+local function EndCard(at, y)
+    at.card:SetSize(CARD_WIDTH, at.y + 4)
+    at.card:ClearAllPoints()
+    at.card:SetPoint("TOPLEFT", at.card:GetParent(), "TOPLEFT", 20, -y)
+    return y + at.y + 4 + CARD_GAP
+end
+
+-- A button on one side, a text that may wrap on the other. The taller one sets the height.
+local function LayoutPair(card, btn, fs, btnSide, y)
+    local textWidth = SHEET_WIDTH - btn:GetWidth() - 12
+    fs:SetWidth(textWidth)
+    local h = math.max(btn:GetHeight(), fs:GetText() ~= "" and TextHeight(fs) or 0)
+    local at = { card = card, y = h + 12 }
+    local textX = btnSide == "LEFT" and 20 + SHEET_WIDTH - textWidth or 20
+    local btnX = btnSide == "LEFT" and 20 or 20 + SHEET_WIDTH - btn:GetWidth()
+    PlaceAt(at, fs, textX, 8 + (h - TextHeight(fs)) / 2)
+    PlaceAt(at, btn, btnX, 8 + (h - btn:GetHeight()) / 2)
+    return EndCard(at, y)
+end
+
+local function LayoutPersonal(y)
+    local at = StartCard(RC.PersonalCard)
+    PlaceLabel(at, RC.PersonalLabel)
+    PlaceCheck(at, RC.CbAutoPass)
+    PlaceCheck(at, RC.CbShowOwedReminder)
+    PlaceCheck(at, RC.CbShowNickNames)
+    PlaceLabel(at, RC.ActiveLine)
+    return EndCard(at, y)
+end
+
+-- Why this can be sent, or who can change it. Amber while the page is locked.
+local function LayoutReason(y)
+    local bar, line = RC.ReasonBar, RC.PathReason
+    local r, g, b = KART.UI:AccentColor()
+    if not MayEditCard() then r, g, b = unpack(KART.WARNING) end
+    bar.fill:SetColorTexture(r, g, b, 0.12)
+    bar.edge:SetColorTexture(r, g, b, 1)
+    line:SetWidth(CARD_WIDTH - 24)
+    local h = TextHeight(line) + 8
+    bar:SetSize(CARD_WIDTH, h)
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", KART.LootPanel, "TOPLEFT", 20, -y)
+    return y + h + CARD_GAP
+end
+
+local function LayoutCouncil(y)
+    local at = StartCard(RC.CouncilCard)
+    PlaceCheck(at, RC.CbPath)
+    PlaceCheck(at, RC.CbAutoSend)
+    PlaceLabel(at, RC.CouncilLabel)
+    PlaceAt(at, RC.CouncilMembersEditBox, 20, at.y - 2)
+    at.y = at.y + 26 + 6
+    y = EndCard(at, y)
+    at = StartCard(RC.RulesCard)
+    PlaceLabel(at, RC.RulesLabel)
+    for i = 1, #RULE_ROWS do PlaceCheck(at, RC.RuleBoxes[RULE_ROWS[i].key]) end
+    return EndCard(at, y)
+end
+
+-- Number, text box, switch. The switch stands in the middle of its column.
+local NOTE_COLUMN = 104
+local function LayoutAnswers(y)
+    local at = StartCard(RC.AnswersCard)
+    local left = SHEET_WIDTH - NOTE_COLUMN - 12
+    RC.ButtonLabel:SetWidth(left)
+    RC.NoteLabel:SetWidth(NOTE_COLUMN)
+    PlaceAt(at, RC.ButtonLabel, 20, at.y)
+    PlaceAt(at, RC.NoteLabel, 20 + left + 12, at.y)
+    at.y = at.y + math.max(TextHeight(RC.ButtonLabel), TextHeight(RC.NoteLabel)) + 8
+    for i = 1, MAX_ANSWERS do
+        local number, box, note = RC.AnswerNumbers[i], RC.ButtonBoxes[i], RC.NoteBoxes[i]
+        PlaceAt(at, number, 20, at.y + (26 - TextHeight(number)) / 2)
+        PlaceAt(at, box, 42, at.y)
+        box:SetSize(left - 22, 26)
+        PlaceAt(at, note, 20 + left + 12 + (NOTE_COLUMN - 34) / 2, at.y + 5)
+        at.y = at.y + 26 + 6
     end
-    local function place(widget, h, x)
-        widget:ClearAllPoints()
-        widget:SetPoint("TOPLEFT", card, "TOPLEFT", x or 20, -y)
-        y = y + h + 8
+    return EndCard(at, y)
+end
+
+-- Only the open tab is laid out: a hidden text may answer an old height.
+function RC.LayoutLootPage()
+    if not RC.CbPath then return end
+    local tab = RC.lootTab
+    local y = LayoutPair(RC.HeadCard, RC.BtnHistory, RC.StatusLabel, "RIGHT", 12)
+    lootTabs.PlaceAt(y)
+    y = y + 26 + CARD_GAP
+    if tab == TAB_PERSONAL then
+        y = LayoutPersonal(y)
+    else
+        y = LayoutReason(y)
+        y = tab == TAB_COUNCIL and LayoutCouncil(y) or LayoutAnswers(y)
+        y = LayoutPair(RC.SendCard, RC.BtnResend, RC.SheetNotice, "LEFT", y)
     end
-    local function placeCheck(cb)
-        if not cb then return end
-        cb.text:SetWidth(SHEET_WIDTH - 42)
-        cb.text:SetJustifyH("LEFT")
-        -- The label is centered on the 16px pill, so a wrapped one also grows upward.
-        local over = math.max(0, (textH(cb.text) - 16) / 2)
-        y = y + over
-        place(cb, 16 + over)
-    end
-    local function placeLabel(fs)
-        if not fs then return end
-        local text = fs.GetText and fs:GetText() or ""
-        if text == "" then
-            fs:Hide()
-            return
-        end
-        fs:Show()
-        fs:SetWidth(SHEET_WIDTH)
-        place(fs, textH(fs))
-    end
-    placeLabel(RC.StatusLabel)
-    if RC.BtnHistory then place(RC.BtnHistory, 28) end
-    placeCheck(RC.CbShowNickNames)
-    placeCheck(RC.CbShowOwedReminder)
-    placeCheck(RC.CbPath)
-    placeLabel(RC.PathReason)
-    placeLabel(RC.PathExplain)
-    placeCheck(RC.CbAutoPass)
-    placeLabel(RC.AutoPassLead)
-    placeCheck(RC.CbAutoSend)
-    placeLabel(RC.CouncilLabel)
-    if RC.CouncilMembersEditBox then
-        place(RC.CouncilMembersEditBox, 28)
-    end
-    placeLabel(RC.CouncilHint)
-    placeLabel(RC.ButtonLabel)
-    if RC.ButtonBoxes then
-        for i = 1, #RC.ButtonBoxes do place(RC.ButtonBoxes[i], 28) end
-    end
-    placeCheck(RC.CbTransmog)
-    placeLabel(RC.RulesLabel)
-    if RC.RuleBoxes then
-        for i = 1, #RULE_ROWS do placeCheck(RC.RuleBoxes[RULE_ROWS[i].key]) end
-    end
-    if RC.BtnResend then place(RC.BtnResend, 28) end
-    placeLabel(RC.SheetNotice)
-    card:SetSize(500, y + 12)
+    RC.lootPageHeight = y
     if KART.UpdateScrollRange then KART.UpdateScrollRange() end
+end
+
+local function ShowTabCards(tab)
+    RC.lootTab = tab
+    RC.ReasonBar:SetShown(tab ~= TAB_PERSONAL)
+    RC.SendCard:SetShown(tab ~= TAB_PERSONAL)
+    -- The shadow follows the card's OnHide, which a card hidden under a closed page never gets.
+    RC.SendCard.shadow:SetShown(tab ~= TAB_PERSONAL)
+    RC.LayoutLootPage()
+end
+
+function RC.ShowLootTab(tab) lootTabs.Show(tab) end
+
+-- The lead, and anyone alone, starts on the council tab, a raider on the
+-- personal one. After that the page opens where it was left, until the right
+-- to edit changes. An open page never switches by itself.
+function RC.OpenLootPage()
+    local may = MayEditCard()
+    local tab = RC.lootTab
+    if not tab or RC.lootTabFor ~= may then tab = may and TAB_COUNCIL or TAB_PERSONAL end
+    RC.lootTabFor = may
+    RC.ShowLootTab(tab)
+end
+
+-- The settings search jumps to a label that may stand on a closed tab.
+function RC.RevealOnLootPage(widget)
+    if not lootTabs or lootTabs.Reveal(widget) then return end
+    local frame = widget
+    while frame do
+        if (frame == RC.SendCard or frame == RC.ReasonBar) and RC.lootTab == TAB_PERSONAL then
+            return RC.ShowLootTab(TAB_COUNCIL)
+        end
+        frame = frame:GetParent()
+    end
 end
 
 -- FontString:SetTextColor is FontString.lua:229. Green matches the chat
@@ -1045,7 +1166,7 @@ local function ShowSheetNotice(key, r, g, b)
     line.noticeKey = key
     line:SetText(text)
     if line.SetTextColor then line:SetTextColor(r, g, b) end
-    if RC.LayoutSettingsCard then RC.LayoutSettingsCard() end
+    RC.LayoutLootPage()
 end
 
 function RC.ClearSheetNotice()
@@ -1053,7 +1174,7 @@ function RC.ClearSheetNotice()
     if not line or line:GetText() == "" then return end
     line.noticeKey = nil
     line:SetText("")
-    if RC.LayoutSettingsCard then RC.LayoutSettingsCard() end
+    RC.LayoutLootPage()
 end
 
 -- print is Core/Lua/basic.lua:189.
@@ -1094,87 +1215,122 @@ function RC.NoteSheetRefused(reason)
     RC.CbPath:SetChecked(PathChecked())
 end
 
-function RC.InstallSheetControls()
-    local card = RC.SettingsCard
-    if not card or not KART.LC or RC.CbPath then return end
+local function ClearNotice()
+    if RC.ClearSheetNotice then RC.ClearSheetNotice() end
+end
+
+-- FontString:SetJustifyH is FontString.lua:182. SetWordWrap is FontString.lua:245.
+local function PageLabel(parent, justify)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetJustifyH(justify or "LEFT")
+    fs:SetWordWrap(true)
+    KART.UI:RegisterLabel(fs)
+    return fs
+end
+
+-- RefreshSheetLabels writes the texts. The store is this client's settings or the draft.
+local function PageCheck(parent, name, key, store, onChanged)
+    local cb = KART.UI:CreateSettingsCheckbox(parent, {
+        name = name, store = store, key = key, y = 0, onChanged = onChanged or ClearNotice,
+    })
+    cb.text:SetJustifyH("LEFT")
+    return cb
+end
+
+-- An edit box has no label of its own, so the tooltip borrows the one above it.
+local function BoxTooltip(box, titleKey, textKey)
+    box:HookScript("OnEnter", function(self)
+        local L = KART.L or {}
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(L[titleKey] or "", 1, 1, 1)
+        GameTooltip:AddLine(L[textKey] or "", nil, nil, nil, true)
+        GameTooltip:Show()
+    end)
+    box:HookScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function SendSheet()
+    local sent, reason = RC.PublishSheetDraft(RC.CbPath:GetChecked())
+    if sent then RC.NoteSheetDone() else RC.NoteSheetRefused(reason) end
+end
+
+local function BuildTabs(host)
+    lootTabs = KART.UI:CreateTabs({ host = host, x = 20, labelKeys = TAB_KEYS, onShow = ShowTabCards })
+    RC.LootTabs, RC.LootTabPanels = lootTabs.buttons, lootTabs.panels
+    for _, btn in ipairs(RC.LootTabs) do
+        btn.lock = btn:CreateTexture(nil, "OVERLAY")
+        btn.lock:SetTexture("Interface\\COMMON\\Indicator-Yellow")
+        btn.lock:SetSize(14, 14)
+        btn.lock:SetPoint("LEFT", btn, "LEFT", 6, 0)
+        btn.lock:Hide()
+    end
+end
+
+local function BuildHead(host)
     local L = KART.L or {}
-    RC.CbPath = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_LCPath",
-        label = L.LC_SET_PATH or "",
-        tooltip = L.LC_DESC_PATH,
-        store = sheetDraft, key = "path", y = 0,
-        onChanged = function()
-            if RC.ClearSheetNotice then RC.ClearSheetNotice() end
-            local sent, reason = RC.PublishSheetDraft(RC.CbPath:GetChecked())
-            if sent then RC.NoteSheetDone() else RC.NoteSheetRefused(reason) end
-        end,
-    })
-    -- FontString:SetJustifyH is FontString.lua:182. SetWordWrap is FontString.lua:245.
-    local function hintLine(key)
-        local fs = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetJustifyH("LEFT")
-        if fs.SetWordWrap then fs:SetWordWrap(true) end
-        fs:SetText(L[key] or "")
-        KART.UI:RegisterLabel(fs)
-        return fs
-    end
-    RC.PathReason = hintLine("LC_REASON_SEND")
-    RC.PathExplain = hintLine("LC_DESC_PATH")
-    RC.CbAutoPass = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_LCAutoPass",
-        label = L.LC_SET_AUTOPASS or "",
-        tooltip = L.LC_DESC_AUTOPASS,
-        store = function() return KART_Settings end,
-        key = "lcAutoPass", y = 0,
-        onChanged = function()
-            if RC.ClearSheetNotice then RC.ClearSheetNotice() end
-        end,
-    })
-    RC.AutoPassLead = hintLine("LC_AUTOPASS_LEAD")
-    RC.CbAutoSend = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_LCAutoSend",
-        label = L.LC_SET_AUTOSEND or "",
-        tooltip = L.LC_DESC_AUTOSEND,
-        store = function() return KART_Settings end,
-        key = "lcAutoSendSheet", y = 0,
-        onChanged = function()
-            if RC.ClearSheetNotice then RC.ClearSheetNotice() end
-            if RC.RefreshSheetReason then RC.RefreshSheetReason() end
-        end,
-    })
-    -- FontString:SetJustifyH is FontString.lua:182. SetWordWrap is FontString.lua:245.
-    RC.CouncilHint = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    RC.CouncilHint:SetJustifyH("LEFT")
-    if RC.CouncilHint.SetWordWrap then RC.CouncilHint:SetWordWrap(true) end
-    KART.UI:RegisterLabel(RC.CouncilHint)
-    RC.ButtonLabel = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    RC.ButtonLabel:SetJustifyH("LEFT")
-    if RC.ButtonLabel.SetWordWrap then RC.ButtonLabel:SetWordWrap(true) end
-    KART.UI:RegisterLabel(RC.ButtonLabel)
-    RC.ButtonBoxes = {}
-    for i = 1, 6 do
-        local eb = KART.UI:CreateStyledEditBox(card, "KART_LCButton" .. i)
-        eb:SetSize(SHEET_WIDTH, 28)
-        -- EditBox:SetMaxLetters is EditBox.lua:297.
-        eb:SetMaxLetters(24)
-        -- OnTextChanged is ScriptType.lua:95. userInput is true only when the
-        -- player typed. paintingBoxes covers the echo's SetText.
-        eb:SetScript("OnTextChanged", function(_, userInput)
-            if paintingBoxes or not userInput then return end
-            if RC.ClearSheetNotice then RC.ClearSheetNotice() end
+    RC.HeadCard = KART.UI:CreateCard(host)
+    RC.StatusLabel = PageLabel(RC.HeadCard)
+    -- The click opens history on every path. It is not a sheet control, so a
+    -- locked page leaves it on.
+    RC.BtnHistory = KART.UI:CreateModernButton(RC.HeadCard,
+        L.LC_BTN_LOOT_HISTORY or "", L.LC_DESC_HISTORY)
+    RC.BtnHistory:SetSize(150, 26)
+    RC.BtnHistory:SetScript("OnClick", function()
+        if KART.LH and KART.LH.Toggle then KART.LH.Toggle() end
+    end)
+end
+
+local function BuildPersonal(panel)
+    local card = KART.UI:CreateCard(panel)
+    RC.PersonalCard = card
+    RC.PersonalLabel = PageLabel(card)
+    RC.CbAutoPass = PageCheck(card, "KART_LCAutoPass", "lcAutoPass", KART.SettingsStore)
+    RC.CbShowOwedReminder = PageCheck(card, "KART_RCShowOwedReminder", "rcShowOwedReminder",
+        KART.SettingsStore, function()
+            ClearNotice()
+            if RC.RefreshOwedDisplay then RC.RefreshOwedDisplay() end
         end)
-        RC.ButtonBoxes[i] = eb
-    end
-    RC.CbTransmog = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_LCTransmog",
-        label = L.LC_SET_TRANSMOG or "",
-        tooltip = L.LC_DESC_TRANSMOG,
-        store = sheetDraft, key = "mark", y = 0,
-        onChanged = function()
-            if RC.ClearSheetNotice then RC.ClearSheetNotice() end
-        end,
-    })
-    RC.RulesLabel = hintLine("LC_SET_RULES")
+    RC.CbShowNickNames = PageCheck(card, "KART_RCShowNickNames", "rcShowNickNames", KART.SettingsStore)
+    RC.ActiveLine = PageLabel(card)
+    RC.ActiveLine:SetTextColor(0.65, 0.68, 0.72)
+end
+
+local function BuildCouncil(panel)
+    local L = KART.L or {}
+    local card = KART.UI:CreateCard(panel)
+    RC.CouncilCard = card
+    RC.CbPath = PageCheck(card, "KART_LCPath", "path", sheetDraft, function()
+        ClearNotice()
+        SendSheet()
+    end)
+    RC.CbAutoSend = PageCheck(card, "KART_LCAutoSend", "lcAutoSendSheet", KART.SettingsStore, function()
+        ClearNotice()
+        RC.RefreshSheetReason()
+    end)
+    RC.CouncilLabel = PageLabel(card)
+    RC.CouncilMembersEditBox = KART.UI:CreateStyledEditBox(card, "KART_RCCouncilMembers")
+    local eb = RC.CouncilMembersEditBox
+    eb:SetSize(SHEET_WIDTH - 150, 26)
+    eb:SetMaxLetters(255)
+    -- OnTextChanged is ScriptType.lua:95. userInput is true only when the
+    -- player typed. SetText passes false and leaves the status line up.
+    eb:SetScript("OnTextChanged", function(self, userInput)
+        KART_Settings.rcCouncilMembers = self:GetText()
+        RC.PushCouncilToRC()
+        if userInput then ClearNotice() end
+    end)
+    BoxTooltip(eb, "RC_SET_COUNCIL", "LC_HINT_COUNCIL")
+    RC.BtnSyncCouncil = KART.UI:CreateModernButton(card,
+        L.RC_BTN_SYNC_COUNCIL or "Sync to RC", L.RC_DESC_SYNC_COUNCIL)
+    RC.BtnSyncCouncil:SetPoint("LEFT", eb, "RIGHT", 8, 0)
+    RC.BtnSyncCouncil:SetSize(142, 26)
+    RC.BtnSyncCouncil:SetScript("OnClick", function() RC.ForcePushCouncil() end)
+end
+
+local function BuildRules(panel)
+    local card = KART.UI:CreateCard(panel)
+    RC.RulesCard = card
+    RC.RulesLabel = PageLabel(card)
     RC.RuleBoxes = {}
     -- Voting for all needs the window for all: ticking the vote ticks the
     -- window, and clearing the window clears the vote.
@@ -1190,115 +1346,77 @@ function RC.InstallSheetControls()
     end
     for i = 1, #RULE_ROWS do
         local row = RULE_ROWS[i]
-        sheetDraft[row.key] = false
-        RC.RuleBoxes[row.key] = KART.UI:CreateSettingsCheckbox(card, {
-            name = row.name,
-            label = L[row.label] or "",
-            tooltip = L[row.tip],
-            store = sheetDraft, key = row.key, y = 0,
-            onChanged = function()
-                couple(row.key)
-                if RC.ClearSheetNotice then RC.ClearSheetNotice() end
-            end,
-        })
-    end
-    RC.SheetNotice = hintLine("LC_SHEET_SENT")
-    RC.SheetNotice:SetText("")
-    RC.BtnResend = KART.UI:CreateModernButton(card,
-        L.LC_BTN_RESEND or "", L.LC_DESC_RESEND)
-    RC.BtnResend:SetSize(220, 28)
-    RC.BtnResend:SetScript("OnClick", function()
-        local sent, reason = RC.PublishSheetDraft(RC.CbPath:GetChecked())
-        if sent then RC.NoteSheetDone() else RC.NoteSheetRefused(reason) end
-    end)
-    if KART.UI.RegisterLocaleRefresher then
-        KART.UI:RegisterLocaleRefresher(function()
-            if RC.RefreshSheetReason then RC.RefreshSheetReason() end
+        RC.RuleBoxes[row.key] = PageCheck(card, row.name, row.key, sheetDraft, function()
+            couple(row.key)
+            ClearNotice()
         end)
     end
-    RC.RefreshSheetLabels()
-    RC.RefreshSheetControls()
+end
+
+local function BuildAnswers(panel)
+    local card = KART.UI:CreateCard(panel)
+    RC.AnswersCard = card
+    RC.ButtonLabel = PageLabel(card)
+    RC.NoteLabel = PageLabel(card, "CENTER")
+    RC.AnswerNumbers, RC.ButtonBoxes, RC.NoteBoxes = {}, {}, {}
+    for i = 1, MAX_ANSWERS do
+        local number = PageLabel(card)
+        number:SetText(i .. ".")
+        RC.AnswerNumbers[i] = number
+        local eb = KART.UI:CreateStyledEditBox(card, "KART_LCButton" .. i)
+        -- EditBox:SetMaxLetters is EditBox.lua:297.
+        eb:SetMaxLetters(24)
+        -- paintingBoxes covers the echo's SetText.
+        eb:SetScript("OnTextChanged", function(_, userInput)
+            if not paintingBoxes and userInput then ClearNotice() end
+        end)
+        BoxTooltip(eb, "LC_SET_BUTTONS", "LC_DESC_BUTTONS")
+        RC.ButtonBoxes[i] = eb
+        -- The column heading names the switch. Its own text only feeds the tooltip.
+        RC.NoteBoxes[i] = PageCheck(card, "KART_LCNote" .. i, "note" .. i, sheetDraft)
+        RC.NoteBoxes[i].text:Hide()
+    end
+end
+
+-- One reason line and one send button for both sheet tabs: a send always takes the whole sheet.
+local function BuildSheetFrame(host)
+    local L = KART.L or {}
+    local bar = CreateFrame("Frame", nil, host)
+    bar.fill = bar:CreateTexture(nil, "BACKGROUND")
+    bar.fill:SetAllPoints()
+    bar.edge = bar:CreateTexture(nil, "ARTWORK")
+    bar.edge:SetPoint("TOPLEFT")
+    bar.edge:SetPoint("BOTTOMLEFT")
+    bar.edge:SetWidth(3)
+    RC.ReasonBar = bar
+    RC.PathReason = PageLabel(bar)
+    RC.PathReason:SetPoint("LEFT", bar, "LEFT", 12, 0)
+    RC.SendCard = KART.UI:CreateCard(host)
+    RC.SheetNotice = PageLabel(RC.SendCard)
+    RC.SheetNotice:SetText("")
+    RC.BtnResend = KART.UI:CreateModernButton(RC.SendCard, L.LC_BTN_RESEND or "", L.LC_DESC_RESEND)
+    RC.BtnResend:SetSize(160, 28)
+    RC.BtnResend:SetScript("OnClick", SendSheet)
 end
 
 function RC.BuildSettingsCard()
     local host = KART.LootPanel
-    if RC.settingsBuilt or not host or not KART.UI then return end
+    if RC.settingsBuilt or not host or not KART.UI or not KART.LC then return end
     RC.settingsBuilt = true
-    local L = KART.L or {}
-    local CONTENT_WIDTH = 460
-
-    local card = KART.UI:CreateCard(host)
-    card:SetPoint("TOPLEFT", host, "TOPLEFT", 20, -12)
-    card:SetSize(500, 210)
-    RC.SettingsCard = card
-
-    RC.StatusLabel = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    RC.StatusLabel:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -20)
-    RC.StatusLabel:SetWidth(CONTENT_WIDTH)
-    RC.StatusLabel:SetJustifyH("LEFT")
-    KART.UI:RegisterLabel(RC.StatusLabel)
-
-    -- CreateModernButton is the settings button. The click opens history on
-    -- every path. It is not a sheet control, so a locked card leaves it on.
-    RC.BtnHistory = KART.UI:CreateModernButton(card,
-        L.LC_BTN_LOOT_HISTORY or "", L.LC_DESC_HISTORY)
-    RC.BtnHistory:SetSize(220, 28)
-    RC.BtnHistory:SetScript("OnClick", function()
-        if KART.LH and KART.LH.Toggle then KART.LH.Toggle() end
-    end)
-
-    RC.CbShowNickNames = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_RCShowNickNames", label = L.RC_SET_SHOW_NICKNAMES or "Show NSRT nicknames in RC voting frame",
-        store = KART.SettingsStore, key = "rcShowNickNames", y = -45,
-        tooltip = L.RC_DESC_SHOW_NICKNAMES,
-        onChanged = function()
-            if RC.ClearSheetNotice then RC.ClearSheetNotice() end
-        end,
-    })
-
-    RC.CbShowOwedReminder = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_RCShowOwedReminder",
-        label = L.RC_SET_OWED_REMINDER or "Show a trade reminder when I win an item",
-        store = KART.SettingsStore, key = "rcShowOwedReminder", y = -70,
-        tooltip = L.RC_DESC_OWED_REMINDER,
-        onChanged = function()
-            if RC.ClearSheetNotice then RC.ClearSheetNotice() end
-            if RC.RefreshOwedDisplay then RC.RefreshOwedDisplay() end
-        end,
-    })
-
-    local lblCouncil = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    lblCouncil:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -110)
-    lblCouncil:SetWidth(CONTENT_WIDTH)
-    lblCouncil:SetJustifyH("LEFT")
-    lblCouncil:SetText(L.RC_SET_COUNCIL or "Council members (semicolon-separated):")
-    KART.UI:RegisterLabel(lblCouncil)
-    RC.CouncilLabel = lblCouncil
-
-    RC.CouncilMembersEditBox = KART.UI:CreateStyledEditBox(card, "KART_RCCouncilMembers")
-    local eb = RC.CouncilMembersEditBox
-    eb:SetPoint("TOPLEFT", card, "TOPLEFT", 20, -130)
-    eb:SetSize(CONTENT_WIDTH - 150, 28)
-    eb:SetMaxLetters(255)
-    -- OnTextChanged is ScriptType.lua:95. userInput is true only when the
-    -- player typed. SetText passes false and leaves the status line up.
-    eb:SetScript("OnTextChanged", function(self, userInput)
-        KART_Settings.rcCouncilMembers = self:GetText()
-        RC.PushCouncilToRC()
-        if userInput and RC.ClearSheetNotice then RC.ClearSheetNotice() end
-    end)
-
-    RC.BtnSyncCouncil = KART.UI:CreateModernButton(card,
-        L.RC_BTN_SYNC_COUNCIL or "Sync to RC", L.RC_DESC_SYNC_COUNCIL)
-    RC.BtnSyncCouncil:SetPoint("LEFT", eb, "RIGHT", 8, 0)
-    RC.BtnSyncCouncil:SetSize(142, 28)
-    RC.BtnSyncCouncil:SetScript("OnClick", function()
-        RC.ForcePushCouncil()
-    end)
-
-    RC.InstallSheetControls()
+    BuildHead(host)
+    BuildTabs(host)
+    BuildSheetFrame(host)
+    BuildPersonal(RC.LootTabPanels[TAB_PERSONAL])
+    BuildCouncil(RC.LootTabPanels[TAB_COUNCIL])
+    BuildRules(RC.LootTabPanels[TAB_COUNCIL])
+    BuildAnswers(RC.LootTabPanels[#TAB_KEYS])
+    if KART.UI.RegisterLocaleRefresher then
+        KART.UI:RegisterLocaleRefresher(function() RC.RefreshSheetReason() end)
+    end
     RC.UpdateStatusLabel()
-    RC.LayoutSettingsCard()
+    RC.OpenLootPage()
+    RC.RefreshSheetControls()
+    host:HookScript("OnShow", RC.OpenLootPage)
 end
 
 function RC.SyncWidgets()
@@ -1388,7 +1506,7 @@ if KART.RegisterModule then
             if KART.LC and KART.LC.FlushAutoSend then KART.LC.FlushAutoSend() end
         end,
         OnStyleUpdate = function()
-            if RC.LayoutSettingsCard then RC.LayoutSettingsCard() end
+            RC.LayoutLootPage()
         end,
     })
 end

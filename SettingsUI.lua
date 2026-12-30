@@ -118,21 +118,23 @@ KART.PullSlider = KART.UI:CreateSettingsSlider(rlCard, {
 })
 PinRlSlider(KART.PullSlider, -36)
 
-KART.SldRlBarStrata = KART.UI:CreateSettingsSlider(rlCard, {
-    name = "KART_RlBarStrataSlider", labelKey = "SET_RL_STRATA",
-    min = 1, max = #KART.StrataLevels, store = KART.SettingsStore, key = "rlBarFrameStrata", y = -64,
-    tooltipKey = "DESC_RL_STRATA",
-    onChanged = function()
+-- The saved value is an index into KART.StrataLevels.
+local function StrataItems()
+    local items = {}
+    for i = 1, #KART.StrataLevels do items[i] = { value = i, text = KART.L["STRATA_" .. i] } end
+    return items
+end
+KART.BtnRlBarStrata = KART.UI:CreateChoiceButton(rlCard, {
+    labelKey = "SET_RL_STRATA", tooltipKey = "DESC_RL_STRATA",
+    items = StrataItems,
+    get = function() return KART_Settings and KART_Settings.rlBarFrameStrata end,
+    set = function(level)
+        KART_Settings.rlBarFrameStrata = level
         if KART.ApplyRaidleadBarStrata then KART.ApplyRaidleadBarStrata() end
     end,
-    valueIsText = true,
 })
-PinRlSlider(KART.SldRlBarStrata, -80)
-local function UpdateStrataSliderText(self)
-    self.valueText:SetText(KART.StrataSliderLabel(self:GetValue()))
-end
-KART.SldRlBarStrata:HookScript("OnValueChanged", UpdateStrataSliderText)
-KART.SldRlBarStrata:HookScript("OnShow", UpdateStrataSliderText)
+KART.BtnRlBarStrata:SetPoint("TOPLEFT", rlCard, "TOPLEFT", 260, -66)
+KART.BtnRlBarStrata:SetSize(220, 22)
 
 KART.SldRlBarScale = KART.UI:CreateSettingsSlider(rlCard, {
     name = "KART_RlBarScaleSlider", labelKey = "SET_RL_SCALE",
@@ -666,7 +668,7 @@ KART.CreateTabTitle(4, "LABEL_GENERAL_SETTINGS")
 -- Card: window-level interface options
 local ifCard = KART.UI:CreateCard(KART.SettingsPanel)
 ifCard:SetPoint("TOPLEFT", KART.SettingsPanel, "TOPLEFT", 20, -12)
-ifCard:SetSize(242, 215)
+ifCard:SetSize(242, 188)
 KART.SettingsInterfaceCard = ifCard
 
 KART.CbMinimap = KART.UI:CreateSettingsCheckbox(ifCard, {
@@ -697,24 +699,22 @@ KART.SldBgAlpha = KART.UI:CreateSettingsSlider(ifCard, {
     onChanged = function() KART.UpdateStyles() end,
 })
 
--- Window layer slider: value is an index into KART.StrataLevels, shown as the strata name
--- instead of the raw number (the factory's own handler writes the number first, this hook
--- overwrites it right after; OnShow covers the case where the initial SetValue doesn't fire
--- because the saved value equals the slider's current one).
-KART.SldFrameStrata = KART.UI:CreateSettingsSlider(ifCard, {
-    name = "KART_FrameStrataSlider", labelKey = "SET_FRAME_STRATA",
-    min = 1, max = #KART.StrataLevels, store = KART.SettingsStore, key = "frameStrata", y = -150,
-    tooltipKey = "DESC_FRAME_STRATA",
-    onChanged = function() KART.UpdateStyles() end,
-    valueIsText = true, -- shows the stratum NAME, so its value box stays read-only
+KART.BtnFrameStrata = KART.UI:CreateChoiceButton(ifCard, {
+    labelKey = "SET_FRAME_STRATA", tooltipKey = "DESC_FRAME_STRATA",
+    items = StrataItems,
+    get = function() return KART_Settings and KART_Settings.frameStrata end,
+    set = function(level)
+        KART_Settings.frameStrata = level
+        KART.UpdateStyles()
+    end,
 })
-KART.SldFrameStrata:HookScript("OnValueChanged", UpdateStrataSliderText)
-KART.SldFrameStrata:HookScript("OnShow", UpdateStrataSliderText)
+KART.BtnFrameStrata:SetPoint("TOPLEFT", ifCard, "TOPLEFT", 20, -150)
+KART.BtnFrameStrata:SetSize(202, 25)
 
 -- Card: text rendering
 local txtCard = KART.UI:CreateCard(KART.SettingsPanel)
 txtCard:SetPoint("TOPLEFT", ifCard, "TOPRIGHT", 16, 0)
-txtCard:SetSize(242, 215)
+txtCard:SetSize(242, 188)
 KART.SettingsTextCard = txtCard
 
 KART.SldMenuSize = KART.UI:CreateSettingsSlider(txtCard, {
@@ -730,55 +730,47 @@ KART.SldContentSize = KART.UI:CreateSettingsSlider(txtCard, {
     onChanged = function() KART.UpdateStyles() end,
 })
 
--- Schriftart Button
-KART.BtnFont = KART.UI:CreateModernButton(txtCard, L.BTN_SELECT_FONT, L.DESC_SELECT_FONT)
-KART.UI:BindLocale(KART.BtnFont, nil, "DESC_SELECT_FONT")
-KART.BtnFont:SetPoint("TOPLEFT", txtCard, "TOPLEFT", 20, -125)
-KART.BtnFont:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(owner, rootDescription)
-        rootDescription:CreateTitle(L.BTN_SELECT_FONT)
-        if LSM then
-            local fonts = LSM:List("font")
-            for _, name in ipairs(fonts) do
-                rootDescription:CreateButton(name, function()
-                    KART_Settings.fontName = name
-                    KART.UpdateStyles()
-                    self.text:SetText(L.BTN_FONT_PREFIX .. name)
-                end)
-            end
-        else
-            -- No LibSharedMedia: only the built-in default is available — make the entry actually
-            -- apply it (set + restyle + relabel) instead of being a dead no-op button.
-            rootDescription:CreateButton("Friz Quadrata", function()
-                KART_Settings.fontName = "Friz Quadrata"
-                KART.UpdateStyles()
-                self.text:SetText(L.BTN_FONT_PREFIX .. "Friz Quadrata")
-            end)
-        end
-    end)
-end)
+-- Font and language. Without LibSharedMedia only the built-in font is there.
+function KART.FontItems()
+    local items = {}
+    for i, name in ipairs(LSM and LSM:List("font") or { "Friz Quadrata" }) do
+        items[i] = { value = name, text = name }
+    end
+    return items
+end
+KART.BtnFont = KART.UI:CreateChoiceButton(txtCard, {
+    labelKey = "LABEL_FONT", tooltipKey = "DESC_SELECT_FONT",
+    items = KART.FontItems,
+    get = function() return KART_Settings and (KART_Settings.fontName or "Standard") end,
+    set = function(name)
+        KART_Settings.fontName = name
+        KART.UpdateStyles()
+    end,
+})
+KART.BtnFont:SetPoint("TOPLEFT", txtCard, "TOPLEFT", 20, -115)
+KART.BtnFont:SetSize(202, 25)
 
--- Sprache Button
-KART.BtnLang = KART.UI:CreateModernButton(txtCard, L.BTN_LANGUAGE_PREFIX .. L.LANG_AUTO, L.DESC_LANGUAGE)
-KART.UI:BindLocale(KART.BtnLang, nil, "DESC_LANGUAGE")
-KART.BtnLang:SetPoint("TOPLEFT", KART.BtnFont, "BOTTOMLEFT", 0, -10)
-KART.BtnLang:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.LABEL_LANGUAGE)
-        local options = {
-            {name = L.LANG_AUTO, value = "Auto"},
-            {name = L.LANG_EN, value = "enUS"},
-            {name = L.LANG_DE, value = "deDE"}
+KART.BtnLang = KART.UI:CreateChoiceButton(txtCard, {
+    labelKey = "LABEL_LANGUAGE", tooltipKey = "DESC_LANGUAGE",
+    items = function()
+        return {
+            { value = "Auto", text = KART.L.LANG_AUTO },
+            { value = "enUS", text = KART.L.LANG_EN },
+            { value = "deDE", text = KART.L.LANG_DE },
         }
-        for _, opt in ipairs(options) do
-            rootDescription:CreateButton(opt.name, function()
-                KART_Settings.language = opt.value
-                ReloadUI()
-            end)
-        end
-    end)
-end)
+    end,
+    get = function() return KART_Settings and (KART_Settings.language or "Auto") end,
+    set = function(language)
+        if language == (KART_Settings.language or "Auto") then return end
+        KART_Settings.language = language
+        ReloadUI()
+    end,
+})
+KART.BtnLang:SetPoint("TOPLEFT", txtCard, "TOPLEFT", 20, -150)
+KART.BtnLang:SetSize(202, 25)
 
+KART.UI:AddCardHeading(ifCard, "LABEL_SET_WINDOW")
+KART.UI:AddCardHeading(txtCard, "LABEL_SET_TEXT")
 -- Two halves of one row: they end level, and the next card hangs off the left one.
 KART.UI:FlowCard(ifCard)
 KART.UI:FlowCard(txtCard, { after = function()
@@ -790,12 +782,16 @@ end })
 -- Card: accent, reset, and profiles on two filled rows. A full-width empty colour
 -- card plus a tall profiles card wasted the middle of this tab.
 local colCard = KART.UI:CreateCard(KART.SettingsPanel)
-colCard:SetPoint("TOPLEFT", ifCard, "BOTTOMLEFT", 0, -20)
+colCard:SetPoint("TOPLEFT", ifCard, "BOTTOMLEFT", 0, -12)
 colCard:SetSize(500, 88)
 KART.SettingsColorCard = colCard
 
 -- Color Buttons
-KART.BtnAccentColor = KART.UI:LocaleButton(colCard, "BTN_ACCENT_COLOR", "DESC_ACCENT_COLOR")
+KART.BtnAccentColor = KART.UI:CreateColorButton(colCard, "BTN_ACCENT_COLOR", "DESC_ACCENT_COLOR", function()
+    local r, g, b = KART.UI:AccentColor()
+    return { r = r, g = g, b = b }
+end)
+KART.BtnAccentColor:SetSize(176, 25)
 KART.BtnAccentColor:SetPoint("TOPLEFT", colCard, "TOPLEFT", 20, -16)
 KART.BtnAccentColor:SetScript("OnClick", function()
     KART.UI:OpenColorPicker({
@@ -803,15 +799,6 @@ KART.BtnAccentColor:SetScript("OnClick", function()
         onApply = KART.UpdateStyles,
     })
 end)
-
--- Vorschau für Akzentfarbe
-KART.ColorPreview = colCard:CreateTexture(nil, "OVERLAY")
-KART.ColorPreview:SetSize(25, 25)
-KART.ColorPreview:SetPoint("LEFT", KART.BtnAccentColor, "RIGHT", 10, 0)
-KART.ColorPreview.bg = colCard:CreateTexture(nil, "BACKGROUND")
-KART.ColorPreview.bg:SetPoint("TOPLEFT", KART.ColorPreview, "TOPLEFT", -1, 1)
-KART.ColorPreview.bg:SetPoint("BOTTOMRIGHT", KART.ColorPreview, "BOTTOMRIGHT", 1, -1)
-KART.ColorPreview.bg:SetColorTexture(0, 0, 0, 1)
 
 -- Reset Button
 KART.BtnReset = KART.UI:LocaleButton(colCard, "BTN_RESET", "DESC_RESET")
@@ -849,26 +836,22 @@ KART.BtnReset:SetScript("OnClick", function()
     StaticPopup_Show("KART_RESET_CONFIRM")
 end)
 
-KART.BtnProfile = KART.UI:CreateModernButton(colCard, L.PROFILE_LABEL_PREFIX .. L.PROFILE_NONE)
+KART.BtnProfile = KART.UI:CreateChoiceButton(colCard, {
+    labelKey = "LABEL_PROFILE",
+    items = function()
+        local items = {}
+        for name in pairs(KART_Profiles) do items[#items + 1] = { value = name, text = name } end
+        table.sort(items, function(a, b) return a.value < b.value end)
+        return items
+    end,
+    get = function() return KART_Settings and (KART_Settings.activeProfile or false) end,
+    -- No profile chosen yet, or its table is not loaded at file load.
+    textOf = function(name) return name or KART.L.PROFILE_NONE end,
+    set = function(name) KART.LoadProfile(name) end,
+    emptyText = function() return KART.L.PROFILE_NONE_SAVED end,
+})
 KART.BtnProfile:SetPoint("TOPLEFT", colCard, "TOPLEFT", 20, -50)
 KART.BtnProfile:SetSize(176, 25)
-KART.BtnProfile:SetScript("OnClick", function(self)
-    MenuUtil.CreateContextMenu(self, function(_, rootDescription)
-        rootDescription:CreateTitle(L.LABEL_PROFILES)
-        local names = {}
-        for name in pairs(KART_Profiles) do table.insert(names, name) end
-        table.sort(names)
-        if #names == 0 then
-            local noneItem = rootDescription:CreateButton(L.PROFILE_NONE_SAVED, function() end)
-            noneItem:SetEnabled(false)
-        end
-        for _, name in ipairs(names) do
-            rootDescription:CreateButton(name, function()
-                KART.LoadProfile(name)
-            end)
-        end
-    end)
-end)
 
 KART.BtnProfileSaveNew = KART.UI:LocaleButton(colCard, "BTN_PROFILE_SAVE_NEW", "DESC_PROFILE_SAVE_NEW")
 KART.BtnProfileSaveNew:SetPoint("LEFT", KART.BtnProfile, "RIGHT", 6, 0)
@@ -899,27 +882,36 @@ KART.BtnProfileDelete:SetScript("OnClick", function()
     StaticPopup_Show("KART_PROFILE_DELETE_CONFIRM", name, nil, { name = name })
 end)
 
--- Raid-lead version check: a window for raiders whose RC / NSRT / WowUtils is behind yours.
--- Lives on Settings, not Buff Check — it is not a buff-checker control.
-local addonVerCard = KART.UI:CreateCard(KART.SettingsPanel)
-addonVerCard:SetPoint("TOPLEFT", colCard, "BOTTOMLEFT", 0, -20)
-addonVerCard:SetSize(500, 72)
-KART.AddonVersionCard = addonVerCard
+-- Card: the lead's version check and the break pictures. The check opens a window for raiders whose
+-- RC / NSRT / WowUtils is behind yours. It is not a buff-checker control.
+local raidCard = KART.UI:CreateCard(KART.SettingsPanel)
+raidCard:SetPoint("TOPLEFT", colCard, "BOTTOMLEFT", 0, -12)
+raidCard:SetSize(500, 72)
+KART.SettingsRaidCard = raidCard
 
-KART.BtnAddonNag = KART.UI:LocaleButton(addonVerCard, "BTN_ADDON_NAG", "DESC_ADDON_NAG")
-KART.BtnAddonNag:SetPoint("TOPLEFT", addonVerCard, "TOPLEFT", 20, -14)
-KART.BtnAddonNag:SetSize(240, 25)
+KART.CbBreakShowImages = KART.UI:CreateSettingsCheckbox(raidCard, {
+    name = "KART_BreakShowImages", labelKey = "SET_BREAK_IMAGES", tooltipKey = "DESC_BREAK_IMAGES",
+    store = KART.SettingsStore, key = "breakShowImages", y = -17,
+})
+KART.CbBreakShowImages.text:SetWidth(190)
+KART.CbBreakShowImages.text:SetJustifyH("LEFT")
+
+KART.BtnAddonNag = KART.UI:LocaleButton(raidCard, "BTN_ADDON_NAG", "DESC_ADDON_NAG")
+KART.BtnAddonNag:SetPoint("TOPLEFT", raidCard, "TOPLEFT", 260, -14)
+KART.BtnAddonNag:SetSize(220, 25)
+KART.UI:KeepTextFit(KART.BtnAddonNag, 8, 8)
 KART.BtnAddonNag:SetScript("OnClick", function()
     if KART.BroadcastAddonNag then KART.BroadcastAddonNag() end
 end)
 
-KART.AddonVersionNote = addonVerCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-KART.AddonVersionNote:SetPoint("TOPLEFT", KART.BtnAddonNag, "BOTTOMLEFT", 0, -8)
+KART.AddonVersionNote = raidCard:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+KART.AddonVersionNote:SetPoint("TOPLEFT", raidCard, "TOPLEFT", 20, -48)
 KART.AddonVersionNote:SetWidth(460)
 KART.AddonVersionNote:SetJustifyH("LEFT")
 KART.AddonVersionNote:SetWordWrap(true)
 KART.UI:RegisterLabel(KART.AddonVersionNote, "NOTE_ADDON_VERSIONS")
-KART.UI:FlowCard(addonVerCard, { chains = { [KART.BtnAddonNag] = { 8, KART.AddonVersionNote } } })
+KART.UI:FlowCard(raidCard)
+KART.TabStacks[4] = { 12, ifCard, 12, colCard, 12, raidCard, 24 }
 
 -- Re-applies widgets in this file from KART_Settings after load and profile switch.
 -- Core.lua fans out here; a missing settingsMap line leaves the checkbox showing off.
@@ -943,6 +935,7 @@ function KART.SyncMainFrameWidgets()
         { KART.SldCombatDelay, "bcCombatDelay" },
         { KART.CbGrayOffline, "grayOffline" },
         { KART.CbMinimap, "showMinimapIcon" },
+        { KART.CbBreakShowImages, "breakShowImages" },
         { KART.CbAutoRaid, "autoConvertToRaid" },
         { KART.CbAlEnabled, "autoLogEnabled" },
         { KART.CbAlRaidLFR, "autoLogRaidLFR" },
@@ -957,8 +950,6 @@ function KART.SyncMainFrameWidgets()
         { KART.SldMenuSize, "menuFontSize" },
         { KART.SldContentSize, "contentFontSize" },
         { KART.SldBgAlpha, "bgAlpha" },
-        { KART.SldFrameStrata, "frameStrata" },
-        { KART.SldRlBarStrata, "rlBarFrameStrata" },
         { KART.CbRlBarYieldMap, "rlBarYieldToMap" },
         { KART.CbHideBlizzardRaidManager, "hideBlizzardRaidManager" },
         { KART.SldRlBarScale, "rlBarScale" },
@@ -972,14 +963,7 @@ function KART.SyncMainFrameWidgets()
     KART.ApplySettingsMap(settingsMap)
     if KART.RefreshGuildRankChips then KART.RefreshGuildRankChips() end
 
-    if KART.BtnFont then KART.BtnFont.text:SetText(KART.L.BTN_FONT_PREFIX .. (KART_Settings.fontName or "Standard")) end
-
-    if KART.BtnLang then
-        local langText = KART.L.LANG_AUTO
-        if KART_Settings.language == "enUS" then langText = KART.L.LANG_EN
-        elseif KART_Settings.language == "deDE" then langText = KART.L.LANG_DE end
-        KART.BtnLang.text:SetText(KART.L.BTN_LANGUAGE_PREFIX .. langText)
-    end
+    KART.UI:RefreshChoices()
 
     if KART.KeybindButtons then
         for key, btn in pairs(KART.KeybindButtons) do
@@ -991,7 +975,7 @@ end
 
 -- Re-applies the texts that are not a single locale key: keybind row captions, invite chips,
 -- and the two forever labels that pick a different key. Everything else is labelKey/tooltipKey.
--- Dynamic texts (BtnFont/BtnLang labels, keybind button captions, strata slider value) stay
+-- Dynamic texts (menu buttons, keybind button captions) stay
 -- with KART.SyncMainFrameWidgets.
 KART.UI:RegisterLocaleRefresher(function()
     local L = KART.L
@@ -1027,10 +1011,6 @@ if KART.RegisterModule then
     KART.RegisterModule("settings", {
         SyncWidgets = KART.SyncMainFrameWidgets,
         OnStyleUpdate = function()
-            if KART.ColorPreview and KART_Settings then
-                local r, g, b = KART_Settings.accentR/100, KART_Settings.accentG/100, KART_Settings.accentB/100
-                KART.ColorPreview:SetColorTexture(r, g, b, 1)
-            end
             -- The guild hint wraps in the new font, and the button hangs below it.
             if KART.RefreshGuildRankChips then KART.RefreshGuildRankChips() end
             if KART.InviteChannelChips then

@@ -10,10 +10,11 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 ### Hinzugefügt
 - **KART-Loot-Council als Alternative zu RCLootCouncil.** Der Loot-Reiter zeigt KART, RC oder OFF. Der Raidlead bereitet das Blatt allein vor und sendet es im Raid. Nach einem Bosskill im Gildenraid öffnet sich die Session von selbst. `/kart loot` öffnet eine aus den Taschen des Raidleads.
 - **Council-Fenster.** Drops, Kandidaten und der Lead in einem Fenster. Rechtsklick auf einen Kandidaten ändert die Antwort oder vergibt als Entzaubern, Banking oder Nichts. Mit WowUtils zeigt es die Wünsche. Volle 2er- und 4er-Sets fallen auf.
-- **Loot-Fenster.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Ein Raider, der nicht automatisch passt, sieht einen Hinweis.
+- **Loot-Fenster.** Jeder Drop ist eine Karte mit den Antwortknöpfen. Ein Raider, der nicht automatisch passt, sieht einen Hinweis. Blizzards eigenes Beutefenster springt nicht mehr auf, solange das Council an ist.
 - **Handelsfenster im Council.** Ein Handel mit dem Gewinner füllt das Blizzard-Fenster. Ein noch nicht übergebenes Item bleibt vier Stunden drin, auch nach einem Reload.
 - **Council-Regeln auf dem Blatt.** Vergaben im Raidchat ansagen, das Fenster allen zeigen, alle abstimmen lassen, mehrere Stimmen pro Item. Alles aus, bis du es einschaltest.
-- **Loot-Einstellungen haben einen eigenen Reiter.** Council-Schalter, Antwortknöpfe, Trade-Erinnerung und ein Knopf zur Loot-Historie.
+- **Eine Antwort kann eine Notiz verlangen.** Der Raidlead stellt das je Antwort ein. Die Antwort geht raus, sobald die Notiz geschrieben ist.
+- **Loot-Einstellungen haben eine eigene Seite mit drei Reitern.** Persönlich, Council & Regeln und Antworten. Raider ohne Lead starten auf „Persönlich“.
 - **/kart council test, status und resetpos.** Eine Testsession allein, eine Statuszeile, und die Council-Fenster zurück an ihren Platz.
 - **Der Pull-Knopf zeigt den Countdown.** Ein Klick bricht ihn ab.
 - **Die Taunt-Anzeige kann einen Ton spielen.** Auf Retail piept der eigene Taunt mit. Aus, bis du ihn einschaltest.
@@ -34,6 +35,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Die Taunt-Anzeige folgt den Gruppen- und Instanzfiltern des Co-Tanks.** Standardmäßig bleibt sie außerhalb einer Raid-Instanz aus, in Arena und Schlachtfeld immer.
 - **Titel-Schriftgröße und Fensterhintergrund sind wieder Standard.** Alte gespeicherte Werte gelten nicht mehr.
 - **Allein zeigt das Hauptfenster einen Strich statt 0 ohne Fläschchen/Essen.**
+- **Die Einstellungen sind aufgeräumt.** Co-Tank hat drei Reiter und Notizen zwei, jede Auswahl ist ein Menü mit markiertem Wert, und jeder Farbknopf zeigt seine Farbe.
 - **Die Einstellungen wachsen mit der Inhalts-Schriftgröße.** Große Schrift ragt nicht mehr aus der Karte oder ins nächste Feld.
 - **Ein Fehler im RC-Begleiter erreicht das Fehlerfenster.** Jeder Fehler einmal.
 
@@ -49,9 +51,10 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Das RC-Council wird nicht mehr geleert, solange noch keiner der Namen in der Gruppe ist.**
 - **Ein Ready-Check in einem laufenden Mythisch+-Schlüssel oder Bosskampf stört den Buff-Check nicht mehr.**
 - **Die Raidlead-Leiste im Kampf zu ziehen löst keine blockierte Aktion mehr aus.**
+- **Flexible Mythic-Raids zählen als Mythic.** Das Kampflog startet dort, und die Notizen rücken nach einem Kill weiter.
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.**
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.**
-- **Dünne Trennlinien bleiben ein ganzer Pixel.**
+- **Dünne Trennlinien und Ränder bleiben ein ganzer Pixel.** Einem Knopf konnte eine Seite seines Rands fehlen.
 - **Ein Fensterzug endet, wenn die Maustaste losgelassen wird.**
 - **Eine lange Zeile im Changelog-Fenster bricht um, statt hinauszulaufen.**
 

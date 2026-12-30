@@ -10,10 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **KART loot council as an alternative to RCLootCouncil.** The Loot tab shows KART, RC, or OFF. The raid leader prepares the sheet alone and sends it in the raid. After a boss kill in a guild raid the session opens by itself. `/kart loot` opens one from the raid leader's bags.
 - **Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing. With WowUtils it shows each wish. Completed 2-sets and 4-sets stand out.
-- **Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning.
+- **Loot window.** Each drop is a card with the answer buttons. A raider who is not passing automatically sees a warning. Blizzard's own loot window no longer pops up while the council is on.
 - **Council trade window.** A trade with the winner fills the Blizzard window. An item you still have to hand over stays there for four hours, also after a reload.
 - **Council rules on the sheet.** Announce awards in raid chat, show the window to all raiders, let all raiders vote, allow several votes per item. All off by default.
-- **Loot settings have their own tab.** The council switch, the answer buttons, the trade reminder, and a loot history button.
+- **An answer can require a note.** The raid leader sets it per answer. The answer goes out once the note is written.
+- **Loot settings have their own page with three tabs.** Personal, council and rules, and answers. A raider without lead starts on the personal tab.
 - **/kart council test, status, and resetpos.** A solo test session, one status line, and the council windows back in their place.
 - **The pull button shows the countdown.** A click cancels it.
 - **The taunt alert can play a sound.** On retail your own taunt plays it too. Off until you turn it on.
@@ -34,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The taunt alert follows the Co-Tank group and instance filters.** By default it stays off outside a raid instance, and always in arenas and battlegrounds.
 - **Title size and window background are the standard again.** Old saved values no longer apply.
 - **Alone, the main window shows a dash instead of 0 without flask/food.**
+- **Settings are tidier.** Co-Tank has three tabs and Notes two, every choice is a menu that marks the current value, and every colour button shows its colour.
 - **Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.
 - **An error in the RC companion reaches the error window.** Each error once.
 
@@ -49,9 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **RC's council is no longer emptied while none of its names is in the group yet.**
 - **A ready check in a running Mythic+ key or boss fight no longer breaks the buff check.**
 - **Dragging the raidlead bar in combat no longer causes a blocked action.**
+- **Flexible Mythic raids count as Mythic.** The combat log starts there, and the notes move on after a kill.
 - **Co-Tank health text stays up in combat.**
 - **Co-Tank: "Hide Long Duration" is translated.**
-- **Thin dividers stay one solid pixel.**
+- **Thin dividers and borders stay one solid pixel.** A button could lose one side of its border.
 - **A window drag ends when the mouse button comes up.**
 - **A long line in the changelog window wraps instead of running out of it.**
 

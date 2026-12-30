@@ -93,7 +93,7 @@ read_globals = {
     -- load to seed KASC's gate, and absent on older clients for the same reason as issecretvalue.
     "C_RestrictedActions",
     "GetCursorInfo", "CreateColor", "ReloadUI", "SetCVar",
-    "C_Timer", "C_PartyInfo", "C_BattleNet", "C_Container", "C_UnitAuras", "C_LootHistory",
+    "C_Timer", "C_PartyInfo", "C_BattleNet", "C_Container", "C_UnitAuras", "C_LootHistory", "GroupLootHistoryFrame",
     "C_Secrets",
     -- Encounter Journal (Notes.lua default order)
     "EJ_GetNumTiers", "EJ_GetEncounterInfoByIndex", "EJ_GetInstanceForMap",

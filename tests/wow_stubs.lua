@@ -531,6 +531,7 @@ local function AsRegion(region, objectType)
     region.HookScript = nil
     setmetatable(region, regionMeta)
     region._objectType = objectType
+    region._isRegion = true
     function region:GetObjectType() return objectType end
     function region:IsObjectType(kind) return kind == objectType end
     return region
@@ -834,11 +835,15 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
             parent._children[#parent._children + 1] = f
         end
     end
+    -- Frames only: a texture or a font string is a region, not a child.
     function f:GetChildren()
-        if not f._children or #f._children == 0 then return end
-        return unpack(f._children)
+        local kids = {}
+        for _, child in ipairs(f._children or {}) do
+            if not child._isRegion then kids[#kids + 1] = child end
+        end
+        return unpack(kids)
     end
-    function f:GetNumChildren() return f._children and #f._children or 0 end
+    function f:GetNumChildren() return select("#", f:GetChildren()) end
     if parent then f:SetParent(parent) end
     local owner = KARTTEST.frameOwner
 
@@ -1431,6 +1436,9 @@ function _G.CreateFrame(widgetType, name, parent, inherits)
         f._regions[#f._regions + 1] = region
         return region
     end
+    -- Without this the catch-all handed back the frame itself, and a mask's SetAllPoints
+    -- then anchored the slider to its own thumb.
+    f.CreateMaskTexture = f.CreateTexture
     -- A template or a later SetFont is a font. Measuring without either is the
     -- bug the council windows had: every height came back as 12.
     function f:CreateFontString(_, _, template)
@@ -2712,6 +2720,8 @@ local function NewMenuNode()
         table.insert(self.entries, entry)
         return entry
     end
+    -- RootMenuDescription:SetScrollMode, 11_0_0_MenuImplementationGuide.lua:351.
+    function node:SetScrollMode(height) self.scrollHeight = height end
     -- The entry keeps isSelected and data, so a test can ask which radio the game would mark.
     function node:CreateRadio(text, isSelected, setSelected, data)
         local entry = self:CreateButton(text, function()

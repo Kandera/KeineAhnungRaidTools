@@ -6,6 +6,13 @@ NT.DIFFICULTY_NAMES = { [14] = "Normal", [15] = "Heroic", [16] = "Mythic" }
 NT.DIFFICULTY_IDS = { Normal = 14, Heroic = 15, Mythic = 16 }
 NT.VALID_DIFFICULTY = { [14] = true, [15] = true, [16] = true }
 
+-- What the client reports, as a note difficulty. 233 is the flexible Mythic raid
+-- (15 to 25 players); it uses the Mythic notes. Anything else passes through.
+function NT.NoteDifficulty(difficultyID)
+    if difficultyID == 233 then return 16 end
+    return difficultyID
+end
+
 -- Sequence logic and the NSRT adapter. KASC sync and the event frame are NotesSync.lua.
 -- They register at file load, whether or not the notes panel (NotesUI.lua) is built.
 
@@ -74,7 +81,7 @@ end
 function NT.ShouldEnqueueZone(prevVisit, newVisit, instanceType, difficultyID, isLead)
     if not isLead then return false end
     if instanceType ~= "raid" then return false end
-    if not NT.VALID_DIFFICULTY[difficultyID] then return false end
+    if not NT.VALID_DIFFICULTY[NT.NoteDifficulty(difficultyID)] then return false end
     if not newVisit then return false end
     return prevVisit ~= newVisit
 end
@@ -84,7 +91,7 @@ end
 function NT.ClearVisitIfLeftRaid()
     if not KART_Settings then return false end
     local _, instanceType, difficultyID = GetInstanceInfo()
-    if instanceType ~= "raid" or not NT.VALID_DIFFICULTY[difficultyID] then
+    if instanceType ~= "raid" or not NT.VALID_DIFFICULTY[NT.NoteDifficulty(difficultyID)] then
         NT.lastVisit = nil
         KART_Settings.ntLastVisit = 0
         NT._queueShareCursor = nil
@@ -220,7 +227,7 @@ local function GroupRaidDifficulty()
     local diff = GetRaidDifficultyID()
     local util = LibStub and LibStub("KAUtil-1.0", true)
     if util and util.IsSecret(diff) then return nil end
-    diff = tonumber(diff)
+    diff = NT.NoteDifficulty(tonumber(diff))
     if not NT.VALID_DIFFICULTY[diff] then return nil end
     return diff
 end
@@ -229,6 +236,7 @@ end
 function NT.RaidMapDiff()
     local _, instanceType, diff = GetInstanceInfo()
     local mapId = select(8, GetInstanceInfo())
+    diff = NT.NoteDifficulty(diff)
     if instanceType == "raid" and NT.VALID_DIFFICULTY[diff] then
         if KART_Settings then
             KART_Settings.ntMapId = mapId

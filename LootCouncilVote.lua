@@ -53,13 +53,7 @@ local function SessionButtons()
         return LC.ButtonsFromHash(state.sheetHash)
     end
     if LC and LC.SheetButtons then return LC.SheetButtons() end
-    return { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }, 5
-end
-
-function Vote.TransmogIndex()
-    local _, mark = SessionButtons()
-    if type(mark) ~= "number" then return nil end
-    return mark + 1
+    return { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
 end
 
 local BUILTIN_WORDS = { "BIS", "Upgrade", "Offspec", "Other", "Transmog" }
@@ -67,8 +61,8 @@ local BUILTIN_KEYS = {
     "LC_BTN_BIS", "LC_BTN_UPGRADE", "LC_BTN_OFFSPEC", "LC_BTN_OTHER", "LC_BTN_TRANSMOG",
 }
 
-local function BuiltIn(list, mark)
-    if mark ~= 5 or type(list) ~= "table" or #list ~= #BUILTIN_WORDS then return false end
+local function BuiltIn(list)
+    if type(list) ~= "table" or #list ~= #BUILTIN_WORDS then return false end
     for i = 1, #BUILTIN_WORDS do
         if list[i] ~= BUILTIN_WORDS[i] then return false end
     end
@@ -76,9 +70,9 @@ local function BuiltIn(list, mark)
 end
 
 function Vote.Labels()
-    local list, mark = SessionButtons()
+    local list = SessionButtons()
     local out = {}
-    if BuiltIn(list, mark) then
+    if BuiltIn(list) then
         for i = 1, #list do
             out[i] = Text(BUILTIN_KEYS[i])
         end
@@ -166,7 +160,9 @@ end
 -- It lives until this card is sent, or the session id changes.
 -- A layout SetText must not count as typing. EditBox:SetText is
 -- EditBox.lua:347. Whether that call fires OnTextChanged is unbelegt.
-local noteDrafts = { session = nil, text = {} }
+-- wanted is the answer a raider clicked that still needs a note. It is sent
+-- once the note is written.
+local noteDrafts = { session = nil, text = {}, wanted = {} }
 local paintingNote = false
 
 local function CardId(card)
@@ -182,6 +178,29 @@ local function KeepDrafts(state)
     if noteDrafts.session == id then return end
     noteDrafts.session = id
     noteDrafts.text = {}
+    noteDrafts.wanted = {}
+end
+
+-- The sheet can ask for a note on an answer (LC.RulesFromHash). Pass never does.
+local function NeedsNote(state, index)
+    if type(index) ~= "number" or index <= Vote.PassIndex() then return false end
+    if not state or not LC.RulesFromHash then return false end
+    return LC.RulesFromHash(state.sheetHash)["note" .. (index - 1)] == true
+end
+
+local function Blank(note)
+    return type(note) ~= "string" or KAUtil.TrimString(note) == ""
+end
+
+local function Wanted(state, card)
+    KeepDrafts(state)
+    local id = CardId(card)
+    return id and noteDrafts.wanted[id] or nil
+end
+
+local function SetWanted(card, index)
+    local id = CardId(card)
+    if id then noteDrafts.wanted[id] = index end
 end
 
 local function RememberDraft(box)
@@ -197,6 +216,7 @@ local function ForgetDraft(card)
     local id = CardId(card)
     if not id then return end
     noteDrafts.text[id] = nil
+    noteDrafts.wanted[id] = nil
 end
 
 local function DraftText(state, card)
@@ -218,6 +238,13 @@ SendCard = function(row, index)
     if not state or state.closed or not me or type(index) ~= "number" then return end
     if type(data) ~= "table" then return end
     local note = BoxNote(row)
+    if NeedsNote(state, index) and Blank(note) then
+        KeepDrafts(state)
+        SetWanted(data, index)
+        Vote.Refresh()
+        if row.noteBox and row.noteBox.SetFocus then row.noteBox:SetFocus() end
+        return
+    end
     local keys = data.keys or {}
     local sent = false
     for i = 1, #keys do
@@ -323,9 +350,9 @@ local function StatusText(labels, mine, auto)
     return Text("LC_VOTE_OPEN"), false
 end
 
--- Idle chips stay dark. Only transmog keeps a tint, and only on the border.
+-- Idle chips stay dark. An answer that waits for its note has the warning border.
 -- A chosen chip is already the accent color from PaintChip.
-local function TintChip(btn, index)
+local function TintChip(btn, index, state)
     if not btn or btn.chipOn then
         if btn then btn.tooltipText = nil end
         return
@@ -334,11 +361,13 @@ local function TintChip(btn, index)
         btn:SetBackdropBorderColor(0.22, 0.24, 0.28, 1)
     end
     btn.tooltipText = nil
-    if index ~= Vote.TransmogIndex() then return end
-    if btn.SetBackdropBorderColor then
-        btn:SetBackdropBorderColor(0.55, 0.38, 0.78, 0.8)
+    if NeedsNote(state, index) then
+        btn.tooltipText = Text("LC_VOTE_NOTE_TIP")
+        if btn.SetBackdropBorderColor and Wanted(state, btn.row and btn.row.card) == index then
+            local warn = KART.WARNING or { 0.90, 0.70, 0.20 }
+            btn:SetBackdropBorderColor(warn[1], warn[2], warn[3], 1)
+        end
     end
-    btn.tooltipText = Text("LC_VOTE_TRANSMOG_TIP")
 end
 
 local function HideRow(row)
@@ -378,8 +407,21 @@ end
 local function ResendNote(box)
     local row = box and box.row
     if not row then return end
-    local mine = FirstAnswer(State(), row.card, UnitGUID("player"))
+    local state = State()
+    local blank = Blank(BoxNote(row))
+    local wanted = Wanted(state, row.card)
+    if wanted then
+        if not blank then SendCard(row, wanted) end
+        return
+    end
+    local mine = FirstAnswer(state, row.card, UnitGUID("player"))
     if type(mine) ~= "table" or type(mine.index) ~= "number" then return end
+    if blank and NeedsNote(state, mine.index) then
+        -- The answer stands with its note, so the box shows that note again.
+        ForgetDraft(row.card)
+        Vote.Refresh()
+        return
+    end
     SendCard(row, mine.index)
 end
 
@@ -391,10 +433,10 @@ local function TakeChip(parent, row)
     if btn.text then btn.text._lcKind = "text" end
     -- CreateToggleChip leaves the hover color in place unless Refresh
     -- repaints. PaintChip restores on or off, then TintChip puts the
-    -- idle border back, including the transmog edge.
+    -- idle border back.
     btn.Refresh = function(self)
         self:PaintChip(self.chipOn)
-        TintChip(self, self.index)
+        TintChip(self, self.index, State())
     end
     btn:SetScript("OnClick", function(self)
         SendCard(self.row, self.index)
@@ -456,7 +498,10 @@ local function TakeCard(i)
         HintShown(box)
         RememberDraft(box)
     end)
-    Chain(row.noteBox, "OnEditFocusGained", function(box) if box.hint then box.hint:Hide() end end)
+    -- The hint stays while a clicked answer waits for this note: it says why.
+    Chain(row.noteBox, "OnEditFocusGained", function(box)
+        if box.hint and not Wanted(State(), row.card) then box.hint:Hide() end
+    end)
     Chain(row.noteBox, "OnEditFocusLost", function(box)
         HintShown(box)
         ResendNote(box)
@@ -476,7 +521,8 @@ local function PaintChips(row, labels, selected, auto)
     local passOn = selected == Vote.PassIndex() or (auto and (selected == nil or selected == Vote.PassIndex()))
     row.pass.label:SetText(Text("LC_BTN_PASS"))
     row.pass:PaintChip(passOn)
-    TintChip(row.pass, 1)
+    local state = State()
+    TintChip(row.pass, 1, state)
     row.pass:Show()
     EnsureAnswers(row, #labels)
     for i = 1, #labels do
@@ -484,7 +530,7 @@ local function PaintChips(row, labels, selected, auto)
         btn.index = i + 1
         btn.label:SetText(labels[i])
         btn:PaintChip(selected == btn.index)
-        TintChip(btn, btn.index)
+        TintChip(btn, btn.index, state)
         btn:Show()
     end
     for i = #labels + 1, #row.answers do
@@ -612,6 +658,32 @@ local function PaintCardEdge(row, dim, answered)
     row:SetBackdropBorderColor(0.18, 0.18, 0.22, 1)
 end
 
+local function PaintHint(row, word)
+    local hint = row.noteHint
+    if not word then
+        hint:SetText(Text("LC_VOTE_NOTE_HINT"))
+        hint:SetTextColor(0.42, 0.44, 0.48)
+        return
+    end
+    local warn = KART.WARNING or { 0.90, 0.70, 0.20 }
+    hint:SetText(string.format(Text("LC_VOTE_NOTE_NEEDED"), word))
+    hint:SetTextColor(warn[1], warn[2], warn[3])
+end
+
+-- wanted is a clicked answer that waits for its note.
+local function PaintStatus(row, labels, mine, dim, wanted)
+    PaintHint(row, wanted and labels[wanted - 1])
+    if wanted then
+        local r, g, b, a = StatusPaint(true)
+        row.status.tooltipText = Text("LC_VOTE_NOTE_TIP")
+        row.status:SetBadge(Text("LC_VOTE_NOTE_MISSING"), r, g, b, a)
+        return
+    end
+    local r, g, b, a, tip = StatusPaint(dim, mine and mine.index)
+    row.status.tooltipText = tip
+    row.status:SetBadge(StatusText(labels, mine, dim), r, g, b, a)
+end
+
 local function PlaceCard(row, m, cardW, y)
     local data = row.card
     local state = State()
@@ -624,14 +696,11 @@ local function PlaceCard(row, m, cardW, y)
     local auto = AutoPass(link)
     local chosen = mine and mine.index or nil
     local dim = auto and (chosen == nil or chosen == Vote.PassIndex())
-    local status = StatusText(labels, mine, dim)
     row.name:SetText(head)
     row.meta:SetText(MetaLine(drop))
     row.icon:SetItem(link)
-    local sr, sg, sb, sa, tip = StatusPaint(dim, chosen)
     row.status.badgeH = m.badgeH
-    row.status.tooltipText = tip
-    row.status:SetBadge(status, sr, sg, sb, sa)
+    PaintStatus(row, labels, mine, dim, Wanted(state, data))
     PaintCopy(row, #(data.keys or {}))
     PaintChips(row, labels, chosen, dim)
     local box = row.noteBox
@@ -939,6 +1008,8 @@ end
 local function OpenSettings()
     if KART.MainFrame and KART.MainFrame.Show then KART.MainFrame:Show() end
     if KART.ShowTab then KART.ShowTab(5) end
+    -- The page opens where it was left; the warning is about this one switch.
+    if KART.RC and KART.RC.CbAutoPass then KART.RC.RevealOnLootPage(KART.RC.CbAutoPass) end
 end
 
 local function BuildFooter()

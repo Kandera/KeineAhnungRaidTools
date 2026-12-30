@@ -226,7 +226,7 @@ end
 -- just because a stand is published.
 function NT.LocalInstanceIsNotesRaid()
     local _, instanceType, diff = GetInstanceInfo()
-    return instanceType == "raid" and NT.VALID_DIFFICULTY[diff] == true
+    return instanceType == "raid" and NT.VALID_DIFFICULTY[NT.NoteDifficulty(diff)] == true
 end
 
 -- Operator in town: block Share now when the lead is inside and Restricted.
@@ -716,7 +716,7 @@ end
 -- dungeon or M+ pull must not move the raid cursor.
 local function selectPulledBoss(encID, _, difficultyID)
     if KAUtil.IsSecret(encID) or KAUtil.IsSecret(difficultyID) then return end
-    if not NT.VALID_DIFFICULTY[tonumber(difficultyID)] then return end
+    if not NT.VALID_DIFFICULTY[NT.NoteDifficulty(tonumber(difficultyID))] then return end
     encID = tonumber(encID)
     if not encID or not KART_Settings then return end
     -- The skip list is the planner's. A pull moves only the cursor.

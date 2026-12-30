@@ -2677,7 +2677,7 @@ local ok, err = xpcall(function()
             "font 20 reaches the end of the export")
         local json = edit:GetText()
         local probe
-        local kids = { merrit.env.UIParent:GetChildren() }
+        local kids = { merrit.env.UIParent:GetRegions() }
         for i = 1, #kids do
             local child = kids[i]
             if child.GetObjectType and child:GetObjectType() == "FontString"
