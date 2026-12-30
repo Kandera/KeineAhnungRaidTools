@@ -738,10 +738,16 @@ function KART.FontItems()
     end
     return items
 end
+-- The font that is drawn: LibSharedMedia answers a name it does not know with its default, and the
+-- built-in "Friz Quadrata" is "Friz Quadrata TT" there.
+function KART.FontInUse(name)
+    if LSM and not LSM:IsValid("font", name) then return LSM:GetDefault("font") or name end
+    return name
+end
 KART.BtnFont = KART.UI:CreateChoiceButton(txtCard, {
     labelKey = "LABEL_FONT", tooltipKey = "DESC_SELECT_FONT",
     items = KART.FontItems,
-    get = function() return KART_Settings and (KART_Settings.fontName or "Standard") end,
+    get = function() return KART_Settings and KART.FontInUse(KART_Settings.fontName or "Friz Quadrata") end,
     set = function(name)
         KART_Settings.fontName = name
         KART.UpdateStyles()

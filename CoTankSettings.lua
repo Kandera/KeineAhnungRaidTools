@@ -359,7 +359,7 @@ local CT_TEXT_ANCHOR_OPTS = { "LEFT", "RIGHT", "TOPLEFT", "TOPRIGHT", "BOTTOMLEF
 
 local function CtTextureLabel(key)
     if key:find("WHITE8X8", 1, true) then return L.CT_TEXTURE_FLAT end
-    if key:find("UI%-StatusBar", 1, true) then return L.CT_TEXTURE_SMOOTH end
+    if key:find("UI-StatusBar", 1, true) then return L.CT_TEXTURE_SMOOTH end
     return key:match("[^\\]+$") or key
 end
 
@@ -372,6 +372,10 @@ KART.BtnCtHealthFill = CtChoiceButton(ctLookCard, "SET_CT_HEALTH_FILL", "DESC_CT
 
 local CT_TEXTURE_SMOOTH = "Interface\\TargetingFrame\\UI-StatusBar"
 local CT_TEXTURE_FLAT = "Interface\\Buttons\\WHITE8X8"
+-- LibSharedMedia lists the default texture by name ("Blizzard"), KART saves its path.
+local function CtTextureValue(name)
+    return LSM and LSM:HashTable("statusbar")[name] == CT_TEXTURE_SMOOTH and CT_TEXTURE_SMOOTH or name
+end
 KART.BtnCtHealthTexture = KART.UI:CreateChoiceButton(ctLookCard, {
     labelKey = "SET_CT_HEALTH_TEXTURE", tooltipKey = "DESC_CT_HEALTH_TEXTURE",
     items = function()
@@ -382,10 +386,13 @@ KART.BtnCtHealthTexture = KART.UI:CreateChoiceButton(ctLookCard, {
             }
         end
         local items = {}
-        for i, name in ipairs(LSM:List("statusbar")) do items[i] = { value = name, text = name } end
+        for i, name in ipairs(LSM:List("statusbar")) do
+            local value = CtTextureValue(name)
+            items[i] = { value = value, text = value == CT_TEXTURE_SMOOTH and L.CT_TEXTURE_SMOOTH or name }
+        end
         return items
     end,
-    get = function() return KART_Settings and (CtStore().healthTexture or CT_TEXTURE_SMOOTH) end,
+    get = function() return KART_Settings and CtTextureValue(CtStore().healthTexture or CT_TEXTURE_SMOOTH) end,
     set = function(texture)
         CtStore().healthTexture = texture
         CtLayoutChanged()
@@ -1060,7 +1067,9 @@ Put(KART.SldCtSwapFontSize, 260, -68)
 KART.BtnCtSwapFont = KART.UI:CreateChoiceButton(ctSwapCard, {
     labelKey = "SET_CT_SWAP_FONT",
     items = KART.FontItems,
-    get = function() return KART_Settings and (CtSwapLine().fontName or KART_Settings.fontName or "Friz Quadrata") end,
+    get = function()
+        return KART_Settings and KART.FontInUse(CtSwapLine().fontName or KART_Settings.fontName or "Friz Quadrata")
+    end,
     set = function(name)
         CtSwapLine().fontName = name
         CtSwapLineChanged()
