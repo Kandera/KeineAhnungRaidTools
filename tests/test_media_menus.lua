@@ -20,6 +20,10 @@ function LSM:List(kind)
     table.sort(names)
     return names
 end
+local onRegistered
+function LSM.RegisterCallback(_, event, handler)
+    if event == "LibSharedMedia_Registered" then onRegistered = handler end
+end
 local real = env.LibStub
 env.LibStub = setmetatable({}, { __index = real, __call = function(_, name, silent)
     if name == "LibSharedMedia-3.0" then return LSM end
@@ -62,6 +66,34 @@ RaidSim.As(me, function()
     KART.ShowTab(1)
     KART.ShowTab(4)
     T.truthy(KART.BtnFont.text:GetText():find(": Late", 1, true), "the button names a font that came late")
+    local styled, updateStyles = 0, KART.UpdateStyles
+    KART.UpdateStyles = function() styled = styled + 1 end
+    KART.WatchFonts()
+    onRegistered("LibSharedMedia_Registered", "font", "Another")
+    onRegistered("LibSharedMedia_Registered", "statusbar", "Late")
+    KARTTEST.AdvanceTime(0.1)
+    T.eq(styled, 0, "a font nobody chose changes nothing")
+    onRegistered("LibSharedMedia_Registered", "font", "Late")
+    KARTTEST.AdvanceTime(0.1)
+    T.eq(styled, 1, "the chosen font is applied when its pack loads")
+    KART.UpdateStyles = updateStyles
+    -- Texts outside the shared registries follow the font through their module's style hook.
+    KART.UI:ApplyStyle({ font = "Fonts\\late.ttf", menuSize = 11, contentSize = 20 })
+    KART.UpdateStyles = KART.UpdateStyles or function() end
+    -- KAUI was loaded without the library, so it answers from the same table here.
+    function KART.UI:GetFontPath(name) return LSM:Fetch("font", name) end
+    KART.CreateBuffCheckFrame()
+    KART.UpdateBuffCheck()
+    env.KART_Settings.contentFontSize = 20
+    for _, module in ipairs(KART._modules) do
+        if (module.name == "mainframe" or module.name == "buffcheck") then module.hooks.OnStyleUpdate() end
+    end
+    KART.UI.GetFontPath = nil
+    T.eq(KART.FooterLinks[1].text:GetFont(), "Fonts\\late.ttf", "the footer links")
+    T.eq(KART.BuffCheckFrame.hCons:GetFont(), "Fonts\\late.ttf", "the potion column's title")
+    local font, size = KART.BuffCheckFrame.rows[1].consText:GetFont()
+    T.eq(font, "Fonts\\late.ttf", "the potion column")
+    T.eq(size, 14, "which stops at 14, or it would run into the next column")
     T.eq(Marked(KART.BtnCtHealthTexture), KART.L.CT_TEXTURE_SMOOTH, "the default texture is marked")
     env.KART_Settings.ct.healthTexture = "Blizzard"
     T.eq(Marked(KART.BtnCtHealthTexture), KART.L.CT_TEXTURE_SMOOTH, "also when it was picked by name")

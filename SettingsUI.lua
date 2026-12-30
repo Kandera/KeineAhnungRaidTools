@@ -744,6 +744,14 @@ function KART.FontInUse(name)
     if LSM and not LSM:IsValid("font", name) then return LSM:GetDefault("font") or name end
     return name
 end
+-- A font pack that loads after KART registers its fonts when the styles are already applied, and the
+-- windows would keep the default font until a setting changes. Called once from ADDON_LOADED.
+function KART.WatchFonts()
+    if not LSM then return end
+    LSM.RegisterCallback(KART, "LibSharedMedia_Registered", function(_, kind, name)
+        if kind == "font" and name == KART_Settings.fontName then C_Timer.After(0, KART.UpdateStyles) end
+    end)
+end
 KART.BtnFont = KART.UI:CreateChoiceButton(txtCard, {
     labelKey = "LABEL_FONT", tooltipKey = "DESC_SELECT_FONT",
     items = KART.FontItems,

@@ -54,6 +54,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Flexible Mythic-Raids zählen als Mythic.** Das Kampflog startet dort, und die Notizen rücken nach einem Kill weiter.
 - **Der Co-Tank-Lebenstext bleibt im Kampf stehen.**
 - **Co-Tank: „Lange Dauer ausblenden“ ist übersetzt.**
+- **Eine Schrift aus einem SharedMedia-Paket ist gleich nach dem Login da.** Auch die Links unten und die Trank-Spalte nutzen die gewählte Schrift.
 - **Dünne Trennlinien und Ränder bleiben ein ganzer Pixel.** Einem Knopf konnte eine Seite seines Rands fehlen.
 - **Ein Fensterzug endet, wenn die Maustaste losgelassen wird.**
 - **Eine lange Zeile im Changelog-Fenster bricht um, statt hinauszulaufen.**

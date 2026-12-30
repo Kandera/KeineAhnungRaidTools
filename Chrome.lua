@@ -237,6 +237,7 @@ KART.InGameChangelog = {
             "**Flexible Mythic raids count as Mythic.** The combat log starts there, and the notes move on after a kill.",
             "**Co-Tank health text stays up in combat.**",
             "**Co-Tank: \"Hide Long Duration\" is translated.**",
+            "**A font from a SharedMedia pack is there right after login.** The footer links and the potion column use the chosen font too.",
             "**Thin dividers and borders stay one solid pixel.**",
             "**A window drag ends when the mouse button comes up.**",
             "**A long line in the changelog window wraps instead of running out of it.**",

@@ -1028,6 +1028,7 @@ if KART.RegisterModule then
         if KART.BuffCheckFrame.hName then KART.BuffCheckFrame.hName:SetFont(fontPath, 10, "") end
         if KART.BuffCheckFrame.hRdy then KART.BuffCheckFrame.hRdy:SetFont(fontPath, 10, "") end
         if KART.BuffCheckFrame.hIlvl then KART.BuffCheckFrame.hIlvl:SetFont(fontPath, 10, "") end
+        if KART.BuffCheckFrame.hCons then KART.BuffCheckFrame.hCons:SetFont(fontPath, 10, "") end
         if KART.BuffCheckFrame.headerStrings then
             for _, h in pairs(KART.BuffCheckFrame.headerStrings) do
                 h:SetFont(fontPath, 10, "")
@@ -1038,6 +1039,8 @@ if KART.RegisterModule then
             for _, row in ipairs(KART.BuffCheckFrame.rows) do
                 if row.name then row.name:SetFont(fontPath, contentSize, "") end
                 if row.ilvlText then row.ilvlText:SetFont(fontPath, contentSize, "") end
+                -- "20 / 40" has 50 px until the next column.
+                if row.consText then row.consText:SetFont(fontPath, math.min(contentSize, 14), "") end
                 for _, ind in pairs(row.indicators) do
                     if ind.SetFont then ind:SetFont(fontPath, contentSize, "") end
                     if ind.text and ind.text.SetFont then ind.text:SetFont(fontPath, contentSize, "") end
