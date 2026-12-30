@@ -114,6 +114,4 @@ do
     T.eq(empty, "", "with no note")
     local _, punct = KART.ParseChangelogLine("**Lead**, and more")
     T.eq(punct, ", and more", "a comma after the stars stays on the note")
-    T.eq(KART.StrataSliderLabel(4), "HIGH", "strata slider shows HIGH for index 4")
-    T.eq(KART.StrataSliderLabel(7), "FS+D", "and a short label for FULLSCREEN_DIALOG")
 end

@@ -108,15 +108,17 @@ do
     local en = LoadLocale("Locales/enUS.lua").L_enUS
     local missing = {}
     local function note(key, path)
-        if en[key] == nil then missing[key] = path end
+        -- A menu builds its entries from a prefix; test_settings_layout.lua opens every menu.
+        if en[key] == nil and key:sub(-1) ~= "_" then missing[key] = path end
     end
     -- Quoted tokens inside these calls. Builders also pass anchors ("TOPLEFT") and prefixes
     -- ("Debuff"), so those two require an underscore and the others take the whole quoted token.
     local plainCalls = {
         "BindLocale", "LocaleButton", "RegisterLabel", "RegisterHeading",
-        "CreateTabTitle", "AddCtFlyoutTab", "CreateCtPreviewStateChip", "CreateSwapSoundChip",
+        "CreateTabTitle", "AddCardHeading", "CreateColorButton", "CtColorButton",
+        "CreateCtPreviewStateChip", "CreateSwapSoundChip",
     }
-    local underscoredCalls = { "CtBuildAuraHeader", "CtBuildTextBlock" }
+    local underscoredCalls = { "CtBuildTextBlock", "CtChoiceButton" }
     local function scanCall(src, path, name, quotePat)
         local pos = 1
         while true do

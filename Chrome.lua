@@ -220,6 +220,7 @@ KART.InGameChangelog = {
             "**Title size and window background are the standard again.** Old saved values no longer apply.",
             "**After sending the sheet, KART says which council names are not in the raid.** One line in the raid leader's chat.",
             "**Alone, the main window shows a dash instead of 0 without flask/food.**",
+            "**Settings are tidier.** Co-Tank has three tabs, every choice is a menu that marks the current value, and every colour button shows its colour.",
             "**Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.",
             "**An error in the RC companion reaches the error window.** Each error once.",
             "**The loot history no longer loses rows.** An award through RCLootCouncil could delete an older row for the whole raid. Rows already lost do not come back.",
@@ -407,6 +408,7 @@ KART.InGameChangelogForever = {
             "**The taunt alert follows the Co-Tank group and instance filters.** By default it stays off outside a raid instance, and always in arenas and battlegrounds.",
             "**Title size and window background are the standard again.** Old saved values no longer apply.",
             "**Alone, the main window shows a dash instead of 0 without flask/food.**",
+            "**Settings are tidier.** Co-Tank has three tabs, every choice is a menu that marks the current value, and every colour button shows its colour.",
             "**Settings grow with the content font size.** Large text no longer runs out of its card or into the next control.",
             "**Auto-promote picks up a Northern Sky nickname that arrives late.**",
             "**Dragging the raidlead bar in combat no longer causes a blocked action.**",
@@ -554,28 +556,25 @@ local SEARCH_TAB_PANELS = {
 -- History) is silently skipped, which is how "only the main tabs are searchable" enforces itself.
 function KART.BuildSearchIndex()
     local index = {}
-    for _, fs in ipairs(KART.UI:GetLabels()) do
-        local text = fs:GetText()
-        -- Skip hidden labels: a FontString keeps its text after :Hide(), so a conditionally-shown one
-        -- (e.g. the co-tank fatigue checkbox, hidden on WoW Forever) would stay searchable and its result row would
-        -- scroll to and highlight an invisible, zero-content strip of the panel.
-        -- A row number ("1.") has no letter and is no setting.
-        if text and text:find("%a") and fs:IsShown() then
-            local ancestor = fs:GetParent()
-            local tabIndex
-            while ancestor and not tabIndex do
-                for _, entry in ipairs(SEARCH_TAB_PANELS) do
-                    if ancestor == KART[entry.panel] then
-                        tabIndex = entry.tabIndex
-                        break
-                    end
+    -- Skip hidden labels: a FontString keeps its text after :Hide(), so a conditionally-shown one
+    -- (e.g. the co-tank fatigue checkbox, hidden on WoW Forever) would stay searchable and its result row would
+    -- scroll to and highlight an invisible, zero-content strip of the panel.
+    -- A row number ("1.") has no letter and is no setting.
+    local function add(widget, text)
+        if not text or not text:find("%a") or not widget:IsShown() then return end
+        local ancestor = widget:GetParent()
+        while ancestor do
+            for _, entry in ipairs(SEARCH_TAB_PANELS) do
+                if ancestor == KART[entry.panel] then
+                    table.insert(index, { text = text, tabIndex = entry.tabIndex, widget = widget })
+                    return
                 end
-                ancestor = ancestor:GetParent()
             end
-            if tabIndex then
-                table.insert(index, { text = text, tabIndex = tabIndex, widget = fs })
-            end
+            ancestor = ancestor:GetParent()
         end
     end
+    for _, fs in ipairs(KART.UI:GetLabels()) do add(fs, fs:GetText()) end
+    -- A menu button carries its name on the button itself.
+    for _, btn in ipairs(KART.UI.choiceButtons or {}) do add(btn, btn.text:GetText()) end
     return index
 end

@@ -7,7 +7,8 @@
 
 local F = dofile("tests/raid_fixture.lua")
 local RaidSim = F.RaidSim
-local SIZES = { 8, 12, 13, 16, 20 }
+local SIZES = { 8, 12, 14, 16, 20 }
+local NO_SCROLL = { Settings = true, ["Co-Tank 2"] = true, ["Co-Tank 3"] = true }
 local SLOP = 0.5
 
 local function CharWidth(fs) return 0.45 * (fs._fontSize or 12) end
@@ -118,10 +119,11 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
     local panels = {
         { "Automation", KART.PromotePanel, 1 }, { "Raidlead", KART.RaidleadPanel, 2 },
         { "Buff-Checker", KART.BuffCheckPanel, 3 }, { "Settings", KART.SettingsPanel, 4 },
-        { "Co-Tank", KART.CoTankPanel, 6 },
+        { "Co-Tank 1", KART.SubTabs[6].panels[1], 6, 1 }, { "Co-Tank 2", KART.SubTabs[6].panels[2], 6, 2 },
+        { "Co-Tank 3", KART.SubTabs[6].panels[3], 6, 3 },
         { "Notes", KART.NotesPanel, 7 },
-        { "Flyout look", KART.CtFlyoutPanels[1] }, { "Flyout text", KART.CtFlyoutPanels[2] },
-        { "Flyout auras", KART.CtFlyoutPanels[3] },
+        { "Flyout look", KART.CtFlyoutTabs.panels[1] }, { "Flyout text", KART.CtFlyoutTabs.panels[2] },
+        { "Flyout auras", KART.CtFlyoutTabs.panels[3] },
     }
     local skip = { [KART.CtPreviewSlot] = true }
     KART.CtFlyout:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
@@ -135,10 +137,10 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
         end
         return cards
     end
-    local function Style(size)
+    local function Style(size, menuSize)
         As(function()
             me.env.KART_Settings.contentFontSize = size
-            KART.UI:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", menuSize = 11, contentSize = size })
+            KART.UI:ApplyStyle({ font = "Fonts\\FRIZQT__.TTF", menuSize = menuSize or 11, contentSize = size })
             KART.RefreshGuildRankChips()
             KART.NT.SizeBossCard()
             KART.RC.LayoutLootPage()
@@ -196,17 +198,50 @@ for _, locale in ipairs({ "enUS", "deDE" }) do
             end
             T.truthy(seen > 0, p[1] .. " shows something to check")
             if p[3] then
-                As(function() KART.ShowTab(p[3]) end)
+                As(function()
+                    KART.ShowTab(p[3])
+                    if p[4] then KART.SubTabs[p[3]].Show(p[4]) end
+                end)
                 local child = _G.KART_ContentScrollFrame:GetScrollChild()
                 local last = p[2]:GetTop()
                 for _, card in ipairs(cards) do last = math.min(last, card:GetBottom()) end
                 T.truthy(child:GetHeight() >= p[2]:GetTop() - last,
                     ("%s, %s at %d: the scroll reaches the last card (%s >= %s)"):format(
                         locale, p[1], size, child:GetHeight(), p[2]:GetTop() - last))
+                if NO_SCROLL[p[1]] and size <= 14 then
+                    T.truthy(p[2]:GetTop() - last <= 471, ("%s, %s at %d fits the window: %s"):format(
+                        locale, p[1], size, p[2]:GetTop() - last))
+                end
+                if p[4] then
+                    T.truthy(child:GetHeight() <= math.max(471, p[2]:GetTop() - last + 24),
+                        p[1] .. ": the scroll ends with the open tab")
+                end
             end
         end
         if size <= 12 then
             T.eq(Moved(size), "", locale .. " at " .. size .. ": every control stands where it was built")
+        end
+    end
+    -- Every caption that must stay on one line, at small and large menu text; a menu with each of its
+    -- entries. Real font names are longer and may end in dots.
+    for _, menuSize in ipairs({ 11, 14, 20 }) do
+        Style(12, menuSize)
+        local function Fits(btn)
+            local w = btn.text:GetUnboundedStringWidth()
+            T.truthy(w <= btn:GetWidth() - btn.fitInsets, ("%s at menu size %d: \"%s\" fits (%s of %s)"):format(
+                locale, menuSize, btn.text:GetText(), w, btn:GetWidth() - btn.fitInsets))
+        end
+        for _, btn in ipairs(KART.UI.fitButtons) do Fits(btn) end
+        for _, btn in ipairs(KART.UI.choiceButtons) do
+            As(function() btn:GetScript("OnClick")(btn) end)
+            for _, entry in ipairs(KARTTEST.lastMenu.entries) do
+                T.truthy(entry.text, btn.labelKey .. ": every entry has a text")
+                if entry.radio then
+                    btn.text:SetText(KART.L[btn.labelKey] .. ": " .. entry.text)
+                    Fits(btn)
+                end
+            end
+            btn.RefreshChoice()
         end
     end
     -- The loot page: three tabs, as the lead and as a raider, with the longest status line shown.

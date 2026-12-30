@@ -86,9 +86,7 @@ function KART.DeleteProfile(name)
 end
 
 function KART.RefreshProfileButton()
-    if not KART.BtnProfile then return end
-    local name = KART_Settings and KART_Settings.activeProfile
-    KART.BtnProfile.text:SetText(KART.L.PROFILE_LABEL_PREFIX .. (name or KART.L.PROFILE_NONE))
+    if KART.BtnProfile then KART.BtnProfile.RefreshChoice() end
 end
 
 function KART.ShowSaveProfileDialog()

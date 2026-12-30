@@ -400,44 +400,6 @@ KASC:RegisterMessage("BRK", { payload = true, group = true }, function(payload, 
     BT.OnStart(seconds, img)
 end)
 
--- Break pictures stay on Settings, under the addon-version card. The loot
--- card lives on the Loot tab and is not this card's anchor.
-function BT.PlaceSettingsCard()
-    local card = BT.SettingsCard
-    if not card then return end
-    card:ClearAllPoints()
-    local above = KART.AddonVersionCard
-    if above then
-        card:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -20)
-    elseif KART.SettingsPanel then
-        card:SetPoint("TOPLEFT", KART.SettingsPanel, "TOPLEFT", 20, -12)
-    end
-end
-
-if KART.SettingsPanel and KART.UI and KART.UI.CreateCard then
-    local card = KART.UI:CreateCard(KART.SettingsPanel)
-    BT.SettingsCard = card
-    card:SetSize(500, 72)
-    BT.PlaceSettingsCard()
-    KART.CbBreakShowImages = KART.UI:CreateSettingsCheckbox(card, {
-        name = "KART_BreakShowImages",
-        labelKey = "SET_BREAK_IMAGES",
-        store = KART.SettingsStore,
-        key = "breakShowImages",
-        y = -20,
-        tooltipKey = "DESC_BREAK_IMAGES",
-    })
-    KART.CbBreakShowImages.text:SetWidth(430)
-    KART.CbBreakShowImages.text:SetJustifyH("LEFT")
-    KART.UI:FlowCard(card)
-end
-
-function BT.SyncWidgets()
-    local settingsMap = {}
-    if KART.CbBreakShowImages then settingsMap[KART.CbBreakShowImages] = "breakShowImages" end
-    KART.ApplySettingsMap(settingsMap)
-end
-
 -- Live BigWigsLoader.SendMessage prepends the event name, so varargs are
 -- (event, plugin, seconds, nick). Older or test callers may omit the event
 -- or the plugin; the first number is always seconds, and nick follows it.
@@ -554,14 +516,6 @@ end
 
 BT.HookBossMods()
 BT.TryRegisterSlash()
-
--- Core.lua dispatches this. The guard is for harnesses that load this file without Utils.lua.
--- HookBossMods stays a direct call from the late ADDON_LOADED branch, and the call above.
-if KART.RegisterModule then
-    KART.RegisterModule("breaktimer", {
-        SyncWidgets = BT.SyncWidgets,
-    })
-end
 
 -- The pull event reaches the whole group. Close here. Do not send BRK.
 -- Forever may not know the name. RegisterEvent on an unknown name errors, same as

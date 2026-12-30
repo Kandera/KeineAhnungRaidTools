@@ -2204,6 +2204,11 @@ function nsProto:OpenColorPicker(opts)
     end
 end
 
+local function refitButtons(ns)
+    for _, btn in ipairs(ns.fitButtons or {}) do fitButtonText(ns, btn) end
+    for _, tabs in ipairs(ns.tabStrips or {}) do tabs.Refresh() end
+end
+
 -- Applies font and accent colour across every registered widget. Everything consumer-specific
 -- -- window alpha, window scale, the minimap icon tint, a particular window's title font --
 -- stays in the consumer's own UpdateStyles.
@@ -2253,8 +2258,7 @@ function nsProto:ApplyStyle(spec)
     for _, cb in ipairs(self.toggleCheckboxes) do
         if cb.RefreshVisual then cb:RefreshVisual() end
     end
-    for _, btn in ipairs(self.fitButtons or {}) do fitButtonText(self, btn) end
-    for _, tabs in ipairs(self.tabStrips or {}) do tabs.Refresh() end
+    refitButtons(self)
     self:RefreshSwatches()
     self:ReflowCards()
 end

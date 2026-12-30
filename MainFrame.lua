@@ -512,39 +512,19 @@ scrollFrame.scrollBarHideable = true
 -- tabs; Notes is measured live because the boss list (row count) varies. The child height
 -- is floored to the visible height so the scroll range collapses to zero when everything fits.
 -- Heights include headroom for large content fonts where a title's wrap height feeds into the
--- layout (Automation's AutoLog title). Tabs 4 and 5 replace these with measured cards.
+-- layout (Automation's AutoLog title). A tab without a number is measured alone.
 local PANEL_CONTENT_HEIGHTS = {
     [1] = 750, -- Automation: enable + promote/invite + guild ranks + AutoLog
     [2] = 520, -- Raidlead: bar card + Keybinds heading + bind card
     [3] = 190, -- BuffCheck: one 160 card
-    [4] = 560, -- Settings fallback: interface + accent/profiles + addon versions + break pictures
     [5] = 480, -- Loot fallback: the page measures its open tab (RC.lootPageHeight)
-    [6] = 1740, -- Co-Tank: preview + module + size + taunt/swap + alert + swap-line + no-aggro settings
     [7] = 558, -- Notes: enable (share+invite) + operator + import + boss list + share
 }
--- A card that already has a height is measured. The fixed number is only the
--- fallback for a card that has not been sized yet.
-local function MeasuredHeight(frame)
-    local h = frame and frame.GetHeight and frame:GetHeight()
-    if type(h) == "number" and h >= 1 then return h end
-    return nil
-end
-
 -- What stands below each other in a tab, filled by the file that builds the cards. Larger text
--- makes the cards taller than the fixed numbers above.
+-- makes the cards taller than the fixed numbers above. A tab with tabs of its own puts the open
+-- one here, and its KART.UI:CreateTabs in SubTabs, so a search hit can open the right one.
 KART.TabStacks = {}
-
-local function SettingsTabHeight()
-    local btH = MeasuredHeight(KART.BT and KART.BT.SettingsCard) or 72
-    local rowH = MeasuredHeight(KART.SettingsInterfaceCard) or 0
-    local textH = MeasuredHeight(KART.SettingsTextCard) or 0
-    if textH > rowH then rowH = textH end
-    if rowH < 1 then rowH = 215 end
-    local colH = MeasuredHeight(KART.SettingsColorCard) or 88
-    local verH = MeasuredHeight(KART.AddonVersionCard) or 72
-    local above = 12 + rowH + 20 + colH + 20 + verH + 20
-    return above + btH + 24
-end
+KART.SubTabs = {}
 
 function KART.UpdateScrollRange()
     local tab = KART.CurrentTab
@@ -554,13 +534,11 @@ function KART.UpdateScrollRange()
         -- Enable + operator + import + share cards, and the boss card (grows with the list).
         local card = KART.NT and KART.NT.bossListCard
         h = 510 + ((card and card:GetHeight()) or 80)
-    elseif tab == 4 then
-        h = SettingsTabHeight()
     elseif tab == 5 then
         h = KART.RC and KART.RC.lootPageHeight or h
     end
     local stack = KART.TabStacks[tab]
-    if stack and h then h = math.max(h, KART.UI:StackHeight(stack)) end
+    if stack then h = math.max(h or 0, KART.UI:StackHeight(stack)) end
     scrollChild:SetHeight(math.max(h or 750, scrollFrame:GetHeight()))
     -- Clamp instead of hard-resetting, so restyles (font slider) don't yank the view to the top.
     local maxScroll = math.max(0, scrollChild:GetHeight() - scrollFrame:GetHeight())
@@ -721,6 +699,7 @@ function KART.JumpToSearchResult(entry)
 
     local widget = entry.widget
     if entry.tabIndex == 5 and KART.RC then KART.RC.RevealOnLootPage(widget) end
+    if KART.SubTabs[entry.tabIndex] then KART.SubTabs[entry.tabIndex].Reveal(widget) end
     local top = widget:GetTop()
     local scrollTop = scrollFrame:GetTop()
     if top and scrollTop then

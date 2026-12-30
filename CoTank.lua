@@ -556,8 +556,6 @@ function CT.SyncWidgets() -- luacheck: ignore 561
         setChecked(w.classCb, st.classColor)
         setSlider(w.nudgeX, st.x)
         setSlider(w.nudgeY, st.y)
-        if w.refreshOutline then w.refreshOutline() end
-        if w.refreshAnchor then w.refreshAnchor() end
     end
     syncStyle(KART.CtNameTextWidgets, ct.nameStyle)
     syncStyle(KART.CtHealthTextWidgets, ct.healthStyle)
@@ -618,22 +616,14 @@ function CT.SyncWidgets() -- luacheck: ignore 561
         setChecked(KART.CbCtSwapEnabled, sl.enabled ~= false)
         setChecked(KART.CbCtSwapTest, sl.testMode == true)
         setChecked(KART.CbCtSwapOutline, sl.outline ~= false)
-        if KART.BtnCtSwapFont and KART.BtnCtSwapFont.text then
-            local fontName = sl.fontName or (KART_Settings and KART_Settings.fontName) or "Friz Quadrata"
-            KART.BtnCtSwapFont.text:SetText((KART.L and KART.L.BTN_FONT_PREFIX or "Font: ") .. fontName)
-        end
         if KART.RefreshSwapSoundChips then KART.RefreshSwapSoundChips() end
-        if KART.CtSwapColorPreview and sl.color then
-            local c = sl.color
-            KART.CtSwapColorPreview:SetColorTexture(c.r or 1, c.g or 0.82, c.b or 0, 1)
-        end
     end
 
     local aggro = ct.aggro or {}
     setChecked(KART.CbCtAggroEnabled, aggro.enabled == true)
     setSlider(KART.SldCtAggroSize, aggro.fontSize or 32)
 
-    if KART.RefreshCtGradientSwatches then KART.RefreshCtGradientSwatches() end
+    if CT.RefreshLookButtons then CT.RefreshLookButtons() end
     CT.Enable()
 end
 

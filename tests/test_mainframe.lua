@@ -33,12 +33,8 @@ T.truthy(KART.CbBreakShowImages, "break pictures checkbox is on Settings")
 T.eq(KART.CbBreakShowImages:GetParent():GetParent(), KART.SettingsPanel,
     "break pictures sit on Settings, not Raidlead")
 do
-    -- Break pictures stay on Settings, under the addon-version card.
-    KART.BT.PlaceSettingsCard()
-    local _, rel = KART.BT.SettingsCard:GetPoint(1)
-    T.eq(rel, KART.AddonVersionCard, "break pictures sit under the addon-version card")
-    T.eq(KART.BT.SettingsCard:GetParent(), KART.SettingsPanel,
-        "break pictures stay on Settings")
+    T.eq(KART.CbBreakShowImages:GetParent(), KART.BtnAddonNag:GetParent(),
+        "break pictures and the version check share one card")
 end
 -- The real sheet card, on this one client. The raid sim does not load it.
 RaidSim.As(me, function()
@@ -180,7 +176,7 @@ do
             })
             KART.RC.LayoutLootPage()
         end)
-        local breakBottom = bottom(KART.BT.SettingsCard)
+        local breakBottom = bottom(KART.SettingsRaidCard)
         local h = child:GetHeight()
         T.eq(h, math.max(breakBottom + 24, scroll:GetHeight()),
             "the settings scroll is the break card plus its tail, with no loot-card share, at content size " .. size)
@@ -190,9 +186,10 @@ do
     local h20 = fit(20)
     local col = KART.SettingsColorCard
     local oldCol = col:GetHeight()
-    col:SetHeight(oldCol + 40)
+    local bottom20 = bottom(KART.SettingsRaidCard) + 24
+    col:SetHeight(oldCol + 400)
     As(function() KART.UpdateScrollRange() end)
-    T.eq(child:GetHeight(), h20 + 40, "the settings scroll uses the colour card's measured height")
+    T.eq(child:GetHeight(), bottom20 + 400, "the settings scroll uses the colour card's measured height")
     col:SetHeight(oldCol)
     As(function() KART.UpdateScrollRange() end)
     local oldPage = KART.RC.lootPageHeight
@@ -667,6 +664,18 @@ do
             end)
             T.eq(RC.lootTab, tab, "the hit opens loot tab " .. tab)
         end
+        -- The Co-Tank page has tabs too, and a menu is found by its name.
+        for tab, widget in ipairs({ KART.CbCtLock.text, KART.CbCtTauntButton.text, KART.BtnCtSwapFont }) do
+            local hit
+            for _, e in ipairs(index) do if e.widget == widget then hit = e end end
+            T.truthy(hit, "Co-Tank tab " .. tab .. " is searchable")
+            As(function()
+                KART.SubTabs[6].Show(tab % 3 + 1)
+                KART.JumpToSearchResult(hit)
+            end)
+            T.eq(KART.CurrentTab, 6, "the hit opens the Co-Tank page")
+            T.eq(KART.SubTabs[6].current, tab, "and its tab " .. tab)
+        end
         As(function()
             RC.ShowLootTab(1)
             KART.JumpToSearchResult({ tabIndex = 5, widget = RC.PathReason })
@@ -703,7 +712,7 @@ do
     T.truthy(As(function() return KARTTEST.ClickMenu("raid") end), "picking one loads it")
     T.eq(me.env.KART_Settings.pullTimerDuration, 42, "the settings it stored are in force")
     T.eq(me.env.KART_Settings.activeProfile, "raid", "and it is recorded as the active one")
-    T.eq(KART.BtnProfile.text:GetText(), KART.L.PROFILE_LABEL_PREFIX .. "raid",
+    T.eq(KART.BtnProfile.text:GetText(), KART.L.LABEL_PROFILE .. ": raid",
         "with the button naming it rather than still saying none")
 end
 
@@ -728,7 +737,7 @@ do
     T.truthy(#labels > 0, "the font menu is never empty")
     T.truthy(As(function() return KARTTEST.ClickMenu(labels[1]) end), "and its entries are clickable")
     T.eq(me.env.KART_Settings.fontName, labels[1], "picking one stores it")
-    T.eq(KART.BtnFont.text:GetText(), KART.L.BTN_FONT_PREFIX .. labels[1],
+    T.eq(KART.BtnFont.text:GetText(), KART.L.LABEL_FONT .. ": " .. labels[1],
         "and the button says which font is in use")
 end
 
