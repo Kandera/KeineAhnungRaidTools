@@ -6,7 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 Das Format basiert auf [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
 und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [5.0.0] - Unveröffentlicht
+## [5.0.0] - 2026-12-31
 ### Hinzugefügt
 - **KART-Loot-Council als Alternative zu RCLootCouncil.** Der Loot-Reiter zeigt KART, RC oder OFF. Der Raidlead bereitet das Blatt allein vor und sendet es im Raid. Nach einem Bosskill im Gildenraid öffnet sich die Session von selbst. `/kart loot` öffnet eine aus den Taschen des Raidleads.
 - **Council-Fenster.** Drops, Kandidaten und der Lead in einem Fenster. Rechtsklick auf einen Kandidaten ändert die Antwort oder vergibt als Entzaubern, Banking oder Nichts. Mit WowUtils zeigt es die Wünsche. Volle 2er- und 4er-Sets fallen auf.

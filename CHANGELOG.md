@@ -6,7 +6,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [5.0.0] - Unreleased
+## [5.0.0] - 2026-12-31
 ### Added
 - **KART loot council as an alternative to RCLootCouncil.** The Loot tab shows KART, RC, or OFF. The raid leader prepares the sheet alone and sends it in the raid. After a boss kill in a guild raid the session opens by itself. `/kart loot` opens one from the raid leader's bags.
 - **Council panel.** Drops, candidates, and the lead in one window. Right-click a candidate to change the answer, or to award as Disenchant, Banking, or Nothing. With WowUtils it shows each wish. Completed 2-sets and 4-sets stand out.
