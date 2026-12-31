@@ -1978,6 +1978,32 @@ do
     T.eq(asked, true, "switching to Advanced asks the raid for fleeting counts")
 end
 
+-- Edit Mode opens the window itself, so it has to paint it: one view's headers and sample rows.
+do
+    local _, lm = F.NewRaid()
+    RaidSim.As(lm, function()
+        local KART = lm.KART
+        lm.env.KART_Settings.bcModuleEnabled = true
+        KART.CreateTabTitle = KART.CreateTabTitle or function() end
+        KART.UpdateStyles = KART.UpdateStyles or function() end
+        local real = KART.IsEditModeActive
+        KART.IsEditModeActive = function() return true end
+        KART.SyncBuffCheckForEditMode()
+        local f = KART.BuffCheckFrame
+        T.eq(f:IsShown(), true, "Edit Mode opens the Buff Check window")
+        local wrong = 0
+        for i, h in ipairs(f.headerStrings) do
+            if h:IsShown() ~= (KART.BuffData[i].page ~= "advanced") then wrong = wrong + 1 end
+        end
+        T.eq(wrong, 0, "Edit Mode shows only the headers of the current view")
+        T.eq(f.rows[1]:IsShown(), true, "Edit Mode fills the window with sample rows")
+        KART.IsEditModeActive = function() return false end
+        KART.SyncBuffCheckForEditMode()
+        T.eq(f:IsShown(), false, "leaving Edit Mode closes the window again")
+        KART.IsEditModeActive = real
+    end)
+end
+
 do
     local sim, lm = F.NewRaid()
     RaidSim.As(lm, function() lm.KART.BuffCheckMode = "advanced" end)

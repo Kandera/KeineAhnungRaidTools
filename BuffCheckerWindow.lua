@@ -423,6 +423,8 @@ function KART.SyncBuffCheckForEditMode()
         if KART.BuffCheckFrame and not KART.BuffCheckFrame:IsShown() then
             KART.editModeOpenedBuffCheck = true
             KART.BuffCheckFrame:Show()
+            -- Sample rows: an unpainted window shows the headers of both views on top of each other.
+            KART.UpdateBuffCheck(true)
         end
     elseif KART.editModeOpenedBuffCheck then
         KART.editModeOpenedBuffCheck = nil

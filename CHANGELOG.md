@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A font from a SharedMedia pack is there right after login.** The footer links and the potion column use the chosen font too.
 - **Thin dividers and borders stay one solid pixel.** A button could lose one side of its border.
 - **A window drag ends when the mouse button comes up.**
+- **The buff check opens filled in Edit Mode.** The column titles of both views no longer lie on top of each other.
 - **A long line in the changelog window wraps instead of running out of it.**
 
 ## [4.7.0] - 2026-12-02
