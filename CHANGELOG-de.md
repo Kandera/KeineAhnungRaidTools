@@ -60,6 +60,7 @@ und dieses Projekt hält sich an [Semantic Versioning](https://semver.org/spec/v
 - **Eine Schrift aus einem SharedMedia-Paket ist gleich nach dem Login da.** Auch die Links unten und die Trank-Spalte nutzen die gewählte Schrift.
 - **Dünne Trennlinien und Ränder bleiben ein ganzer Pixel.** Einem Knopf konnte eine Seite seines Rands fehlen.
 - **Ein Fensterzug endet, wenn die Maustaste losgelassen wird.**
+- **Der Buff-Check öffnet sich im Bearbeiten-Modus gefüllt.** Die Spaltentitel beider Ansichten liegen nicht mehr übereinander.
 - **Eine lange Zeile im Changelog-Fenster bricht um, statt hinauszulaufen.**
 
 ## [4.7.0] - 2026-12-02
